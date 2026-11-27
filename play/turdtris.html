@@ -1586,7 +1586,7 @@ body.desktop-cabinet .status {
 <script src="../js/music-preference.js"></script>
 <link rel="stylesheet" href="assets/mobile-fit.css?v=9cb9e921908f6401">
 <script src="assets/mobile-fit.js?v=dc1d1c7f8ebcfef2" defer></script>
-<link rel="stylesheet" href="assets/solo-play-finish.css?v=03153168b353cc91">
+<link rel="stylesheet" href="assets/solo-play-finish.css?v=324cce6d5e1318b4">
 <link rel="stylesheet" href="stalemate/solo-music-finish.css?v=0c2a6fee40a6d01f">
 </head>
 <body class="suite-ambient suite-no-zoom board-focus arcade" data-arcade-game="turdtris">
@@ -3275,12 +3275,25 @@ function drawPlayfield() {
 
   if (tetromino) {
     const ghostRow = getGhostRow();
-    for (let row = 0; row < tetromino.matrix.length; row++) {
-      for (let col = 0; col < tetromino.matrix[row].length; col++) {
-        if (!tetromino.matrix[row][col]) continue;
-        const drawY = ghostRow + row - 2;
-        if (drawY < 0) continue;
-        drawCell((tetromino.col + col) * grid, drawY * grid, pieceColors[tetromino.name], 0.9, ghostDrawOptions);
+    if (ghostRow > tetromino.row) {
+      const { matrix, col: pieceCol, name } = tetromino;
+      for (let row = 0; row < matrix.length; row++) {
+        for (let col = 0; col < matrix[row].length; col++) {
+          if (!matrix[row][col]) continue;
+          const drawY = ghostRow + row - 2;
+          if (drawY < 0) continue;
+          const x = (pieceCol + col) * grid;
+          const y = drawY * grid;
+          drawCell(x, y, pieceColors[name], 0.9, ghostDrawOptions);
+
+          // Mark the exposed feet of the landing footprint in the still frame.
+          if (!matrix[row + 1]?.[col]) {
+            context.fillStyle = '#071b22';
+            context.fillRect(x + 5, y + grid - 9, grid - 10, 8);
+            context.fillStyle = '#a5fff1';
+            context.fillRect(x + 7, y + grid - 7, grid - 14, 4);
+          }
+        }
       }
     }
 
