@@ -4588,8 +4588,8 @@
           if (premium > 0 && bankroll >= premium) {
             const tc = trueCount();
             const countNote = tc >= 3
-              ? `Running count is hot (TC ${tc.toFixed(1)}), so insurance is less terrible here.`
-              : `Running count is ${tc.toFixed(1)} TC, so insurance is usually -EV.`;
+              ? `The true count is ${tc.toFixed(1)}, so this bet is more favorable.`
+              : `This bet usually loses chips over time.`;
             pendingDecision = 'insurance';
             setStatus('Choose whether to buy insurance.');
             updateHud();
@@ -4604,7 +4604,7 @@
                 }
                 return jackConfirm({
                   title: 'Insurance',
-                  message: `Dealer shows Ace. Buy insurance for $${premium}? ${countNote}`,
+                  message: `The dealer shows an ace. Bet $${premium} on the dealer having blackjack? ${countNote}`,
                   acceptLabel: 'Yes — insure',
                   declineLabel: 'No thanks'
                 });
