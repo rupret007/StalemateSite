@@ -576,6 +576,9 @@
     }
     @media(max-width:360px){.opp-cards{height:26px;margin-top:-2px;transform:scale(.6);transform-origin:50% 0}.pile-row{top:117px}.opp-card.active .mini-back:last-child{animation:none}.opp-card .ce-speech:not([data-reaction='thinking']){top:calc(100% + 4px);max-width:96px;font-size:8px;line-height:1.25}}
 
+    /* Keep modal controls above the floating arcade accessibility toggle. */
+    .overlay[aria-modal="true"]{z-index:10002}
+
     /* Keep decorative light inside scrollable dialogs and responses snappy. */
     .overlay-card::after{right:0;bottom:0}
     .overlay-card,#roundOverlay .overlay-card{animation-duration:.24s}

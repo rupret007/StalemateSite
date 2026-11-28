@@ -3626,9 +3626,11 @@
         : [{ kind: "deadwood", label: "Deadwood", cards: state.playerHand.slice() }];
       const count = state.playerHand.length;
       const narrowPhone = window.matchMedia && window.matchMedia("(max-width: 360px)").matches;
+      const compare = state.playerSortMode === "rank" ? sortByRankThenSuit : sortBySuitThenRank;
       let at = 0;
       el.playerHand.innerHTML = groups.map((group) => {
-        const cards = group.cards.map((card) => {
+        const ordered = group.kind === "deadwood" ? group.cards.slice().sort(compare) : group.cards;
+        const cards = ordered.map((card) => {
           const tilt = Meld ? Meld.fanTransform(at, count, {
             maxTilt: narrowPhone ? 3 : 7,
             arc: narrowPhone ? 3 : 7
