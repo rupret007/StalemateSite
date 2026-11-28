@@ -56,3 +56,24 @@ body.chess-page #board .square:focus-visible{outline:3px solid #101d2a;outline-o
 /* Narrow zoomed windows keep the whole board above the footer too. Tall
    phones still use all available width; the measured limit only caps height. */
 @media(max-width:740px) and (min-height:521px){.chess-table{width:min(100%,560px,var(--chess-table-limit,560px))}}
+
+/* A directional stamp on the vacant square links the last move to its gold landing frame. */
+body.chess-page #board .square[data-move-origin]:not(.legal, .selected, .checked, .hinted)::after {
+  content: "";
+  position: absolute;
+  inset: 36% 27%;
+  clip-path: polygon(0 34%, 56% 34%, 56% 4%, 100% 50%, 56% 96%, 56% 66%, 0 66%);
+  transform: rotate(var(--move-heading));
+  background: #163a32;
+  pointer-events: none;
+}
+body.chess-page #board .square.dark[data-move-origin]:not(.legal, .selected, .checked, .hinted)::after {
+  background: #fff4d5;
+}
+@media (forced-colors: active) {
+  body.chess-page #board .square[data-move-origin]:not(.legal, .selected, .checked, .hinted)::after,
+  body.chess-page #board .square.dark[data-move-origin]:not(.legal, .selected, .checked, .hinted)::after {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+}

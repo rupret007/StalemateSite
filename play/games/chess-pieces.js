@@ -25,3 +25,10 @@ export async function loadPieceArtwork() {
     image.src = new globalThis.URL(`../assets/chess/pieces/spatial-${color}${type}.svg`, import.meta.url).href;
   }))));
 }
+
+// The board displays rank 8 at the top, and Black's view rotates the same move.
+export function moveHeading(from, to, flipped) {
+  const horizontal = to.charCodeAt(0) - from.charCodeAt(0);
+  const vertical = Number(from[1]) - Number(to[1]);
+  return Math.atan2(vertical, horizontal) * 180 / Math.PI + (flipped ? 180 : 0);
+}

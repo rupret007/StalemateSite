@@ -2,7 +2,7 @@
 import { Chess, createGame, playMove, claimDraw, claimReason, intendedClaims, undoTurn, resign,
   loadGame, saveGame, recordResult, readResults, exportPgn, LEVELS, colorName, pieceName } from './chess-core.js?v=99a08f6ff639de1d';
 import { ChessEngine } from './chess-engine.js?v=278c2488721a0324';
-import { pieceSvg, PIECE_GUIDE, loadPieceArtwork } from './chess-pieces.js';
+import { pieceSvg, PIECE_GUIDE, loadPieceArtwork, moveHeading } from './chess-pieces.js';
 import { ChessBoard, MOVE_ANIMATION_MS } from './chess-board.js?v=9ede3ecb6bb4b1d2';
 
 // The game is not ready with missing pieces or board styling. Keep the existing
@@ -145,6 +145,7 @@ function renderBoard() {
   }
   const history = game.chess.history({ verbose: true });
   const last = history[(reviewing ?? history.length) - 1];
+  const heading = last ? moveHeading(last.from, last.to, game.flipped) : 0;
   const legal = selected && canMove() ? chess.moves({ square: selected, verbose: true }) : [];
   const active = document.activeElement?.dataset?.square;
   const files = [...'abcdefgh'];
@@ -164,6 +165,13 @@ function renderBoard() {
       const target = legal.find(move => move.to === square);
       const checked = piece?.type === 'k' && piece.color === chess.turn() && chess.isCheck();
       const lastSquare = last && [last.from, last.to].includes(square);
+      if (square === last?.from) {
+        button.dataset.moveOrigin = '';
+        button.style.setProperty('--move-heading', `${heading}deg`);
+      } else if (button.hasAttribute('data-move-origin')) {
+        button.removeAttribute('data-move-origin');
+        button.style.removeProperty('--move-heading');
+      }
       button.className = ['square', (file.charCodeAt(0) + rank) % 2 ? '' : 'dark',
         square === selected ? 'selected' : '', target ? 'legal' : '', target?.captured ? 'capture' : '',
         lastSquare ? 'last' : '', checked ? 'checked' : '', hintMove && [hintMove.slice(0, 2), hintMove.slice(2, 4)].includes(square) ? 'hinted' : ''].filter(Boolean).join(' ');
