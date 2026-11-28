@@ -631,7 +631,6 @@ const pinnedLevel = Core.LEVELS[qs.get('level')] ? qs.get('level') : null;
 
 if (window.Suite && Suite.difficulty) {
   Suite.difficulty.onChange((lvl) => {
-    if (pinnedLevel) { return; }
     if (!Core.LEVELS[lvl] || (state && state.level === lvl)) { return; }
     if (els.level.value !== lvl) { els.level.value = lvl; }
     writePrefs({ level: lvl });

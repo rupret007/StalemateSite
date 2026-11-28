@@ -1,3 +1,3 @@
-Vendored from github.com/rupret007/Turdanoid@6ad5c9c8c08f86ebba1bdaf1710aadff5909c28f.
+Vendored from github.com/rupret007/Turdanoid@1b18409663f02763196e5b0025b29af6733ae797.
 Original arcade material: same owner as StalemateSite. New chess modules/page and Chessground 10.5.0: GPL-3.0-or-later. Spatial piece artwork by Maurizio Monge: MIT. chess.js 1.4.0: BSD-2-Clause. Stockfish.js 19.0.1: GPL-3.0. See assets/chess/credits.html, included licenses and corresponding-source archives.
-Regenerate from the local Turdanoid checkout: bash scripts/sync-turdanoid.sh --source ../Turdanoid 6ad5c9c8c08f86ebba1bdaf1710aadff5909c28f
+Regenerate from the local Turdanoid checkout: bash scripts/sync-turdanoid.sh --source ../Turdanoid 1b18409663f02763196e5b0025b29af6733ae797
