@@ -109,6 +109,37 @@ export function rushLaneGateStamp(document, action) {
   return stamp;
 }
 
+// Reuse a compact label image as each 2D obstacle approaches. The palette
+// matches the corresponding on-track gate and input cue in both renderers.
+const hazardPlaques = new WeakMap();
+export function rushHazardPlaque(document, action) {
+  let plaques = hazardPlaques.get(document);
+  if (!plaques) {plaques = new Map(); hazardPlaques.set(document, plaques);}
+  if (plaques.has(action)) return plaques.get(action);
+  const plate = document.createElement('canvas');
+  const ctx = plate.getContext('2d');
+  const label = action === 'dodge' ? 'DODGE' : RUSH_CUE_COPY[action].verb.toUpperCase();
+  const face = '800 21px system-ui', ink = '#081820', accent = RUSH_SIGNAL_COLOR[action];
+  ctx.font = face;
+  plate.width = Math.ceil(ctx.measureText(label).width) + 36;
+  plate.height = 28;
+  ctx.fillStyle = ink;
+  ctx.fillRect(0, 0, plate.width, plate.height);
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(2, 2, plate.width - 4, plate.height - 4);
+  ctx.fillStyle = accent;
+  ctx.fillRect(3, 3, 24, plate.height - 6);
+  drawRushActionIcon(ctx, action, 15, 14, 18, ink);
+  ctx.fillStyle = '#fff7de';
+  ctx.font = face;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, 30, 15);
+  plaques.set(action, plate);
+  return plate;
+}
+
 // The same gates sit on the existing small texture and one reused road plane.
 // Bright outer rails and dark separators keep the depth readable on a phone.
 function makeLaneSignal(document, action) {
@@ -158,20 +189,33 @@ export function rushHitText(kind, shielded) {
 // Shared DOM cue painters. Each expects an element with two children: an
 // aria-hidden icon span and a text span. Writes only when the cue changes.
 const cueKeys = new WeakMap();
-export function paintRushHazardCue(node, cue) {
+export function paintRushHazardCue(node, cue, controls) {
   if (!node) {return;}
-  const key = cue ? `${cue.action}:${cue.kind}:${cue.urgency}` : '';
+  // At an outer lane, only the inward direction is a useful first input.
+  // In the middle, keep both lane-change inputs distinct from up and down.
+  const inward = cue?.action === 'dodge' ? (cue.lane === 0 ? 'right' : cue.lane === 2 ? 'left' : '') : '';
+  const target = inward || cue?.action;
+  const key = cue ? `${target}:${cue.kind}:${cue.urgency}` : '';
   if (cueKeys.get(node) === key) {return;}
   cueKeys.set(node, key);
+  if (controls) {
+    for (const button of controls) {
+      const action = button.dataset.rushAction ?? button.dataset.raceInput;
+      const highlighted = target === action || (target === 'dodge' && (action === 'left' || action === 'right'));
+      if (cue && highlighted) {button.dataset.rushSuggested = cue.urgency;}
+      else if (button.dataset.rushSuggested) {delete button.dataset.rushSuggested;}
+    }
+  }
   if (!cue) {
     node.hidden = true;
     for (const name of ['action', 'kind', 'urgency']) {delete node.dataset[name];}
     return;
   }
   const copy = RUSH_CUE_COPY[cue.action];
+  const icon = inward === 'left' ? '←' : inward === 'right' ? '→' : copy.icon;
   const text = `${copy.verb} ${cue.urgency}`;
   node.dataset.action = cue.action; node.dataset.kind = cue.kind; node.dataset.urgency = cue.urgency;
-  if (node.children[0].textContent !== copy.icon) {node.children[0].textContent = copy.icon;}
+  if (node.children[0].textContent !== icon) {node.children[0].textContent = icon;}
   if (node.children[1].textContent !== text) {node.children[1].textContent = text;}
   node.hidden = false;
 }
@@ -402,7 +446,7 @@ function hazard(kind) {
     }
     for (const x of [-0.58, 0.58]) { box(group, COLORS.gold, x, 1.2, 0.535, 0.07, 2.1, 0.04, litBrass); ball(group, COLORS.ink, x, 0.12, 0, 0.17); }
     box(group, COLORS.gold, 0, 2.24, 0.535, 1.2, 0.06, 0.04, litBrass);
-    sign(group, 'DODGE', 0, 2.72, 0.12, 2.04, '#85f1ce', '#112f2d', 'dodge');
+    sign(group, 'DODGE', 0, 2.72, 0.12, 2.04, RUSH_SIGNAL_COLOR.dodge, '#112f2d', 'dodge');
   } else if (kind === 'crate') {
     box(group, 0xd48643, 0, 0.43, 0, 1.66, 0.8, 1.05, { emissive: 0x683506, emissiveIntensity: 0.5 });
     // Dark hardwood frame: corner posts and rails outline a squat box.
@@ -414,7 +458,7 @@ function hazard(kind) {
       const roll = cylinder(group, COLORS.paper, (i - 1) * 0.44, 0.98, 0, 0.23, 0.28);
       cylinder(group, 0x9e7454, roll.position.x, 1.17, 0, 0.08, 0.012);
     }
-    sign(group, 'JUMP', 0, 0.43, 0.572, 1.56, '#ffe091', '#2c2117', 'jump');
+    sign(group, 'JUMP', 0, 0.43, 0.572, 1.56, RUSH_SIGNAL_COLOR.jump, '#2c2117', 'jump');
   } else if (kind === 'beam') {
     for (const x of [-0.88, 0.88]) {
       cylinder(group, 0x6d6254, x, 1.0, 0, 0.13, 2);
@@ -425,7 +469,7 @@ function hazard(kind) {
     const pipe = cylinder(group, 0xefb750, 0, 1.53, 0, 0.25, 1.95, litBrass); pipe.rotation.z = Math.PI / 2;
     // Dense hazard banding: a striped bar with open floor beneath it.
     for (const x of [-0.56, -0.28, 0, 0.28, 0.56]) { const ring = cylinder(group, COLORS.ink, x, 1.53, 0, 0.31, 0.13); ring.rotation.z = Math.PI / 2; }
-    sign(group, 'SLIDE', 0, 1.96, 0.12, 2.02, '#ffb7d2', '#35192b', 'slide');
+    sign(group, 'SLIDE', 0, 1.96, 0.12, 2.02, RUSH_SIGNAL_COLOR.slide, '#35192b', 'slide');
   } else if (kind === 'pick') {
     const shape = new THREE.Shape(); shape.moveTo(0, -0.36);
     shape.bezierCurveTo(-0.1, -0.31, -0.42, 0.12, -0.36, 0.31);
@@ -604,8 +648,12 @@ export class TurdRushRenderer {
     if (this.laneSignal.visible) {
       const length = cue.gap - 2.5;
       const signal = this.laneSignal.material;
-      signal.map = this.laneSignals[cue.action];
-      signal.color.set(calm ? '#fff' : RUSH_SIGNAL_COLOR[cue.action]);
+      const map = this.laneSignals[cue.action];
+      if (signal.map !== map || this.laneSignalCalm !== calm) {
+        signal.map = map;
+        signal.color.set(calm ? '#fff' : RUSH_SIGNAL_COLOR[cue.action]);
+        this.laneSignalCalm = calm;
+      }
       signal.opacity = cue.urgency === 'now' ? .96 : .79;
       this.laneSignal.position.set((cue.lane - 1) * 2.4, .035, -2.5 - length / 2);
       this.laneSignal.scale.set(1.8, length, 1);

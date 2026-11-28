@@ -770,17 +770,13 @@
     .card-button.selected,
     .card-button.selected:hover {
       transform: translateY(-8px) scale(1.02);
-      box-shadow:
-        0 0 0 2px #ffd76a,
-        0 0 0 4px rgba(255, 215, 106, 0.35),
-        0 0 24px rgba(255, 215, 106, 0.6),
-        var(--suite-card-shadow-lift),
-        var(--suite-paper-edge);
+      box-shadow: 0 0 0 2px #ffd76a, var(--suite-card-shadow-lift), var(--suite-paper-edge);
       z-index: calc(var(--fan-z, 1) + 8);
     }
 
     .card-button.selected::before {
-      border-color: rgba(200, 150, 30, 0.6);
+      border-color: #a56723;
+      border-style: double;
     }
 
     /* Hand is locked while the AI thinks: dim + desaturate */
@@ -2400,25 +2396,26 @@ body[data-arcade-game="turdrummy"] .table-stage #turnMeta {
   font-weight: 700;
   box-shadow: inset 0 0 0 1px #adcbad7a;
 }
-body[data-arcade-game="turdrummy"] .table-stage:is([data-action="draw"], [data-action="discard"]) #turnMeta {
-  background: #d9f2d2;
+body[data-arcade-game="turdrummy"] .table-stage[data-action="draw"] #turnMeta,
+body[data-arcade-game="turdrummy"] #drawStockBtn:enabled {
   color: #143521;
+  background: #d9f2d2;
   box-shadow: inset 0 -2px #6e9975;
 }
-body[data-arcade-game="turdrummy"] .table-stage[data-action="draw"] .pile:has(#stockPile, #discardPile) {
-  box-shadow: inset 0 0 0 1px #c6ead080, inset 0 2px #dceec285, 0 3px 7px #05191370;
+body[data-arcade-game="turdrummy"] .table-stage[data-action="discard"] #turnMeta,
+body[data-arcade-game="turdrummy"] #discardBtn:enabled {
+  color: #3e2811;
+  background: #f3dbab;
+  box-shadow: inset 0 -2px #a77539;
 }
 body[data-arcade-game="turdrummy"] .table-stage[data-action="discard"] .zone--hand {
   outline: 1px solid #ffd58d;
   outline-offset: -3px;
-  background-color: #344f39;
 }
-body[data-arcade-game="turdrummy"] .app:has(.table-stage[data-action="discard"]) #discardBtn:enabled,
-body[data-arcade-game="turdrummy"] .app:has(.table-stage[data-action="draw"]) #drawStockBtn:enabled {
-  color: #152915;
-  background: linear-gradient(160deg, #e1f8d8, #aed6a6);
-  border-color: #e4fcdc;
-  box-shadow: inset 0 -2px #6fa479;
+body[data-arcade-game="turdrummy"] #selectionMeta[data-card-selected] {
+  color: #3e2811;
+  background: #f3dbab;
+  text-shadow: none;
 }
 @media (max-width: 480px) and (min-height: 620px) and (orientation: portrait) {
   body[data-arcade-game="turdrummy"] .table-stage .zone--center { position: relative; }
@@ -2439,8 +2436,8 @@ body[data-arcade-game="turdrummy"] #playerHand .card[data-drawn] .card-suit::aft
   opacity: 1;
 }
 @media (forced-colors: active) {
-  body[data-arcade-game="turdrummy"] .table-stage[data-action="draw"] .pile:has(#stockPile, #discardPile),
-  body[data-arcade-game="turdrummy"] .table-stage[data-action="discard"] .zone--hand {
+  body[data-arcade-game="turdrummy"] .table-stage[data-action="discard"] .zone--hand,
+  body[data-arcade-game="turdrummy"] #selectionMeta[data-card-selected] {
     outline: 1px solid Highlight;
     outline-offset: -2px;
   }
@@ -2482,13 +2479,6 @@ body.arcade[data-arcade-game="turdrummy"] .table-stage #discardWell h2 {
   color: #492d20;
   background: linear-gradient(180deg, #fff1d5, #ddbf93);
 }
-body.arcade[data-arcade-game="turdrummy"] .table-stage[data-action="draw"] #stockWell {
-  box-shadow: inset 0 0 0 2px #b1edd1, inset 0 2px 10px #0427209c, 0 4px 10px #051d1885;
-}
-body.arcade[data-arcade-game="turdrummy"] .table-stage[data-action="discard"] #discardWell {
-  background: repeating-linear-gradient(135deg, #ffdf9b15 0 2px, transparent 2px 9px),
-    radial-gradient(ellipse, #a67b4770, #302e28 83%);
-}
 body.arcade[data-arcade-game="turdrummy"] #playerHand .hand-group--deadwood {
   --deadwood-ridge: #f9d7ab6b;
   box-shadow: inset 0 -1px var(--deadwood-ridge);
@@ -2506,9 +2496,6 @@ body.arcade[data-arcade-game="turdrummy"] .table-stage[data-action="draw"] #disc
 body.arcade[data-arcade-game="turdrummy"] .table-stage[data-action="discard"] #discardWell h2 {
   outline: 2px dashed #ffe1a8;
   outline-offset: 2px;
-}
-body.arcade[data-arcade-game="turdrummy"] .table-stage[data-action="discard"] .zone--hand {
-  box-shadow: inset 0 3px #d4af6c, inset 0 0 0 1px #628376;
 }
 body.arcade[data-arcade-game="turdrummy"] #playerHand .hand-group {
   box-shadow: inset 0 -2px var(--hand-bracket, #659185);
@@ -3669,6 +3656,10 @@ body.arcade[data-arcade-game="turdrummy"] #playerHand .card[data-drawn="discard"
         }
         if (state.drawnCardSource && id === state.drawnCardId) {
           node.dataset.drawn = state.drawnCardSource;
+          if (node.matches("button")) {
+            node.setAttribute("aria-description", state.drawnCardSource === "stock"
+              ? "Drawn from stock" : "Taken from discard. Choose another card to discard.");
+          }
         }
       });
       cosmeticSeen.handIds = next;
@@ -3803,7 +3794,7 @@ body.arcade[data-arcade-game="turdrummy"] #playerHand .card[data-drawn="discard"
       return analyzeHand(handAfterDiscard(state.playerHand, selected.id));
     }
 
-    function renderMeldPreview() {
+    function renderMeldPreview(selectedAnalysis, refreshHandMarks = true) {
       const analysis = analyzeHand(state.playerHand);
       const selected = getSelectedCard();
       setCounter(el.deadwoodValue, analysis.deadwoodScore);
@@ -3814,18 +3805,17 @@ body.arcade[data-arcade-game="turdrummy"] #playerHand .card[data-drawn="discard"
         lines.push('<span class="meld-chip meld-chip--none">No melds yet.</span>');
       }
       lines.push('<span class="meld-chip meld-chip--dead"><b>Deadwood</b>' + (analysis.deadwoodCards.map(cardChipHtml).join("") || "none") + '</span>');
-      const selectedAnalysis = getAnalysisWithSelectedDiscard();
       if (selected && selectedAnalysis) {
         lines.push('<span class="meld-chip meld-chip--if"><b>If discarding</b>' + cardChipHtml(selected) + '<span class="meld-arrow">&rarr;</span> deadwood ' + selectedAnalysis.deadwoodScore + '</span>');
       }
       el.meldPreview.innerHTML = lines.join("");
       el.selectionMeta.textContent = selected ? ("Selected: " + cardText(selected)) : "Select a card";
-      decorateMeldCards(analysis);
+      el.selectionMeta.toggleAttribute("data-card-selected", Boolean(selected));
+      if (refreshHandMarks) decorateMeldCards(analysis);
     }
 
     function writeStatusBox(target, statusText, summaryText) {
-      // The status box is a live region. Re-rendering the same text (every card tap re-renders the table)
-      // must not rewrite it, or screen readers repeat the last status on each tap.
+      // Re-rendering the same status must not cause a duplicate screen-reader announcement.
       const key = String(statusText || "") + "\u0001" + String(summaryText || "");
       if (target.dataset.key === key) return;
       target.dataset.key = key;
@@ -3900,11 +3890,10 @@ body.arcade[data-arcade-game="turdrummy"] #playerHand .card[data-drawn="discard"
       table.dataset.stage = state.roundOver ? "over" : isPlayerDrawPhase() ? "draw" : isPlayerDiscardPhase() ? "discard" : "wait";
     }
 
-    function updateActionButtons() {
+    function updateActionButtons(selectedAnalysis) {
       const canDraw = isPlayerDrawPhase();
       const canDiscard = isPlayerDiscardPhase();
       const selected = getSelectedCard();
-      const selectedAnalysis = getAnalysisWithSelectedDiscard();
       const sameAsTakenDiscard = Boolean(
         selected &&
         state.drawnCardSource === "discard" &&
@@ -3930,8 +3919,9 @@ body.arcade[data-arcade-game="turdrummy"] #playerHand .card[data-drawn="discard"
       renderOpponentCards();
       renderPiles();
       renderPlayerHand();
-      renderMeldPreview();
-      updateActionButtons();
+      const selectedAnalysis = getAnalysisWithSelectedDiscard();
+      renderMeldPreview(selectedAnalysis);
+      updateActionButtons(selectedAnalysis);
       syncTableStage();
       setMessage(state.message, state.roundSummary);
       renderLog();
@@ -3992,8 +3982,19 @@ body.arcade[data-arcade-game="turdrummy"] #playerHand .card[data-drawn="discard"
     function selectCard(cardId) {
       if (!state.playerHand.some((card) => card.id === cardId)) return;
       state.selectedCardId = state.selectedCardId === cardId ? null : cardId;
+      // Selection leaves the hand, piles and turn unchanged. Keep their nodes and focus.
+      for (const button of el.playerHand.querySelectorAll("button[data-card-id]")) {
+        const pressed = button.dataset.cardId === state.selectedCardId;
+        if (button.classList.contains("selected") === pressed) continue;
+        button.classList.toggle("selected", pressed);
+        button.setAttribute("aria-pressed", String(pressed));
+      }
       playSfx("select");
-      renderAll();
+      trackCardProgressDifficulty();
+      const selectedAnalysis = getAnalysisWithSelectedDiscard();
+      renderMeldPreview(selectedAnalysis, false);
+      updateActionButtons(selectedAnalysis);
+      persistTable();
     }
 
     function dealRound() {

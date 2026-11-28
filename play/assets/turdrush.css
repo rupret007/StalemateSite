@@ -46,3 +46,31 @@ body[data-rush-contrast="on"] .rush-cue-icon{background:#fff;color:#000}
   .rush-results .rush-result-stats div { padding-block: 7px; }
   .rush-results .rush-primary { margin-top: 6px; min-height: 44px; }
 }
+
+/* Match the track plaque to the existing input, without moving the controls.
+   A dashed outline says prepare; a filled face says act now. */
+.rush-pad [data-rush-suggested] { --rush-suggestion: #8ff4cf; }
+.rush-pad [data-rush-action="jump"][data-rush-suggested] { --rush-suggestion: #ffd36b; }
+.rush-pad [data-rush-action="slide"][data-rush-suggested] { --rush-suggestion: #ffa9c6; }
+
+.rush-pad [data-rush-suggested="soon"]:enabled {
+  border-color: var(--rush-suggestion);
+  border-style: dashed;
+  box-shadow: inset 0 0 0 1px var(--rush-suggestion);
+}
+
+.rush-pad [data-rush-suggested="now"]:enabled {
+  border-color: var(--rush-suggestion);
+  background: var(--rush-suggestion);
+  color: #0b242d;
+  box-shadow: inset 0 0 0 2px #12303b;
+}
+
+@media (forced-colors: active) {
+  .rush-pad [data-rush-suggested="soon"]:enabled { border-color: Highlight; }
+  .rush-pad [data-rush-suggested="now"]:enabled {
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+}

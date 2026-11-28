@@ -1,5 +1,5 @@
 import { TUNING, createRun, startRun, pauseRun, resumeRun, act, advance, classifyRushSwipe, queueRushSwipe, rushSwipeAction } from './turdrush-core.js?v=fa8a8ce86510b759';
-import { TurdRushRenderer, rushHazardCue, paintRushHazardCue, paintRushHitCue } from './turdrush-renderer.js?v=8ad3326fef195845';
+import { TurdRushRenderer, rushHazardCue, paintRushHazardCue, paintRushHitCue } from './turdrush-renderer.js?v=db06f1a9bfd9090a';
 
 const $ = id => document.getElementById(id);
 const suite = globalThis.Suite;
@@ -37,7 +37,7 @@ function announce(text) { suite?.announce?.(text); }
 function showPanel(id) {
   for (const name of panels) {$(name).hidden = name !== id;}
   $('rush-lesson').hidden = !!id;
-  if (id) {paintRushHazardCue($('rush-hazard-cue'), null);}
+  if (id) {paintRushHazardCue($('rush-hazard-cue'), null, controls);}
 }
 function sound(event) {
   const studio = { jump: 'ta.launch', slide: 'tris.hold', lane: 'tris.move', pick: 'ta.gold', shield: 'ta.power', magnet: 'ta.power', hit: 'ta.break', over: 'ta.death' };
@@ -110,7 +110,7 @@ function hud() {
   if (lesson !== lastLesson) { lastLesson = lesson; $('rush-lesson').textContent = lesson; }
   // Advance cue for the next obstacle in the target lane. Not a live region:
   // it changes every row, so it stays visual and inspectable only.
-  paintRushHazardCue($('rush-hazard-cue'), cue);
+  paintRushHazardCue($('rush-hazard-cue'), cue, controls);
   return cue;
 }
 function consume(events) {
