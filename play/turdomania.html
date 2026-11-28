@@ -193,6 +193,10 @@ body.tm-hint-space .tm-start-hint[hidden] { display:block!important; visibility:
   html[data-mobile-game="turdomania"] header.hud { height:44px; }
 }
 @media(max-width:980px) and (orientation:landscape) {
+  /* The board can reach the left edge. Keep Hub beside the other utilities. */
+  html[data-mobile-game="turdomania"] .suite-back-pill {
+    left:auto; right:calc(104px + env(safe-area-inset-right, 0px));
+  }
   html[data-mobile-game="turdomania"] header.hud { height:44px; }
   html[data-mobile-game="turdomania"] header.hud .stat { font-size:11px; line-height:1.1; padding:2px; }
   html[data-mobile-game="turdomania"] header.hud .stat b { font-size:16px; }
