@@ -1148,6 +1148,44 @@ body[data-arcade-game="turdspades"] #trickMeta { font-variant-numeric: tabular-n
   body[data-arcade-game="turdspades"] #trickPile .entry.lead { outline-color: CanvasText; }
   body[data-arcade-game="turdspades"] #trickPile .entry.winning { outline-color: Highlight; }
 }
+
+/* A blue cloth league table with paired seat rails and a brass trick inlay. */
+body.arcade[data-arcade-game="turdspades"] .table.table-arena {
+  background:
+    radial-gradient(ellipse at 49% 49%, #7bafe36b, transparent 64%),
+    repeating-linear-gradient(100deg, #b3dcff14 0 1px, transparent 1px 7px),
+    url("assets/table-art/felt-noise.svg"),
+    linear-gradient(146deg, #253c5a, #132d46 65%, #142031);
+  box-shadow: inset 0 0 0 3px #151f31, inset 0 0 0 5px #9ac0e176,
+    inset 0 0 0 8px #243a57, inset 0 10px 26px #0b182eab, 0 10px 22px #061221ab;
+}
+body.arcade[data-arcade-game="turdspades"] .trick::before {
+  background:
+    radial-gradient(ellipse at 50% 55%, #79a9ca5e, #2a4b6b7d 65%, #122c435e 100%),
+    repeating-linear-gradient(164deg, #bce3ff0f 0 1px, transparent 1px 5px);
+  border-color: #e6cb9aab;
+  box-shadow: inset 0 0 0 3px #16293cb8, inset 0 0 0 5px #e0bc773b, 0 2px 6px #071827aa;
+}
+body.arcade[data-arcade-game="turdspades"] :is(.seat-north, .seat-you) { --partner-glaze: #81ddb4; }
+body.arcade[data-arcade-game="turdspades"] :is(.seat-west, .seat-east) { --partner-glaze: #ffb680; }
+body.arcade[data-arcade-game="turdspades"] .zone:has(> .ts-seat-ring) {
+  background: linear-gradient(157deg, color-mix(in srgb, var(--partner-glaze) 16%, #15283a), #162939 70%);
+  box-shadow: inset 0 2px color-mix(in srgb, var(--partner-glaze) 74%, #253b4e), 0 3px 10px #06122280;
+}
+body.arcade[data-arcade-game="turdspades"] #bidBox {
+  background: linear-gradient(130deg, #324b64, #1c3046 62%, #182a3b);
+  box-shadow: inset 0 0 0 1px #abc5db8c, inset 0 3px #f1cb8d, 0 5px 10px #061322a0;
+}
+body.arcade[data-arcade-game="turdspades"] #trickPile .entry.lead:not(.winning) strong {
+  color: #f2f6ff;
+  background: #294e70;
+}
+body.arcade[data-arcade-game="turdspades"] #trickPile .entry.winning {
+  box-shadow: 0 0 0 4px #f3d89333, 0 5px 13px #071d2dce;
+}
+@media (forced-colors: active) {
+  body.arcade[data-arcade-game="turdspades"] .table.table-arena { background-image: none; }
+}
 </style>
 <link rel="stylesheet" href="stalemate/solo-music-finish.css?v=0c2a6fee40a6d01f">
 </head>

@@ -2826,6 +2826,48 @@ body[data-arcade-game="crapjack"] .table[data-phase="playing"] :is(#hitBtn, #sta
     outline-offset: -2px;
   }
 }
+
+/* Oxblood felt, stamped brass at the betting rack, and a quieter dealer. */
+body.arcade[data-arcade-game="crapjack"] .table {
+  background:
+    radial-gradient(ellipse 80% 93% at 50% 3%, transparent 73%, #e6b36b68 73.5% 74%, transparent 74.5% 79%,
+      #e6b36b32 79.5% 80%, transparent 80.5%),
+    radial-gradient(ellipse at 47% 58%, #b360685e, transparent 69%),
+    url("assets/table-art/felt-noise.svg"),
+    linear-gradient(154deg, #4e2d39, #572936 56%, #321e2c);
+  box-shadow: inset 0 0 0 3px #2d1924, inset 0 0 0 5px #dbaf78a6,
+    inset 0 0 0 8px #613746, inset 0 12px 32px #170e18b0, 0 10px 24px #0c060dbd;
+}
+body.arcade[data-arcade-game="crapjack"] .hand.zone-dealer {
+  background: radial-gradient(ellipse at 50% 45%, #3a2431, #271722 87%);
+  box-shadow: inset 0 1px #d8b18b75, inset 0 6px 17px #1b071148;
+}
+body.arcade[data-arcade-game="crapjack"] :is(#playerHandWrap, #splitHandWrap) {
+  background: radial-gradient(ellipse at 49% 30%, #8a455e3d, transparent 75%),
+    linear-gradient(145deg, #542b40, #42293a 68%, #332432);
+}
+body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] :is(.chip-rack, .mobile-felt-chip-rack) {
+  background:
+    repeating-linear-gradient(137deg, #ffca7e17 0 2px, transparent 2px 8px),
+    linear-gradient(150deg, #56394a, #2d2435);
+  box-shadow: inset 0 0 0 1px #edbd7869, inset 0 3px 9px #1e111cba;
+}
+body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] .bet-circle {
+  background: radial-gradient(circle at 39% 32%, #864b4e, #4b3038 63%, #29202d 87%);
+  box-shadow: inset 0 0 0 2px #f3c57e87, inset 0 0 0 5px #41273a, 0 3px 6px #130916b8;
+}
+body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] .bet-circle.has-bet {
+  box-shadow: inset 0 0 0 2px #ffe0a4, inset 0 0 0 5px #a3715d, 0 2px 8px #e8b6754f;
+}
+body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] .status[data-tone="win"] {
+  background: linear-gradient(110deg, #fff2d8, #e9d3a8);
+}
+body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] .status[data-tone="loss"] {
+  background: linear-gradient(110deg, #f8e3e5, #e5bfc7);
+}
+@media (forced-colors: active) {
+  body.arcade[data-arcade-game="crapjack"] .table { background-image: none; }
+}
 </style>
 <link rel="stylesheet" href="stalemate/solo-music-finish.css?v=0c2a6fee40a6d01f">
 </head>

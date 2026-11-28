@@ -2487,7 +2487,7 @@ function updateSceneFx() {
   if (levelFlash > 0) levelFlash--;
 }
 
-function pushClearCallouts(linesClearedThisTurn, tSpin, perfectClear) {
+function pushClearCallouts(linesClearedThisTurn, tSpin, perfectClear, turnScore) {
   const fx = window.TurdtrisFx;
   if (!fx || !fx.buildClearCallouts) return;
   const callouts = fx.buildClearCallouts({
@@ -2497,12 +2497,21 @@ function pushClearCallouts(linesClearedThisTurn, tSpin, perfectClear) {
     b2b,
     perfect: perfectClear
   }).filter(callout => callout.text !== 'PERFECT CLEAR' && callout.text !== 'TURDTRIS!');
-  let y = BOARD_H * 0.22;
+  const points = ' · +' + turnScore.toLocaleString();
+  if (callouts.length && (tSpin || linesClearedThisTurn === 2 || linesClearedThisTurn === 3)) {
+    callouts[0].text += points;
+  } else {
+    callouts.unshift({
+      text: `${linesClearedThisTurn} LINE${linesClearedThisTurn === 1 ? '' : 'S'}` + points,
+      color: '#b6ffe9'
+    });
+  }
+  const y = BOARD_H * .22;
   for (let i = 0; i < callouts.length && i < 3; i++) {
     floatTexts.push({
       text: callouts[i].text,
       x: BOARD_W / 2,
-      y: y + i * 22,
+      y: y + i * 25,
       life: 48,
       color: callouts[i].color
     });
@@ -2956,7 +2965,6 @@ function lockPiece() {
     const perfectClear = window.TurdtrisPresentation
       ? window.TurdtrisPresentation.isPerfectClear(playfield)
       : playfield.every((r) => r.every((cell) => !cell));
-    pushClearCallouts(linesClearedThisTurn, tSpin, perfectClear);
     if (perfectClear) {
       runStats.perfectClears++;
       takeover = { age: 0, text: 'PERFECT CLEAR' };
@@ -2973,6 +2981,7 @@ function lockPiece() {
       floatTexts.push({ text: `CLUTCH +${clutchBonus}`, x: BOARD_W / 2, y: BOARD_H * 0.38, life: 48, color: '#ffd68f' });
     }
 
+    pushClearCallouts(linesClearedThisTurn, tSpin, perfectClear, turnScore);
     while (levelLines >= levelGoal && level < MAX_LEVEL) {
       levelLines -= levelGoal;
       level++;
@@ -3023,7 +3032,7 @@ function lockPiece() {
     if (tSpin) {
       turnScore = 100 * level;
       statusText = `T-Spin no line +${turnScore}`;
-      floatTexts.push({ text: 'T-SPIN', x: BOARD_W / 2, y: BOARD_H * .3, life: 48, color: '#d6a2ff' });
+      floatTexts.push({ text: `T-SPIN · +${turnScore.toLocaleString()}`, x: BOARD_W / 2, y: BOARD_H * .3, life: 48, color: '#d6a2ff' });
       playSfx('clear');
     } else {
       playSfx('lock');
@@ -3466,14 +3475,19 @@ function drawFloatTexts() {
     const alpha = Math.max(0, f.life / 52);
     context.save();
     context.globalAlpha = alpha;
-    context.font = 'bold 16px Trebuchet MS, system-ui, sans-serif';
+    const badgeWidth = Math.min(BOARD_W - 16, Math.max(88, f.text.length * 9 + 20));
+    context.fillStyle = 'rgba(6,22,29,.94)';
+    context.fillRect(f.x - badgeWidth / 2, f.y - 17, badgeWidth, 23);
+    context.fillStyle = f.color || '#ffe8c4';
+    context.fillRect(f.x - badgeWidth / 2, f.y - 17, 3, 23);
+    context.font = '800 16px Trebuchet MS, system-ui, sans-serif';
     context.textAlign = 'center';
     context.lineJoin = 'round';
     context.lineWidth = 4;
     context.strokeStyle = 'rgba(10,6,4,0.75)';
-    context.strokeText(f.text, f.x, f.y);
+    context.strokeText(f.text, f.x, f.y, badgeWidth - 14);
     context.fillStyle = f.color || '#ffe8c4';
-    context.fillText(f.text, f.x, f.y);
+    context.fillText(f.text, f.x, f.y, badgeWidth - 14);
     context.restore();
     if (!reducedMotion?.matches) f.y -= 0.5;
     if (f.life <= 0) floatTexts.splice(i, 1);
@@ -4284,7 +4298,7 @@ window.turdtrisRuntime = {
 import * as TurdtrisFx from './games/turdtris-fx.js';
 import * as TurdtrisPresentation from './games/turdtris-presentation.js';
 import * as TurdtrisModes from './games/turdtris-modes.js';
-import { createTurdtrisArt, themeForLevel } from './games/turdtris-art.js?v=c40184d0d751bf84';
+import { createTurdtrisArt, themeForLevel } from './games/turdtris-art.js?v=34a2f4e6d191687f';
 import { createTurdtrisAudioPlayer, playTurdtrisSfx } from './games/turdtris-audio.js?v=48556fe58f015741';
 import { shouldUseBoardFocusLayout, boardCanvasCssWidth } from './games/turdtris-layout.js';
 import * as TurdtrisQueue from './games/turdtris-queue.js';

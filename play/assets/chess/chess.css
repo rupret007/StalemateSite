@@ -231,6 +231,76 @@ body.arcade.chess-page select{appearance:none;background-image:url("data:image/s
   html:not(.suite-colorblind) .chess-page :is(.chess-moves li,.capture-review) {border-color:var(--ch-trim)}
 }
 
+/* Ceramic inlay and a dark green enamel board. The board corner trim and
+   square grain are static and leave all input geometry and piece art intact. */
+@media not all and (forced-colors: active) {
+  html:not(.suite-colorblind) body.arcade.chess-page[data-arcade-game="chess"] #board {
+    --board-light: #e8e2cd;
+    --board-dark: #2e6b63;
+    box-shadow: 0 0 0 1px #0b221d, 0 0 0 2px #bb975f, 0 0 0 3px #243d34, 0 2px 0 3px #0a1a16, 0 8px 16px #0009;
+  }
+  html:not(.suite-colorblind) body.arcade.chess-page[data-arcade-game="chess"] #board::after {
+    content: "";
+    position: absolute;
+    inset: -3px;
+    z-index: 11;
+    pointer-events: none;
+    background: linear-gradient(#f7d696,#f7d696) top left / 10px 2px no-repeat,
+      linear-gradient(#f7d696,#f7d696) top right / 10px 2px no-repeat,
+      linear-gradient(#f7d696,#f7d696) bottom left / 10px 2px no-repeat,
+      linear-gradient(#f7d696,#f7d696) bottom right / 10px 2px no-repeat,
+      linear-gradient(#f7d696,#f7d696) top left / 2px 10px no-repeat,
+      linear-gradient(#f7d696,#f7d696) top right / 2px 10px no-repeat,
+      linear-gradient(#f7d696,#f7d696) bottom left / 2px 10px no-repeat,
+      linear-gradient(#f7d696,#f7d696) bottom right / 2px 10px no-repeat;
+  }
+  html:not(.suite-colorblind) body.arcade.chess-page[data-arcade-game="chess"] #board cg-board {
+    background-image:
+      linear-gradient(155deg, #fff1d234, transparent 55%, #00291f26),
+      conic-gradient(from 90deg at 1px 1px, #10251f25 75%, #fff5dd5c 0),
+      repeating-linear-gradient(135deg, transparent 0 8px, #fff8e90b 8px 9px, transparent 9px 13px),
+      conic-gradient(var(--board-dark) 25%, var(--board-light) 0 50%, var(--board-dark) 0 75%, var(--board-light) 0);
+    background-size: 100% 100%, 12.5% 12.5%, 100% 100%, 25% 25%;
+  }
+  html:not(.suite-colorblind) body.arcade.chess-page[data-arcade-game="chess"] #board square.last-from:not(.selected, .check, .hinted) {
+    background: none;
+    box-shadow: none;
+  }
+  html:not(.suite-colorblind) body.arcade.chess-page[data-arcade-game="chess"] #board square.last-from:not(.selected, .check, .hinted)::before {
+    content: "";
+    position: absolute;
+    inset: 6px;
+    border: 2px dashed #fff5d5;
+    filter: drop-shadow(0 0 1px #102f28) drop-shadow(0 0 1px #102f28);
+    border-radius: 2px;
+    outline: none;
+    box-shadow: none;
+    pointer-events: none;
+  }
+  html:not(.suite-colorblind) body.arcade.chess-page[data-arcade-game="chess"] #board square.last-to:not(.selected, .check, .hinted) {
+    background: radial-gradient(ellipse at 50% 77%, #10292272, transparent 60%), #f4c76b40;
+    box-shadow: inset 0 0 0 2px #fff0c0, inset 0 0 0 3px #20382ac7;
+  }
+  html:not(.suite-colorblind) body.arcade.chess-page .chess-table > .player-strip {
+    background: linear-gradient(105deg, #294339, #182720 80%);
+    border-radius: 3px;
+  }
+  html:not(.suite-colorblind) body.arcade.chess-page .chess-table > .player-strip[data-turn] {
+    color: #fff4d4;
+    background: linear-gradient(105deg, #3f6048, #20362c 85%);
+    box-shadow: inset 3px 0 #efca84, inset 0 1px #f2dba852;
+  }
+  html:not(.suite-colorblind) .chess-page #promotion {
+    border-color: #d6b57d;
+    background: radial-gradient(ellipse at 20% 0%, #39594c, transparent 78%), #1a2c26;
+  }
+  html:not(.suite-colorblind) .promotion-choices button {
+    background: linear-gradient(155deg, #48685a, #263d32);
+    border-color: #a28f68;
+    box-shadow: inset 0 1px #fff2c538;
+  }
+}
+
 /* Short portrait screens keep the live actions in view at full tap size. */
 @media (max-width:360px) and (max-height:600px) and (orientation:portrait) {
   .chess-page .chess-header {row-gap:4px;margin-bottom:7px}

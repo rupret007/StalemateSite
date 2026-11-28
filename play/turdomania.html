@@ -51,42 +51,69 @@ main.tm { display: contents; }
 #boardWrap { position: relative; margin: 6px auto; padding: 6px; border-radius: 14px; background: rgba(0,0,0,.35); border: 2px solid var(--panel-border); }
 #board { position: relative; outline: none; border-radius: 8px; width: var(--board-w, 320px); height: var(--board-h, 384px); }
 #board [role="row"] { display: contents; }
+#boardWrap #board {
+  background:
+    linear-gradient(90deg, #c59e7333 1px, transparent 1px) 0 0 / var(--cell) var(--cell),
+    linear-gradient(#c59e7333 1px, transparent 1px) 0 0 / var(--cell) var(--cell),
+    radial-gradient(ellipse at 50% 18%, #353040, #181720 76%);
+}
 #board:focus-visible { box-shadow: 0 0 0 3px var(--accent-2); }
 .tile {
   position: absolute; left: 0; top: 0; width: var(--cell); height: var(--cell);
-  border: 0; padding: 0; border-radius: 22%; cursor: pointer; display: grid; place-items: center;
+  border: 0; padding: 0; border-radius: 18%; cursor: pointer; display: grid; place-items: center;
   font-size: calc(var(--cell) * 0.66); line-height: 1;
   background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.35), transparent 60%), var(--k);
   box-shadow: inset 0 -3px 0 rgba(0,0,0,.25);
-  transition: transform 220ms cubic-bezier(.3,1.3,.5,1), opacity 180ms ease, filter 120ms;
+  transition: transform 220ms cubic-bezier(.3,1.3,.5,1), opacity 180ms ease;
   touch-action: manipulation; user-select: none; -webkit-user-select: none;
 }
+html:not(.suite-colorblind) body[data-arcade-game="turdomania"] #board .tile {
+  background:
+    linear-gradient(var(--tile-veil, transparent), var(--tile-veil, transparent)),
+    radial-gradient(ellipse at 25% 6%, #fff3bf70, transparent 63%),
+    linear-gradient(155deg, var(--tile-face, var(--k)), var(--tile-base, var(--k)));
+}
+#board .tile[data-kind="0"] { --tile-face: #c48758; --tile-base: #6f453e; }
+#board .tile[data-kind="1"] { --tile-face: #eec35f; --tile-base: #a47525; }
+#board .tile[data-kind="2"] { --tile-face: #83c483; --tile-base: #3e886c; }
+#board .tile[data-kind="3"] { --tile-face: #faf0d6; --tile-base: #b6b7c2; }
+#board .tile[data-kind="4"] { --tile-face: #ce8ea9; --tile-base: #9b4f77; }
+#board .tile[data-kind="5"] { --tile-face: #ffc37c; --tile-base: #cc883d; }
 #board .tile.hot {
   --edge: #fff7dd;
-  filter: brightness(1.15) saturate(1.08);
   box-shadow: inset 0 3px var(--edge-top, transparent), inset -3px 0 var(--edge-right, transparent),
-    inset 0 -3px var(--edge-bottom, transparent), inset 3px 0 var(--edge-left, transparent);
+    inset 0 -3px var(--edge-bottom, transparent), inset 3px 0 var(--edge-left, transparent),
+    inset 0 1px #ffffff95, inset 0 -3px #2c16184d;
   z-index: 2;
 }
 .tile[data-group-edges~="top"] { --edge-top: var(--edge); }
 .tile[data-group-edges~="right"] { --edge-right: var(--edge); }
 .tile[data-group-edges~="bottom"] { --edge-bottom: var(--edge); }
 .tile[data-group-edges~="left"] { --edge-left: var(--edge); }
-#board:has(.hot) .tile:not(.hot, .cursor) { filter: brightness(.82); }
+@media not all and (forced-colors: active) {
+  #board:has(.hot) .tile:not(.hot, .cursor) { --tile-veil: #1815225e; }
+}
 .tm-score-note {
-  color: #b9f3d6; border: 1px solid #75a992; border-radius: .3em;
+  color: #d8fff1; background: #1b4039; border: 1px solid #78beaa; border-radius: .32em;
   font-size: .82em; line-height: 1; padding: 0 .23em; font-variant-numeric: tabular-nums; white-space: nowrap;
 }
-.tm-score-note[data-preview] { color: #ffe0a6; border-color: #c89f58; border-style: dashed; }
+.tm-score-note[data-preview] { color: #ffe7ac; background: #502d26; border-color: #d5aa65; border-style: dashed; }
 @media (forced-colors: active) {
   #board .tile.hot:not(.cursor) { outline: 2px dashed Highlight; outline-offset: -3px; }
 }
 .tile.cursor { outline: 3px solid var(--accent-2); outline-offset: -2px; z-index: 3; }
 .tile.popping { opacity: 0; transform: var(--pos) scale(1.6) rotate(25deg) !important; pointer-events: none; }
 .tile.nope { animation: nope 260ms; }
-.tile svg { width:92%; height:92%; pointer-events:none; filter:drop-shadow(0 1px 0 #0005); }
+.tile svg { width:96%; height:96%; pointer-events:none; }
 @keyframes nope { 25% { margin-left: -3px; } 75% { margin-left: 3px; } }
-.float { position: absolute; pointer-events: none; font-weight: 900; color: #fff; text-shadow: 0 2px 0 #000; animation: floatUp 800ms ease-out forwards; z-index: 5; }
+.float {
+  position: absolute; pointer-events: none; z-index: 5; white-space: nowrap;
+  font: 800 clamp(.66rem, calc(var(--cell) * .40), 1.1rem)/1.15 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums; padding: .27em .48em; border-radius: .4em;
+  color: #e2fff4; background: #152e2a; border: 1px solid #8ed7bd;
+  box-shadow: 0 2px #0a1e21, inset 2px 0 #8ed7bd; animation: floatUp 800ms ease-out forwards;
+}
+.float[data-tone="big"] { color: #fff2c5; background: #4a3029; border-color: #e9ba68; box-shadow: 0 2px #21191c, inset 2px 0 #e9ba68; }
 @keyframes floatUp { from { transform: translate(-50%, 0); opacity: 1; } to { transform: translate(-50%, -40px); opacity: 0; } }
 .dock { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 8px; width: 100%; max-width: 640px; }
 .dock button, .dock select, #overlay button {
@@ -406,7 +433,8 @@ function posFor(c, r) { return `translate(${c * cell}px, ${(state.rows - 1 - r) 
 
 function render() {
   syncRows();
-  const live = new Set();
+  const live = new Set(), moved = [];
+  const animate = !reduced();
   state.board.forEach((col, c) => col.forEach((t, r) => {
     if (!t) return;
     live.add(t.id);
@@ -425,32 +453,36 @@ function render() {
       art.appendChild(icon);
       el.appendChild(art);
       el.dataset.kind = String(t.kind);
-      el.style.setProperty('--k', (window.Suite && Suite.turdomaniaKindColor) ? Suite.turdomaniaKindColor(t.kind, kind.color) : kind.color);
       el.dataset.id = t.id;
       tileEls.set(t.id, el);
     }
     el.classList.remove('popping');
-    el.dataset.kind = String(t.kind);
-    el.style.setProperty('--k', (window.Suite && Suite.turdomaniaKindColor) ? Suite.turdomaniaKindColor(t.kind, kind.color) : kind.color);
+    const color = window.Suite?.turdomaniaKindColor?.(t.kind, kind.color) ?? kind.color;
+    if (el.style.getPropertyValue('--k') !== color) el.style.setProperty('--k', color);
     el.dataset.col = c; el.dataset.row = r;
-    const rowEl = rowEls[state.rows - 1 - r];
-    if (el.parentNode !== rowEl) {
-      const from = el.parentNode ? el.style.transform : '';
-      rowEl.appendChild(el);
-      if (from) { // re-parenting drops the transition start; replay it from the old spot
-        el.style.transition = 'none';
-        el.style.transform = from;
-        void el.offsetWidth;
-        el.style.transition = '';
-      }
-    }
-    const pos = posFor(c, r);
+    const rowEl = rowEls[state.rows - 1 - r], pos = posFor(c, r);
+    const oldPosition = el.style.transform;
     el.style.setProperty('--pos', pos);
-    el.style.transform = pos;
+    if (el.parentNode !== rowEl) {
+      rowEl.appendChild(el);
+      if (animate && oldPosition && oldPosition !== pos) {
+        el.style.transition = 'none';
+        moved.push(el);
+      } else el.style.transform = pos;
+    } else el.style.transform = pos;
     el.setAttribute('aria-label', `${kind.name}, column ${c + 1}, row ${r + 1}`);
     el.setAttribute('aria-colindex', c + 1);
   }));
   for (const [id, el] of tileEls) if (!live.has(id)) { el.remove(); tileEls.delete(id); }
+  // After the ARIA rows have changed, flush all old positions once so the
+  // dropped tiles animate from their previous cells.
+  if (moved.length) {
+    void boardEl.offsetWidth;
+    for (const el of moved) {
+      el.style.transition = '';
+      el.style.transform = el.style.getPropertyValue('--pos');
+    }
+  }
   els.score.textContent = state.score;
   showScoreNote();
   const best = Core.readBest(safeStorage)[state.level];
@@ -525,13 +557,15 @@ function paintCursor() {
   }
 }
 
-function floatText(text, c, r) {
+function floatText(text, c, r, big) {
   if (reduced()) return;
   const f = document.createElement('div');
   f.className = 'float';
+  if (big) f.dataset.tone = 'big';
   f.textContent = text;
-  f.style.left = c * cell + cell / 2 + 'px';
-  f.style.top = (state.rows - 1 - r) * cell + 'px';
+  const offset = Math.min(32, state.cols * cell / 2);
+  f.style.left = Math.max(offset, Math.min(state.cols * cell - offset, (c + .5) * cell)) + 'px';
+  f.style.top = Math.max(Math.min(40, state.rows * cell / 2), (state.rows - 1 - r) * cell) + 'px';
   f.setAttribute('aria-hidden', 'true');
   boardEl.appendChild(f);
   setTimeout(() => f.remove(), 850);
@@ -554,7 +588,8 @@ function popAt(c, r) {
   }
   const removedEls = res.removed.map((t) => tileEls.get(t.id)).filter(Boolean);
   removedEls.forEach((el) => el.classList.add('popping'));
-  floatText(res.points ? `+${res.points}` : 'plop', c, r);
+  const gained = res.points + res.bonus;
+  floatText(gained ? `+${gained.toLocaleString()}` : 'Pair', c, r, res.state.cleared || res.removed.length >= 6);
   sfx(res.removed.length >= 6 ? 'ding' : 'blip');
   state = res.state;
   if (state.over) Core.recordBest(safeStorage, state.level, state.score);

@@ -1,5 +1,5 @@
 import './turdanoid-theme.js';
-import './turdanoid-sprites-core.js?v=54bc26b4ad3fc473';
+import './turdanoid-sprites-core.js?v=a5eb03ea41d76b9b';
 
 const api = globalThis.TurdanoidSprites;
 

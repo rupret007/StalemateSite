@@ -259,46 +259,44 @@
     ctx.fill();
     const cupY = y - 3;
     const cupH = h + 7;
-    ctx.fillStyle = '#16040a';
-    roundRect(ctx, x - 1.2, cupY - 1, w + 2.4, cupH + 2.2, cupH / 2 + 1);
+    ctx.fillStyle = '#08171e';
+    roundRect(ctx, x - 1.6, cupY - 1.4, w + 3.2, cupH + 2.8, cupH / 2 + 1);
     ctx.fill();
-    const body = ctx.createLinearGradient(x, cupY, x, cupY + cupH);
-    body.addColorStop(0, '#f4d8cc');
-    body.addColorStop(0.22, '#d15a4a');
-    body.addColorStop(0.58, '#8a2430');
-    body.addColorStop(1, '#2a0c10');
+    const body = ctx.createLinearGradient(0, cupY, 0, cupY + cupH);
+    body.addColorStop(0, '#e3f9f3');
+    body.addColorStop(.16, '#72a9a4');
+    body.addColorStop(.36, '#325f66');
+    body.addColorStop(.68, '#173943');
+    body.addColorStop(1, '#0b212d');
     ctx.fillStyle = body;
     roundRect(ctx, x, cupY, w, cupH, cupH / 2);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255,236,220,.92)';
-    ctx.lineWidth = 1.7;
+    ctx.strokeStyle = '#add9d1';
+    ctx.lineWidth = 1.5;
     roundRect(ctx, x + 1.4, cupY + 1.2, w - 2.8, cupH - 2.4, cupH / 2 - 1);
     ctx.stroke();
-    // The inner lip shows the paddle's material state: plain enamel normally,
-    // a lit band in the active power's colour otherwise. No extra shadow pass.
+    // Exact width and midpoint come from the game paddle. These marks help
+    // judge steep centre returns and shallow edge returns without extra UI.
     const stateRim = p.fire ? (t.coral || '#ff6d5a') : p.gold ? (t.brass || '#e8c56a')
-      : p.laser ? (t.rose || '#d878a8') : p.shield ? (t.aqua || '#5ec8e0') : '';
-    ctx.strokeStyle = stateRim || 'rgba(80,8,16,.45)';
-    ctx.lineWidth = stateRim ? 2.4 : 2.1;
-    roundRect(ctx, x + 3.4, cupY + 3, w - 6.8, cupH - 6, cupH / 2 - 2);
-    ctx.stroke();
-    const cavity = ctx.createRadialGradient(paddle.x - w * 0.12, cupY + cupH * 0.32, 2, paddle.x, cupY + cupH * 0.62, w * 0.46);
-    cavity.addColorStop(0, 'rgba(90,16,22,.1)');
-    cavity.addColorStop(0.5, 'rgba(28,4,8,.55)');
-    cavity.addColorStop(1, 'rgba(8,0,2,.82)');
-    ctx.fillStyle = cavity;
-    roundRect(ctx, x + 6, cupY + 4, w - 12, cupH - 8, cupH / 2 - 3);
+      : p.laser ? (t.rose || '#d878a8') : p.shield ? (t.aqua || '#5ec8e0') : '#d7f5eb';
+    const strikeY = cupY + cupH * .37;
+    ctx.fillStyle = '#0d272e';
+    roundRect(ctx, x + 5, strikeY, w - 10, cupH * .5, 3.6);
     ctx.fill();
-    ctx.fillStyle = '#14060a';
-    roundRect(ctx, x + 1.4, cupY + 2.2, 11, cupH - 4.4, 5);
-    ctx.fill();
-    roundRect(ctx, x + w - 12.4, cupY + 2.2, 11, cupH - 4.4, 5);
-    ctx.fill();
-    ctx.fillStyle = t.brass || '#e8c56a';
+    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = stateRim;
     ctx.beginPath();
-    ctx.arc(x + 6.6, cupY + cupH * 0.5, 1.55, 0, 6.283);
-    ctx.arc(x + w - 6.6, cupY + cupH * 0.5, 1.55, 0, 6.283);
-    ctx.fill();
+    ctx.moveTo(x + 5, strikeY);
+    ctx.lineTo(x + w - 5, strikeY);
+    ctx.stroke();
+    ctx.fillStyle = '#94b8b5';
+    for (const fraction of [.16, .32, .68, .84]) {
+      ctx.fillRect(x + w * fraction - .7, strikeY + 2, 1.4, cupH * .14);
+    }
+    ctx.fillStyle = '#ffdc8e';
+    ctx.fillRect(paddle.x - 1.2, strikeY + 1.5, 2.4, cupH * .27);
+    ctx.fillRect(x + 5, strikeY + 2.5, 3.2, cupH * .29);
+    ctx.fillRect(x + w - 8.2, strikeY + 2.5, 3.2, cupH * .29);
     ctx.fillStyle = t.brassDeep;
     roundRect(ctx, paddle.x - 7, cupY - 7, 14, 9, 3);
     ctx.fill();
@@ -318,12 +316,9 @@
     ctx.fillRect(paddle.x - 4.2, cupY - 8, 8.4, 1.3);
     ctx.fillStyle = 'rgba(255,255,255,.35)';
     ctx.fillRect(paddle.x - 3.4, cupY - 20.4, 3.2, 12);
-    const sheen = ctx.createLinearGradient(x, cupY, x, cupY + cupH * 0.4);
-    sheen.addColorStop(0, 'rgba(255,255,255,.8)');
-    sheen.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = sheen;
-    roundRect(ctx, x + 8, cupY + 1.6, w - 16, cupH * 0.32, cupH * 0.2);
-    ctx.fill();
+    ctx.fillStyle = '#fff9';
+    ctx.fillRect(x + w * .15, cupY + 2, w * .23, 1.6);
+    ctx.fillRect(x + w * .63, cupY + 2, w * .17, 1.6);
     if (p.laser) {
       ctx.fillStyle = t.rose;
       roundRect(ctx, x + 8, y - 7, 6, 8, 2);
@@ -360,10 +355,10 @@
       body.addColorStop(0.7, '#c44820');
       body.addColorStop(1, '#4a140c');
     } else {
-      body.addColorStop(0, '#fff1dc');
-      body.addColorStop(0.3, '#e2b07a');
-      body.addColorStop(0.68, '#8a4e2c');
-      body.addColorStop(1, '#2c140c');
+      body.addColorStop(0, '#fff8e8');
+      body.addColorStop(.38, '#efc76e');
+      body.addColorStop(.72, '#a86727');
+      body.addColorStop(1, '#452923');
     }
     g.fillStyle = body;
     g.beginPath();
@@ -373,15 +368,10 @@
     g.beginPath();
     g.ellipse(48, 62, 24, 14, 0, 0, 6.283);
     g.fill();
-    g.strokeStyle = '#1a0c08';
-    g.lineWidth = 8;
+    g.strokeStyle = '#5c3219';
+    g.lineWidth = 5;
     g.beginPath();
-    g.arc(48, 48, 41, 0, 6.283);
-    g.stroke();
-    g.strokeStyle = '#fff4dc';
-    g.lineWidth = 3.8;
-    g.beginPath();
-    g.arc(48, 48, 37.5, 0, 6.283);
+    g.arc(48, 48, 40, 0, 6.283);
     g.stroke();
     g.fillStyle = 'rgba(255,255,255,.82)';
     g.beginPath();
@@ -396,34 +386,42 @@
   function paintReturnRail(ctx, W, H, paddleY, ball) {
     const rail = Math.min(H - 5, paddleY + 18);
     ctx.save();
-    ctx.fillStyle = '#081713';
-    ctx.fillRect(0, rail - 3, W, 12);
-    ctx.beginPath();
-    ctx.moveTo(0, rail);
-    ctx.lineTo(W, rail);
-    ctx.strokeStyle = '#659280';
-    ctx.lineWidth = 1;
-    ctx.stroke();
+    ctx.fillStyle = '#0a1922e8';
+    ctx.fillRect(0, rail - 4, W, 12);
+    ctx.fillStyle = '#47767a';
+    ctx.fillRect(0, rail, W, 1);
     ctx.beginPath();
     for (let division = 1; division < 8; division++) {
       const x = W * division / 8;
       ctx.moveTo(x, rail + 1);
       ctx.lineTo(x, rail + (division === 4 ? 7 : 4));
     }
+    ctx.strokeStyle = '#66888b';
+    ctx.lineWidth = 1;
     ctx.stroke();
     if (ball && !ball.stuck && ball.vy > 0 && ball.y > H * .55 && ball.y < paddleY) {
-      const x = Math.max(12, Math.min(W - 12, ball.x));
+      const x = Math.max(10, Math.min(W - 10, ball.x));
+      const urgent = paddleY - ball.y < H * .09;
+      const tip = rail - (urgent ? 17 : 13), floor = rail + 5;
+      // The notch follows live ball X. An open marker grows one tooth when
+      // the return is close, with no path prediction, flicker or animation.
+      ctx.lineJoin = 'round';
       ctx.beginPath();
-      ctx.moveTo(x - 10, rail + 4);
-      ctx.lineTo(x - 10, rail - 4);
-      ctx.lineTo(x, rail - 11);
-      ctx.lineTo(x + 10, rail - 4);
-      ctx.lineTo(x + 10, rail + 4);
-      ctx.lineWidth = 5;
-      ctx.strokeStyle = '#071a14';
+      ctx.moveTo(x - 9, floor);
+      ctx.lineTo(x - 9, tip + 8);
+      ctx.lineTo(x, tip);
+      ctx.lineTo(x + 9, tip + 8);
+      ctx.lineTo(x + 9, floor);
+      if (urgent) {
+        ctx.moveTo(x - 4, floor);
+        ctx.lineTo(x, floor - 5);
+        ctx.lineTo(x + 4, floor);
+      }
+      ctx.lineWidth = 5.5;
+      ctx.strokeStyle = '#07141e';
       ctx.stroke();
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = '#d8ffbb';
+      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = urgent ? '#ffda8b' : '#aaf5ec';
       ctx.stroke();
     }
     ctx.restore();
@@ -449,17 +447,15 @@
         ctx.translate(step.x, step.y);
         ctx.rotate(ang);
         const stretch = 1 + Math.min(speed / 3.5, 1.8);
-        const grd = ctx.createRadialGradient(0, 0, 0, 0, 0, drawR * 1.3 * stretch);
-        if (ball.fire > 0) {
-          grd.addColorStop(0, 'rgba(255,200,120,.88)');
-          grd.addColorStop(1, 'rgba(255,80,30,0)');
-        } else {
-          grd.addColorStop(0, 'rgba(232,197,106,.55)');
-          grd.addColorStop(1, 'rgba(122,77,42,0)');
-        }
-        ctx.fillStyle = grd;
+        // Layered strokes retain a visible direction at phone size without
+        // allocating and sampling a gradient for each trail point.
+        ctx.fillStyle = ball.fire > 0 ? '#ff87483b' : '#db985335';
         ctx.beginPath();
-        ctx.ellipse(0, 0, drawR * a * stretch, drawR * a * 0.82, 0, 0, 6.283);
+        ctx.ellipse(0, 0, drawR * a * stretch, drawR * a * .76, 0, 0, 6.283);
+        ctx.fill();
+        ctx.fillStyle = ball.fire > 0 ? '#ffe2a273' : '#f9dba773';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, drawR * a * stretch * .74, drawR * a * .31, 0, 0, 6.283);
         ctx.fill();
         ctx.restore();
       }
@@ -500,15 +496,15 @@
     }
     // A dark outer edge and a light inner edge keep the ball readable on
     // bright bricks and on every dark court, including with the trail off.
-    ctx.strokeStyle = '#1a0c08';
-    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#071624';
+    ctx.lineWidth = 2.8;
     ctx.beginPath();
-    ctx.arc(x, y, drawR + 0.9, 0, 6.283);
+    ctx.arc(x, y, drawR + .55, 0, 6.283);
     ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,246,230,.96)';
-    ctx.lineWidth = 1.7;
+    ctx.strokeStyle = ball.fire > 0 ? '#ffe1a4' : '#fff3d9';
+    ctx.lineWidth = 1.75;
     ctx.beginPath();
-    ctx.arc(x, y, drawR - 0.7, 0, 6.283);
+    ctx.arc(x, y, drawR - .65, 0, 6.283);
     ctx.stroke();
     ctx.fillStyle = 'rgba(255,255,255,.78)';
     ctx.beginPath();

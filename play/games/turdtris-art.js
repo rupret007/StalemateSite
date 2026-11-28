@@ -155,32 +155,28 @@ function drawFace(ctx, name) {
   ctx.restore();
 }
 
-// A small value mark in the upper panel. It stays off the foot and the ring,
-// so locked, active and ghost still separate by structure at 8 CSS pixels.
+// The stamped shape stays recognizable when neighboring tiles have similar
+// colors. These marks are rasterized once into the warmed tile atlas.
+const INLAYS = Object.freeze({
+  I: ['1111'], J: ['100', '111'], L: ['001', '111'], O: ['11', '11'],
+  S: ['011', '110'], Z: ['110', '011'], T: ['010', '111']
+});
+
 function paintMaterialMark(ctx, name) {
-  ctx.save();
-  ctx.globalAlpha = 0.42;
-  ctx.fillStyle = '#1a100c';
-  ctx.strokeStyle = '#fff8ee';
-  ctx.lineWidth = 1.6;
-  ctx.lineCap = 'round';
-  if (name === 'I') {
-    ctx.fillRect(30, 15, 3, 16);
-  } else if (name === 'O') {
-    ctx.beginPath(); ctx.arc(32, 24, 5.5, 0, TAU); ctx.stroke();
-  } else if (name === 'T') {
-    ctx.fillRect(22, 15, 20, 2.6);
-    ctx.fillRect(30.5, 15, 3, 10);
-  } else if (name === 'J') {
-    ctx.fillRect(20, 15, 4, 12);
-  } else if (name === 'L') {
-    ctx.fillRect(40, 15, 4, 12);
-  } else if (name === 'S' || name === 'Z') {
-    ctx.beginPath();
-    ctx.moveTo(22, 16); ctx.lineTo(42, 16); ctx.lineTo(42, 21); ctx.lineTo(22, 27); ctx.lineTo(22, 22);
-    ctx.closePath(); ctx.fill();
+  const rows = INLAYS[name];
+  const size = 5, gap = 1;
+  const left = (64 - rows[0].length * (size + gap) + gap) / 2;
+  const top = rows.length === 1 ? 19 : 16;
+  for (const [row, line] of rows.entries()) {
+    for (const [column, solid] of [...line].entries()) {
+      if (solid !== '1') continue;
+      const x = left + column * (size + gap), y = top + row * (size + gap);
+      ctx.fillStyle = '#1a211d';
+      ctx.fillRect(x, y, size, size);
+      ctx.fillStyle = 'rgba(248,255,243,0.68)';
+      ctx.fillRect(x + 1, y + 1, size - 2, 1.5);
+    }
   }
-  ctx.restore();
 }
 
 // Three cached variants tell piece states apart by structure, not hue, so
@@ -210,23 +206,26 @@ function paintSprite(ctx, name, variant) {
     return;
   }
   const active = variant === 'active';
-  ctx.fillStyle = '#140e0c';
+  ctx.fillStyle = '#0c1117';
   roundPath(ctx, 1, 2, 62, 62, 12); ctx.fill();
   const body = ctx.createLinearGradient(6, 4, 40, 60);
-  body.addColorStop(0, shade(color, active ? 28 : 12));
-  body.addColorStop(0.58, color);
-  body.addColorStop(1, shade(color, -68));
+  body.addColorStop(0, shade(color, active ? 46 : 28));
+  body.addColorStop(0.48, color);
+  body.addColorStop(1, shade(color, -73));
   ctx.fillStyle = body;
   roundPath(ctx, 3, 2, 58, 58, 11); ctx.fill();
-  // One flat enamel panel. The old glass blob is gone; value does the work.
-  const panel = ctx.createLinearGradient(10, 10, 10, 48);
-  panel.addColorStop(0, 'rgba(255,248,236,0.3)');
-  panel.addColorStop(0.2, 'rgba(255,248,236,0.04)');
-  panel.addColorStop(1, 'rgba(20,10,8,0.16)');
+  // A pressed enamel face with an upper shoulder and a darker base.
+  const panel = ctx.createLinearGradient(11, 11, 53, 48);
+  panel.addColorStop(0, 'rgba(255,254,236,0.54)');
+  panel.addColorStop(0.48, 'rgba(255,248,236,0.08)');
+  panel.addColorStop(1, 'rgba(4,12,17,0.27)');
   ctx.fillStyle = panel;
   roundPath(ctx, 11, 11, 42, 36, 7); ctx.fill();
-  ctx.fillStyle = 'rgba(255,248,236,0.62)';
-  ctx.fillRect(14, 13, 26, 3);
+  ctx.strokeStyle = 'rgba(255,252,240,0.50)';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(12, 26); ctx.lineTo(12, 13); ctx.lineTo(51, 13); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,252,240,0.57)';
+  ctx.fillRect(16, 9, 29, 2);
   ctx.strokeStyle = '#1a100c';
   ctx.lineWidth = active ? 4 : 5;
   roundPath(ctx, 3, 2, 58, 58, 11); ctx.stroke();
@@ -559,6 +558,15 @@ export function createTurdtrisArt(canvasFactory = () => document.createElement('
   function drawTile(ctx, x, y, size, colorOrName, alpha = 1, opts = EMPTY_OPTIONS) {
     if (!ctx || size < 2 || alpha <= 0) { return; }
     const name = resolvePiece(colorOrName);
+    const active = opts.active || opts.spawnProgress !== undefined;
+    const sourceX = active ? SPRITE_SIZE : 0;
+    // Settled cells dominate a tall stack. They need one cached blit without
+    // changing canvas state; retain the original paths for every live effect.
+    if (alpha === 1 && !opts.ghost && !(opts.flash > 0)
+        && (opts.spawnProgress ?? 1) === 1 && (opts.lockProgress ?? 1) === 1) {
+      ctx.drawImage(sprites[name], sourceX, 0, SPRITE_SIZE, SPRITE_SIZE, x, y, size, size);
+      return;
+    }
     const moving = !motionIsReduced(opts.reducedMotion);
     const envelope = opts.spawnProgress !== undefined
       ? writeEffectEnvelope('spawn', opts.spawnProgress, opts.reducedMotion, tileEnvelope)
@@ -569,8 +577,6 @@ export function createTurdtrisArt(canvasFactory = () => document.createElement('
     if (opts.ghost) {
       ctx.drawImage(ghosts[name], -size / 2, -size / 2, size, size);
     } else {
-      const active = opts.active || opts.spawnProgress !== undefined;
-      const sourceX = active ? SPRITE_SIZE : 0;
       ctx.drawImage(sprites[name], sourceX, 0, SPRITE_SIZE, SPRITE_SIZE, -size / 2, -size / 2, size, size);
     }
     if (opts.ghost && moving) {
@@ -641,10 +647,15 @@ export function createTurdtrisArt(canvasFactory = () => document.createElement('
     const center = width / 2, centerY = rowY + size * 0.55;
     ctx.save();
     if (moving) {
-      ctx.globalAlpha = Math.sin(p * Math.PI) * 0.55; ctx.strokeStyle = '#b4fff1'; ctx.lineWidth = 1.5;
-      for (let ring = 0; ring < 3; ring++) {
-        ctx.beginPath(); ctx.ellipse(center, centerY, Math.max(2, (1 - p) * width * 0.44 - ring * 10), 3 + ring * 4, p * Math.PI, 0, TAU); ctx.stroke();
-      }
+      const spread = Math.max(0, width * (1 - p));
+      const left = center - spread / 2;
+      ctx.globalAlpha = Math.sin(p * Math.PI) * 0.78;
+      ctx.fillStyle = '#389f9c';
+      ctx.fillRect(left, centerY - size * .34, spread, size * .68);
+      ctx.fillStyle = '#effff5';
+      const edge = Math.max(1, size * .055);
+      ctx.fillRect(left, centerY - size * .36, spread, edge);
+      ctx.fillRect(left, centerY + size * .32, spread, edge);
     }
     ctx.globalAlpha = 1;
     for (let col = 0; col < Math.min(10, colors.length); col++) {

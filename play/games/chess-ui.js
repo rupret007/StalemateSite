@@ -181,12 +181,16 @@ function renderBoard() {
   if (active) { focusBoard(active); }
   const topColor = game.flipped ? 'w' : 'b';
   const label = color => game.mode === 'local' ? `${colorName(color)} pieces` : color === game.side ? `You · ${colorName(color)}` : `Computer<span class="player-level"> · ${LEVELS[game.level].label}</span> · ${colorName(color)}`;
+  const bottomColor = topColor === 'w' ? 'b' : 'w';
   $('top-player').innerHTML = label(topColor);
-  $('bottom-player').innerHTML = label(topColor === 'w' ? 'b' : 'w');
+  $('bottom-player').innerHTML = label(bottomColor);
   $('top-player').dataset.color = topColor;
-  $('bottom-player').dataset.color = topColor === 'w' ? 'b' : 'w';
+  $('bottom-player').dataset.color = bottomColor;
+  const turn = !game.result && livePosition() ? game.chess.turn() : null;
+  $('top-player').parentElement.toggleAttribute('data-turn', turn === topColor);
+  $('bottom-player').parentElement.toggleAttribute('data-turn', turn === bottomColor);
   const until = reviewing ?? history.length;
-  for (const [id, color] of [['top-captured', topColor], ['bottom-captured', topColor === 'w' ? 'b' : 'w']]) {
+  for (const [id, color] of [['top-captured', topColor], ['bottom-captured', bottomColor]]) {
     const captured = history.slice(0, until).filter(move => move.color === color && move.captured).map(move => pieceName(move.captured));
     // Compact, explicit text remains readable and works without a glyph font.
     const counts = ['q', 'r', 'b', 'n', 'p'].map(type => {

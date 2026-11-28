@@ -2445,6 +2445,57 @@ body[data-arcade-game="turdrummy"] #playerHand .card[data-drawn] .card-suit::aft
     outline-offset: -2px;
   }
 }
+
+/* Jade cloth meets a dark rail. The two wells are identifiable at a glance. */
+body.arcade[data-arcade-game="turdrummy"] .table {
+  background:
+    radial-gradient(ellipse at 51% 42%, #65c6ac5c, transparent 61%),
+    repeating-linear-gradient(132deg, #c7fff009 0 1px, transparent 1px 5px),
+    url("assets/table-art/felt-noise.svg"),
+    linear-gradient(165deg, #24534e, #123b37 57%, #132a28);
+  box-shadow:
+    inset 0 0 0 2px #13302c, inset 0 0 0 4px #99d9c17d,
+    inset 0 0 0 7px #255b4d, inset 0 16px 26px #071d1cbc, 0 9px 21px #041413ba;
+}
+body.arcade[data-arcade-game="turdrummy"] .zone--center {
+  background: radial-gradient(ellipse at 50% 55%, #52ac923d, #0d3837af 72%),
+    linear-gradient(145deg, #28605b, #163f3e);
+}
+body.arcade[data-arcade-game="turdrummy"] .zone--hand {
+  background: linear-gradient(156deg, #345c4c, #1c3b34 88%);
+}
+body.arcade[data-arcade-game="turdrummy"] .table-stage #stockWell {
+  background:
+    repeating-linear-gradient(135deg, #a1cfb816 0 1px, transparent 1px 7px),
+    linear-gradient(158deg, #294a41, #122b28);
+}
+body.arcade[data-arcade-game="turdrummy"] .table-stage #discardWell {
+  background:
+    radial-gradient(ellipse at 50% 76%, #bc9d6870 0 27%, transparent 74%),
+    linear-gradient(154deg, #534a37, #2d3430);
+}
+body.arcade[data-arcade-game="turdrummy"] .table-stage #stockWell h2 {
+  color: #1b382c;
+  background: linear-gradient(180deg, #d2ead4, #abd0b7);
+}
+body.arcade[data-arcade-game="turdrummy"] .table-stage #discardWell h2 {
+  color: #492d20;
+  background: linear-gradient(180deg, #fff1d5, #ddbf93);
+}
+body.arcade[data-arcade-game="turdrummy"] .table-stage[data-action="draw"] #stockWell {
+  box-shadow: inset 0 0 0 2px #b1edd1, inset 0 2px 10px #0427209c, 0 4px 10px #051d1885;
+}
+body.arcade[data-arcade-game="turdrummy"] .table-stage[data-action="discard"] #discardWell {
+  background: repeating-linear-gradient(135deg, #ffdf9b15 0 2px, transparent 2px 9px),
+    radial-gradient(ellipse, #a67b4770, #302e28 83%);
+}
+body.arcade[data-arcade-game="turdrummy"] #playerHand .hand-group--deadwood {
+  --deadwood-ridge: #f9d7ab6b;
+  box-shadow: inset 0 -1px var(--deadwood-ridge);
+}
+@media (forced-colors: active) {
+  body.arcade[data-arcade-game="turdrummy"] .table { background-image: none; }
+}
 </style>
 <link rel="stylesheet" href="stalemate/solo-music-finish.css?v=0c2a6fee40a6d01f">
 </head>

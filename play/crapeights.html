@@ -698,6 +698,64 @@ body[data-arcade-game="crapeights"] .turn-banner[data-action="waiting"] #turnHin
     border-inline-start-color: Highlight;
   }
 }
+
+/* Night-blue enamel, cut glass at the discard, and a separate place to draw. */
+body.arcade[data-arcade-game="crapeights"] #playTable {
+  background:
+    radial-gradient(ellipse at 53% 39%, #9e80e95c, transparent 64%),
+    repeating-linear-gradient(114deg, #8fb6ff12 0 1px, transparent 1px 23px),
+    repeating-linear-gradient(66deg, #daafff0e 0 1px, transparent 1px 23px),
+    url("assets/table-art/felt-noise.svg"),
+    linear-gradient(155deg, #282756, #352754 60%, #19162a);
+  box-shadow:
+    inset 0 0 0 2px #171522, inset 0 0 0 4px #aaa7ea62,
+    inset 0 0 0 7px #252244, inset 0 0 27px #101026a0, 0 10px 24px #0809179c;
+}
+body.arcade[data-arcade-game="crapeights"] .opp-card:not(.active) {
+  background: linear-gradient(130deg, #514879, #2b2944);
+  box-shadow: inset 0 1px #d6c5ff22, 0 2px 5px #0807195e;
+}
+body.arcade[data-arcade-game="crapeights"] .opp-card.active {
+  background: linear-gradient(120deg, #775b8f, #342950);
+  box-shadow: inset 0 0 0 1px #f3ddaaad, 0 2px 6px #08071988;
+}
+body.arcade[data-arcade-game="crapeights"] .hand-wrap {
+  background: linear-gradient(172deg, #363157, #211d34);
+}
+body.arcade[data-arcade-game="crapeights"] #playTable .draw-stack {
+  background: repeating-linear-gradient(145deg, #91c8d122 0 2px, transparent 2px 6px), #252a46;
+}
+body.arcade[data-arcade-game="crapeights"] #playTable .discard-stack {
+  background: radial-gradient(ellipse, #c4a7f966 35%, #392851 96%);
+  --discard-trim: #cfb9ef;
+}
+body.arcade[data-arcade-game="crapeights"] .discard-stack:has([data-suit="H"], [data-suit="D"]) {
+  --discard-trim: #ffd0dc;
+}
+body.arcade[data-arcade-game="crapeights"] .discard-stack .suit-seal {
+  box-shadow: 0 0 0 2px var(--discard-trim), 0 5px 10px #0a071cee;
+}
+body.arcade[data-arcade-game="crapeights"] #playTable[data-table-mode="match"] .discard-stack {
+  box-shadow: 0 0 0 8px #6852868c, 0 0 20px 6px #d5b0fb46;
+}
+body.arcade[data-arcade-game="crapeights"] #playTable[data-table-mode="draw"] .draw-stack {
+  box-shadow: 0 0 0 8px #395b656e, 0 0 18px 6px #b1f4da4f;
+}
+body.arcade[data-arcade-game="crapeights"] #playTable .discard-stack:has(#discardCard[data-badge="Draw 2"]) {
+  background: radial-gradient(ellipse, #d7826d73 22%, #513055 98%);
+}
+body.arcade[data-arcade-game="crapeights"] #discardMeta {
+  color: #fff3df;
+  background: linear-gradient(135deg, #4b335f, #2c203f);
+}
+body.arcade[data-arcade-game="crapeights"] #discardMeta[data-wild] {
+  color: #281542;
+  background: linear-gradient(135deg, #fff0ff, #d7aaff);
+}
+@media (forced-colors: active) {
+  body.arcade[data-arcade-game="crapeights"] #playTable { background-image: none; }
+  body.arcade[data-arcade-game="crapeights"] .discard-stack .suit-seal { box-shadow: none; }
+}
 </style>
 <link rel="stylesheet" href="stalemate/solo-music-finish.css?v=0c2a6fee40a6d01f">
 </head>

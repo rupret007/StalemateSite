@@ -4,6 +4,7 @@ import * as THREE from '../assets/vendor/three/three.module.js?v=ec93c99b7463aa7
 // these pooled models only present its state.
 const COLORS = { mint: 0x72f4c3, teal: 0x188f89, navy: 0x123e4b, gold: 0xffd36b,
   pink: 0xff689d, orange: 0xff9957, paper: 0xfff5da, ink: 0x16303a, brown: 0x98512d };
+const TUNNEL_FOG = 0x567083;
 const materials = new Map();
 // Shared finishes keep every existing colour on its current material key.
 // Brass hardware catches the key light; stone and ink stay matte.
@@ -70,16 +71,23 @@ function makeLaneSignal(document, action) {
   art.height = 192;
   const ctx = art.getContext('2d');
   const fade = ctx.createLinearGradient(0, 0, 0, art.height);
-  fade.addColorStop(0, '#ffffff72');
-  fade.addColorStop(0.7, '#ffffff38');
-  fade.addColorStop(1, '#ffffff0c');
+  fade.addColorStop(0, '#fff9');
+  fade.addColorStop(0.65, '#fff4');
+  fade.addColorStop(1, '#fff0');
   ctx.fillStyle = fade;
   ctx.fillRect(0, 0, art.width, art.height);
-  ctx.fillStyle = '#ffffffc0';
-  ctx.fillRect(0, 0, 3, 167);
-  ctx.fillRect(93, 0, 3, 167);
-  ctx.fillRect(0, 0, art.width, 5);
-  for (const y of [32, 84, 136]) drawRushActionIcon(ctx, action, 48, y, 35, '#fff');
+  // A black keyline works on bright floor seams and a light centre still
+  // reads without tint. Keep the same texture dimensions and one plane.
+  for (const [color, inset, width] of [['#07121a', 1, 10], ['#fffe', 3, 4]]) {
+    ctx.fillStyle = color;
+    ctx.fillRect(inset, 0, width, 156);
+    ctx.fillRect(art.width - inset - width, 0, width, 156);
+    ctx.fillRect(inset, 0, art.width - 2 * inset, width);
+  }
+  for (const y of [34, 86, 138]) {
+    drawRushActionIcon(ctx, action, 48, y, 45, '#081422');
+    drawRushActionIcon(ctx, action, 48, y, 35, '#fff');
+  }
   const texture = new THREE.CanvasTexture(art);
   texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
@@ -165,7 +173,12 @@ function sign(parent, text, x, y, z, width, color, background, icon) {
 }
 function floorTexture() {
   const canvas = document.createElement('canvas'); canvas.width = 256; canvas.height = 256;
-  const ctx = canvas.getContext('2d'); ctx.fillStyle = '#0e1218'; ctx.fillRect(0, 0, 256, 256);
+  const ctx = canvas.getContext('2d'); ctx.fillStyle = '#0b1520'; ctx.fillRect(0, 0, 256, 256);
+  const tread = ctx.createLinearGradient(66, 0, 190, 0);
+  tread.addColorStop(0, '#223139');
+  tread.addColorStop(.46, '#354853');
+  tread.addColorStop(.76, '#2b3d47');
+  tread.addColorStop(1, '#202f39');
   // One horizontal repeat is exactly one 2.4-unit lane (see repeat/offset
   // below), so the texture's side edges are the lane seams. A dark gutter with
   // a brass lip lands under each dash line and at both outer lane edges. The
@@ -176,9 +189,9 @@ function floorTexture() {
   ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(15, 0, 2, 256); ctx.fillRect(239, 0, 2, 256);
   for (let y = 0; y < 4; y++) {
     const py = y * 64;
-    ctx.fillStyle = '#20262e'; ctx.fillRect(17, py + 3, 46, 58); ctx.fillRect(193, py + 3, 46, 58);
-    ctx.fillStyle = '#3e464e'; ctx.fillRect(66, py + 3, 124, 58);
-    ctx.fillStyle = 'rgba(232,214,180,.1)'; ctx.fillRect(108, py + 5, 40, 54);
+    ctx.fillStyle = '#15232b'; ctx.fillRect(17, py + 3, 46, 58); ctx.fillRect(193, py + 3, 46, 58);
+    ctx.fillStyle = tread; ctx.fillRect(66, py + 3, 124, 58);
+    ctx.fillStyle = '#75a6b41d'; ctx.fillRect(106, py + 5, 42, 54);
     ctx.fillStyle = 'rgba(8,10,14,.6)'; ctx.fillRect(63, py + 3, 3, 58); ctx.fillRect(190, py + 3, 3, 58);
     ctx.fillStyle = 'rgba(255,236,210,.18)'; ctx.fillRect(17, py + 2, 222, 2);
     ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(17, py + 59, 222, 3);
@@ -204,8 +217,8 @@ function vaultTexture() {
   const ctx = canvas.getContext('2d');
   // U runs springing, crown, springing. Wide voussoirs and the soot crown read
   // at the vanishing point; courses and rivets read on the arch overhead.
-  ctx.fillStyle = '#1a1612'; ctx.fillRect(0, 0, 256, 128);
-  for (const [x, w, color] of [[0, 32, '#3a3228'], [32, 28, '#2a241c'], [60, 40, '#4a4036'], [100, 22, '#241e18'], [122, 12, '#100e0c'], [134, 22, '#241e18'], [156, 40, '#4a4036'], [196, 28, '#2a241c'], [224, 32, '#3a3228']]) {
+  ctx.fillStyle = '#121b24'; ctx.fillRect(0, 0, 256, 128);
+  for (const [x, w, color] of [[0, 32, '#293940'], [32, 28, '#222e35'], [60, 40, '#344452'], [100, 22, '#1d2833'], [122, 12, '#111923'], [134, 22, '#1d2833'], [156, 40, '#344452'], [196, 28, '#222e35'], [224, 32, '#293940']]) {
     ctx.fillStyle = color; ctx.fillRect(x, 0, w, 128);
     ctx.fillStyle = 'rgba(255,228,190,.08)'; ctx.fillRect(x, 0, 2, 128);
     ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.fillRect(x + w - 3, 0, 3, 128);
@@ -223,12 +236,21 @@ function vaultTexture() {
     ctx.fillStyle = '#e7c27a'; ctx.fillRect(x, 18, 3, 2); ctx.fillRect(x, 112, 3, 2);
   }
   for (const x of [48, 208]) {
-    ctx.fillStyle = 'rgba(255,210,140,.1)'; ctx.fillRect(x - 18, 22, 36, 86);
-    ctx.fillStyle = '#1a120c'; ctx.fillRect(x - 7, 34, 14, 52);
-    ctx.fillStyle = '#c47a3a'; ctx.fillRect(x - 3, 40, 6, 40);
-    ctx.fillStyle = '#ffe6b0'; ctx.fillRect(x - 1, 44, 2, 28);
-    ctx.fillStyle = '#3a2a1c'; ctx.fillRect(x - 9, 32, 18, 3); ctx.fillRect(x - 9, 84, 18, 3);
+    ctx.save();
+    ctx.translate(x - 48, 0);
+    const light = ctx.createRadialGradient(48, 60, 3, 48, 60, 39);
+    light.addColorStop(0, '#f6b35847');
+    light.addColorStop(1, '#f6b35800');
+    ctx.fillStyle = light; ctx.fillRect(9, 20, 78, 80);
+    ctx.fillStyle = '#111b22'; ctx.fillRect(41, 34, 14, 52);
+    ctx.fillStyle = '#c47a3a'; ctx.fillRect(45, 40, 6, 40);
+    ctx.fillStyle = '#fff1c6'; ctx.fillRect(47, 44, 2, 28);
+    ctx.fillStyle = '#4c3828'; ctx.fillRect(39, 32, 18, 3); ctx.fillRect(39, 84, 18, 3);
+    ctx.restore();
   }
+  // Thin service conduit provides a cool leading line without new meshes.
+  ctx.fillStyle = '#0d1921'; ctx.fillRect(119, 0, 18, 128);
+  ctx.fillStyle = '#6bb3b47a'; ctx.fillRect(123, 0, 2, 128); ctx.fillRect(131, 0, 2, 128);
   const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapT = THREE.RepeatWrapping; texture.repeat.set(1, 12); return texture;
 }
@@ -324,14 +346,14 @@ function hazard(kind) {
     box(group, COLORS.ink, 0, 1.19, 0, 1.48, 2.34, 0.9);
     box(group, COLORS.gold, 0, 2.4, 0, 1.86, 0.14, 1.0, litBrass);
     box(group, COLORS.gold, 0, 0.08, 0, 1.86, 0.12, 1.0, litBrass);
-    box(group, 0x7a2f55, 0, 1.22, 0.47, 1.32, 2.16, 0.08);
+    box(group, 0x47344c, 0, 1.22, 0.47, 1.32, 2.16, 0.08);
     for (const y of [0.69, 1.63]) {
       // Bright surrounds make two big rings the speaker's unmistakable mark.
-      const rim = cylinder(group, 0xee7f9d, 0, y, 0.55, 0.62, 0.1, {
+      const rim = cylinder(group, 0xee7f9d, 0, y, 0.55, 0.66, 0.1, {
         emissive: 0x5a1830, emissiveIntensity: 0.72,
       });
       rim.rotation.x = Math.PI / 2;
-      const cone = cylinder(group, 0x2a2233, 0, y, 0.6, 0.44, 0.08);
+      const cone = cylinder(group, 0x2a2233, 0, y, 0.62, 0.4, 0.08);
       cone.rotation.x = Math.PI / 2;
       ball(group, 0x161e2d, 0, y, 0.67, 0.16, 0.16, 0.06);
     }
@@ -339,17 +361,17 @@ function hazard(kind) {
     box(group, COLORS.gold, 0, 2.24, 0.535, 1.2, 0.06, 0.04, litBrass);
     sign(group, 'DODGE', 0, 2.72, 0.12, 2.04, '#85f1ce', '#112f2d', 'dodge');
   } else if (kind === 'crate') {
-    box(group, 0xd4743c, 0, 0.43, 0, 1.6, 0.8, 1.05, { emissive: 0x5a2008, emissiveIntensity: 0.4 });
+    box(group, 0xd48643, 0, 0.43, 0, 1.66, 0.8, 1.05, { emissive: 0x683506, emissiveIntensity: 0.5 });
     // Dark hardwood frame: corner posts and rails outline a squat box.
     for (const x of [-0.76, 0.76]) {box(group, 0x3b2414, x, 0.43, 0.5, 0.12, 0.84, 0.1);}
     for (const y of [0.08, 0.76]) {box(group, 0x3b2414, 0, y, 0.5, 1.6, 0.1, 0.1);}
     for (const x of [-0.76, 0.76]) {box(group, 0x3b2414, x, 0.43, -0.5, 0.12, 0.84, 0.1);}
-    box(group, 0xf6b961, 0, 0.83, 0, 1.69, 0.1, 1.12);
+    box(group, 0xf6b961, 0, 0.83, 0, 1.8, 0.13, 1.12, litBrass);
     for (let i = 0; i < 3; i++) {
       const roll = cylinder(group, COLORS.paper, (i - 1) * 0.44, 0.98, 0, 0.23, 0.28);
       cylinder(group, 0x9e7454, roll.position.x, 1.17, 0, 0.08, 0.012);
     }
-    sign(group, 'JUMP', 0, 0.43, 0.572, 1.5, '#ffd36b', '#3b2414', 'jump');
+    sign(group, 'JUMP', 0, 0.43, 0.572, 1.56, '#ffe091', '#2c2117', 'jump');
   } else if (kind === 'beam') {
     for (const x of [-0.88, 0.88]) {
       cylinder(group, 0x6d6254, x, 1.0, 0, 0.13, 2);
@@ -360,7 +382,7 @@ function hazard(kind) {
     const pipe = cylinder(group, 0xefb750, 0, 1.53, 0, 0.25, 1.95, litBrass); pipe.rotation.z = Math.PI / 2;
     // Dense hazard banding: a striped bar with open floor beneath it.
     for (const x of [-0.56, -0.28, 0, 0.28, 0.56]) { const ring = cylinder(group, COLORS.ink, x, 1.53, 0, 0.31, 0.13); ring.rotation.z = Math.PI / 2; }
-    sign(group, 'SLIDE', 0, 1.96, 0.12, 1.9, '#ff9dc1', '#35192b', 'slide');
+    sign(group, 'SLIDE', 0, 1.96, 0.12, 2.02, '#ffb7d2', '#35192b', 'slide');
   } else if (kind === 'pick') {
     const shape = new THREE.Shape(); shape.moveTo(0, -0.36);
     shape.bezierCurveTo(-0.1, -0.31, -0.42, 0.12, -0.36, 0.31);
@@ -385,13 +407,13 @@ export class TurdRushRenderer {
     const context = canvas.getContext('webgl2', { alpha: false, antialias: true, powerPreference: 'high-performance' });
     if (!context) {throw new Error('WebGL 2 is unavailable');}
     this.renderer = new THREE.WebGLRenderer({ canvas, context, alpha: false, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace; this.renderer.setClearColor(0x7f8c9e);
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace; this.renderer.setClearColor(TUNNEL_FOG);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.25;
-    this.scene = new THREE.Scene(); this.scene.background = new THREE.Color(0x7f8c9e); this.scene.fog = new THREE.Fog(0x7f8c9e, 35, 112);
+    this.scene = new THREE.Scene(); this.scene.background = new THREE.Color(TUNNEL_FOG); this.scene.fog = new THREE.Fog(TUNNEL_FOG, 29, 105);
     this.camera = new THREE.PerspectiveCamera(58, 1, 0.1, 140);
     this.scene.add(new THREE.HemisphereLight(0xffe6c4, 0x1c2430, 2.4));
     const sun = new THREE.DirectionalLight(0xfff0d4, 2.8); sun.position.set(-8, 14, 8); this.scene.add(sun);
-    const rim = new THREE.DirectionalLight(0xb7c6dc, 1.5); rim.position.set(8, 5, -16); this.scene.add(rim);
+    const rim = new THREE.DirectionalLight(0x92d6df, 1.45); rim.position.set(8, 5, -16); this.scene.add(rim);
     this.floorMap = floorTexture(); this.checkerMap = checkerTexture();
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(9.8, 170), new THREE.MeshStandardMaterial({ map: this.floorMap, roughness: 0.76, metalness: 0.08 }));
     this.floorMaterial = floor.material;
@@ -423,7 +445,7 @@ export class TurdRushRenderer {
     for (let i = 0; i < 10; i++) {
       const group = new THREE.Group(); this.sceneryRoot.add(group); group.position.z = 12 - i * 16; this.scenery.push(group);
       for (const side of [-1, 1]) {
-        box(group, i % 2 ? 0x3a322c : 0x4a3a32, side * 5.7, 1.85, -5, 1.25, 3.7, 15.6);
+        box(group, i % 2 ? 0x283b48 : 0x324652, side * 5.7, 1.85, -5, 1.25, 3.7, 15.6);
         box(group, 0x241c16, side * 5.03, 0.32, -5, 0.14, 0.64, 15.6);
         const pipe = cylinder(group, 0x8a7356, side * 4.97, 2.8, -5, 0.14, 16); pipe.rotation.x = Math.PI / 2;
         for (const z of [-10, -2]) {
@@ -517,7 +539,7 @@ export class TurdRushRenderer {
       this.roofMaterial.map = calm ? null : this.roofMap;
       this.roofMaterial.color.setHex(calm ? 0x2c343c : 0xffffff);
       this.roofMaterial.needsUpdate = true;
-      const fog = calm ? 0x3a424c : 0x7f8c9e;
+      const fog = calm ? 0x3a424c : TUNNEL_FOG;
       this.scene.background.setHex(fog);
       this.scene.fog.color.setHex(fog);
       this.renderer.setClearColor(fog);
@@ -541,9 +563,9 @@ export class TurdRushRenderer {
       const signal = this.laneSignal.material;
       signal.map = this.laneSignals[cue.action];
       signal.color.set(calm ? '#fff' : RUSH_SIGNAL_COLOR[cue.action]);
-      signal.opacity = cue.urgency === 'now' ? .85 : .55;
+      signal.opacity = cue.urgency === 'now' ? .96 : .79;
       this.laneSignal.position.set((cue.lane - 1) * 2.4, .035, -2.5 - length / 2);
-      this.laneSignal.scale.set(1.4, length, 1);
+      this.laneSignal.scale.set(1.54, length, 1);
     }
     if (!this.reducedMotion) {for (const event of events) {
       if (event.type !== 'pickup') {continue;}
