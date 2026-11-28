@@ -41,6 +41,7 @@
   #playShell{position:relative;width:100%;height:100%;flex:0 0 auto;max-width:100%;max-height:100%}
   #stage.layout-wide #playShell{box-shadow:0 28px 70px rgba(0,0,0,.55),0 0 0 1px var(--panel-border)}
   canvas{display:block;width:100%;height:100%;border-radius:18px;box-shadow:0 22px 60px rgba(0,0,0,.55), 0 0 0 1px var(--panel-border), inset 0 0 0 1px rgba(255,255,255,.04);background:linear-gradient(180deg,#100e0c 0%,#1a1612 48%,#2a2218 100%);touch-action:pinch-zoom}
+  #game{position:absolute;left:0;bottom:0}
   .side-gutter{flex:1 1 0;min-width:0;max-width:min(420px,22vw);display:none;pointer-events:none;padding:max(12px,var(--safe-top)) 10px max(12px,var(--safe-bot));align-self:stretch}
   #stage.layout-wide .side-gutter{display:flex;flex-direction:column;justify-content:center}
   .side-art{padding:16px 14px;border-radius:16px;border:1px solid var(--panel-border);background:linear-gradient(165deg,rgba(232,244,239,.08),rgba(6,16,24,.72));box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 0 0 1px rgba(232,197,106,.14),0 16px 40px rgba(0,0,0,.35)}
@@ -704,7 +705,7 @@ let sludges = [];
 const brickSpriteCache = new Map();
 let FX_MAX = 160;
 let perfCaps = { particles: 160, shards: 52, confetti: 70, fxParticles: 160, tier: 'high' };
-const HUD_DRAG_TOP = 64;
+let courtTop = 0;
 const FX = typeof TurdanoidFX !== 'undefined' ? TurdanoidFX : null;
 const BRICK_ART = typeof TurdanoidBrick !== 'undefined' ? TurdanoidBrick : null;
 const BRICK_SPRITE = typeof TurdanoidBrickSprite !== 'undefined' ? TurdanoidBrickSprite : null;
@@ -930,6 +931,21 @@ syncSoundButton();
 syncPauseButton();
 
 /* ---- Resize ---- */
+function measureCourtTop(){
+  const shell = playShell?.getBoundingClientRect();
+  if(!shell?.height) return 0;
+  let bottom = shell.top;
+  for(const control of document.querySelectorAll('.hud, .topbtns, .suite-back-pill, #suite-music-toggle, #suite-arcade-a11y-toggle')){
+    const bounds = control.getBoundingClientRect();
+    // Controls above or beside the centered desktop court need no space.
+    if(bounds.width && bounds.height && bounds.right > shell.left && bounds.left < shell.right
+      && bounds.bottom > shell.top && bounds.bottom <= shell.top + shell.height / 2){
+      bottom = Math.max(bottom, bounds.bottom + 6);
+    }
+  }
+  return Math.ceil(bottom - shell.top);
+}
+
 function resize(){
   courtCues?.reset();
   titleBackdrop = null;
@@ -957,7 +973,8 @@ function resize(){
     playShell.style.height = '100%';
   }
   W = r.width > 0 ? Math.max(1, canvasW) : 280;
-  H = r.height > 0 ? Math.max(1, canvasH) : 380;
+  courtTop = measureCourtTop();
+  H = r.height > 0 ? Math.max(1, canvasH - courtTop) : 380;
   DPR = Math.max(1, Math.min(window.devicePixelRatio||1, 2));
   cv.width = Math.floor(W*DPR);
   cv.height = Math.floor(H*DPR);
@@ -1614,10 +1631,7 @@ function paintSpecialBrick(b){
   b.c1 = pal[0]; b.c2 = pal[1]; b.glow = pal[2];
 }
 function brickTopInset(){
-  const hud = document.querySelector('.hud');
-  const canvas = cv.getBoundingClientRect();
-  if(!hud || canvas.height <= 0) return 70;
-  return Math.max(70, Math.ceil((hud.getBoundingClientRect().bottom + 8 - canvas.top) * H / canvas.height));
+  return Math.max(12, 70 - courtTop);
 }
 function newLevel(){
   courtCues?.reset();
@@ -1754,9 +1768,8 @@ function pointerDown(x,y){
     fireAll();
   }
 }
-function pointerMove(x,y){
+function pointerMove(x){
   pointerX = x;
-  if(pointerFromTouch && y < HUD_DRAG_TOP) return;
   if(state==='playing' && paddle){
     // Reverse controls power-up: mirror across center.
     const target = activePowers.reverse ? (W - x) : x;
@@ -1766,11 +1779,11 @@ function pointerMove(x,y){
 function pointerUp(){ pointerActive=false; }
 
 cv.addEventListener('mousedown', e=>{ pointerFromTouch = false; const r = cv.getBoundingClientRect(); pointerDown(e.clientX-r.left, e.clientY-r.top); });
-cv.addEventListener('mousemove', e=>{ const r = cv.getBoundingClientRect(); pointerMove(e.clientX-r.left, e.clientY-r.top); });
+cv.addEventListener('mousemove', e=>{ const r = cv.getBoundingClientRect(); pointerMove(e.clientX-r.left); });
 window.addEventListener('mouseup', pointerUp);
 
 cv.addEventListener('touchstart', e=>{ if(e.touches.length > 1) return; e.preventDefault(); pointerFromTouch = true; const t=e.touches[0]; const r=cv.getBoundingClientRect(); pointerDown(t.clientX-r.left, t.clientY-r.top); }, {passive:false});
-cv.addEventListener('touchmove', e=>{ if(e.touches.length > 1) return; e.preventDefault(); const t=e.touches[0]; const r=cv.getBoundingClientRect(); pointerMove(t.clientX-r.left, t.clientY-r.top); }, {passive:false});
+cv.addEventListener('touchmove', e=>{ if(e.touches.length > 1) return; e.preventDefault(); const t=e.touches[0]; const r=cv.getBoundingClientRect(); pointerMove(t.clientX-r.left); }, {passive:false});
 cv.addEventListener('touchend', e=>{ e.preventDefault(); pointerUp(); }, {passive:false});
 cv.addEventListener('touchcancel', pointerUp);
 
@@ -4018,6 +4031,12 @@ function loop(now){
 
 /* ---- Boot ---- */
 resize();
+if(typeof ResizeObserver === 'function'){
+  const hudResize = new ResizeObserver(() => {
+    if(measureCourtTop() !== courtTop) resize();
+  });
+  document.querySelectorAll('.hud, .topbtns').forEach(control => hudResize.observe(control));
+}
 paddle = newPaddle();
 buildStars();
 pickTitleQuip();
