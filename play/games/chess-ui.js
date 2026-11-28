@@ -347,6 +347,7 @@ function activate(square) {
     if (options.some(move => move.promotion)) {
       promotionMove = { from: selected, to: square };
       $('promotion-title').textContent = `${colorName(game.chess.turn())} pawn promotion`;
+      $('promotion').querySelector('p').textContent = `Choose a piece for ${square}. You can have more than one queen.`;
       for (const button of $('promotion').querySelectorAll('[data-promote]')) {
         button.innerHTML = `${pieceSvg(button.dataset.promote, game.chess.turn())}<span>${PIECE_GUIDE[button.dataset.promote].name}</span>`;
       }

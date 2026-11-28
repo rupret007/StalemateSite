@@ -52,41 +52,84 @@ export const RUSH_CUE_COPY = Object.freeze({
   dodge: Object.freeze({ icon: '← →', noun: 'Speakers', verb: 'Change lanes' })
 });
 export const RUSH_SIGNAL_COLOR = Object.freeze({ jump: '#ffd36b', slide: '#ffa9c6', dodge: '#8ff4cf' });
-// Vector arrows, not font glyphs: the same shape on every device's canvas.
+// Shares the same vector signs on the track and the hazard labels.
+const verticalArrow = [[0, -.5], [.42, -.02], [.16, -.02], [.16, .5], [-.16, .5], [-.16, -.02], [-.42, -.02]];
+const splitArrow = [[-.55, 0], [-.18, -.34], [-.18, -.12], [.18, -.12], [.18, -.34], [.55, 0], [.18, .34], [.18, .12], [-.18, .12], [-.18, .34]];
 export function drawRushActionIcon(ctx, action, cx, cy, size, color) {
-  const s = size, path = action === 'dodge'
-    ? [[-.55, 0], [-.18, -.34], [-.18, -.12], [.18, -.12], [.18, -.34], [.55, 0], [.18, .34], [.18, .12], [-.18, .12], [-.18, .34]]
-    : [[0, -.5], [.42, -.02], [.16, -.02], [.16, .5], [-.16, .5], [-.16, -.02], [-.42, -.02]];
   if (action !== 'dodge' && action !== 'jump' && action !== 'slide') {return;}
+  const path = action === 'dodge' ? splitArrow : verticalArrow;
   const flip = action === 'slide' ? -1 : 1;
   ctx.save(); ctx.fillStyle = color; ctx.beginPath();
-  path.forEach(([px, py], index) => ctx[index ? 'lineTo' : 'moveTo'](cx + px * s, cy + py * s * flip));
+  for (let index = 0; index < path.length; index++) {
+    const [px, py] = path[index];
+    ctx[index ? 'lineTo' : 'moveTo'](cx + px * size, cy + py * size * flip);
+  }
   ctx.closePath(); ctx.fill(); ctx.restore();
 }
-// A small cached road-stencil texture carries the same action symbols as the
-// HUD. The mesh is reused for every obstacle and never touches collision state.
+
+function paintLaneGate(ctx, action, y, color) {
+  // The silhouette repeats the physical action: a riser to clear, an overhead
+  // bar to duck under, or two branches that diverge around a solid obstacle.
+  ctx.beginPath();
+  if (action === 'jump') {
+    ctx.moveTo(12, y + 9); ctx.lineTo(12, y + 24); ctx.lineTo(84, y + 24); ctx.lineTo(84, y + 9);
+    ctx.moveTo(27, y + 16); ctx.lineTo(69, y + 16);
+  } else if (action === 'slide') {
+    ctx.moveTo(12, y + 6); ctx.lineTo(12, y - 21); ctx.lineTo(84, y - 21); ctx.lineTo(84, y + 6);
+    ctx.moveTo(21, y - 13); ctx.lineTo(75, y - 13);
+  } else {
+    ctx.moveTo(29, y + 22); ctx.lineTo(29, y + 16); ctx.lineTo(12, y + 10);
+    ctx.moveTo(67, y + 22); ctx.lineTo(67, y + 16); ctx.lineTo(84, y + 10);
+    ctx.moveTo(40, y + 10); ctx.lineTo(48, y + 4); ctx.lineTo(56, y + 10);
+  }
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#081422'; ctx.lineWidth = 8; ctx.stroke();
+  ctx.strokeStyle = color; ctx.lineWidth = 3.5; ctx.stroke();
+  const center = action === 'jump' ? y - 3 : action === 'slide' ? y + 8 : y - 6;
+  const size = action === 'dodge' ? 52 : 35;
+  drawRushActionIcon(ctx, action, 48, center, size + 9, '#081422');
+  drawRushActionIcon(ctx, action, 48, center, size, color);
+}
+
+export const RUSH_GATE_FRACTIONS = Object.freeze([.24, .52, .79]);
+const gateStamps = new WeakMap();
+// Canvas 2D blits this small stamp at three perspective points instead of
+// reconstructing and stroking six separate arrow paths each frame.
+export function rushLaneGateStamp(document, action) {
+  let stamps = gateStamps.get(document);
+  if (!stamps) {stamps = new Map(); gateStamps.set(document, stamps);}
+  let stamp = stamps.get(action);
+  if (!stamp) {
+    stamp = document.createElement('canvas');
+    stamp.width = 96; stamp.height = 60;
+    paintLaneGate(stamp.getContext('2d'), action, 30, RUSH_SIGNAL_COLOR[action]);
+    stamps.set(action, stamp);
+  }
+  return stamp;
+}
+
+// The same gates sit on the existing small texture and one reused road plane.
+// Bright outer rails and dark separators keep the depth readable on a phone.
 function makeLaneSignal(document, action) {
   const art = document.createElement('canvas');
   art.width = 96;
   art.height = 192;
   const ctx = art.getContext('2d');
   const fade = ctx.createLinearGradient(0, 0, 0, art.height);
-  fade.addColorStop(0, '#fff9');
-  fade.addColorStop(0.65, '#fff4');
+  fade.addColorStop(0, '#fff2');
+  fade.addColorStop(0.58, '#fff3');
   fade.addColorStop(1, '#fff0');
   ctx.fillStyle = fade;
   ctx.fillRect(0, 0, art.width, art.height);
-  // A black keyline works on bright floor seams and a light centre still
-  // reads without tint. Keep the same texture dimensions and one plane.
-  for (const [color, inset, width] of [['#07121a', 1, 10], ['#fffe', 3, 4]]) {
-    ctx.fillStyle = color;
-    ctx.fillRect(inset, 0, width, 156);
-    ctx.fillRect(art.width - inset - width, 0, width, 156);
-    ctx.fillRect(inset, 0, art.width - 2 * inset, width);
-  }
-  for (const y of [34, 86, 138]) {
-    drawRushActionIcon(ctx, action, 48, y, 45, '#081422');
-    drawRushActionIcon(ctx, action, 48, y, 35, '#fff');
+  ctx.fillStyle = '#07121a';
+  ctx.fillRect(0, 0, 9, 176);
+  ctx.fillRect(87, 0, 9, 176);
+  ctx.fillStyle = '#fffc';
+  ctx.fillRect(2, 0, 3, 176);
+  ctx.fillRect(91, 0, 3, 176);
+  for (const fraction of RUSH_GATE_FRACTIONS) {
+    paintLaneGate(ctx, action, Math.round((1 - fraction) * art.height), '#fff');
   }
   const texture = new THREE.CanvasTexture(art);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -100,7 +143,7 @@ export function rushHazardCue(run, near = 0.62) {
   const lane = run.player.lane, speed = Number(run.speed) || 0, far = Math.max(22, speed * 1.1);
   let best = null;
   for (const entity of run.entities) {
-    const action = ['crate', 'beam', 'barrier'].includes(entity.kind) ? RUSH_HAZARD_ACTIONS[entity.kind] : null;
+    const action = Object.hasOwn(RUSH_HAZARD_ACTIONS, entity.kind) ? RUSH_HAZARD_ACTIONS[entity.kind] : null;
     const gap = entity.at - run.distance;
     if (!action || entity.lane !== lane || !(gap > near) || gap > far || (best && gap >= best.gap)) {continue;}
     best = { action, kind: entity.kind, lane, gap };
@@ -565,7 +608,7 @@ export class TurdRushRenderer {
       signal.color.set(calm ? '#fff' : RUSH_SIGNAL_COLOR[cue.action]);
       signal.opacity = cue.urgency === 'now' ? .96 : .79;
       this.laneSignal.position.set((cue.lane - 1) * 2.4, .035, -2.5 - length / 2);
-      this.laneSignal.scale.set(1.54, length, 1);
+      this.laneSignal.scale.set(1.8, length, 1);
     }
     if (!this.reducedMotion) {for (const event of events) {
       if (event.type !== 'pickup') {continue;}

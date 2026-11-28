@@ -308,3 +308,33 @@ body.arcade.chess-page select{appearance:none;background-image:url("data:image/s
   .chess-page .player-strip {min-height:26px;padding-block:4px}
   .chess-page .chess-console .turn-card {padding-block:8px}
 }
+
+/* An illustrated promotion tray uses an inset piece well and adapts to short screens. */
+.chess-page #promotion .promotion-choices button {
+  min-height: 72px;
+  gap: .6rem;
+}
+.chess-page #promotion .promotion-choices svg {
+  box-sizing: border-box;
+  flex: none;
+  width: 3rem;
+  height: 3rem;
+  padding: .26rem;
+  border: 1px solid #a68656;
+  border-radius: .6rem;
+  background: #e1d6b8;
+}
+@media (forced-colors: active) {
+  .chess-page #promotion .promotion-choices svg {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+  }
+}
+@media (max-height: 430px) and (orientation: landscape) {
+  .chess-page #promotion { padding-block: 12px; }
+  .chess-page #promotion h2 { margin-bottom: 5px; font-size: 22px; }
+  .chess-page #promotion p { margin-block: 4px; }
+  .chess-page #promotion .promotion-choices { margin-block: 6px; gap: 5px; }
+  .chess-page #promotion .promotion-choices button { min-height: 44px; padding-block: 4px; }
+  .chess-page #promotion .promotion-choices svg { width: 2rem; height: 2rem; }
+}

@@ -2868,6 +2868,38 @@ body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] .status[da
 @media (forced-colors: active) {
   body.arcade[data-arcade-game="crapjack"] .table { background-image: none; }
 }
+
+/* Four chip edge patterns stay recognizable even when color is unavailable. */
+body.arcade[data-arcade-game="crapjack"] :is(.chip-rack, .mobile-felt-chip-rack) .chip-btn {
+  --chip-cue: #8ad5ed;
+  --chip-edge: solid;
+  font-variant-numeric: tabular-nums;
+}
+body.arcade[data-arcade-game="crapjack"] .chip-btn[data-chip="25"] { --chip-cue: #f39b9d; --chip-edge: double; }
+body.arcade[data-arcade-game="crapjack"] .chip-btn[data-chip="50"] { --chip-cue: #a4e1af; --chip-edge: dashed; }
+body.arcade[data-arcade-game="crapjack"] .chip-btn[data-chip="100"] { --chip-cue: #f9cc84; --chip-edge: dotted; }
+body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] .chip-btn:enabled:not(:focus-visible) {
+  outline: 2px var(--chip-edge) var(--chip-cue);
+  outline-offset: -4px;
+}
+body.arcade[data-arcade-game="crapjack"] .table[data-dealer-turn] .zone-dealer {
+  outline: 2px solid #edc68b;
+  outline-offset: -3px;
+}
+body.arcade[data-arcade-game="crapjack"] .table[data-dealer-turn] .zone-dealer .hand-title strong {
+  color: #ffe1a7;
+}
+body.arcade[data-arcade-game="crapjack"] .status:is([data-tone="win"], [data-tone="loss"], [data-tone="push"]) {
+  box-shadow: inset 3px 0 currentColor;
+  font-weight: 700;
+}
+body.arcade[data-arcade-game="crapjack"] .status[data-tone="push"] { outline: 1px dashed currentColor; outline-offset: -4px; }
+@media (forced-colors: active) {
+  body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] .chip-btn:enabled:not(:focus-visible) {
+    outline-color: CanvasText;
+  }
+  body.arcade[data-arcade-game="crapjack"] .table[data-dealer-turn] .zone-dealer { outline-color: Highlight; }
+}
 </style>
 <link rel="stylesheet" href="stalemate/solo-music-finish.css?v=0c2a6fee40a6d01f">
 </head>
@@ -4387,6 +4419,7 @@ body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] .status[da
       const tableEl = document.querySelector('.table');
       if (tableEl) {
         tableEl.dataset.phase = roundActive ? 'playing' : 'betting';
+        tableEl.toggleAttribute('data-dealer-turn', dealerResolving);
       }
       ui.bankrollText.textContent = `$${bankroll}`;
       ui.betText.textContent = splitRound ? `$${currentBet} + $${splitBet}` : `$${currentBet}`;

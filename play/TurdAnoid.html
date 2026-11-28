@@ -415,7 +415,7 @@
 <script src="games/turdanoid-levels-core.js"></script>
 <script src="games/turdanoid-physics-core.js"></script>
 <script src="games/turdanoid-worlds-core.js"></script>
-<script src="games/turdanoid-sprites-core.js?v=a5eb03ea41d76b9b"></script>
+<script src="games/turdanoid-sprites-core.js?v=ce51aa451950e965"></script>
 <script src="games/turdanoid-brick-sprite-core.js"></script>
 <script src="games/turdanoid-shards-core.js"></script>
 <script src="games/turdanoid-boss-core.js"></script>
@@ -709,6 +709,7 @@ const FX = typeof TurdanoidFX !== 'undefined' ? TurdanoidFX : null;
 const BRICK_ART = typeof TurdanoidBrick !== 'undefined' ? TurdanoidBrick : null;
 const BRICK_SPRITE = typeof TurdanoidBrickSprite !== 'undefined' ? TurdanoidBrickSprite : null;
 const TSPRITE = typeof TurdanoidSprites !== 'undefined' ? TurdanoidSprites : null;
+const courtCues = TSPRITE?.createCourtCues?.();
 const TWORLDS = typeof TurdanoidWorlds !== 'undefined' ? TurdanoidWorlds : null;
 const TSHARDS = typeof TurdanoidShards !== 'undefined' ? TurdanoidShards : null;
 const TBOSS = typeof TurdanoidBoss !== 'undefined' ? TurdanoidBoss : null;
@@ -930,6 +931,7 @@ syncPauseButton();
 
 /* ---- Resize ---- */
 function resize(){
+  courtCues?.reset();
   titleBackdrop = null;
   const r = elStage.getBoundingClientRect();
   const stageW = Math.max(1, Math.floor(r.width));
@@ -1618,6 +1620,7 @@ function brickTopInset(){
   return Math.max(70, Math.ceil((hud.getBoundingClientRect().bottom + 8 - canvas.top) * H / canvas.height));
 }
 function newLevel(){
+  courtCues?.reset();
   levelStats = { bricks: 0, maxCombo: 0, startedAt: Date.now() };
   sinceBrickHit = 0; endgameCueShown = false;
   bricks = []; powerups = []; lasers = []; paddleShots = []; particles = []; dyingBricks = [];
@@ -2526,6 +2529,7 @@ function detonate(){
 // Brick death: particle burst + a spinning, falling "husk" of the brick that
 // shrinks and fades instead of vanishing instantly.
 function killBrick(b){
+  courtCues?.brick(b.x, b.y, b.w, b.h, comboHits, performance.now());
   runStats.bricks = (runStats.bricks || 0) + 1;
   levelStats.bricks = (levelStats.bricks || 0) + 1;
   spawnBrickBits(b);
@@ -2749,6 +2753,7 @@ function step(dt){
       paddle.recoil = Math.min(8, (paddle.recoil||0) + 5);
       paddle.squash = 1;
       if(activePowers.sticky){ b.stuck = true; waitingLaunch = true; btnLaunch.classList.add('show'); }
+      courtCues?.contact(b.x, paddle.y, performance.now());
       const paddleFx = FX ? FX.impactColor('paddle') : '#3ecf9a';
       sfx.hit(); spawnImpactRing(b.x,b.y+b.r,paddleFx); spawnHitSpark(b.x,b.y+b.r,paddleFx);
       shake = Math.max(shake, 4);
@@ -3330,6 +3335,7 @@ function render(){
     TSPRITE?.paintReturnRail(ctx, W, H, paddle.y, balls.length === 1 ? balls[0] : null);
   }
   drawPaddle();
+  if (state === 'playing') courtCues?.paint(ctx, nowMs, reducedMotion?.matches);
   for(const b of balls) drawBall(b);
   if(waitingLaunch && state === 'playing'){
     ctx.save();
@@ -3811,12 +3817,13 @@ function drawPaddle(){
 }
 
 const BALL_VISUAL_SCALE = 1.38;
+const ballView = { visualScale: BALL_VISUAL_SCALE, reducedMotion: false, trackReturn: false };
 function drawBall(b){
   if(TSPRITE){
-    TSPRITE.paintBall(ctx, b, {
-      visualScale: BALL_VISUAL_SCALE,
-      reducedMotion: !!(reducedMotion && reducedMotion.matches)
-    });
+    ballView.reducedMotion = !!reducedMotion?.matches;
+    ballView.trackReturn = state === 'playing' && balls.length === 1 && !b.stuck
+      && b.vy > 0 && b.y > H * .55 && b.y < paddle.y;
+    TSPRITE.paintBall(ctx, b, ballView);
     return;
   }
   const ghostly = b.ghost > 0;

@@ -2496,6 +2496,44 @@ body.arcade[data-arcade-game="turdrummy"] #playerHand .hand-group--deadwood {
 @media (forced-colors: active) {
   body.arcade[data-arcade-game="turdrummy"] .table { background-image: none; }
 }
+
+/* Use the existing well labels as turn markers without repainting the whole table. */
+body.arcade[data-arcade-game="turdrummy"] .table-stage[data-action="draw"] #stockWell h2,
+body.arcade[data-arcade-game="turdrummy"] .table-stage[data-action="draw"] #discardWell h2 {
+  outline: 1px solid #c0ead0;
+  outline-offset: 2px;
+}
+body.arcade[data-arcade-game="turdrummy"] .table-stage[data-action="discard"] #discardWell h2 {
+  outline: 2px dashed #ffe1a8;
+  outline-offset: 2px;
+}
+body.arcade[data-arcade-game="turdrummy"] .table-stage[data-action="discard"] .zone--hand {
+  box-shadow: inset 0 3px #d4af6c, inset 0 0 0 1px #628376;
+}
+body.arcade[data-arcade-game="turdrummy"] #playerHand .hand-group {
+  box-shadow: inset 0 -2px var(--hand-bracket, #659185);
+}
+body.arcade[data-arcade-game="turdrummy"] #playerHand .hand-group--set { --hand-bracket: #a5dab1; }
+body.arcade[data-arcade-game="turdrummy"] #playerHand .hand-group--run { --hand-bracket: #e4c38e; }
+body.arcade[data-arcade-game="turdrummy"] #playerHand .hand-group--deadwood {
+  --hand-bracket: #aabbb3;
+  outline: 1px dotted var(--hand-bracket);
+  outline-offset: -1px;
+}
+body.arcade[data-arcade-game="turdrummy"] #playerHand .card[data-drawn] .card-suit::after {
+  background: #e0f3df;
+  color: #173f32;
+}
+body.arcade[data-arcade-game="turdrummy"] #playerHand .card[data-drawn="discard"] .card-suit::after {
+  background: #f8e4ae;
+  color: #51340e;
+}
+@media (forced-colors: active) {
+  body.arcade[data-arcade-game="turdrummy"] .table-stage[data-action="discard"] #discardWell h2 {
+    outline-color: Highlight;
+  }
+  body.arcade[data-arcade-game="turdrummy"] #playerHand .hand-group--deadwood { outline-color: CanvasText; }
+}
 </style>
 <link rel="stylesheet" href="stalemate/solo-music-finish.css?v=0c2a6fee40a6d01f">
 </head>

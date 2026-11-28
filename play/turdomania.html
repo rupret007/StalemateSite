@@ -79,6 +79,14 @@ html:not(.suite-colorblind) body[data-arcade-game="turdomania"] #board .tile {
 #board .tile[data-kind="3"] { --tile-face: #faf0d6; --tile-base: #b6b7c2; }
 #board .tile[data-kind="4"] { --tile-face: #ce8ea9; --tile-base: #9b4f77; }
 #board .tile[data-kind="5"] { --tile-face: #ffc37c; --tile-base: #cc883d; }
+#board .tile[data-group-size]::after {
+  content: "×" attr(data-group-size);
+  position: absolute; inset: 2px 2px auto auto; pointer-events: none;
+  padding: 1px 2px; border: 1px solid #fff1c7; border-radius: 3px;
+  color: #fff1c7; background: #2a2427;
+  font: 800 clamp(9px, calc(var(--cell) * .25), 14px)/1 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
 #board .tile.hot {
   --edge: #fff7dd;
   box-shadow: inset 0 3px var(--edge-top, transparent), inset -3px 0 var(--edge-right, transparent),
@@ -100,6 +108,7 @@ html:not(.suite-colorblind) body[data-arcade-game="turdomania"] #board .tile {
 .tm-score-note[data-preview] { color: #ffe7ac; background: #502d26; border-color: #d5aa65; border-style: dashed; }
 @media (forced-colors: active) {
   #board .tile.hot:not(.cursor) { outline: 2px dashed Highlight; outline-offset: -3px; }
+  #board .tile[data-group-size]::after { border-color: Highlight; background: Canvas; color: CanvasText; }
 }
 .tile.cursor { outline: 3px solid var(--accent-2); outline-offset: -2px; z-index: 3; }
 .tile.popping { opacity: 0; transform: var(--pos) scale(1.6) rotate(25deg) !important; pointer-events: none; }
@@ -114,6 +123,10 @@ html:not(.suite-colorblind) body[data-arcade-game="turdomania"] #board .tile {
   box-shadow: 0 2px #0a1e21, inset 2px 0 #8ed7bd; animation: floatUp 800ms ease-out forwards;
 }
 .float[data-tone="big"] { color: #fff2c5; background: #4a3029; border-color: #e9ba68; box-shadow: 0 2px #21191c, inset 2px 0 #e9ba68; }
+.float[data-pop-size]::before {
+  content: "×" attr(data-pop-size);
+  margin-inline-end: .42em; padding-inline-end: .42em; border-inline-end: 1px solid currentColor;
+}
 @keyframes floatUp { from { transform: translate(-50%, 0); opacity: 1; } to { transform: translate(-50%, -40px); opacity: 0; } }
 .dock { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 8px; width: 100%; max-width: 640px; }
 .dock button, .dock select, #overlay button {
@@ -521,6 +534,7 @@ function clearHot() {
   boardEl.querySelectorAll('.hot').forEach(el => {
     el.classList.remove('hot');
     el.removeAttribute('data-group-edges');
+    el.removeAttribute('data-group-size');
   });
   tagline.textContent = defaultTagline;
   showScoreNote();
@@ -528,8 +542,10 @@ function clearHot() {
 function highlight(c, r) {
   clearHot();
   const group = Core.findGroup(state.board, c, r);
-  if (group.length < 2) return group.length;
+  if (group.length < 2) return { count: group.length, points: 0 };
   const cluster = new Set(group.map(([col, row]) => state.board[col][row].id));
+  const anchor = tileEls.get(Core.cellAt(state.board, c, r)?.id);
+  if (anchor) anchor.dataset.groupSize = group.length;
   for (const [col, row] of group) {
     const tile = tileEls.get(state.board[col][row].id);
     if (!tile) continue;
@@ -542,7 +558,7 @@ function highlight(c, r) {
     + (group.length === Core.tileCount(state.board) ? Core.CLEAR_BONUS : 0);
   tagline.textContent = `${group.length} matching tiles · ${points} points`;
   showScoreNote(points);
-  return group.length;
+  return { count: group.length, points };
 }
 function paintCursor() {
   boardEl.querySelectorAll('.cursor').forEach((e) => e.classList.remove('cursor'));
@@ -552,18 +568,19 @@ function paintCursor() {
   if (document.activeElement === boardEl && el) {
     el.classList.add('cursor');
     boardEl.setAttribute('aria-activedescendant', el.id);
-    const n = highlight(cursor.c, cursor.r);
-    liveEl.textContent = n >= 2 ? `${Core.POOP_KINDS[t.kind].name} pile of ${n}, worth ${Core.scoreForGroup(n)}` : `${Core.POOP_KINDS[t.kind].name}, loner`;
+    const { count, points } = highlight(cursor.c, cursor.r);
+    liveEl.textContent = count >= 2 ? `${Core.POOP_KINDS[t.kind].name} pile of ${count}, worth ${points}` : `${Core.POOP_KINDS[t.kind].name}, loner`;
   }
 }
 
-function floatText(text, c, r, big) {
+function floatText(text, c, r, count, big) {
   if (reduced()) return;
   const f = document.createElement('div');
   f.className = 'float';
   if (big) f.dataset.tone = 'big';
+  f.dataset.popSize = count;
   f.textContent = text;
-  const offset = Math.min(32, state.cols * cell / 2);
+  const offset = Math.min(56, state.cols * cell / 2);
   f.style.left = Math.max(offset, Math.min(state.cols * cell - offset, (c + .5) * cell)) + 'px';
   f.style.top = Math.max(Math.min(40, state.rows * cell / 2), (state.rows - 1 - r) * cell) + 'px';
   f.setAttribute('aria-hidden', 'true');
@@ -589,7 +606,7 @@ function popAt(c, r) {
   const removedEls = res.removed.map((t) => tileEls.get(t.id)).filter(Boolean);
   removedEls.forEach((el) => el.classList.add('popping'));
   const gained = res.points + res.bonus;
-  floatText(gained ? `+${gained.toLocaleString()}` : 'Pair', c, r, res.state.cleared || res.removed.length >= 6);
+  floatText(gained ? `+${gained.toLocaleString()}` : 'Pair', c, r, res.removed.length, res.state.cleared || res.removed.length >= 6);
   sfx(res.removed.length >= 6 ? 'ding' : 'blip');
   state = res.state;
   if (state.over) Core.recordBest(safeStorage, state.level, state.score);
@@ -599,7 +616,8 @@ function popAt(c, r) {
     removedEls.forEach((el) => { el.remove(); tileEls.delete(Number(el.dataset.id)); });
     busy = false;
     render();
-    announce(`Popped ${res.removed.length}${res.points ? `, +${res.points}` : ''}. Score ${state.score}.`);
+    const outcome = state.cleared ? 'Board cleared' : `Popped ${res.removed.length}`;
+    announce(`${outcome}${gained ? `, +${gained}` : ''}. Score ${state.score}.`);
   };
   if (reduced()) finish();
   else { busy = true; popTimer = setTimeout(finish, 170); }

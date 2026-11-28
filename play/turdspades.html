@@ -1186,6 +1186,38 @@ body.arcade[data-arcade-game="turdspades"] #trickPile .entry.winning {
 @media (forced-colors: active) {
   body.arcade[data-arcade-game="turdspades"] .table.table-arena { background-image: none; }
 }
+
+/* The led suit sits beside the count. Gold marks a settled trick. */
+body.arcade[data-arcade-game="turdspades"] #trickMeta[data-trick-view] {
+  white-space: nowrap;
+  padding-inline: 5px;
+  border-radius: 4px;
+  color: #ecf5ff;
+  background: #203e56;
+  box-shadow: inset 2px 0 #9ed2f8;
+}
+body.arcade[data-arcade-game="turdspades"] #trickMeta:is([data-lead-suit="H"], [data-lead-suit="D"]) {
+  background: #4f3044;
+  color: #ffe8ef;
+  box-shadow: inset 2px 0 #f8a8be;
+}
+body.arcade[data-arcade-game="turdspades"] #trickMeta[data-trick-view="last"] {
+  background: #f9dc9c;
+  color: #412d10;
+  box-shadow: inset 2px 0 #ac7137;
+}
+body.arcade[data-arcade-game="turdspades"] #trickPile .entry.lead:not(.winning) strong {
+  border-bottom: 2px dashed #b4ddfd;
+}
+body.arcade[data-arcade-game="turdspades"] #trickPile .entry.winning strong {
+  box-shadow: inset 0 -2px #b38139;
+}
+@media (forced-colors: active) {
+  body.arcade[data-arcade-game="turdspades"] #trickMeta[data-trick-view="last"] {
+    outline: 1px double Highlight;
+    outline-offset: 1px;
+  }
+}
 </style>
 <link rel="stylesheet" href="stalemate/solo-music-finish.css?v=0c2a6fee40a6d01f">
 </head>
@@ -1267,7 +1299,7 @@ body.arcade[data-arcade-game="turdspades"] #trickPile .entry.winning {
         </div>
 
         <div class="zone trick">
-          <div class="head"><div class="name">Current Trick</div><div class="meta" id="trickMeta">No cards</div></div>
+          <div class="head"><div class="name" id="trickTitle">Current Trick</div><div class="meta" id="trickMeta">No cards</div></div>
           <div class="trick-pile layout-seat" id="trickPile"></div>
           <div class="table-caption" id="tableCaption">Round 1 · Spades unbroken</div>
         </div>
@@ -1405,6 +1437,7 @@ body.arcade[data-arcade-game="turdspades"] #trickPile .entry.winning {
       westMeta: document.getElementById('westMeta'), eastMeta: document.getElementById('eastMeta'),
       youMeta: document.getElementById('youMeta'), northBack: document.getElementById('northBack'),
       westBack: document.getElementById('westBack'), eastBack: document.getElementById('eastBack'),
+      trickTitle: document.getElementById('trickTitle'),
       trickMeta: document.getElementById('trickMeta'), trickPile: document.getElementById('trickPile'),
       youCards: document.getElementById('youCards'), bidBox: document.getElementById('bidBox'),
       bidV: document.getElementById('bidV'), bidDown: document.getElementById('bidDown'),
@@ -1896,12 +1929,22 @@ body.arcade[data-arcade-game="turdspades"] #trickPile .entry.winning {
     }
 
     function renderTrick() {
+      const winner = NAMES[state.leader];
+      const showLast = !state.trick.length && state.phase === 'play' && winner && state.tricks.some(Boolean);
+      el.trickTitle.textContent = showLast ? 'Last Trick' : 'Current Trick';
       if (!state.trick.length) {
-        el.trickMeta.textContent = 'No cards';
+        delete el.trickMeta.dataset.leadSuit;
+        if (showLast) el.trickMeta.dataset.trickView = 'last';
+        else delete el.trickMeta.dataset.trickView;
+        el.trickMeta.textContent = showLast ? `${winner} won` : 'No cards';
         el.trickPile.innerHTML = '<div class="entry">Waiting for lead...</div>';
         return;
       }
-      el.trickMeta.textContent = `${state.trick.length}/4 cards`;
+      const leadSuit = state.trick[0].card.suit;
+      const suitName = { C: 'Clubs', D: 'Diamonds', H: 'Hearts', S: 'Spades' }[leadSuit];
+      el.trickMeta.dataset.trickView = 'current';
+      el.trickMeta.dataset.leadSuit = leadSuit;
+      el.trickMeta.textContent = `${SUIT_SYMBOL[leadSuit]} ${suitName} · ${state.trick.length}/4`;
       const best = winnerEntry(state.trick); // cosmetic read-only: highlight the card currently winning the trick
       el.trickPile.innerHTML = state.trick.map((e, i) => {
         const red = (e.card.suit === 'H' || e.card.suit === 'D') ? 'red' : '';

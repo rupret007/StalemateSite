@@ -427,6 +427,74 @@
     ctx.restore();
   }
 
+  // Fixed-size cosmetic state. Real contact and break events light the court;
+  // a quiet frame does no drawing and allocates nothing.
+  function createCourtCues() {
+    let contactX, contactY, contactAt = -Infinity;
+    let brickX, brickY, brickW, brickH, brickAt = -Infinity, comboLabel = '';
+    function reset() {
+      contactAt = brickAt = -Infinity;
+      comboLabel = '';
+    }
+    function contact(x, y, now) {
+      contactX = x; contactY = y; contactAt = now;
+    }
+    function brick(x, y, w, h, combo, now) {
+      brickX = x + w / 2; brickY = y + h / 2;
+      brickW = w; brickH = h; brickAt = now;
+      comboLabel = combo >= 4 ? combo + '×' : '';
+    }
+    function paint(ctx, now, reducedMotion) {
+      const contactAge = now - contactAt, brickAge = now - brickAt;
+      const contactLife = reducedMotion ? 115 : 235, brickLife = reducedMotion ? 165 : 345;
+      if (contactAge >= contactLife && brickAge >= brickLife) return false;
+      ctx.save();
+      ctx.lineJoin = ctx.lineCap = 'round';
+      if (contactAge < contactLife) {
+        // Two open notches mark the bounce above the paddle, behind the ball.
+        const reach = reducedMotion ? 13 : 13 + contactAge * .028;
+        ctx.globalAlpha = reducedMotion ? 1 : Math.min(1, (1 - contactAge / contactLife) * 1.8);
+        ctx.beginPath();
+        ctx.moveTo(contactX - reach, contactY - 1);
+        ctx.lineTo(contactX - reach + 4, contactY - 6);
+        ctx.lineTo(contactX - 4, contactY - 6);
+        ctx.moveTo(contactX + reach, contactY - 1);
+        ctx.lineTo(contactX + reach - 4, contactY - 6);
+        ctx.lineTo(contactX + 4, contactY - 6);
+        ctx.strokeStyle = '#091822'; ctx.lineWidth = 5; ctx.stroke();
+        ctx.strokeStyle = '#bcfff0'; ctx.lineWidth = 2.4; ctx.stroke();
+      }
+      if (brickAge < brickLife) {
+        // The split outline and combo count occupy the space the brick left.
+        const split = reducedMotion ? 3 : 3 + brickAge * .016;
+        const halfW = Math.max(8, brickW / 2 - 2), halfH = Math.max(5, brickH / 2 - 2);
+        ctx.globalAlpha = reducedMotion ? 1 : Math.min(1, (1 - brickAge / brickLife) * 1.5);
+        ctx.beginPath();
+        ctx.moveTo(brickX - split, brickY - halfH);
+        ctx.lineTo(brickX - halfW, brickY - halfH);
+        ctx.lineTo(brickX - halfW, brickY + halfH);
+        ctx.lineTo(brickX - split - 1, brickY + halfH);
+        ctx.moveTo(brickX + split, brickY - halfH);
+        ctx.lineTo(brickX + halfW, brickY - halfH);
+        ctx.lineTo(brickX + halfW, brickY + halfH);
+        ctx.lineTo(brickX + split + 1, brickY + halfH);
+        ctx.strokeStyle = '#101720'; ctx.lineWidth = 5.3; ctx.stroke();
+        ctx.strokeStyle = '#ffdd9e'; ctx.lineWidth = 2; ctx.stroke();
+        if (comboLabel) {
+          ctx.fillStyle = '#101720';
+          ctx.fillRect(brickX - 16, brickY - 8, 32, 17);
+          ctx.font = '900 14px system-ui, sans-serif';
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#ffedbd';
+          ctx.fillText(comboLabel, brickX, brickY + 1);
+        }
+      }
+      ctx.restore();
+      return true;
+    }
+    return { reset, contact, brick, paint };
+  }
+
   function paintBall(ctx, ball, opts) {
     const t = tokens();
     const reduced = !!(opts && opts.reducedMotion);
@@ -470,6 +538,17 @@
       ctx.scale(1 - k, 1 + k);
       ctx.rotate(-(ball.squashAng || 0));
       ctx.translate(-x, -y);
+    }
+    if (opts?.trackReturn) {
+      // Two side brackets follow the descending ball and remain readable
+      // against the court when users disable motion trails.
+      const outer = drawR + 5.4, inner = drawR + 2.8, notch = drawR * .51;
+      ctx.beginPath();
+      ctx.moveTo(x - inner, y - notch); ctx.lineTo(x - outer, y); ctx.lineTo(x - inner, y + notch);
+      ctx.moveTo(x + inner, y - notch); ctx.lineTo(x + outer, y); ctx.lineTo(x + inner, y + notch);
+      ctx.lineJoin = ctx.lineCap = 'round';
+      ctx.strokeStyle = '#071624'; ctx.lineWidth = 4.3; ctx.stroke();
+      ctx.strokeStyle = '#c7fff3'; ctx.lineWidth = 2; ctx.stroke();
     }
     ctx.fillStyle = 'rgba(8,8,10,.55)';
     ctx.beginPath();
@@ -1268,6 +1347,7 @@
     paintTitleWallCached,
     paintHpPips,
     paintPaddle,
+    createCourtCues,
     paintReturnRail,
     paintBall,
     paintCapsule,
