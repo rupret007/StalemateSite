@@ -947,6 +947,8 @@ function measureCourtTop(){
 }
 
 function resize(){
+  const previousWidth = W, previousHeight = H;
+  const previousPaddleY = paddle?.y;
   courtCues?.reset();
   titleBackdrop = null;
   const r = elStage.getBoundingClientRect();
@@ -993,9 +995,29 @@ function resize(){
     brickWallGeometry = {...next, cols:previous.cols, rows:previous.rows};
   }
   if(paddle){
+    const widthScale = W / previousWidth;
     paddle.y = H - paddle.h - 36;
-    paddle.x = Math.min(Math.max(paddle.x, paddle.w/2), W - paddle.w/2);
+    paddle.x = Math.min(Math.max(paddle.x * widthScale, paddle.w/2), W - paddle.w/2);
     if(paddle.aimX != null) paddle.aimX = paddle.x;
+    if(W !== previousWidth || H !== previousHeight){
+      // The paddle sits a fixed distance from the floor. Preserve a flying
+      // ball's side of the paddle as the space above it grows or shrinks.
+      const heightScale = Math.max(1, paddle.y) / Math.max(1, previousPaddleY);
+      for(const ball of balls){
+        ball.trail = [];
+        if(ball.stuck){
+          ball.x = paddle.x;
+          ball.y = paddle.y - ball.r - 1;
+        } else {
+          ball.x = Math.min(Math.max(ball.r, ball.x * widthScale), W - ball.r);
+          if(ball.y + ball.r < previousPaddleY){
+            ball.y = Math.min(ball.y * heightScale, paddle.y - ball.r - 1);
+          } else {
+            ball.y += paddle.y - previousPaddleY;
+          }
+        }
+      }
+    }
   }
   buildStars();
   buildBgLayers();
