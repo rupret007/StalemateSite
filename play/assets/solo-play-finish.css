@@ -596,14 +596,13 @@ body.arcade[data-arcade-game="crapeights"]:has(.hud-card[data-turn="you"]) .hand
 
 /* The licensed Chess pieces stay untouched. Keep the alternate high-contrast board. */
 html:not(.suite-colorblind) body.arcade.chess-page {
-  --board-light: #eedbb8;
-  --board-dark: #785944;
-  --board-selection: #d0df91;
+  --board-light: #ece4d5;
+  --board-dark: #415671;
+  --board-selection: #e8cf97;
 }
-/* Walnut banding around a holly string, as on an inlaid games table.
-   The spread stays inside .chess-table padding. */
+/* A brass inlay separates the playing surface from the display rail. */
 body.arcade.chess-page #board {
-  background: #382820;
+  background: #1d2a3c;
   box-shadow: 0 0 0 1px #24160f, 0 0 0 2px #e6c995, 0 0 0 4px #4a2f21, 0 6px 16px #0007;
 }
 @media (min-width: 520px) and (max-height: 520px) and (orientation: landscape) {
@@ -613,7 +612,7 @@ body.arcade.chess-page #board {
    walnut nameplates with cream type above and below the board. */
 body.arcade.chess-page .player-strip {
   border-radius: 6px;
-  background: linear-gradient(90deg, #2c211c, #1e1a19 70%);
+  background: linear-gradient(100deg, #243247, #192334 78%);
   box-shadow: inset 0 0 0 1px #a7835a66, inset 0 1px 0 #efcfad22;
 }
 body.arcade.chess-page .player-strip > span:first-child { color: #fff1d6; }
@@ -623,7 +622,7 @@ body.arcade.chess-page .player-strip .captured { color: #e2d2bb; }
    games leave both plates at rest. Paint only; the strip height is measured. */
 body.arcade.chess-page .chess-table:has(> #board[aria-label*=" White to move."]) > .player-strip:has(> [data-color="w"]),
 body.arcade.chess-page .chess-table:has(> #board[aria-label*=" Black to move."]) > .player-strip:has(> [data-color="b"]) {
-  background: linear-gradient(90deg, #4a3423, #2a211d 72%);
+  background: linear-gradient(100deg, #473722, #252a35 76%);
   box-shadow: inset 4px 0 0 #e0b877, inset 0 0 0 1px #e0b877b3, inset 0 1px 0 #ffe7b833;
 }
 /* History marks the position on the board with the same brass edge. */
@@ -631,25 +630,18 @@ body.arcade.chess-page .chess-moves button[aria-current="true"] {
   box-shadow: inset 3px 0 0 #e0b877;
   color: #fff1d6;
 }
-/* Inlay: a maple field and walnut squares share one near-vertical grain.
-   Dark streaks only read on maple and pale figure only on walnut, so the
-   grain runs through the board without blurring the alternating squares.
-   A fine seam marks every square edge. */
+/* Lighting spans the whole board. Fine square seams stay legible on phones. */
 html:not(.suite-colorblind) body.arcade.chess-page #board cg-board {
-  background-image: radial-gradient(ellipse at 24% 7%, #ffe8c62e, transparent 72%),
-                    linear-gradient(90deg, #2a170c33 1px, transparent 0),
-                    linear-gradient(#2a170c33 1px, transparent 0),
-                    repeating-linear-gradient(93deg, transparent 0 5px, #f7d3a41c 6px 7px, transparent 8px 15px),
-                    repeating-linear-gradient(91deg, transparent 0 2px, #6b3e2416 3px, transparent 4px 9px),
+  background-image: radial-gradient(ellipse at 21% 9%, #ffefcf29, transparent 68%),
+                    linear-gradient(135deg, transparent 45%, #1722332e),
+                    linear-gradient(90deg, #1b273957 1px, transparent 0),
+                    linear-gradient(#1b273957 1px, transparent 0),
                     conic-gradient(var(--board-dark) 25%, var(--board-light) 0 50%, var(--board-dark) 0 75%, var(--board-light) 0);
-  background-size: 100% 100%, 12.5% 100%, 100% 12.5%, 100% 100%, 100% 100%, 25% 25%;
+  background-size: 100% 100%, 100% 100%, 12.5% 100%, 100% 12.5%, 25% 25%;
 }
-/* Coordinates use the inlay's own inks: walnut on maple, maple on walnut.
-   The selection fill is pale on either square, so it keeps the dark ink.
-   cg-board opts out of forced colours, so these inks must stay out too. */
 @media not all and (forced-colors: active) {
-  html:not(.suite-colorblind) body.arcade.chess-page #board .square .coord { color: #3d2617; }
-  html:not(.suite-colorblind) body.arcade.chess-page #board .square.dark:not(.selected) .coord { color: #fbead0; }
+  html:not(.suite-colorblind) body.arcade.chess-page #board .square .coord { color: #202d3c; }
+  html:not(.suite-colorblind) body.arcade.chess-page #board .square.dark:not(.selected) .coord { color: #fbeddb; }
 }
 /* The move lands: the destination keeps a solid frame and gains a contact
    shadow under the arriving piece; the origin is a pale, dashed vacancy. */
@@ -682,7 +674,8 @@ html:not(.suite-colorblind) body.arcade.chess-page #board square.last-from:not(.
 }
 body.arcade.chess-page .turn-card {
   border-color: #a7835a;
-  background: linear-gradient(150deg, #3b2d28, #272929 75%);
+  background: radial-gradient(ellipse at 8% 0, #b2854430, transparent 70%),
+              linear-gradient(150deg, #29364a, #1b2432 80%);
   box-shadow: inset 0 1px 0 #efcfad44, 0 7px 18px #0003;
 }
 body.arcade.chess-page .turn-card { border-top-color: #e0b877; }
