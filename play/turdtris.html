@@ -1399,6 +1399,7 @@ body.desktop-cabinet .status {
   body.board-focus #game { width: min(calc(100vw - 42px), calc((100dvh - 330px - env(safe-area-inset-bottom)) / 2)); }
   .mobile-controls { bottom: max(6px, env(safe-area-inset-bottom)); padding: 6px; gap: 6px; border-color: #749589; background: #141f24f5; }
   .mobile-controls-main, .mobile-controls-meta { gap: 6px; }
+  .mobile-controls [data-action="drop"] { margin-inline-start: 4px; width: calc(100% - 4px); }
   .mobile-controls .control-btn { min-width: 0; min-height: 48px; padding: 6px 2px; font-size: .83rem; border-radius: 9px; }
   .mobile-preview-box canvas { height: 31px; }
   .mobile-piece-queue { grid-template-columns: 62px 62px; }
@@ -1800,10 +1801,10 @@ body.desktop-cabinet .status {
       <button class="control-btn" data-action="left">Left</button>
       <button class="control-btn" data-action="rotate">Rotate</button>
       <button class="control-btn" data-action="right">Right</button>
-      <button class="control-btn" data-action="drop">Drop</button>
+      <button class="control-btn" data-action="drop">Hard drop</button>
     </div>
     <div class="mobile-controls-meta">
-      <button class="control-btn" data-action="down">Down</button>
+      <button class="control-btn" data-action="down">Soft drop</button>
       <button class="control-btn" data-action="hold">Hold</button>
       <button class="control-btn" data-action="pause">Pause</button>
     </div>
@@ -4010,14 +4011,18 @@ if (mobileControls) {
   mobileControls.addEventListener('pointerdown', (e) => {
     if (onboardingOpen) return;
     const target = e.target.closest('[data-action]');
-    if (!target) return;
+    if (!target || (e.button !== undefined && e.button !== 0)) return;
+    if (target.dataset.action === 'drop') {
+      if (target.hasPointerCapture?.(e.pointerId)) target.releasePointerCapture(e.pointerId);
+      return;
+    }
     e.preventDefault();
     unlockAudio();
 
     const action = target.getAttribute('data-action');
     if ((paused || gameOver) && action !== 'pause') return;
     target.classList.add('is-pressed');
-    if (action !== 'drop') haptic(action === 'down' ? 'softDrop' : (action === 'left' || action === 'right') ? 'move' : action);
+    haptic(action === 'down' ? 'softDrop' : (action === 'left' || action === 'right') ? 'move' : action);
     clearHoldInterval();
     if (action !== 'down') softDrop = false;
     const run = () => {
@@ -4028,7 +4033,6 @@ if (mobileControls) {
         softDrop = true;
         softDropStep();
       }
-      if (action === 'drop') hardDrop();
       if (action === 'hold') holdCurrentPiece();
       if (action === 'pause') togglePause();
     };
@@ -4050,10 +4054,12 @@ if (mobileControls) {
   };
 
   mobileControls.addEventListener('click', (e) => {
-    // Mouse/touch already act on press. Keyboard activation produces detail=0.
-    if (e.detail !== 0 || onboardingOpen || gameOver) return;
     const action = e.target.closest('[data-action]')?.dataset.action;
-    if (!action || (paused && action !== 'pause')) return;
+    if (!action || onboardingOpen || gameOver || (paused && action !== 'pause')) return;
+    // Hard drop locks a piece. Let a player cancel by releasing off the button.
+    // Other pointer controls act on press; keyboard activation produces detail=0.
+    if (action !== 'drop' && e.detail !== 0) return;
+    if (action === 'drop') unlockAudio();
     if (action === 'left') movePiece(-1);
     if (action === 'right') movePiece(1);
     if (action === 'rotate') tryRotate(1);
