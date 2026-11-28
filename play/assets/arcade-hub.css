@@ -125,3 +125,56 @@ body.arcade :is(.footer-note, .site-footer--play) a {
 @media (forced-colors: active) {
   .arcade-hub-actions > .arcade-hangout-link { border-color:LinkText; }
 }
+
+@media (max-width: 600px) and (orientation: portrait) {
+  body.arcade .masthead { padding-top: 20px; }
+  body.arcade .games { gap: 5px; }
+  body.arcade .game-card .cover {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: 3.5rem;
+    aspect-ratio: auto;
+    max-height: none;
+    border: 0;
+    opacity: .36;
+    mask-image: linear-gradient(to right, transparent, #000);
+  }
+  body.arcade .game-card .body {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    align-content: center;
+    align-items: center;
+    gap: 2px 5px;
+    padding: 5px 7px 6px;
+  }
+  body.arcade .game-card :is(.game-info, .title-row) { display: contents; }
+  body.arcade .game-card h2 { grid-area: 1 / 1; font-size: .97rem; }
+  body.arcade .game-card p { grid-column: 1 / -1; }
+  body.arcade .game-card .play { grid-area: 1 / 2; align-self: center; gap: 2px; font-size: .68rem; }
+  body.arcade .game-card[href="turdrush.html"] { display: flex; }
+
+  .arcade-hub-actions:has(> .arcade-hangout-link) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .arcade-hub-actions:has(> .arcade-hangout-link) > a,
+  .arcade-hub-actions:has(> .arcade-hangout-link) .suite-progress-open {
+    justify-content: center;
+    width: 100%;
+    padding-inline: 4px;
+    text-align: center;
+    font-size: .78rem;
+  }
+}
+
+@media (max-width: 340px) and (orientation: portrait) {
+  .arcade-grid-heading { display: flex; gap: 6px; }
+  .arcade-grid-heading h2 { max-width: 61%; font-size: 1.12rem; }
+  body.arcade .games { gap: 4px; }
+  body.arcade .game-card h2 { font-size: .9rem; letter-spacing: 0; }
+  body.arcade .game-card .play { font-size: .62rem; white-space: nowrap; }
+  body.arcade .game-card .play i { display: none; }
+}
