@@ -2789,6 +2789,43 @@
 <script src="assets/mobile-fit.js?v=dc1d1c7f8ebcfef2" defer></script>
 <link rel="stylesheet" href="assets/suite-progress.css?v=90d3f1fc3aa82512">
 <link rel="stylesheet" href="assets/solo-play-finish.css?v=c2908bc9bd421042">
+<style>
+/* Give the current hand and its total a clear place above the controls. */
+body[data-arcade-game="crapjack"] .table[data-phase="playing"] .hand.active-hand {
+  box-shadow: inset 4px 0 #ffdc9d, inset 0 0 0 1px #ffcf805c, 0 3px 10px #2b141a70;
+}
+body[data-arcade-game="crapjack"] .hand .total-badge:is(.mode-hard, .mode-soft) {
+  padding-inline: 7px;
+  border-color: #af9269;
+  background: #241620;
+  color: #fff2cf;
+  font-variant-numeric: tabular-nums;
+}
+body[data-arcade-game="crapjack"] .hand .total-badge.mode-soft {
+  border-color: #c3eabd;
+  background: #243a34;
+  color: #efffd8;
+}
+body[data-arcade-game="crapjack"] .hand .total-badge:is(.mode-hard, .mode-soft)::after {
+  opacity: 1;
+  letter-spacing: .015em;
+}
+body[data-arcade-game="crapjack"] .table[data-phase="playing"] :is(#hitBtn, #standBtn, [data-mobile-action="hit"], [data-mobile-action="stand"]):enabled {
+  border-color: #d9b585;
+  background: linear-gradient(159deg, #604330, #382832);
+  color: #fff2d5;
+}
+body[data-arcade-game="crapjack"] .table[data-phase="playing"] :is(#hitBtn, #standBtn, [data-mobile-action="hit"], [data-mobile-action="stand"]):enabled:focus-visible {
+  outline: 2px solid #fceba9;
+  outline-offset: -2px;
+}
+@media (forced-colors: active) {
+  body[data-arcade-game="crapjack"] .table[data-phase="playing"] .hand.active-hand {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+</style>
 <link rel="stylesheet" href="stalemate/solo-music-finish.css?v=0c2a6fee40a6d01f">
 </head>
 <body class="suite-ambient suite-no-zoom arcade" data-arcade-game="crapjack">

@@ -1,5 +1,5 @@
 import { TUNING, createRun, startRun, pauseRun, resumeRun, act, advance, classifyRushSwipe, queueRushSwipe, rushSwipeAction } from './turdrush-core.js?v=fa8a8ce86510b759';
-import { TurdRushRenderer, rushHazardCue, paintRushHazardCue, paintRushHitCue } from './turdrush-renderer.js?v=af738fe2782a1f6d';
+import { TurdRushRenderer, rushHazardCue, paintRushHazardCue, paintRushHitCue } from './turdrush-renderer.js?v=43154b7dee40586d';
 
 const $ = id => document.getElementById(id);
 const suite = globalThis.Suite;
@@ -111,6 +111,7 @@ function hud() {
   // Advance cue for the next obstacle in the target lane. Not a live region:
   // it changes every row, so it stays visual and inspectable only.
   paintRushHazardCue($('rush-hazard-cue'), cue);
+  return cue;
 }
 function consume(events) {
   for (const event of events) {
@@ -243,11 +244,11 @@ function frame(time) {
     if ($('rush-again').disabled && time - overAt >= 550) { $('rush-again').disabled = false; $('rush-again').focus({ preventScroll: true }); }
   }
   const settingsChanged = contrastReady !== (typeof suite?.setColorblindMode === 'function') || lastContrast !== !!suite?.isColorblindMode?.();
-  if (wasRunning || renderDirty || settingsChanged) {hud();}
+  const cue = wasRunning || renderDirty || settingsChanged ? hud() : null;
   const preview = state.phase === 'ready' && !motion.matches && !$('rush-guide').open;
   if (wasRunning || renderDirty || (preview && time - lastDrawTime >= 1000 / 15)) {
     const visualDelta = wasRunning ? dt : preview ? Math.min(0.1, (time - lastDrawTime) / 1000) : 0;
-    renderer.render(state, visualDelta, events);
+    renderer.render(state, visualDelta, events, cue);
     renderDirty = false; lastDrawTime = time;
   }
 }

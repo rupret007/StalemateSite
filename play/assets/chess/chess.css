@@ -144,8 +144,8 @@ body.arcade.chess-page select{appearance:none;background-image:url("data:image/s
     --ch-panel:#202327;
     --ch-trim:#a1794d;
     --ch-ink:#f8eedc;
-    background:radial-gradient(ellipse at 38% 0%,#493623 0,transparent 55%),
-      repeating-linear-gradient(135deg,#ffffff04 0 1px,transparent 1px 5px),#16191d;
+    background:radial-gradient(ellipse at 38% 0%,#2c405c 0,transparent 61%),
+      #131b27;
   }
   html:not(.suite-colorblind) .chess-page .chess-card {
     border-color:#675139;
@@ -162,13 +162,13 @@ body.arcade.chess-page select{appearance:none;background-image:url("data:image/s
     box-shadow:0 0 0 1px #e3b879,0 0 0 4px #2b241e,6px 10px 0 #a67c4a35,0 14px 24px #0009;
   }
   html:not(.suite-colorblind) .chess-page .setup-mini-board span {
-    background:linear-gradient(145deg,#f2ddb8,#d1ac79);
+    background:linear-gradient(145deg,#efe8d9,#d4c8b3);
   }
   html:not(.suite-colorblind) .chess-page .setup-mini-board span:nth-child(8n+2),
   html:not(.suite-colorblind) .chess-page .setup-mini-board span:nth-child(8n+4),
   html:not(.suite-colorblind) .chess-page .setup-mini-board span:nth-child(8n+5),
   html:not(.suite-colorblind) .chess-page .setup-mini-board span:nth-child(8n+7) {
-    background:linear-gradient(145deg,#7a5943,#4d3529);
+    background:linear-gradient(145deg,#58718d,#304257);
   }
   html:not(.suite-colorblind) .chess-page .mode-choice {
     border-color:#80705c;
@@ -190,9 +190,9 @@ body.arcade.chess-page select{appearance:none;background-image:url("data:image/s
   html:not(.suite-colorblind) body.arcade.chess-page button.primary:hover:enabled {background-color:#ffdeaa}
 
   html:not(.suite-colorblind) body.arcade.chess-page #board {
-    --board-light:#f1d9ad;
-    --board-dark:#624534;
-    background:#2f251e;
+    --board-light:#ece4d5;
+    --board-dark:#415671;
+    background:#1d2a3c;
     box-shadow:0 0 0 1px #2b2119,0 0 0 2px #dab274,0 0 0 3px #4a3224,0 12px 26px #0009;
   }
   html:not(.suite-colorblind) body.arcade.chess-page #board::after {
@@ -220,13 +220,13 @@ body.arcade.chess-page select{appearance:none;background-image:url("data:image/s
   }
   html:not(.suite-colorblind) body.arcade.chess-page .turn-card {
     border-top-color:var(--ch-accent);
-    background:radial-gradient(ellipse at 0 0,#493522,transparent 80%),var(--ch-panel);
+    background:radial-gradient(ellipse at 0 0,#8d67384d,transparent 76%),#212e42;
   }
   html:not(.suite-colorblind) body.arcade.chess-page .player-strip {
-    background:linear-gradient(100deg,#3c2c23,#232528 67%);
+    background:linear-gradient(100deg,#2a394e,#1a2433 78%);
   }
   html:not(.suite-colorblind) body.arcade.chess-page .chess-moves button[aria-current="true"] {
-    background-color:#55412d;
+    background-color:#4c3d2d;
   }
   html:not(.suite-colorblind) .chess-page :is(.chess-moves li,.capture-review) {border-color:var(--ch-trim)}
 }

@@ -2393,6 +2393,59 @@
 <script src="assets/mobile-fit.js?v=dc1d1c7f8ebcfef2" defer></script>
 <link rel="stylesheet" href="assets/suite-progress.css?v=90d3f1fc3aa82512">
 <link rel="stylesheet" href="assets/solo-play-finish.css?v=c2908bc9bd421042">
+<style>
+/* The lower action dock and the live part of the table tell the same story. */
+body[data-arcade-game="turdrummy"] .table-stage #turnMeta {
+  color: #ecf8ec;
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px #adcbad7a;
+}
+body[data-arcade-game="turdrummy"] .table-stage:is([data-action="draw"], [data-action="discard"]) #turnMeta {
+  background: #d9f2d2;
+  color: #143521;
+  box-shadow: inset 0 -2px #6e9975;
+}
+body[data-arcade-game="turdrummy"] .table-stage[data-action="draw"] .pile:has(#stockPile, #discardPile) {
+  box-shadow: inset 0 0 0 1px #c6ead080, inset 0 2px #dceec285, 0 3px 7px #05191370;
+}
+body[data-arcade-game="turdrummy"] .table-stage[data-action="discard"] .zone--hand {
+  outline: 1px solid #ffd58d;
+  outline-offset: -3px;
+  background-color: #344f39;
+}
+body[data-arcade-game="turdrummy"] .app:has(.table-stage[data-action="discard"]) #discardBtn:enabled,
+body[data-arcade-game="turdrummy"] .app:has(.table-stage[data-action="draw"]) #drawStockBtn:enabled {
+  color: #152915;
+  background: linear-gradient(160deg, #e1f8d8, #aed6a6);
+  border-color: #e4fcdc;
+  box-shadow: inset 0 -2px #6fa479;
+}
+@media (max-width: 480px) and (min-height: 620px) and (orientation: portrait) {
+  body[data-arcade-game="turdrummy"] .table-stage .zone--center { position: relative; }
+  body[data-arcade-game="turdrummy"] .table-stage .zone--center > .zone-header {
+    position: absolute;
+    z-index: 1;
+    inset: 8px 0 auto;
+    display: flex;
+    justify-content: center;
+    margin: 0;
+    pointer-events: none;
+  }
+  body[data-arcade-game="turdrummy"] .table-stage .zone--center .zone-title { display: none; }
+}
+body[data-arcade-game="turdrummy"] #playerHand .card[data-drawn] .card-suit::after {
+  border: 1px solid #466251;
+  font-weight: 900;
+  opacity: 1;
+}
+@media (forced-colors: active) {
+  body[data-arcade-game="turdrummy"] .table-stage[data-action="draw"] .pile:has(#stockPile, #discardPile),
+  body[data-arcade-game="turdrummy"] .table-stage[data-action="discard"] .zone--hand {
+    outline: 1px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+</style>
 <link rel="stylesheet" href="stalemate/solo-music-finish.css?v=0c2a6fee40a6d01f">
 </head>
 <body class="suite-ambient suite-no-zoom arcade" data-arcade-game="turdrummy">
@@ -3722,13 +3775,17 @@
     }
 
     function updateTurnMeta() {
+      el.turnMeta.closest(".table-stage").dataset.action = state.roundOver ? "result"
+        : state.turn === "player" ? state.phase : "waiting";
       if (state.roundOver) {
         el.turnMeta.textContent = "Round over";
         return;
       }
-      const turn = state.turn === "player" ? "Player" : "AI";
-      const phase = state.phase === "draw" ? "Draw" : "Discard";
-      el.turnMeta.textContent = "Turn: " + turn + " (" + phase + ")";
+      if (state.turn === "player") {
+        el.turnMeta.textContent = state.phase === "draw" ? "Your turn · Draw a card" : "Your turn · Discard a card";
+      } else {
+        el.turnMeta.textContent = "Opponent’s turn";
+      }
     }
 
     function renderStatus() {

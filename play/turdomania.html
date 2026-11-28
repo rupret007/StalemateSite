@@ -61,7 +61,26 @@ main.tm { display: contents; }
   transition: transform 220ms cubic-bezier(.3,1.3,.5,1), opacity 180ms ease, filter 120ms;
   touch-action: manipulation; user-select: none; -webkit-user-select: none;
 }
-.tile.hot { filter: brightness(1.25) saturate(1.2); box-shadow: inset 0 -3px 0 rgba(0,0,0,.25), 0 0 0 2px #fff; z-index: 2; }
+#board .tile.hot {
+  --edge: #fff7dd;
+  filter: brightness(1.15) saturate(1.08);
+  box-shadow: inset 0 3px var(--edge-top, transparent), inset -3px 0 var(--edge-right, transparent),
+    inset 0 -3px var(--edge-bottom, transparent), inset 3px 0 var(--edge-left, transparent);
+  z-index: 2;
+}
+.tile[data-group-edges~="top"] { --edge-top: var(--edge); }
+.tile[data-group-edges~="right"] { --edge-right: var(--edge); }
+.tile[data-group-edges~="bottom"] { --edge-bottom: var(--edge); }
+.tile[data-group-edges~="left"] { --edge-left: var(--edge); }
+#board:has(.hot) .tile:not(.hot, .cursor) { filter: brightness(.82); }
+.tm-score-note {
+  color: #b9f3d6; border: 1px solid #75a992; border-radius: .3em;
+  font-size: .82em; line-height: 1; padding: 0 .23em; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.tm-score-note[data-preview] { color: #ffe0a6; border-color: #c89f58; border-style: dashed; }
+@media (forced-colors: active) {
+  #board .tile.hot:not(.cursor) { outline: 2px dashed Highlight; outline-offset: -3px; }
+}
 .tile.cursor { outline: 3px solid var(--accent-2); outline-offset: -2px; z-index: 3; }
 .tile.popping { opacity: 0; transform: var(--pos) scale(1.6) rotate(25deg) !important; pointer-events: none; }
 .tile.nope { animation: nope 260ms; }
@@ -169,7 +188,7 @@ body.tm-hint-space .tm-start-hint[hidden] { display:block!important; visibility:
 <body class="suite-ambient turdomania arcade" data-arcade-game="turdomania">
 <header class="hud">
   <h1>💩 Turdomania</h1>
-  <div class="stat">Score<b id="score">0</b></div>
+  <div class="stat">Score <span class="tm-score-note" id="scoreNote" aria-hidden="true" hidden></span><b id="score">0</b></div>
   <div class="stat">Best<b id="best">0</b></div>
   <div class="stat">Left<b id="left">0</b></div>
   <p class="tagline" id="tagline">Pop matching piles. Bigger piles stink more. Flush the whole board for +1000.</p>
@@ -433,6 +452,7 @@ function render() {
   }));
   for (const [id, el] of tileEls) if (!live.has(id)) { el.remove(); tileEls.delete(id); }
   els.score.textContent = state.score;
+  showScoreNote();
   const best = Core.readBest(safeStorage)[state.level];
   els.best.textContent = Math.max(best, state.score);
   els.left.textContent = Core.tileCount(state.board);
@@ -454,17 +474,43 @@ function clampCursor() {
 
 const tagline = document.getElementById('tagline');
 const defaultTagline = tagline.textContent;
+const scoreNote = document.getElementById('scoreNote');
+const groupEdges = Object.entries({ top: [0, 1], right: [1, 0], bottom: [0, -1], left: [-1, 0] });
+
+function showScoreNote(previewPoints) {
+  const previous = state?.history.at(-1);
+  const points = previewPoints ?? (previous ? state.score - previous.score : null);
+  scoreNote.hidden = points === null;
+  scoreNote.toggleAttribute('data-preview', previewPoints !== undefined);
+  scoreNote.textContent = points === null ? '' : points ? '+' + points : 'Pair';
+}
+
 function clearHot() {
-  boardEl.querySelectorAll('.hot').forEach((e) => e.classList.remove('hot'));
+  boardEl.querySelectorAll('.hot').forEach(el => {
+    el.classList.remove('hot');
+    el.removeAttribute('data-group-edges');
+  });
   tagline.textContent = defaultTagline;
+  showScoreNote();
 }
 function highlight(c, r) {
   clearHot();
-  const g = Core.findGroup(state.board, c, r);
-  if (g.length < 2) return g.length;
-  for (const [gc, gr] of g) { const t = state.board[gc][gr]; tileEls.get(t.id)?.classList.add('hot'); }
-  tagline.textContent = `${g.length} matching tiles · ${Core.scoreForGroup(g.length)} points`;
-  return g.length;
+  const group = Core.findGroup(state.board, c, r);
+  if (group.length < 2) return group.length;
+  const cluster = new Set(group.map(([col, row]) => state.board[col][row].id));
+  for (const [col, row] of group) {
+    const tile = tileEls.get(state.board[col][row].id);
+    if (!tile) continue;
+    tile.classList.add('hot');
+    tile.dataset.groupEdges = groupEdges
+      .filter(([, [dx, dy]]) => !cluster.has(state.board[col + dx]?.[row + dy]?.id))
+      .map(([side]) => side).join(' ');
+  }
+  const points = Core.scoreForGroup(group.length)
+    + (group.length === Core.tileCount(state.board) ? Core.CLEAR_BONUS : 0);
+  tagline.textContent = `${group.length} matching tiles · ${points} points`;
+  showScoreNote(points);
+  return group.length;
 }
 function paintCursor() {
   boardEl.querySelectorAll('.cursor').forEach((e) => e.classList.remove('cursor'));

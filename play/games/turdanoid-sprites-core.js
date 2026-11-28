@@ -391,6 +391,44 @@
     return canvas;
   }
 
+  // A high-contrast court marker follows the actual X position of an
+  // approaching ball. It stays below the action and predicts no bounces.
+  function paintReturnRail(ctx, W, H, paddleY, ball) {
+    const rail = Math.min(H - 5, paddleY + 18);
+    ctx.save();
+    ctx.fillStyle = '#081713';
+    ctx.fillRect(0, rail - 3, W, 12);
+    ctx.beginPath();
+    ctx.moveTo(0, rail);
+    ctx.lineTo(W, rail);
+    ctx.strokeStyle = '#659280';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.beginPath();
+    for (let division = 1; division < 8; division++) {
+      const x = W * division / 8;
+      ctx.moveTo(x, rail + 1);
+      ctx.lineTo(x, rail + (division === 4 ? 7 : 4));
+    }
+    ctx.stroke();
+    if (ball && !ball.stuck && ball.vy > 0 && ball.y > H * .55 && ball.y < paddleY) {
+      const x = Math.max(12, Math.min(W - 12, ball.x));
+      ctx.beginPath();
+      ctx.moveTo(x - 10, rail + 4);
+      ctx.lineTo(x - 10, rail - 4);
+      ctx.lineTo(x, rail - 11);
+      ctx.lineTo(x + 10, rail - 4);
+      ctx.lineTo(x + 10, rail + 4);
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = '#071a14';
+      ctx.stroke();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#d8ffbb';
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function paintBall(ctx, ball, opts) {
     const t = tokens();
     const reduced = !!(opts && opts.reducedMotion);
@@ -1234,6 +1272,7 @@
     paintTitleWallCached,
     paintHpPips,
     paintPaddle,
+    paintReturnRail,
     paintBall,
     paintCapsule,
     paintPipe,

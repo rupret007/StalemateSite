@@ -50,6 +50,7 @@ export const RUSH_CUE_COPY = Object.freeze({
   slide: Object.freeze({ icon: '↓', noun: 'Pipes', verb: 'Slide' }),
   dodge: Object.freeze({ icon: '← →', noun: 'Speakers', verb: 'Change lanes' })
 });
+export const RUSH_SIGNAL_COLOR = Object.freeze({ jump: '#ffd36b', slide: '#ffa9c6', dodge: '#8ff4cf' });
 // Vector arrows, not font glyphs: the same shape on every device's canvas.
 export function drawRushActionIcon(ctx, action, cx, cy, size, color) {
   const s = size, path = action === 'dodge'
@@ -61,6 +62,29 @@ export function drawRushActionIcon(ctx, action, cx, cy, size, color) {
   path.forEach(([px, py], index) => ctx[index ? 'lineTo' : 'moveTo'](cx + px * s, cy + py * s * flip));
   ctx.closePath(); ctx.fill(); ctx.restore();
 }
+// A small cached road-stencil texture carries the same action symbols as the
+// HUD. The mesh is reused for every obstacle and never touches collision state.
+function makeLaneSignal(document, action) {
+  const art = document.createElement('canvas');
+  art.width = 96;
+  art.height = 192;
+  const ctx = art.getContext('2d');
+  const fade = ctx.createLinearGradient(0, 0, 0, art.height);
+  fade.addColorStop(0, '#ffffff72');
+  fade.addColorStop(0.7, '#ffffff38');
+  fade.addColorStop(1, '#ffffff0c');
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, 0, art.width, art.height);
+  ctx.fillStyle = '#ffffffc0';
+  ctx.fillRect(0, 0, 3, 167);
+  ctx.fillRect(93, 0, 3, 167);
+  ctx.fillRect(0, 0, art.width, 5);
+  for (const y of [32, 84, 136]) drawRushActionIcon(ctx, action, 48, y, 35, '#fff');
+  const texture = new THREE.CanvasTexture(art);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
 // Nearest hazard still ahead in the runner's target lane, within a short
 // reaction window. Uses only existing run state; never mutates it.
 export function rushHazardCue(run, near = 0.62) {
@@ -426,6 +450,13 @@ export class TurdRushRenderer {
       const dash = box(this.dashRoot, 0xf3e6c4, x, 0.005, 8 - i * 4, 0.055, 0.008, 1.2, { emissive: 0xc8b48a, emissiveIntensity: 0.55 }); this.dashes.push({ dash, at: i * 4 });
     }}
     instanceStatic(this.dashRoot);
+    this.laneSignals = Object.fromEntries(Object.keys(RUSH_SIGNAL_COLOR)
+      .map(action => [action, makeLaneSignal(canvas.ownerDocument, action)]));
+    this.laneSignal = new THREE.Mesh(new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({ map: this.laneSignals.jump, transparent: true, depthWrite: false, toneMapped: false }));
+    this.laneSignal.rotation.x = -Math.PI / 2;
+    this.laneSignal.visible = false;
+    this.scene.add(this.laneSignal);
     this.runner = mascot(); this.scene.add(this.runner.group);
     const shadowMap = (() => {
       const c = document.createElement('canvas'); c.width = c.height = 128; const ctx = c.getContext('2d');
@@ -474,7 +505,7 @@ export class TurdRushRenderer {
     }
     return pool[slot];
   }
-  render(state, dt = 0, events = []) {
+  render(state, dt = 0, events = [], cue = null) {
     this.elapsed += Math.min(dt, 0.1);
     // High contrast drops the plates and lanterns for one flat slate field.
     const calm = !!this.highContrast;
@@ -504,6 +535,16 @@ export class TurdRushRenderer {
       this.slowSeconds = 0; this.slowSamples = 0; this.resize();
     }
     const distance = state.distance, running = state.phase === 'running';
+    this.laneSignal.visible = !!cue && running && cue.gap > 4;
+    if (this.laneSignal.visible) {
+      const length = cue.gap - 2.5;
+      const signal = this.laneSignal.material;
+      signal.map = this.laneSignals[cue.action];
+      signal.color.set(calm ? '#fff' : RUSH_SIGNAL_COLOR[cue.action]);
+      signal.opacity = cue.urgency === 'now' ? .85 : .55;
+      this.laneSignal.position.set((cue.lane - 1) * 2.4, .035, -2.5 - length / 2);
+      this.laneSignal.scale.set(1.4, length, 1);
+    }
     if (!this.reducedMotion) {for (const event of events) {
       if (event.type !== 'pickup') {continue;}
       for (let i = 0; i < 6; i++) {
@@ -574,6 +615,7 @@ export class TurdRushRenderer {
     this.canvas.removeEventListener('webglcontextlost', this.contextLost);
     const geometries = new Set(), textures = new Set([this.floorMap, this.roofMap]), mats = new Set();
     this.scene.traverse(object => { if (object.geometry) {geometries.add(object.geometry);} if (object.material) {for (const mat of Array.isArray(object.material) ? object.material : [object.material]) { mats.add(mat); if (mat.map) {textures.add(mat.map);} }} });
+    for (const texture of Object.values(this.laneSignals)) textures.add(texture);
     geometries.forEach(g => g.dispose()); textures.forEach(t => t.dispose()); mats.forEach(m => m.dispose()); this.renderer.dispose();
   }
 }

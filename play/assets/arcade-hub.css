@@ -109,3 +109,19 @@ body.arcade :is(.footer-note, .site-footer--play) a {
   font-size: .82rem;
   text-underline-offset: .2em;
 }
+
+.arcade-hub-actions > .arcade-hangout-link {
+  padding-inline:.75rem;
+  gap:.35rem;
+  border:1px solid #7bace2;
+  border-radius:.5rem;
+  background:#254059;
+  color:#f0f7ff;
+  font-weight:750;
+  text-underline-offset:.17em;
+}
+.arcade-hub-actions > .arcade-hangout-link:hover { background:#315471; }
+.arcade-hub-actions > .arcade-hangout-link:focus-visible { outline:3px solid #ffe0a3; outline-offset:2px; }
+@media (forced-colors: active) {
+  .arcade-hub-actions > .arcade-hangout-link { border-color:LinkText; }
+}

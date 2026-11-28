@@ -415,7 +415,7 @@
 <script src="games/turdanoid-levels-core.js"></script>
 <script src="games/turdanoid-physics-core.js"></script>
 <script src="games/turdanoid-worlds-core.js"></script>
-<script src="games/turdanoid-sprites-core.js?v=e651de148b70d5e6"></script>
+<script src="games/turdanoid-sprites-core.js?v=54bc26b4ad3fc473"></script>
 <script src="games/turdanoid-brick-sprite-core.js"></script>
 <script src="games/turdanoid-shards-core.js"></script>
 <script src="games/turdanoid-boss-core.js"></script>
@@ -3323,6 +3323,11 @@ function render(){
       ctx.strokeStyle='#aaa'; ctx.lineWidth=1; ctx.stroke();
     }
     ctx.restore();
+  }
+  // A single persistent return rail makes the catch zone visible without
+  // filling it with competing markers during multi-ball play.
+  if (state === 'playing' || state === 'paused') {
+    TSPRITE?.paintReturnRail(ctx, W, H, paddle.y, balls.length === 1 ? balls[0] : null);
   }
   drawPaddle();
   for(const b of balls) drawBall(b);

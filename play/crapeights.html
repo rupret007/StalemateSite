@@ -672,6 +672,33 @@
 <script src="assets/mobile-fit.js?v=dc1d1c7f8ebcfef2" defer></script>
 <link rel="stylesheet" href="assets/suite-progress.css?v=90d3f1fc3aa82512">
 <link rel="stylesheet" href="assets/solo-play-finish.css?v=c2908bc9bd421042">
+<style>
+/* Keep the current action distinct from the score strip and table controls. */
+body[data-arcade-game="crapeights"] .turn-banner {
+  min-width: 0;
+  padding-inline: 10px 4px;
+  border-radius: 7px;
+  background: linear-gradient(100deg, #1d1937df, #27204580 72%, transparent);
+  box-shadow: inset 3px 0 #b1a6d5, inset 0 1px #e0c6ff3b;
+}
+body[data-arcade-game="crapeights"] .turn-banner[data-action="play"] {
+  background: linear-gradient(100deg, #372847f5, #4e396dcf 72%, #32264e25);
+  box-shadow: inset 4px 0 #f8d287, inset 0 1px #ffdfa167;
+}
+body[data-arcade-game="crapeights"] .turn-banner[data-action="draw"] {
+  background: linear-gradient(100deg, #203c3a, #36515888 72%, transparent);
+  box-shadow: inset 4px 0 #b7f4ce, inset 0 1px #b7f4ce66;
+}
+body[data-arcade-game="crapeights"] .turn-banner strong { line-height: 1.15; }
+body[data-arcade-game="crapeights"] .turn-banner #turnHint { color: #faf2f5; }
+body[data-arcade-game="crapeights"] .turn-banner[data-action="waiting"] #turnHint { color: #e0d8ec; }
+@media (forced-colors: active) {
+  body[data-arcade-game="crapeights"] .turn-banner { border-inline-start: 3px solid CanvasText; }
+  body[data-arcade-game="crapeights"] .turn-banner:is([data-action="play"], [data-action="draw"]) {
+    border-inline-start-color: Highlight;
+  }
+}
+</style>
 <link rel="stylesheet" href="stalemate/solo-music-finish.css?v=0c2a6fee40a6d01f">
 </head>
 <body class="suite-ambient arcade" data-arcade-game="crapeights">
@@ -1978,10 +2005,15 @@
     function updateTableGuidance() {
       const hand = players[0]?.hand || [];
       const selected = hand.find(card => card.id === selectedCardId && isPlayable(card));
-      const hint = CrapeightsTable.turnHint({ human: isHumanTurn(), active: roundActive,
+      const human = isHumanTurn();
+      const playableCount = getPlayableCards(hand).length;
+      const hint = CrapeightsTable.turnHint({ human, active: roundActive,
         name: players[currentPlayer]?.name || 'The table', suit: activeSuit, rank: topCard()?.rank,
-        playableCount: getPlayableCards(hand).length, drawn: hasDrawnThisTurn, selected });
-      document.getElementById('turnPrompt').textContent = hint.title;
+        playableCount, drawn: hasDrawnThisTurn, selected });
+      const prompt = document.getElementById('turnPrompt');
+      prompt.textContent = hint.title;
+      prompt.closest('.turn-banner').dataset.action = !human ? 'waiting'
+        : selected || playableCount ? 'play' : hasDrawnThisTurn ? 'pass' : 'draw';
       document.getElementById('turnHint').textContent = hint.detail;
       document.getElementById('handCount').textContent = `· ${hand.length}`;
       document.getElementById('handRisk').textContent = `${CrapeightsTable.handPoints(hand)} pts at risk`;
