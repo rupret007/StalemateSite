@@ -6,9 +6,10 @@
 
     var nextInput = form.querySelector('input[name="_next"]');
     if (nextInput) {
-        var pathname = window.location.pathname || '/';
-        if (!pathname.endsWith('/')) pathname += '/';
-        nextInput.value = window.location.origin + pathname + '?contact=sent#contact';
+        var returnUrl = new URL(window.location.href);
+        returnUrl.search = '?contact=sent';
+        returnUrl.hash = '#contact';
+        nextInput.value = returnUrl.href;
     }
 
     var params = new URLSearchParams(window.location.search);
@@ -20,5 +21,11 @@
     if (panel) panel.hidden = true;
     if (thanks) {
         thanks.focus({ preventScroll: true });
+        // Initial fragment navigation can focus the section after this deferred script runs.
+        window.addEventListener('load', function () {
+            if (document.activeElement === document.getElementById('contact')) {
+                thanks.focus({ preventScroll: true });
+            }
+        }, { once: true });
     }
 }());

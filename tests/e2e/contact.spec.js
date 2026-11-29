@@ -90,5 +90,12 @@ test.describe('contact', () => {
         expect(fields._honey ?? '').toBe('');
         expect(fields._next).toMatch(/\?contact=sent#contact$/);
         expect(request.url()).toBe(FORMSUBMIT);
+        const thanks = page.locator('[data-contact-thanks]');
+        await expect(thanks).toBeFocused();
+        await expect(page.locator('[data-contact-form]')).toBeHidden();
+        await thanks.getByRole('link', { name: 'Send another message' }).click();
+        await expect(page.locator('[data-contact-form]')).toBeVisible();
+        await expect(page.locator('#contact-name')).toHaveValue('');
+        await expect.poll(() => new URL(page.url()).search).toBe('');
     });
 });

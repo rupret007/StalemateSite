@@ -31,6 +31,12 @@ describe('contact-form.js', () => {
         expect(next.value).toBe(`${window.location.origin}/play/?contact=sent#contact`);
     });
 
+    it('keeps an explicit index filename in the redirect and drops stale query parameters', () => {
+        runContactFormAt('/StalemateSite/index.html?ref=band#old');
+        const next = document.querySelector('input[name="_next"]');
+        expect(next.value).toBe(`${window.location.origin}/StalemateSite/index.html?contact=sent#contact`);
+    });
+
     it('shows thank-you, hides the form panel, and focuses thanks when contact=sent', () => {
         runContactFormAt('/?contact=sent');
         const thanks = document.querySelector('[data-contact-thanks]');

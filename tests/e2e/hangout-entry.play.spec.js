@@ -9,6 +9,16 @@ for (const prefix of ['', '/StalemateSite']) {
         }));
         await page.goto(`${prefix}/`);
 
+        const spotlight = page.getByRole('region', { name: 'Hang Out and Arcade are here' });
+        const join = spotlight.getByRole('link', { name: 'Join Hang Out', exact: true });
+        await expect(join).toBeVisible();
+        await expect(join).toHaveAttribute('href', destination);
+        await expect(spotlight.getByRole('link', { name: 'Play solo', exact: true })).toHaveAttribute('href', 'play/');
+        await join.click();
+        await expect(page).toHaveURL(destination);
+        await expect(page.getByRole('heading', { name: 'Pick a nickname' })).toBeVisible();
+        await page.goBack();
+
         const menu = page.getByRole('navigation', { name: 'Primary navigation' });
         const entry = menu.getByRole('link', { name: 'Hang Out', exact: true });
         await entry.click();
