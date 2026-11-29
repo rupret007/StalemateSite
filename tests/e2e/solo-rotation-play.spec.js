@@ -183,6 +183,37 @@ test('Spades keeps the whole hand above the dock in compact landscape', async ({
     await expect(cards).toHaveCount(12);
 });
 
+for (const viewport of [{ width: 480, height: 320 }, { width: 440, height: 280 }]) {
+    test(`Rummy keeps all eleven drawn cards reachable above the dock at ${viewport.width}px`, async ({ page, hasTouch }) => {
+        test.skip(!hasTouch, 'This layout is for touch controls.');
+        await page.setViewportSize(viewport);
+        await page.goto('/play/turdrummy.html');
+        await page.locator('#startRoundBtn').tap();
+        const skip = page.locator('#coachSkipBtn');
+        if (await skip.isVisible()) await skip.tap();
+        await page.locator('#drawStockBtn').tap();
+        const hand = page.locator('#playerHand button[data-card-id]:visible');
+        const dock = page.locator('.action-dock');
+        await expect(hand).toHaveCount(11);
+        for (const card of await hand.all()) {
+            if (viewport.width === 440) await card.scrollIntoViewIfNeeded();
+            const box = await card.boundingBox();
+            const actions = await dock.boundingBox();
+            expect(box.width).toBeGreaterThanOrEqual(44);
+            expect(box.height).toBeGreaterThanOrEqual(44);
+            expect(box.y + box.height).toBeLessThanOrEqual(actions.y);
+            expect(await card.evaluate((node) => {
+                const r = node.getBoundingClientRect();
+                return node.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+            })).toBe(true);
+        }
+        await hand.last().tap();
+        await expect(page.locator('#discardBtn')).toBeEnabled();
+        await page.locator('#discardBtn').tap();
+        await expect(hand).toHaveCount(10);
+    });
+}
+
 test('Crap Eights phone hand pages use full-size touch controls', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/play/crapeights.html');

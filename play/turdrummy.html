@@ -2390,6 +2390,19 @@
 <link rel="stylesheet" href="assets/suite-progress.css?v=90d3f1fc3aa82512">
 <link rel="stylesheet" href="assets/solo-play-finish.css?v=c2908bc9bd421042">
 <style>
+/* Give the active hand two rows where possible. The dock stays outside the
+   scrolling table so every card remains tap-reachable in shorter windows. */
+@media (max-width: 520px) and (max-height: 400px) and (orientation: landscape) {
+  html[data-mobile-game="turdrummy"] .table-stage {
+    overflow: auto;
+    margin-bottom: 2px;
+  }
+  html[data-mobile-game="turdrummy"] .table:has(#coachCard[hidden]) {
+    grid-template-columns: minmax(126px, 1fr) minmax(0, 2.35fr);
+    padding-left: 2px;
+  }
+}
+
 /* The lower action dock and the live part of the table tell the same story. */
 body[data-arcade-game="turdrummy"] .table-stage #turnMeta {
   color: #ecf8ec;
