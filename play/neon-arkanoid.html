@@ -8,6 +8,7 @@
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="assets/turdsuite.css?v=ed33f4ac3050c248">
   <script src="assets/turdsuite.js?v=3f5836f4ca55e4c2"></script>
+    <script src="games/suite-dialog-focus.js"></script>
     <title>Neon Arkanoid</title>
     <style>
         :root {
@@ -548,9 +549,9 @@
 <script src="assets/mobile-fit.js?v=416dda43ea8b6567" defer></script>
 </head>
 <body>
-    <div class="how-to-play" id="howToPlay">
+    <div class="how-to-play" id="howToPlay" role="dialog" aria-modal="true" aria-labelledby="howToTitle" tabindex="-1">
         <div class="how-card">
-            <h2>Neon Arkanoid</h2>
+            <h2 id="howToTitle">Neon Arkanoid</h2>
             <p>Break all blocks, keep your lives, and chase combo-heavy clears.</p>
             <ul>
                 <li><strong>Move:</strong> Mouse/touch, <strong>A/D</strong>, or <strong>Left/Right</strong></li>
@@ -621,7 +622,7 @@
 
         <div class="play-area">
             <div class="canvas-wrap">
-                <canvas id="gameCanvas" width="960" height="640"></canvas>
+                <canvas id="gameCanvas" tabindex="-1" aria-label="Neon Arkanoid playfield" width="960" height="640"></canvas>
 
                 <div class="overlay" id="gameOver">
                     <div class="overlay-card">
@@ -698,11 +699,17 @@
                 window.gameInstance.togglePause(true);
                 guidePausedGame = true;
             }
+            window.SuiteDialogFocus?.open(el, {
+                initialFocus: '.guide-actions .btn',
+                fallbackFocus: '#gameCanvas',
+                onEscape: dismissHowToPlay
+            });
         }
 
         function dismissHowToPlay() {
             const el = document.getElementById('howToPlay');
             if (el) el.style.display = 'none';
+            window.SuiteDialogFocus?.close(el);
             if (
                 guidePausedGame &&
                 window.gameInstance &&
