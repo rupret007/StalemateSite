@@ -151,7 +151,10 @@ function renderBoard() {
   const files = [...'abcdefgh'];
   const ranks = [8, 7, 6, 5, 4, 3, 2, 1];
   if (game.flipped) { files.reverse(); ranks.reverse(); }
-  const frag = document.createDocumentFragment();
+  const grid = boardView.grid;
+  const orientation = game.flipped ? 'black' : 'white';
+  const reorder = grid.dataset.orientation !== orientation || grid.childElementCount !== 64;
+  const frag = reorder ? document.createDocumentFragment() : null;
   for (const rank of ranks) {
     for (const file of files) {
       const square = `${file}${rank}`;
@@ -175,18 +178,22 @@ function renderBoard() {
       button.className = ['square', (file.charCodeAt(0) + rank) % 2 ? '' : 'dark',
         square === selected ? 'selected' : '', target ? 'legal' : '', target?.captured ? 'capture' : '',
         lastSquare ? 'last' : '', checked ? 'checked' : '', hintMove && [hintMove.slice(0, 2), hintMove.slice(2, 4)].includes(square) ? 'hinted' : ''].filter(Boolean).join(' ');
-      button.innerHTML = `${file === files[0] ? `<span class="coord rank" aria-hidden="true">${rank}</span>` : ''}${rank === ranks[7] ? `<span class="coord file" aria-hidden="true">${file}</span>` : ''}${checked ? '<span class="check-label" aria-hidden="true">CHECK</span>' : ''}`;
+      const decoration = `${file === files[0] ? `<span class="coord rank" aria-hidden="true">${rank}</span>` : ''}${rank === ranks[7] ? `<span class="coord file" aria-hidden="true">${file}</span>` : ''}${checked ? '<span class="check-label" aria-hidden="true">CHECK</span>' : ''}`;
+      if (button.innerHTML !== decoration) button.innerHTML = decoration;
       button.setAttribute('aria-label', `${square}, ${piece ? `${colorName(piece.color)} ${pieceName(piece.type)}` : 'empty'}${checked ? ', in check' : ''}${target ? target.captured ? ', legal capture' : ', legal move' : ''}${lastSquare ? ', last move' : ''}${hintMove && [hintMove.slice(0, 2), hintMove.slice(2, 4)].includes(square) ? ', hint' : ''}`);
       button.setAttribute('aria-pressed', String(selected === square));
       button.tabIndex = square === focused ? 0 : -1;
-      frag.append(button);
+      frag?.append(button);
     }
   }
-  // Moving existing buttons retains listeners, but reinsertion can lose focus.
   boardView.update({ chess, id: game.id, view: reviewing ?? 'live', flipped: game.flipped,
     selected, hint: hintMove, last, allowed: canMove(), local: game.mode === 'local' });
-  boardView.grid.replaceChildren(frag);
-  if (active) { focusBoard(active); }
+  if (frag) {
+    // Only a new grid or a board flip needs to move the controls and restore focus.
+    grid.replaceChildren(frag);
+    grid.dataset.orientation = orientation;
+    if (active) focusBoard(active);
+  }
   const topColor = game.flipped ? 'w' : 'b';
   const label = color => game.mode === 'local' ? `${colorName(color)} pieces` : color === game.side ? `You · ${colorName(color)}` : `Computer<span class="player-level"> · ${LEVELS[game.level].label}</span> · ${colorName(color)}`;
   const bottomColor = topColor === 'w' ? 'b' : 'w';
