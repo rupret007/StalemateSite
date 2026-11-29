@@ -36,7 +36,14 @@ async function runnerFlow(page, test, path) {
     await page.locator('#rush-close-help').click();
     await expect(page.locator('#rush-paused')).toBeVisible();
     await page.locator('#rush-resume').click();
+    await expect(page.locator('#suite-live-region')).toHaveText('Run resumed.');
+    await expect(page.locator('#rush-canvas')).toBeFocused();
     await expect.poll(() => page.evaluate(() => __turdrush.state.distance)).toBeGreaterThan(paused.distance);
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await expect(page.locator('#rush-resume')).toBeFocused();
+    await expect(page.locator('#suite-live-region')).toContainText('Run paused.');
+    await page.locator('#rush-resume').click();
+    await expect(page.locator('#suite-live-region')).toHaveText('Run resumed.');
     await page.locator('#rush-pause').click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => innerWidth));
     expect(errors).toEqual([]);

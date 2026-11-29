@@ -165,6 +165,7 @@ function resume() {
   if (!available || state.phase !== 'paused' || document.hidden || $('rush-guide').open) {return;}
   resumeRun(state); previousTime = 0; gesture = null; pendingSwipe = null; clearHitCue();
   showPanel(null); gates(); hud(); $('rush-canvas').focus({ preventScroll: true });
+  announce('Run resumed.');
 }
 function finish() {
   if (recorded || state.phase !== 'over') {return;}
