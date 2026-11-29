@@ -94,6 +94,21 @@ describe('content-versioned arcade delivery', () => {
         expect(f.read('chess.html')).toContain('assets/chess/chess-board.css?v=' + f.hash('assets/chess/chess-board.css'));
         expect(f.read('TurdAnoid.html')).toContain('games/turdanoid-sprites-core.js?v=' + f.hash('games/turdanoid-sprites-core.js'));
     });
+    it.each([
+        ['turdtris.html', 'games/turdtris-layout.js'],
+        ['turdspades.html', 'games/turdspades-phone-hand.js']
+    ])('busts the cached phone layout when %s changes', (entry, module) => {
+        const f = fixture();
+        f.write(module, 'export const layout = 1;');
+        f.write(entry, `<script type="module">import "./${module}";</script>`);
+        versionArcadeAssets(f.root);
+        expect(f.read(entry)).toContain('./' + module + '?v=' + f.hash(module));
+        const original = f.read(entry);
+        f.write(module, 'export const layout = 2;');
+        versionArcadeAssets(f.root);
+        expect(f.read(entry)).toContain('./' + module + '?v=' + f.hash(module));
+        expect(f.read(entry)).not.toBe(original);
+    });
     it('keeps one current Core URL through Engine, UI and the HTML entry point without changing unrelated destinations', () => {
         const f = fixture(); versionArcadeAssets(f.root);
         const core = './chess-core.js?v=' + f.hash('games/chess-core.js');

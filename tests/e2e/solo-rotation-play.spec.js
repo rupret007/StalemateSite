@@ -107,6 +107,17 @@ for (const [width, height] of [[568, 320], [844, 390]]) {
         const box = await board.boundingBox();
         expect(box.width).toBeGreaterThanOrEqual(115);
         expect(box.height / box.width).toBeCloseTo(2, 1);
+        const contrast = page.locator('#suite-arcade-a11y-toggle');
+        const pause = page.locator('#touchButtonsMeta [data-action="pause"]');
+        await expect(contrast).toBeInViewport({ ratio: 1 });
+        const contrastBox = await contrast.boundingBox();
+        const pauseBox = await pause.boundingBox();
+        const dock = await page.locator('#mobileControls').boundingBox();
+        const overlap = (a, b) => a.x < b.x + b.width && a.x + a.width > b.x
+            && a.y < b.y + b.height && a.y + a.height > b.y;
+        expect(overlap(contrastBox, pauseBox), 'contrast and Pause overlap').toBe(false);
+        expect(overlap(contrastBox, box), 'contrast covers part of the board').toBe(false);
+        expect(overlap(dock, box), 'touch dock covers part of the board').toBe(false);
         for (const control of await page.locator('#touchButtonsMain button, #touchButtonsMeta button').all()) {
             await expect(control).toBeInViewport({ ratio: 1 });
             const target = await control.boundingBox();
