@@ -14,8 +14,8 @@ for (const prefix of ['', '/StalemateSite']) {
         await entry.click();
         await expect(page).toHaveURL(/#hang-out$/);
 
-        const card = page.getByRole('region', { name: 'Hang Out' });
-        await expect(card.getByRole('heading', { name: 'Hang Out' })).toBeInViewport();
+        const card = page.getByRole('region', { name: 'Hang Out', exact: true });
+        await expect(card.getByRole('heading', { name: 'Hang Out', exact: true })).toBeInViewport();
         await expect(card).toContainText('New on the site');
         const open = card.getByRole('link', { name: 'Open Hang Out' });
         await expect(open).toHaveAttribute(

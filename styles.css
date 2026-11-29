@@ -534,6 +534,36 @@ textarea:focus-visible {
     line-height: 1.45;
 }
 
+
+.hero-activity {
+    margin-block: .9rem;
+    padding: .85rem 1rem;
+    border: 1px solid var(--line);
+    border-inline-start: 4px solid var(--blue-bright);
+    background: var(--ink-soft);
+    color: var(--cream);
+}
+.hero-activity h2 {
+    color: var(--blue-bright);
+    font: 800 1.1rem/1.2 var(--display);
+    margin: 0;
+}
+.hero-activity p {
+    margin: .4rem 0 .75rem;
+    font-size: .9rem;
+    line-height: 1.45;
+}
+.hero-activity__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .65rem;
+}
+.hero-activity__actions .button {
+    min-height: 44px;
+    padding: .5rem .8rem;
+    font-size: .85rem;
+}
+
 .hero-show {
     display: grid;
     grid-template-areas:
