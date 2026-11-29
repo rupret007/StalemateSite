@@ -974,6 +974,10 @@ body.desktop-cabinet .status {
   filter: saturate(0.55);
 }
 
+.mobile-controls [hidden] {
+  display: none;
+}
+
 .mobile-controls-main,
 .mobile-controls-meta {
   display: grid;
@@ -1377,7 +1381,7 @@ body.desktop-cabinet .status {
 .control-btn[data-action="rotate"] { background: linear-gradient(#344b53, #203438); border-color: #81c8c0; }
 .control-btn.is-pressed { transform: translateY(2px); filter: brightness(1.25); }
 @media (max-width: 980px) {
-  body.board-focus { padding: 6px 6px calc(172px + env(safe-area-inset-bottom)); }
+  body.board-focus { padding: 6px 6px calc(172px + env(safe-area-inset-bottom) - var(--touch-buttons-space, 0px)); }
   body.board-focus .layout { width: 100%; padding: 7px; margin-top: 0; border-radius: 14px; }
   body.board-focus .topbar { flex-direction: row; align-items: center; gap: 6px; margin-bottom: 6px; }
   body.board-focus .top-actions { display: none; }
@@ -1396,7 +1400,7 @@ body.desktop-cabinet .status {
   body.board-focus .overlay { border-radius: 12px; }
   body.board-focus .overlay-card { width: min(320px, 100%); }
   body.board-focus .well-caption { padding-bottom: 4px; font-size: .53rem; }
-  body.board-focus #game { width: min(calc(100vw - 42px), calc((100dvh - 330px - env(safe-area-inset-bottom)) / 2)); }
+  body.board-focus #game { width: min(calc(100vw - 42px), calc((100dvh - 330px - env(safe-area-inset-bottom) + var(--touch-buttons-space, 0px)) / 2)); }
   .mobile-controls { bottom: max(6px, env(safe-area-inset-bottom)); padding: 6px; gap: 6px; border-color: #749589; background: #141f24f5; }
   .mobile-controls-main, .mobile-controls-meta { gap: 6px; }
   .mobile-controls [data-action="drop"] { margin-inline-start: 4px; width: calc(100% - 4px); }
@@ -1416,8 +1420,11 @@ body.desktop-cabinet .status {
   .overlay-stat .k { font-size: .53rem; }
   .overlay-stat .v { font-size: .95rem; }
 }
+@media (max-width: 980px) and (orientation: portrait) {
+  body.touch-buttons-hidden { --touch-buttons-space: 96px; }
+}
 @media (max-height: 700px) and (max-width: 980px) {
-  body.board-focus #game { width: min(calc(100vw - 42px), calc((100dvh - 302px - env(safe-area-inset-bottom)) / 2)); }
+  body.board-focus #game { width: min(calc(100vw - 42px), calc((100dvh - 302px - env(safe-area-inset-bottom) + var(--touch-buttons-space, 0px)) / 2)); }
   .well-caption { display: none; }
   .welcome-card { padding-top: 44px; }
   .overlay-card .overlay-flavor { display: none; }
@@ -1427,7 +1434,7 @@ body.desktop-cabinet .status {
 }
 @media (min-width: 320px) and (max-width: 430px) and (min-height: 480px) and (max-height: 720px) and (orientation: portrait) {
   html[data-mobile-game="turdtris"] body.board-focus.arcade {
-    padding-bottom: calc(122px + env(safe-area-inset-bottom) + var(--mobile-footer, 0px)) !important;
+    padding-bottom: calc(122px + env(safe-area-inset-bottom) + var(--mobile-footer, 0px) - var(--touch-buttons-space, 0px)) !important;
   }
   html[data-mobile-game="turdtris"]:has(#suite-arcade-a11y-toggle) body.board-focus .topbar > div:first-child:has(h1) {
     position: static;
@@ -1618,7 +1625,7 @@ body.desktop-cabinet .status {
       <li><strong>Hard Drop:</strong> Space</li>
       <li><strong>Hold Piece:</strong> <strong>C</strong></li>
       <li><strong>Pause:</strong> <strong>P</strong></li>
-      <li><strong>Phone board:</strong> tap to rotate; swipe left/right to move; drag down for soft drop; flick up or down quickly to hard drop. Toggle gestures in Run Menu.</li>
+      <li><strong>Phone board:</strong> tap to rotate; swipe left/right to move; drag down for soft drop; flick up or down quickly to hard drop. Use Run Menu to hide the touch buttons or change the gesture setting.</li>
     </ul>
     <div class="guide-legend"><span><strong>Ghost outline</strong><br>Your landing spot.</span><span><strong>Landing meter</strong><br>Time left to slide or spin.</span><span><strong>4 rows</strong><br>A mighty TURDTRIS!</span></div>
     <p>Hold saves a piece for later. Clear rows to travel from bathroom to orbit. Run Menu also has Sprint 40L, Ultra 2-minute, movement tuning and music.</p>
@@ -1653,6 +1660,7 @@ body.desktop-cabinet .status {
           <button class="btn" onclick="togglePause()">⏯ Pause</button>
           <button class="btn" data-sound-toggle onclick="toggleSound()">🔊 Sound</button>
           <button class="btn" onclick="restartGame()">↻ Restart</button>
+          <button class="btn subtle" id="touchButtonsToggle" type="button" aria-expanded="true" aria-controls="touchButtonsMain touchButtonsMeta">Hide touch buttons</button>
           <button class="btn subtle" id="gesturesToggle" type="button" onclick="toggleGestures()">👆 Board gestures on</button>
           <button class="btn subtle" id="musicToggle" type="button" onclick="toggleMusic()">♫ Music on</button>
         </div>
@@ -1797,13 +1805,13 @@ body.desktop-cabinet .status {
         <strong id="mobileLevelProgressText">0 / 8</strong>
       </div>
     </div>
-    <div class="mobile-controls-main">
+    <div class="mobile-controls-main" id="touchButtonsMain">
       <button class="control-btn" data-action="left">Left</button>
       <button class="control-btn" data-action="rotate">Rotate</button>
       <button class="control-btn" data-action="right">Right</button>
       <button class="control-btn" data-action="drop">Hard drop</button>
     </div>
-    <div class="mobile-controls-meta">
+    <div class="mobile-controls-meta" id="touchButtonsMeta">
       <button class="control-btn" data-action="down">Soft drop</button>
       <button class="control-btn" data-action="hold">Hold</button>
       <button class="control-btn" data-action="pause">Pause</button>
@@ -1925,6 +1933,7 @@ const FEEL_SHAKE_DECAY = 0.86;
 const FEEL_LEVEL_FLASH_FRAMES = 28;
 const GESTURES_STORAGE_KEY = 'turdtrisGestures_v1';
 let gesturesEnabled = true;
+let touchButtonsHidden = false;
 let levelFlash = 0;
 let dasLeftHeld = false;
 let dasRightHeld = false;
@@ -2389,8 +2398,10 @@ function saveGesturesPref() {
 function updateGesturesButton() {
   const btn = document.getElementById('gesturesToggle');
   if (!btn) return;
-  btn.textContent = gesturesEnabled ? '👆 Board gestures on' : '👆 Board gestures off';
-  btn.setAttribute('aria-pressed', String(gesturesEnabled));
+  const boardGesturesActive = gesturesEnabled || touchButtonsHidden;
+  btn.textContent = boardGesturesActive ? '👆 Board gestures on' : '👆 Board gestures off';
+  btn.setAttribute('aria-pressed', String(boardGesturesActive));
+  btn.disabled = touchButtonsHidden;
 }
 
 function toggleGestures() {
@@ -3993,6 +4004,17 @@ document.addEventListener('keyup', (e) => {
 });
 
 const mobileControls = document.getElementById('mobileControls');
+const touchButtonsToggle = document.getElementById('touchButtonsToggle');
+touchButtonsToggle.addEventListener('click', () => {
+  touchButtonsHidden = !touchButtonsHidden;
+  clearHeldInput();
+  document.body.classList.toggle('touch-buttons-hidden', touchButtonsHidden);
+  document.getElementById('touchButtonsMain').hidden = touchButtonsHidden;
+  document.getElementById('touchButtonsMeta').hidden = touchButtonsHidden;
+  touchButtonsToggle.textContent = touchButtonsHidden ? 'Show touch buttons' : 'Hide touch buttons';
+  touchButtonsToggle.setAttribute('aria-expanded', String(!touchButtonsHidden));
+  updateGesturesButton();
+});
 let holdInterval = null;
 let holdDelayTimeout = null;
 if (mobileControls) {
@@ -4087,7 +4109,7 @@ if (canvas) {
   canvas.addEventListener('touchcancel', cancelBoardGesture, { passive: true });
 
   canvas.addEventListener('touchstart', (e) => {
-    if (onboardingOpen || paused || gameOver || !gesturesEnabled || e.touches.length !== 1) {
+    if (onboardingOpen || paused || gameOver || !(gesturesEnabled || touchButtonsHidden) || e.touches.length !== 1) {
       touchStartTime = 0;
       return;
     }
@@ -4102,7 +4124,7 @@ if (canvas) {
   canvas.addEventListener('touchend', (e) => {
     if (onboardingOpen) return;
     if (gameOver || paused) return;
-    if (!gesturesEnabled || !touchStartTime) return;
+    if (!(gesturesEnabled || touchButtonsHidden) || !touchStartTime) return;
 
     const touch = e.changedTouches[0];
     if (!touch) return;
