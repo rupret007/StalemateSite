@@ -24,3 +24,18 @@ test('QR keeps native song controls if its enhancement script is unavailable', a
     await expect(page.locator('[data-qr-play]')).toBeHidden();
     await expect(page.getByRole('link', { name: 'Play solo', exact: true })).toHaveAttribute('href', '../play/');
 });
+
+test('QR keyboard jumps focus the main content and Listen destinations', async ({ page }) => {
+    await page.goto('/StalemateSite/qr/');
+    const skip = page.getByRole('link', { name: 'Skip to main content' });
+    await skip.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('main')).toBeFocused();
+    await expect(page).toHaveURL(/#main-content$/);
+
+    const listen = page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'Listen', exact: true });
+    await listen.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#manic')).toBeFocused();
+    await expect(page).toHaveURL(/#manic$/);
+});

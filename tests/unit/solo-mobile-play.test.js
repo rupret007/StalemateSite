@@ -1,0 +1,57 @@
+// @vitest-environment node
+
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { boardCanvasCssWidth } from '../../play/games/turdtris-layout.js';
+import { layoutPhoneHand, phoneHandIndexRegionsClear } from '../../play/games/turdspades-phone-hand.js';
+
+const repoRoot = join(fileURLToPath(new URL('../..', import.meta.url)));
+const read = (p) => readFileSync(join(repoRoot, p), 'utf8');
+
+describe('Turdtris landscape well', () => {
+    it('keeps a playable well beside the D-pad after a phone rotates', () => {
+        const landscape = boardCanvasCssWidth(667, 375);
+        expect(landscape.mobile).toBe(true);
+        expect(landscape.landscape).toBe(true);
+        expect(landscape.boardWidth).toBeGreaterThan(120);
+        expect(landscape.boardHeight).toBeLessThanOrEqual(375);
+        expect(landscape.horizontalReservation).toBe(262);
+    });
+
+    it('does not shrink the portrait phone well', () => {
+        const portrait = boardCanvasCssWidth(390, 844);
+        expect(portrait.landscape).toBe(false);
+        expect(portrait.boardWidth).toBeGreaterThan(180);
+        expect(portrait.boardHeight).toBeCloseTo(portrait.boardWidth * 2, 5);
+    });
+});
+
+describe('Spades phone hand', () => {
+    it.each([320, 348, 375, 390])('lays out 13 cards with clear indexes at %ipx', (width) => {
+        const layout = layoutPhoneHand({ count: 13, width });
+        expect(layout.positions).toHaveLength(13);
+        expect(layout.cardWidth).toBeGreaterThanOrEqual(44);
+        expect(layout.cardHeight).toBeGreaterThanOrEqual(44);
+        expect(phoneHandIndexRegionsClear(layout)).toBe(true);
+    });
+
+    it('does not let the shared hand pager own Spades taps', () => {
+        const fit = read('play/assets/mobile-fit.js');
+        expect(fit).toContain("if (['crapeights', 'turdrummy'].includes(game)) handPager(document.querySelector('#playerHand'))");
+        expect(fit).not.toMatch(/handPager\(document\.querySelector\('#youCards'\)\)/);
+    });
+});
+
+describe('action games pause when the screen turns', () => {
+    it('Turdtris and Turdanoid reuse their existing pause overlays', () => {
+        const tris = read('play/turdtris.html');
+        expect(tris).toContain("matchMedia('(orientation: landscape)')");
+        expect(tris).toContain('addEventListener(\'change\', handleWindowBlur)');
+        expect(tris).toContain("addEventListener('orientationchange', handleWindowBlur)");
+        const anoid = read('play/TurdAnoid.html');
+        expect(anoid).toContain('doPause()');
+        expect(anoid).toContain("matchMedia('(orientation: landscape)')");
+    });
+});

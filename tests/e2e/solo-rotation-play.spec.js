@@ -1,0 +1,93 @@
+const { test, expect } = require('@playwright/test');
+
+test.beforeEach(async ({ context }) => {
+    await context.route('**/*goatcounter.com/**', route => route.abort());
+});
+
+async function rotatePhone(page) {
+    const size = page.viewportSize();
+    await page.setViewportSize({ width: Math.max(size.height, 568), height: Math.min(size.width, 390) });
+}
+
+test('Turdtris auto-pauses on rotation and resumes the same piece', async ({ page }) => {
+    await page.addInitScript(() => {
+        localStorage.setItem('turdsuite_guides_seen_v1', JSON.stringify({ 'turdtris.html': true }));
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/play/turdtris.html');
+    const play = page.locator('#attractPlay');
+    await expect(play).toBeEnabled();
+    if (await play.isVisible()) await play.click();
+    await expect(page.locator('#game')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => tetromino && tetromino.name)).toBeTruthy();
+    const piece = await page.evaluate(() => tetromino.name);
+    await rotatePhone(page);
+    await expect(page.locator('#pauseOverlay')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => paused)).toBe(true);
+    expect(await page.evaluate(() => tetromino && tetromino.name)).toBe(piece);
+    await page.locator('#pauseOverlay').getByRole('button', { name: 'Resume', exact: true }).click();
+    await expect.poll(() => page.evaluate(() => paused)).toBe(false);
+    expect(await page.evaluate(() => tetromino && tetromino.name)).toBe(piece);
+});
+
+test('Turdanoid auto-pauses on rotation and keeps the live ball', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('turdanoid_v3_coach_v1', '1'));
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/play/TurdAnoid.html');
+    await page.locator('#btnStart').click();
+    await expect(page.locator('#titleScreen')).toHaveAttribute('aria-hidden', 'true');
+    const before = await page.evaluate(() => ({
+        state: window.__turdanoid.state,
+        balls: window.__turdanoid.balls.length,
+        lives: window.__turdanoid.lives
+    }));
+    expect(before.state).toBe('playing');
+    await rotatePhone(page);
+    await expect(page.locator('#pauseScreen')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => window.__turdanoid.state)).toBe('paused');
+    expect(await page.evaluate(() => ({
+        balls: window.__turdanoid.balls.length,
+        lives: window.__turdanoid.lives
+    }))).toEqual({ balls: before.balls, lives: before.lives });
+    await page.locator('#btnResume').click();
+    await expect.poll(() => page.evaluate(() => window.__turdanoid.state)).toBe('playing');
+});
+
+test('Spades keeps all thirteen cards usable before and after rotation', async ({ page }) => {
+    await page.addInitScript(() => {
+        localStorage.setItem('turdsuite_guides_seen_v1', JSON.stringify({ 'turdspades.html': true }));
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/play/turdspades.html');
+    const close = page.locator('#closeGuide');
+    if (await close.isVisible()) await close.click();
+    const hand = page.locator('#youCards');
+    const cards = hand.locator('.card');
+    const coarse = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
+
+    async function expectHand() {
+        await expect(cards).toHaveCount(13);
+        await expect(hand).not.toHaveClass(/mobile-hand/);
+        const boxes = await cards.evaluateAll(elements => elements.map(card => {
+            const { x, y, width, height } = card.getBoundingClientRect();
+            return { x, y, width, height, position: getComputedStyle(card).position };
+        }));
+        expect(new Set(boxes.map(box => `${box.x},${box.y}`)).size).toBe(13);
+        for (const box of boxes) {
+            expect(box.position).toBe(coarse ? 'relative' : 'absolute');
+            expect(box.width).toBeGreaterThanOrEqual(44);
+            expect(box.height).toBeGreaterThanOrEqual(44);
+        }
+        if (coarse) {
+            for (const [i, a] of boxes.entries()) {
+                const overlaps = boxes.slice(i + 1).some(b =>
+                    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height);
+                expect(overlaps).toBe(false);
+            }
+        }
+    }
+
+    await expectHand();
+    await rotatePhone(page);
+    await expectHand();
+});

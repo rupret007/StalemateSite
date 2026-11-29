@@ -260,7 +260,7 @@
   #coachStep{font-size:12px;letter-spacing:.2em;text-transform:uppercase;opacity:.65;margin-bottom:6px}
 </style>
 <link rel="stylesheet" href="assets/mobile-fit.css?v=9cb9e921908f6401">
-<script src="assets/mobile-fit.js?v=dc1d1c7f8ebcfef2" defer></script>
+<script src="assets/mobile-fit.js?v=416dda43ea8b6567" defer></script>
 <link rel="stylesheet" href="assets/solo-play-finish.css?v=c2908bc9bd421042">
 <link rel="stylesheet" href="stalemate/stalemate-overlay.css?v=64a5412cff0c3f1f">
 <meta property="og:title" content="Stalemate Arcade">
@@ -1028,7 +1028,10 @@ function resize(){
   }
 }
 window.addEventListener('resize', resize);
-window.addEventListener('orientationchange', ()=>setTimeout(resize, 80));
+window.addEventListener('orientationchange', ()=>{ setTimeout(resize, 80); doPause(); });
+if (typeof matchMedia === 'function') {
+  matchMedia('(orientation: landscape)').addEventListener('change', () => { resize(); doPause(); });
+}
 
 function buildStars(){
   bgStars = [];

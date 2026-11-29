@@ -18,6 +18,12 @@ describe('QR keychain landing', () => {
         expect(html).toContain('noindex');
     });
 
+    it('/qr/ exposes keyboard focus targets for skip and in-page Listen navigation', () => {
+        const html = read('qr/index.html');
+        expect(html).toMatch(/<main[^>]*\bid=["']main-content["'][^>]*\btabindex=["']-1["']/);
+        expect(html).toMatch(/<section[^>]*\bid=["']manic["'][^>]*\btabindex=["']-1["']/);
+    });
+
     it('/qr/ cues Manic, links the site and games, and counts a qr-scan event', () => {
         const html = read('qr/index.html');
         expect(html).toContain('src="../play/stalemate/manic.m4a"');

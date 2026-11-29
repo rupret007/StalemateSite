@@ -1423,7 +1423,7 @@ body.desktop-cabinet .status {
 @media (max-width: 980px) and (orientation: portrait) {
   body.touch-buttons-hidden { --touch-buttons-space: 96px; }
 }
-@media (max-height: 700px) and (max-width: 980px) {
+@media (max-height: 700px) and (max-width: 980px) and (orientation: portrait) {
   body.board-focus #game { width: min(calc(100vw - 42px), calc((100dvh - 302px - env(safe-area-inset-bottom) + var(--touch-buttons-space, 0px)) / 2)); }
   .well-caption { display: none; }
   .welcome-card { padding-top: 44px; }
@@ -1481,7 +1481,7 @@ body.desktop-cabinet .status {
   }
   body.board-focus .mobile-level-progress > span { grid-column: auto; }
 }
-@media (min-width: 540px) and (max-width: 980px) and (max-height: 420px) and (orientation: landscape) {
+@media (min-width: 540px) and (max-width: 980px) and (max-height: 500px) and (orientation: landscape) {
   /* Put the score and menu beside the well so the full-height board fits above the music player. */
   html[data-mobile-game="turdtris"] body.board-focus.arcade .layout {
     display: grid;
@@ -1593,7 +1593,7 @@ body.desktop-cabinet .status {
 <link rel="stylesheet" href="stalemate/play-music-pref.css">
 <script src="../js/music-preference.js"></script>
 <link rel="stylesheet" href="assets/mobile-fit.css?v=9cb9e921908f6401">
-<script src="assets/mobile-fit.js?v=dc1d1c7f8ebcfef2" defer></script>
+<script src="assets/mobile-fit.js?v=416dda43ea8b6567" defer></script>
 <link rel="stylesheet" href="assets/solo-play-finish.css?v=c2908bc9bd421042">
 <link rel="stylesheet" href="stalemate/solo-music-finish.css?v=0c2a6fee40a6d01f">
 </head>
@@ -4100,6 +4100,10 @@ window.addEventListener('blur', handleWindowBlur);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) handleWindowBlur();
 });
+window.addEventListener('orientationchange', handleWindowBlur);
+if (typeof matchMedia === 'function') {
+  matchMedia('(orientation: landscape)').addEventListener('change', handleWindowBlur);
+}
 
 if (canvas) {
   let touchStartX = 0;

@@ -10,13 +10,21 @@ const source = readFileSync(new URL('../../qr/script.js', import.meta.url), 'utf
 const prefSource = readFileSync(path.join(repoRoot, 'js/music-preference.js'), 'utf8');
 const windows = [];
 const settle = async () => { await Promise.resolve(); await Promise.resolve(); };
-function boot(playFirst, options) {
+function boot(playFirst, options = {}) {
     const dom = new JSDOM('<audio data-qr-audio></audio><button data-qr-play></button><p data-qr-status></p>', {
         url: 'https://stalemate.band/qr/', runScripts: 'outside-only'
     });
     const w = dom.window; windows.push(w);
+    if (options.navigationType) {
+        Object.defineProperty(w, 'performance', {
+            configurable: true,
+            value: {
+                getEntriesByType: () => [{ type: options.navigationType }]
+            }
+        });
+    }
     Object.defineProperty(w.document, 'readyState', { value: 'complete' });
-    if (options && options.musicPref === 'off') {
+    if (options.musicPref === 'off') {
         const store = new Map([['stalemate.music', 'off']]);
         Object.defineProperty(w, 'localStorage', {
             value: {
@@ -40,6 +48,13 @@ function boot(playFirst, options) {
 afterEach(() => windows.splice(0).forEach(w => w.close()));
 
 describe('QR audio recovery', () => {
+    it.each(['reload', 'back_forward'])('does not autoplay or recount on %s navigation', async (navigationType) => {
+        const page = boot(undefined, { navigationType });
+        await settle();
+        expect(page.audio.play).not.toHaveBeenCalled();
+        expect(page.w.goatcounter.count).not.toHaveBeenCalled();
+    });
+
     it('does not autoplay when site music preference is off', async () => {
         const page = boot(undefined, { musicPref: 'off' });
         await settle();

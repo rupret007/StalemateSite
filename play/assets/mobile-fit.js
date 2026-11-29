@@ -227,7 +227,8 @@
       new MutationObserver(schedule).observe(hand, { childList:true });
       new ResizeObserver(schedule).observe(hand.parentElement);
     });
-    if (game === 'turdspades') handPager(document.querySelector('#youCards'));
+    // Spades owns a two-row index-clear fan in turdspades-phone-hand.js.
+    // The shared pager's .mobile-hand grid would steal those tap targets.
     const host = document.querySelector(game === 'turdtris' ? '.game-grid' : '.play-area');
     if (host) new ResizeObserver(schedule).observe(host);
     watchFooters();

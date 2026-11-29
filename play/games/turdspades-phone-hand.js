@@ -169,16 +169,17 @@ export function layoutPhoneHand({ count = 0, width = 320 } = {}) {
       rowGapOk = frontTop - rearBottom >= PHONE_ROW_BODY_GAP - 0.000001;
     }
 
+    const candidate = {
+      cardWidth,
+      cardHeight,
+      height,
+      selectedLift: PHONE_SELECTED_LIFT,
+      rowStride,
+      rows,
+      positions
+    };
     if (height <= MAX_HAND_HEIGHT && rowGapOk && cardHeight >= 44) {
-      return {
-        cardWidth,
-        cardHeight,
-        height,
-        selectedLift: PHONE_SELECTED_LIFT,
-        rowStride,
-        rows,
-        positions
-      };
+      return candidate;
     }
 
     const shrinkTarget = rows === 2
@@ -186,7 +187,8 @@ export function layoutPhoneHand({ count = 0, width = 320 } = {}) {
       : Math.floor((MAX_HAND_HEIGHT - PHONE_SELECTED_LIFT)) - 1;
     cardHeightCap = Math.min(cardHeightCap, cardHeight, shrinkTarget) - 1;
     if (cardHeightCap < 44) {
-      break;
+      // A slightly tall fan is still tappable; an empty layout stacks every card at 0,0.
+      return candidate;
     }
   }
 

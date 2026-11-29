@@ -7,6 +7,12 @@ export const DESKTOP_CABINET_HORIZONTAL_RESERVE = 360;
 /** Top chrome (title row + padding) on desktop play viewports. */
 export const DESKTOP_CABINET_VERTICAL_CHROME = 108;
 
+/** Landscape phones keep the D-pad in a side column instead of under the well. */
+export const MOBILE_LANDSCAPE_TOUCH_COLUMN = 220;
+
+/** Title row left after the well moves beside the D-pad. */
+export const MOBILE_LANDSCAPE_VERTICAL_CHROME = 64;
+
 export function shouldUseBoardFocusLayout(viewportWidth) {
   const w = Number(viewportWidth);
   if (!Number.isFinite(w)) {return false;}
@@ -46,11 +52,13 @@ export function boardCanvasCssWidth(viewportWidth, viewportHeight, safeAreaBotto
       horizontalReservation: DESKTOP_CABINET_HORIZONTAL_RESERVE,
       verticalReservation: chrome,
       safeAreaBottom: inset,
-      mobile
+      mobile,
+      landscape: false
     };
   }
-  const horizontalReservation = 42;
-  const verticalReservation = h <= 700 ? 302 : 330;
+  const landscape = w > h;
+  const horizontalReservation = landscape ? 42 + MOBILE_LANDSCAPE_TOUCH_COLUMN : 42;
+  const verticalReservation = landscape ? MOBILE_LANDSCAPE_VERTICAL_CHROME : (h <= 700 ? 302 : 330);
   const boardWidth = Math.max(0, Math.min(w - horizontalReservation, (h - verticalReservation - inset) / 2));
   return {
     width: `min(calc(100vw - ${horizontalReservation}px), calc((100dvh - ${verticalReservation}px - env(safe-area-inset-bottom)) / 2))`,
@@ -59,6 +67,7 @@ export function boardCanvasCssWidth(viewportWidth, viewportHeight, safeAreaBotto
     horizontalReservation,
     verticalReservation,
     safeAreaBottom: inset,
-    mobile
+    mobile,
+    landscape
   };
 }
