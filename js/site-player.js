@@ -140,7 +140,10 @@
     }
 
     function pauseSiteAudio() {
-        if (!audio) return;
+        if (!audio) {
+            syncButtons();
+            return;
+        }
         if (loadAttempt) {
             clearLoadAttempt();
             try {

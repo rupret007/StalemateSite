@@ -138,6 +138,12 @@ for (const width of [320, 390, 768, 1440]) {
                 expect(box.x + box.width).toBeLessThanOrEqual(navBox.x + navBox.width + 1);
             }
         }
+        if (width <= 480) {
+            const socials = page.locator('footer').getByRole('navigation', { name: 'Social', exact: true });
+            for (const name of ['Instagram', 'YouTube', 'Facebook']) {
+                await expect(socials.getByRole('link', { name, exact: true })).toBeVisible();
+            }
+        }
         const heroActions = page.locator('#home a.button--listen');
         await expect(heroActions).toHaveCount(2);
         for (const action of await heroActions.all()) {
