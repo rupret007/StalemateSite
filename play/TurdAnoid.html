@@ -115,6 +115,7 @@
   .overlay::before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 80% 60% at 50% 40%,rgba(232,197,106,.1),transparent 60%);pointer-events:none}
   .overlay > *{position:relative}
   .overlay.show{opacity:1;visibility:visible;pointer-events:auto}
+  #pauseScreen.show{transition-property:opacity}
   .overlay.show > *{animation:riseIn .48s cubic-bezier(.2,1.15,.3,1) both}
   .overlay.show > *:nth-child(1){animation-delay:.04s}
   .overlay.show > *:nth-child(2){animation-delay:.1s}
@@ -272,6 +273,7 @@
 <link rel="stylesheet" href="stalemate/play-music-pref.css">
 <script src="../js/music-preference.js"></script>
 <link rel="stylesheet" href="stalemate/solo-music-finish.css?v=0c2a6fee40a6d01f">
+<script src="games/suite-dialog-focus.js"></script>
 </head>
 <body class="arcade" data-arcade-game="turdanoid" data-suite-no-bg="1">
 <div id="app" role="main">
@@ -339,8 +341,8 @@
     </div>
 
     <!-- Pause -->
-    <div class="overlay" id="pauseScreen" inert>
-      <h2>Paused<span class="sub">take a breather</span></h2>
+    <div class="overlay" id="pauseScreen" role="dialog" aria-modal="true" aria-labelledby="pauseTitle" inert>
+      <h2 id="pauseTitle">Paused<span class="sub">take a breather</span></h2>
       <p>The stink waits for no one. Or does it? It does, but only because you paused.</p>
       <div class="helprow">
         <span>←/→ or drag — move seat</span>
@@ -2007,11 +2009,15 @@ function showOverlay(el){
   el.classList.add('show');
   el.removeAttribute('inert');
   el.setAttribute('aria-hidden', 'false');
+  if (el === tPause) {
+    window.SuiteDialogFocus?.open(el, { initialFocus: '#btnResume', fallbackFocus: '#btnPause' });
+  }
 }
 function hideOverlay(el){
   el.classList.remove('show');
   el.setAttribute('inert', '');
   el.setAttribute('aria-hidden', 'true');
+  if (el === tPause) window.SuiteDialogFocus?.close(el);
 }
 function doPause(){ if(state!=='playing') return; state='paused'; paused=true; window.Suite?.setSoundPaused?.(true); stopAmbient(); showOverlay(tPause); syncPauseButton(); }
 function doResume(){
