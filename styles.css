@@ -17,6 +17,7 @@
     --blue-bright: #20baff;
     --lime: #b5dc08;
     --pink: #ed2765;
+    --pink-button: #d11b54;
     --amber: #c98a24;
     --line: rgba(244, 240, 230, 0.36);
     --line-strong: rgba(244, 240, 230, 0.5);
@@ -367,7 +368,7 @@ textarea:focus-visible {
 }
 
 .button--hot {
-    background: var(--pink);
+    background: var(--pink-button);
     color: var(--cream);
     transform: rotate(-0.35deg);
 }
