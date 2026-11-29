@@ -7,7 +7,7 @@ test('homepage is a finished band page with originals, show and real links', asy
     await expect(page).toHaveTitle(/Stalemate/);
     await expect(page.locator('h1')).toHaveCount(1);
     await expect(page.locator('#band-title')).toContainText('Stalemate');
-    await expect(page.locator('#home a.button--listen')).toHaveAttribute('href', '#about');
+    await expect(page.locator('#home a.button--listen[href="#about"]')).toBeVisible();
     await expect(page.locator('#home a.button--hot')).toHaveCount(2);
     for (const cta of await page.locator('#home a.button--hot').all()) await expect(cta).toHaveAttribute('href', 'https://studio801.ticketspice.com/rockin-october');
     const video = page.locator('.hero-video__player');
@@ -131,8 +131,11 @@ for (const width of [320, 390, 768, 1440]) {
         for (const link of await nav.getByRole('link').all()) {
             expect(tapHeight(await link.boundingBox())).toBeGreaterThanOrEqual(44);
         }
-        const about = page.locator('#home a.button--listen');
-        expect(tapHeight(await about.boundingBox())).toBeGreaterThanOrEqual(44);
+        const heroActions = page.locator('#home a.button--listen');
+        await expect(heroActions).toHaveCount(2);
+        for (const action of await heroActions.all()) {
+            expect(tapHeight(await action.boundingBox())).toBeGreaterThanOrEqual(44);
+        }
     });
 }
 
@@ -284,5 +287,21 @@ test.describe('repeat show button', () => {
                 }
             });
         }
+    });
+});
+
+test.describe('keyboard navigation without JavaScript', () => {
+    test.use({ javaScriptEnabled: false });
+
+    test('skip and Hang Out links focus their destinations', async ({ page }) => {
+        await page.goto('/');
+        await page.keyboard.press('Tab');
+        const skip = page.getByRole('link', { name: 'Skip to main content' });
+        await expect(skip).toBeFocused();
+        await skip.press('Enter');
+        await expect(page.getByRole('main')).toBeFocused();
+        await page.getByRole('navigation', { name: 'Primary navigation' })
+            .getByRole('link', { name: 'Hang Out', exact: true }).press('Enter');
+        await expect(page.getByRole('region', { name: 'Hang Out', exact: true })).toBeFocused();
     });
 });
