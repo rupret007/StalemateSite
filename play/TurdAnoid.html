@@ -114,8 +114,8 @@
     background-size:auto,96px 48px}
   .overlay::before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 80% 60% at 50% 40%,rgba(232,197,106,.1),transparent 60%);pointer-events:none}
   .overlay > *{position:relative}
-  .overlay.show{opacity:1;visibility:visible;pointer-events:auto}
-  #pauseScreen.show{transition-property:opacity}
+  /* Show interactive controls immediately; only the artwork fades in. */
+  .overlay.show{opacity:1;visibility:visible;pointer-events:auto;transition-property:opacity}
   .overlay.show > *{animation:riseIn .48s cubic-bezier(.2,1.15,.3,1) both}
   .overlay.show > *:nth-child(1){animation-delay:.04s}
   .overlay.show > *:nth-child(2){animation-delay:.1s}

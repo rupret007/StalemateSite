@@ -26,7 +26,6 @@ test('Turdanoid pause keeps keyboard focus on the pause choices', async ({ page 
 });
 
 test('Turdanoid keeps keyboard focus with the title, help, and live playfield', async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/play/TurdAnoid.html');
     const board = page.locator('#game');
     const start = page.locator('#btnStart');
