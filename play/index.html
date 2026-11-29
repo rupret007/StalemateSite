@@ -734,7 +734,7 @@
       </div>
     </div>
 
-    <section class="arcade-multiplayer" aria-labelledby="arcade-multiplayer-title">
+    <section class="arcade-multiplayer" id="hub-multiplayer" tabindex="-1" aria-labelledby="arcade-multiplayer-title">
       <div>
         <h2 id="arcade-multiplayer-title">Play with friends</h2>
         <p>Online multiplayer in a Game Night room.</p>
@@ -1060,7 +1060,7 @@
     import { wireHubCoverIdleMotion, wireHubAttractHeader } from './assets/suite-hub-attract.js';
 
     function bootHubModules() {
-      injectSkipLink(document, 'hub-games');
+      injectSkipLink(document, 'hub-multiplayer', 'Skip to play options');
       let storage = null;
       try { storage = window.localStorage; } catch { /* device storage unavailable */ }
       decorateHubStatBadges(document, storage || { getItem: () => null });

@@ -119,7 +119,7 @@ function transform(stage) {
                 .replace(/\s*\/\* -+ Changelog -+ \*\/[\s\S]*?\.changelog li \{[^}]*\}/i, '')
                 .replace(/\n[ \t]*\.changelog \{[^}]*\}/gi, '')
                 .replace('Nine games. Pick your next round.', 'Nine single-player games. In Royal Flush Chess, choose 2 players to share one device.');
-            const multiplayer = `    <section class="arcade-multiplayer" aria-labelledby="arcade-multiplayer-title">
+            const multiplayer = `    <section class="arcade-multiplayer" id="hub-multiplayer" tabindex="-1" aria-labelledby="arcade-multiplayer-title">
       <div>
         <h2 id="arcade-multiplayer-title">Play with friends</h2>
         <p>Online multiplayer in a Game Night room.</p>
@@ -130,6 +130,7 @@ function transform(stage) {
             const hubActions = /    <div class="arcade-hub-actions">\n([\s\S]*?)\n    <\/div>\n/;
             const actions = html.match(hubActions);
             if (actions) {
+                html = html.replace("injectSkipLink(document, 'hub-games')", "injectSkipLink(document, 'hub-multiplayer', 'Skip to play options')");
                 fs.copyFileSync(path.join(ROOT, 'scripts/arcade-hub.css'), path.join(stage, 'assets/arcade-hub.css'));
                 html = insert(html, heading, multiplayer + '\n', filename);
                 html = html.replace(hubActions, '');
