@@ -115,3 +115,27 @@ for (const [width, height] of [[568, 320], [844, 390]]) {
         }
     });
 }
+
+test('Crap Eights phone hand pages use full-size touch controls', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/play/crapeights.html');
+    const start = page.getByRole('button', { name: 'Quick Start', exact: true });
+    if (await start.isVisible()) await start.click();
+    const pager = page.getByRole('navigation', { name: 'Browse your hand' });
+    const previous = pager.getByRole('button', { name: 'Previous cards' });
+    const next = pager.getByRole('button', { name: 'Next cards' });
+    await expect(pager).toBeVisible();
+    for (const button of [previous, next]) {
+        const box = await button.boundingBox();
+        expect(box.width).toBeGreaterThanOrEqual(44);
+        expect(box.height).toBeGreaterThanOrEqual(44);
+    }
+    await expect(previous).toBeDisabled();
+    const first = page.locator('#playerHand button:visible').first();
+    const firstName = await first.getAttribute('aria-label');
+    await next.click();
+    await expect(previous).toBeEnabled();
+    await expect(first).not.toHaveAttribute('aria-label', firstName);
+    await previous.click();
+    await expect(first).toHaveAttribute('aria-label', firstName);
+});
