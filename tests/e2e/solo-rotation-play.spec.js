@@ -253,3 +253,33 @@ test('Crap Eights keeps its hand inside a compact landscape viewport', async ({ 
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await expect(hand.locator('button:visible').last()).toBeInViewport();
 });
+
+test('Spades Nil can be turned off to restore the prior bid after a reload', async ({ page, hasTouch }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() => {
+        localStorage.setItem('turdsuite_guides_seen_v1', JSON.stringify({ 'turdspades.html': true }));
+    });
+    await page.goto('/play/turdspades.html');
+    const activate = id => hasTouch ? page.locator(id).tap() : page.locator(id).click();
+    const nil = page.getByRole('button', { name: 'Bid Nil', exact: true });
+    const amount = page.locator('#bidV');
+    await activate('#bidUp');
+    await expect(amount).toHaveText('5');
+    await activate('#bidNil');
+    await expect(nil).toHaveAttribute('aria-pressed', 'true');
+    await expect(amount).toHaveText('NIL');
+    await page.reload();
+    await expect(amount).toHaveText('NIL');
+    await activate('#bidNil');
+    await expect(nil).toHaveAttribute('aria-pressed', 'false');
+    await expect(amount).toHaveText('5');
+    await expect(page.getByText('Nil selected. Lock it when ready.', { exact: false })).toHaveCount(0);
+
+    await activate('#bidNil');
+    await activate('#bidUp');
+    await expect(nil).toHaveAttribute('aria-pressed', 'false');
+    await expect(amount).toHaveText('1');
+    await expect(page.getByText('Nil selected. Lock it when ready.', { exact: false })).toHaveCount(0);
+    await activate('#lockBid');
+    await expect(page.locator('body')).toHaveAttribute('data-turn', 'you');
+});

@@ -12,7 +12,7 @@
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="assets/turdsuite.css?v=ed33f4ac3050c248">
 <link rel="stylesheet" href="assets/arcade.css">
-  <script src="games/table-continue-core.js?v=bc5fab705a134ab5"></script>
+  <script src="games/table-continue-core.js?v=58739a85c54171bf"></script>
   <script src="games/suite-progress-core.js?v=3c92de426327c7d1"></script>
   <script src="assets/suite-progress.js?v=cf46f758fae8dff1"></script>
   <script src="assets/suite-share.js?v=ad4aecc45730b022"></script>
@@ -1393,7 +1393,7 @@ body.arcade[data-arcade-game="turdspades"] #trickPile .entry.winning strong {
       round: 0, dealer: 0, leader: 1, currentPlayer: 1, bidTurn: 1,
       phase: 'bidding', scores: [0, 0], bags: [0, 0], bids: [null, null, null, null],
       tricks: [0, 0, 0, 0], hands: [[], [], [], []], trick: [],
-      spadesBroken: false, selected: null, bidChoice: 4, sortMode: 'suit',
+      spadesBroken: false, selected: null, bidChoice: 4, bidBeforeNil: 4, sortMode: 'suit',
       msg: 'Set your bid to start.', summary: '', lastRoundTone: 'neutral',
       playedThisRound: []
     };
@@ -2146,6 +2146,7 @@ body.arcade[data-arcade-game="turdspades"] #trickPile .entry.winning strong {
         spadesBroken: !!state.spadesBroken,
         selected: state.selected,
         bidChoice: state.bidChoice,
+        bidBeforeNil: state.bidBeforeNil,
         sortMode: state.sortMode,
         msg: String(state.msg || ''),
         summary: String(state.summary || ''),
@@ -2179,6 +2180,8 @@ body.arcade[data-arcade-game="turdspades"] #trickPile .entry.winning strong {
       state.spadesBroken = !!snap.spadesBroken;
       state.selected = snap.selected;
       state.bidChoice = snap.bidChoice;
+      state.bidBeforeNil = Number.isInteger(snap.bidBeforeNil) && snap.bidBeforeNil >= 1 && snap.bidBeforeNil <= 13
+        ? snap.bidBeforeNil : 4;
       state.sortMode = snap.sortMode === 'rank' ? 'rank' : 'suit';
       state.msg = String(snap.msg || '');
       state.summary = String(snap.summary || '');
@@ -2236,6 +2239,17 @@ body.arcade[data-arcade-game="turdspades"] #trickPile .entry.winning strong {
       if (!focusSuspendedPlay) scheduleAiIfNeeded(220);
     }
 
+    function chooseBid(bid) {
+      const previous = state.bidChoice;
+      state.bidChoice = bid;
+      if (bid === 0) {
+        if (previous > 0) state.bidBeforeNil = previous;
+        setMessage('Nil selected. Lock it when ready.', 'Take zero tricks for +100; one or more is -100.');
+      } else if (previous === 0) {
+        setMessage(`Bid ${bid} selected. Lock it when ready.`, '');
+      }
+    }
+
     function bind() {
       const menu = document.getElementById('tsTableMenu');
       window.Suite?.difficulty?.onChange?.(() => {
@@ -2252,12 +2266,11 @@ body.arcade[data-arcade-game="turdspades"] #trickPile .entry.winning strong {
         state.selected = (state.selected === btn.dataset.id) ? null : btn.dataset.id;
         render();
       });
-      el.bidDown.addEventListener('click', () => { state.bidChoice = Math.max(1, state.bidChoice - 1); tsEvent('bid-tick'); render(); });
-      el.bidUp.addEventListener('click', () => { state.bidChoice = Math.min(13, state.bidChoice + 1); tsEvent('bid-tick'); render(); });
+      el.bidDown.addEventListener('click', () => { chooseBid(Math.max(1, state.bidChoice - 1)); tsEvent('bid-tick'); render(); });
+      el.bidUp.addEventListener('click', () => { chooseBid(Math.min(13, state.bidChoice + 1)); tsEvent('bid-tick'); render(); });
       el.bidNil.addEventListener('click', () => {
         if (state.phase !== 'bidding' || state.bidTurn !== 0) return;
-        state.bidChoice = 0;
-        setMessage('Nil selected. Lock it when ready.', 'Take zero tricks for +100; one or more is -100.');
+        chooseBid(state.bidChoice === 0 ? state.bidBeforeNil : 0);
         render();
       });
       el.lockBid.addEventListener('click', () => {
@@ -2358,7 +2371,7 @@ body.arcade[data-arcade-game="turdspades"] #trickPile .entry.winning strong {
     window.SuiteLoading?.ready();
 
     if (!/jsdom/i.test(navigator.userAgent)) {
-      import('./games/turdspades-client.js?v=4f0ec34d37081d9f').catch(function () {});
+      import('./games/turdspades-client.js?v=ebdafdc3d81bd5c3').catch(function () {});
       import('./games/turdspades-phone-hand.js?v=9c2c226a8e57c262').then(({ layoutPhoneHand }) => {
         window.__tsPhoneHand = layoutPhoneHand;
         layoutPhoneCards();

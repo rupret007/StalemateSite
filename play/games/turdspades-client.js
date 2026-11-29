@@ -251,7 +251,8 @@ function mountBidChips() {
       if (!st || st.phase !== 'bidding' || st.bidTurn !== 0) {
         return;
       }
-      st.bidChoice = n;
+      if (typeof globalThis.chooseBid === 'function') globalThis.chooseBid(n);
+      else st.bidChoice = n;
       window.dispatchEvent(new CustomEvent('turdspades:bid-tick'));
       if (typeof globalThis.render === 'function') {
         globalThis.render();

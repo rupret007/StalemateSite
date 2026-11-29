@@ -191,6 +191,7 @@
     const currentPlayer = finiteInt(snapshot.currentPlayer, 0, 3);
     const bidTurn = finiteInt(snapshot.bidTurn, 0, 3);
     const bidChoice = finiteInt(snapshot.bidChoice, 0, 13);
+    const bidBeforeNil = finiteInt(snapshot.bidBeforeNil, 1, 13);
     if (
       round === null ||
       dealer === null ||
@@ -332,6 +333,7 @@
       spadesBroken,
       selected,
       bidChoice,
+      ...(bidBeforeNil === null ? {} : { bidBeforeNil }),
       sortMode,
       msg,
       summary,
