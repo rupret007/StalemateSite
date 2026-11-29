@@ -1661,6 +1661,46 @@ textarea:focus-visible {
 .games-card__body h2 { margin: 0.2em 0; }
 .games-card__body p { margin: 0.35em 0; }
 .games-card__joke { color: var(--lime); font-weight: 700; }
+/* The script measures the header when available. This covers native section
+   jumps on the homepage when scripts cannot run. */
+html:has(body.home-page) {
+    --header-height: calc(12.5rem + env(safe-area-inset-top, 0px));
+}
+
+@media (max-height: 30rem) {
+    html:has(body.home-page) {
+        scroll-padding-top: 0;
+    }
+
+    .home-page .site-header {
+        position: static;
+    }
+}
+
+@media (max-width: 719px) {
+    .home-page .site-nav {
+        flex-wrap: wrap;
+        margin-inline: 0;
+        overflow: visible;
+    }
+}
+
+@media (max-width: 480px) {
+    .home-page .site-nav {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .home-page .site-nav a {
+        justify-content: center;
+        text-align: center;
+    }
+
+    .home-page .site-header .social-nav--icons {
+        display: none;
+    }
+}
+
 @media (max-width: 480px) {
     .games-card { grid-template-columns: 72px 1fr; gap: 14px; padding: 14px; }
     .games-card__thumb { width: 72px; }

@@ -110,6 +110,36 @@ test('blocked on-site audio keeps focused manual reload and the existing streami
     expect(await row.locator('a').evaluateAll(links => links.map(link => link.href))).toEqual(destinations);
 });
 
+test('turning off music during a stalled load keeps the play control ready', async ({ page }) => {
+    let pending;
+    let attempts = 0;
+    await page.route('**/play/stalemate/andrea.m4a', async route => {
+        attempts += 1;
+        if (attempts === 1) pending = route;
+        else await route.fulfill({ path: ANDREA_M4A });
+    });
+    try {
+        await page.goto('/');
+        const row = page.locator('[data-listen-track]').first();
+        const play = row.locator('[data-site-play]');
+        const music = page.getByRole('button', { name: 'Site music on or off' }).first();
+        await play.click();
+        await expect.poll(() => attempts).toBe(1);
+        await expect(play).toHaveAccessibleName('Opening Andrea');
+        await music.click();
+        await expect(music).toHaveAttribute('aria-pressed', 'false');
+        await expect(play).toHaveAccessibleName('Play Andrea here');
+        await expect(play).not.toHaveAttribute('data-site-play-reload', 'true');
+        await expect(row.getByRole('status', { includeHidden: true })).toBeHidden();
+        await music.click();
+        await play.click();
+        await expect.poll(() => attempts).toBe(2);
+        await expect(play).toHaveAttribute('aria-pressed', 'true');
+    } finally {
+        if (pending) await pending.abort().catch(() => {});
+    }
+});
+
 test('stalled on-site audio cancels late load and offers only deliberate retries', async ({ page }) => {
     await page.clock.install();
     const attempts = [];

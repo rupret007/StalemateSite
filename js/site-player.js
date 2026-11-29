@@ -139,6 +139,19 @@
         status.hidden = false;
     }
 
+    function pauseSiteAudio() {
+        if (!audio) return;
+        if (loadAttempt) {
+            clearLoadAttempt();
+            try {
+                audio.removeAttribute('src');
+                audio.load();
+            } catch (e) { /* */ }
+        }
+        try { audio.pause(); } catch (e2) { /* */ }
+        syncButtons();
+    }
+
     function resetLoadUi() {
         clearLoadAttempt();
         if (!global.document) return;
@@ -287,15 +300,11 @@
             toggle(id, button);
         });
         global.addEventListener('stalemate-music-change', function (event) {
-            if (event.detail && !event.detail.on && audio) {
-                try { audio.pause(); } catch (e) { /* */ }
-            }
-            syncButtons();
+            if (event.detail && !event.detail.on) pauseSiteAudio();
+            else syncButtons();
         });
         global.document.addEventListener('play', function (event) {
-            if (audio && event.target !== audio) {
-                try { audio.pause(); } catch (e) { /* */ }
-            }
+            if (event.target !== audio) pauseSiteAudio();
         }, true);
         global.addEventListener('pagehide', function () {
             clearLoadAttempt();

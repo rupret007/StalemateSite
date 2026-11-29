@@ -128,8 +128,15 @@ for (const width of [320, 390, 768, 1440]) {
             expect(await page.evaluate(() => Math.max(document.body.scrollWidth, document.documentElement.scrollWidth) <= innerWidth + 1)).toBe(true);
         }
         const nav = page.getByRole('navigation', { name: 'Primary navigation', exact: true });
+        const navBox = await nav.boundingBox();
         for (const link of await nav.getByRole('link').all()) {
-            expect(tapHeight(await link.boundingBox())).toBeGreaterThanOrEqual(44);
+            const box = await link.boundingBox();
+            expect(tapHeight(box)).toBeGreaterThanOrEqual(44);
+            if (width <= 480) {
+                expect(box.width).toBeGreaterThanOrEqual(44);
+                expect(box.x).toBeGreaterThanOrEqual(navBox.x - 1);
+                expect(box.x + box.width).toBeLessThanOrEqual(navBox.x + navBox.width + 1);
+            }
         }
         const heroActions = page.locator('#home a.button--listen');
         await expect(heroActions).toHaveCount(2);
@@ -322,5 +329,10 @@ test.describe('keyboard navigation without JavaScript', () => {
         await page.getByRole('navigation', { name: 'Primary navigation' })
             .getByRole('link', { name: 'Hang Out', exact: true }).press('Enter');
         await expect(page.getByRole('region', { name: 'Hang Out', exact: true })).toBeFocused();
+        await expect.poll(async () => {
+            const heading = await page.locator('#hangout-title').boundingBox();
+            const header = await page.locator('.site-header').boundingBox();
+            return heading.y >= header.y + header.height - 1;
+        }).toBe(true);
     });
 });

@@ -123,6 +123,33 @@ describe('site player', () => {
         }
     });
 
+    it.each(['mute', 'video'])('does not report a failed track after %s interrupts a pending load', async (interrupt) => {
+        const win = loadPlayer(storage, '<button type="button" data-music-toggle>Music on</button><button data-site-play="manic" type="button" data-site-play-label="Play here" aria-label="Play Manic here">Play here</button>');
+        try {
+            let rejectPlay;
+            win.HTMLMediaElement.prototype.play = () => new Promise((resolve, reject) => { rejectPlay = reject; });
+            win.HTMLMediaElement.prototype.pause = () => rejectPlay?.(new win.DOMException('Paused', 'AbortError'));
+            win.HTMLMediaElement.prototype.load = () => {};
+            const button = win.document.querySelector('[data-site-play]');
+            button.click();
+            expect(button.getAttribute('aria-label')).toBe('Opening Manic');
+            if (interrupt === 'mute') {
+                win.document.querySelector('[data-music-toggle]').click();
+            } else {
+                const video = win.document.createElement('video');
+                win.document.body.appendChild(video);
+                video.dispatchEvent(new win.Event('play'));
+            }
+            await new Promise(resolve => setImmediate(resolve));
+            expect(button.hasAttribute('aria-disabled')).toBe(false);
+            expect(button.getAttribute('aria-label')).toBe('Play Manic here');
+            expect(button.hasAttribute('data-site-play-reload')).toBe(false);
+            expect(win.document.querySelector('audio').hasAttribute('src')).toBe(false);
+        } finally {
+            win.close();
+        }
+    });
+
     it('enters reload state after a load error', () => {
         const win = loadPlayer(storage, '<li data-listen-track><button data-site-play="andrea" type="button" data-site-play-label="▶ PLAY HERE" aria-label="Play Andrea here">▶ PLAY HERE</button></li>');
         win.HTMLMediaElement.prototype.play = function playStub() {
