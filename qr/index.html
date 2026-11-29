@@ -57,7 +57,8 @@
                         <p class="board-square">Now playing</p>
                         <h2 id="manic-title" class="heading-natural">Manic</h2>
                         <p class="qr-deck__credit">Stalemate · the newest one out of the garage</p>
-                        <audio id="qr-audio" controls preload="none" src="../play/stalemate/manic.m4a" data-qr-audio></audio>
+                        <audio id="qr-audio" hidden controls preload="none" data-src="../play/stalemate/manic.m4a" aria-label="Manic" data-qr-audio></audio>
+                        <noscript><audio controls preload="none" src="../play/stalemate/manic.m4a" aria-label="Manic"></audio></noscript>
                         <button class="button button--hot qr-deck__play" type="button" data-qr-play aria-pressed="false" hidden>▶ Play Manic</button>
                         <p class="qr-deck__status" data-qr-status role="status" aria-live="polite"></p>
                         <p class="qr-deck__links"><a class="button button--ghost" href="../#home">Watch the lyric video</a></p>
@@ -109,7 +110,23 @@
         </div>
     </footer>
     <script src="../js/music-preference.js"></script>
+    <script>
+        (function () {
+            var audio = document.querySelector('[data-qr-audio]');
+            var preference = window.StalemateMusicPref;
+            // Keep native controls playable if the QR enhancement fails.
+            function enableNativePlayer() {
+                if (!audio.controls) return;
+                if (!audio.hasAttribute('src')) audio.src = audio.dataset.src;
+                audio.hidden = false;
+            }
+            if (!preference || preference.isOn()) enableNativePlayer();
+            window.addEventListener('stalemate-music-change', function (event) {
+                if (event.detail && event.detail.on) enableNativePlayer();
+            });
+        }());
+    </script>
     <script src="../script.js" defer></script>
-    <script src="script.js?v=956c360af7285478" defer></script>
+    <script src="script.js?v=e50d6233bd0cdd8c" defer></script>
 </body>
 </html>

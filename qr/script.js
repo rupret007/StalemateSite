@@ -43,6 +43,8 @@
                 } else loadFailed();
             }
             try {
+                // Omit the source on a muted landing. WebKit may fetch it even with preload="none".
+                if (!audio.hasAttribute('src')) audio.src = audio.dataset.src;
                 // Reset a failed resource only from the retry tap, preserving the
                 // gesture for play() and avoiding automatic network retry loops.
                 if (userInitiated && (failed || audio.error)) audio.load();
@@ -101,8 +103,11 @@
             ? performance.getEntriesByType('navigation')[0] : null;
         var freshLanding = !navigation || navigation.type === 'navigate';
         var musicAllowed = !pref || pref.isOn();
-        // Keep the song cued for visitors with music on. Muted visits need no media download.
-        if (musicAllowed) audio.preload = 'auto';
+        // Keep the song cued for visitors with music on.
+        if (musicAllowed) {
+            audio.preload = 'auto';
+            if (!audio.hasAttribute('src')) audio.src = audio.dataset.src;
+        }
         // Reload and history return should stay quiet and should not count as scans.
         if (freshLanding && musicAllowed) start();
 

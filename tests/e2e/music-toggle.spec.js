@@ -107,19 +107,3 @@ test('QR audio can still be paused after playback resumes outside the page contr
     await expect.poll(() => audio.evaluate(node => node.paused)).toBe(true);
     await expect(page.getByRole('button', { name: 'Play Manic' })).toBeVisible();
 });
-
-test('a muted QR visit defers the song download until Play is tapped', async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('stalemate.music', 'off'));
-    const audioRequests = [];
-    page.on('request', request => {
-        if (new URL(request.url()).pathname.endsWith('/play/stalemate/manic.m4a')) audioRequests.push(request);
-    });
-
-    await page.goto('/qr/', { waitUntil: 'networkidle' });
-    await expect(toggle(page)).toHaveAttribute('aria-pressed', 'false');
-    expect(audioRequests).toHaveLength(0);
-
-    await toggle(page).click();
-    await page.getByRole('button', { name: 'Play Manic' }).click();
-    await expect.poll(() => audioRequests.length).toBeGreaterThan(0);
-});

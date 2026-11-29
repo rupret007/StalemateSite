@@ -21,8 +21,42 @@ test('QR keeps native song controls if its enhancement script is unavailable', a
     const nativePlayer = page.locator('[data-qr-audio]');
     await expect(nativePlayer).toBeVisible();
     await expect(nativePlayer).toHaveJSProperty('controls', true);
+    await expect(nativePlayer).toHaveAttribute('src', '../play/stalemate/manic.m4a');
     await expect(page.locator('[data-qr-play]')).toBeHidden();
     await expect(page.getByRole('link', { name: 'Play solo', exact: true })).toHaveAttribute('href', '../play/');
+});
+
+test('a muted QR visit defers the song download until Play is tapped', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('stalemate.music', 'off'));
+    const audioRequests = [];
+    page.on('request', request => {
+        if (new URL(request.url()).pathname.endsWith('/play/stalemate/manic.m4a')) audioRequests.push(request);
+    });
+
+    await page.goto('/qr/', { waitUntil: 'networkidle' });
+    await expect(page.locator('[data-music-toggle]').first()).toHaveAttribute('aria-pressed', 'false');
+    expect(audioRequests).toHaveLength(0);
+
+    await page.locator('[data-music-toggle]').first().click();
+    await expect(page.locator('[data-qr-audio]')).not.toHaveAttribute('src');
+    expect(audioRequests).toHaveLength(0);
+    await page.getByRole('button', { name: 'Play Manic' }).click();
+    await expect.poll(() => audioRequests.length).toBeGreaterThan(0);
+});
+
+test('QR keeps a native song player with JavaScript disabled', async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
+    try {
+        const page = await context.newPage();
+        await page.goto('/StalemateSite/qr/');
+        const nativePlayer = page.locator('noscript audio');
+        await expect(nativePlayer).toBeVisible();
+        await expect(nativePlayer).toHaveJSProperty('controls', true);
+        await expect(nativePlayer).toHaveAttribute('src', '../play/stalemate/manic.m4a');
+        await expect(page.locator('[data-qr-audio]')).toBeHidden();
+    } finally {
+        await context.close();
+    }
 });
 
 test('QR keyboard jumps focus the main content and Listen destinations', async ({ page }) => {
