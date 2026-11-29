@@ -261,9 +261,12 @@ test('Turdtris Ultra shortcut opens the actual mode and Play honors a changed se
     await expect(shortcut).toHaveAttribute('href', 'turdtris.html?mode=ultra');
     expect(await shortcut.evaluate((a) => a.closest('.game-card'))).toBeNull();
     await shortcut.click();
-    await expect(page.locator('#attractModeSetting')).toHaveValue('ultra');
+    const modePicker = page.locator('#attractModeSetting');
+    await expect(modePicker).toHaveValue('ultra');
+    await expect(modePicker).toHaveCSS('appearance', 'none');
+    await expect(modePicker).toHaveCSS('background-color', 'rgb(25, 42, 41)');
     await expect(page.locator('.hud[data-mode="ultra"]')).toHaveCount(1);
-    await page.locator('#attractModeSetting').selectOption('sprint');
+    await modePicker.selectOption('sprint');
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     await expect(page.locator('.hud[data-mode="sprint"]')).toHaveCount(1);
     await expect(page.locator('#welcomeGuide')).toBeHidden();

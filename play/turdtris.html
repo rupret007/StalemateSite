@@ -1359,6 +1359,28 @@ body.desktop-cabinet .status {
 .run-settings { display: grid; gap: 10px; padding-top: 12px; margin-top: 12px; border-top: 1px solid #ffffff25; }
 .run-settings label { display: grid; grid-template-columns: 1fr 128px; align-items: center; gap: 8px; font-size: .78rem; color: #eee5d4; }
 .run-settings select { min-width: 0; min-height: 40px; border: 1px solid #82948d; border-radius: 7px; color: #edfff8; background: #192a29; padding: 4px; font: inherit; }
+
+/* Keep the native picker while painting a readable closed control on touch WebKit. */
+.attract-modes select,
+.run-settings select {
+  -webkit-appearance: none;
+  appearance: none;
+  color-scheme: dark;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: right 14px center, right 9px center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  padding-inline-end: 26px;
+}
+@media (forced-colors: active) {
+  .attract-modes select,
+  .run-settings select {
+    -webkit-appearance: auto;
+    appearance: auto;
+    background-image: none;
+  }
+}
 .run-settings p { font-size: .72rem; line-height: 1.4; color: #bac9c4; }
 :is(button, summary, select):focus-visible { outline: 3px solid #93ffe0; outline-offset: 3px; }
 .well-caption { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 3px 7px; color: #9bdbcc; font-size: .63rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
