@@ -9,6 +9,7 @@ const TARGETS = new Set([
     'assets/arcade-hub.css', 'assets/suite-hub-stats.js', 'assets/mobile-fit.js', 'assets/mobile-fit.css',
     'assets/chess/chess.css', 'assets/turdsuite.css',
     'games/crapeights-rules.js', 'games/turdrummy-rules.js', 'games/arcade-deck.js',
+    'games/turdtris-layout.js', 'games/turdspades-phone-hand.js',
     'games/turdtris-art.js', 'games/turdanoid-brick-sprite.js', 'games/turdanoid-sprites.js',
     'assets/turdsuite.js', 'assets/suite-audio.js', 'assets/suite-sound.js',
     'games/turdtris-audio.js', 'games/turdjack-audio.js',

@@ -2323,7 +2323,7 @@ body.arcade[data-arcade-game="turdspades"] #trickPile .entry.winning strong {
 
     if (!/jsdom/i.test(navigator.userAgent)) {
       import('./games/turdspades-client.js?v=4f0ec34d37081d9f').catch(function () {});
-      import('./games/turdspades-phone-hand.js').then(({ layoutPhoneHand }) => {
+      import('./games/turdspades-phone-hand.js?v=9c2c226a8e57c262').then(({ layoutPhoneHand }) => {
         window.__tsPhoneHand = layoutPhoneHand;
         layoutPhoneCards();
         const handObserver = new ResizeObserver(layoutPhoneCards);
