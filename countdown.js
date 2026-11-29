@@ -45,6 +45,9 @@
         const blocks = Array.from(root.querySelectorAll('[data-next-show]'));
         const activeShow = blocks.find((block) => remainingParts(block.getAttribute('data-starts-at'), timestamp));
         root.querySelectorAll('[data-show-before]').forEach((element) => { element.hidden = !activeShow; });
+        root.querySelectorAll('[data-archived-show]').forEach((element) => {
+            element.hidden = remainingParts(element.getAttribute('data-archived-show'), timestamp) !== null;
+        });
         root.querySelectorAll('[data-show-copy]').forEach((element) => {
             if (!element.hasAttribute('data-evergreen')) element.setAttribute('data-evergreen', element.textContent);
             element.textContent = element.getAttribute(activeShow ? 'data-before' : 'data-evergreen');

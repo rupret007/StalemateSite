@@ -111,7 +111,9 @@ When you are ready to publish:
 1. Repo **Settings → Pages → Source: GitHub Actions**.
 2. Merge to `main`. The deploy job uploads the `dist/` package produced by `npm run package:pages`.
 
-Asset links on the homepage are **relative**, so they work at `/StalemateSite/` and at the band domain root. `404.html` detects the mount and sets `<base>` so a nested missing path still finds `styles.css`. The project prefix lives in `site-base.js` as `PROJECT_BASE`.
+Asset links on the homepage are **relative**, so they work at `/StalemateSite/` and at the band domain root. `404.html` detects the mount and sets `<base>` so a nested missing path still finds `styles.css`. The project prefix lives in `site-base.js` as `PROJECT_BASE`. The 404 social icons are inline so they also work when scripts are disabled.
+
+The homepage starts with an archived show and evergreen links. `countdown.js` reveals a timed ticket promotion only before its configured start, then returns the page to the archive. When posting a new show, update the timed promotion and preserve the previous show’s archive entry. Test before and after the cutoff and with the countdown script blocked.
 
 ## What this repo does not include
 

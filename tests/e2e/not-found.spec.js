@@ -69,6 +69,16 @@ test.describe('404 without JavaScript', () => {
             await expect(page.locator('link[rel="icon"]')).toHaveJSProperty('href', faviconUrl);
             await expect.poll(() => logo.evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
             await expect(page.locator('body')).toHaveCSS('color', 'rgb(10, 20, 30)');
+            const socials = page.getByRole('navigation', { name: 'Social', exact: true });
+            for (const name of ['Instagram', 'YouTube', 'Facebook']) {
+                const link = socials.getByRole('link', { name, exact: true });
+                const icon = link.locator('svg[aria-hidden="true"]');
+                await expect(icon).toBeVisible();
+                const box = await icon.boundingBox();
+                expect(box.width).toBeGreaterThanOrEqual(20);
+                expect(box.height).toBeGreaterThanOrEqual(20);
+                await expect(icon.locator('path, rect, circle').first()).toBeAttached();
+            }
             await expect(page.locator('#about-link')).toBeVisible();
             await expect(page.locator('#about-link')).toHaveAttribute('href', home + '#about');
             await expect(page.getByRole('link', { name: 'Open Stalemate Arcade' })).toHaveAttribute('href', home + 'play/');

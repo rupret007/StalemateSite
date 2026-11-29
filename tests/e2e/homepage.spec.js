@@ -142,10 +142,10 @@ for (const width of [320, 390, 768, 1440]) {
 test.describe('homepage without JavaScript', () => {
     test.use({ javaScriptEnabled: false });
     for (const path of ['/', '/StalemateSite/']) {
-      test(`keeps the dated show card and band information usable: ${path}`, async ({ page }) => {
+      test(`keeps the show archive and band information usable: ${path}`, async ({ page }) => {
         await page.goto(path);
         await expect(page.locator('#home a[href="#about"]')).toBeVisible();
-        await expectStaticShowCard(page);
+        await expectStaticShowArchive(page);
         await expect(page.locator('.header-cta')).toHaveText('Follow the band');
         await expect(page.locator('#listen-title')).toHaveText('Learn the words');
         await expect(page.locator('.hero-video__player source')).toHaveAttribute('src', 'assets/manic.mp4');
@@ -159,24 +159,39 @@ test.describe('homepage without JavaScript', () => {
     }
 });
 
-async function expectStaticShowCard(page) {
-    await expect(page.locator('[data-next-show]')).toBeVisible();
+async function textOutsideShowArchive(scope) {
+    return scope.evaluate(element => {
+        const archive = element.querySelector('[data-archived-show]');
+        const wasHidden = archive.hidden;
+        archive.hidden = true;
+        try {
+            return element.innerText;
+        } finally {
+            archive.hidden = wasHidden;
+        }
+    });
+}
+
+async function expectStaticShowArchive(page) {
+    await expect(page.locator('[data-next-show]')).toBeHidden();
     await expect(page.locator('[data-countdown-clock]')).toBeHidden();
-    await expect(page.locator('[data-countdown-fallback]')).toHaveText('Saturday, Oct 24, 2026 · 4:45 PM Central');
-    await expect(page.locator('[data-next-show-block]')).toContainText('Los Amigo’s, Plano, TX');
-    const ticket = page.getByRole('link', { name: 'Get Saturday tickets', exact: true });
-    await expect(ticket).toBeVisible();
-    await expect(ticket).toHaveAttribute('href', 'https://studio801.ticketspice.com/rockin-october');
-    await expect(page.locator('#show-ticket-guidance')).toBeVisible();
-    await expect(page.locator('#show-ticket-guidance')).toHaveText('Choose October 24, then select Stalemate at checkout.');
-    await expect(page.getByRole('link', { name: 'Full festival lineup' })).toHaveAttribute('href', 'https://rockinoctober.com');
+    await expect(page.getByRole('link', { name: 'Get Saturday tickets', exact: true })).toHaveCount(0);
+    const archive = page.locator('[data-archived-show]');
+    const summary = archive.locator('summary');
+    await expect(summary).toHaveText('Past show · Rockin’ October');
+    await expect(archive).not.toHaveAttribute('open', '');
+    await summary.press('Enter');
+    await expect(archive).toHaveAttribute('open', '');
+    await expect(archive.locator('time')).toHaveText('Saturday, Oct 24, 2026 · 4:45 PM Central');
+    await expect(archive.getByText(/Los Amigo’s, Plano, TX/)).toBeVisible();
+    await expect(archive.getByRole('link', { name: 'Festival lineup' })).toHaveAttribute('href', 'https://rockinoctober.com');
 }
 
 for (const path of ['/', '/StalemateSite/']) {
-    test(`show details and checkout survive a blocked countdown script: ${path}`, async ({ page }) => {
+    test(`archived show details survive a blocked countdown script: ${path}`, async ({ page }) => {
         await page.route('**/countdown.js', (route) => route.abort('blockedbyclient'));
         await page.goto(path);
-        await expectStaticShowCard(page);
+        await expectStaticShowArchive(page);
         await expect(page.locator('.hero-video__player')).toBeVisible();
         await expect(page.locator('.header-cta')).toHaveText('Follow the band');
     });
@@ -189,6 +204,7 @@ test.describe('hero countdown before the set', () => {
         await page.goto('/');
         const next = page.locator('[data-next-show]');
         await expect(next).toBeVisible();
+        await expect(page.locator('[data-archived-show]')).toBeHidden();
         await expect(page.locator('[data-countdown]')).toBeVisible();
         await expect(page.locator('[data-countdown-clock]')).toBeVisible();
         await expect(page.locator('[data-countdown-days]')).toHaveText('09');
@@ -228,7 +244,8 @@ test.describe('hero countdown after the set', () => {
         await expect(page.locator('#home')).not.toContainText('Shows coming soon');
         expect(await page.locator('[data-next-show]').boundingBox()).toBeNull();
         await expect(page.locator('[data-upcoming-empty]')).toHaveCount(0);
-        expect(await page.locator('#about').innerText()).not.toContain('Rockin’ October');
+        expect(await textOutsideShowArchive(page.locator('#about'))).not.toContain('Rockin’ October');
+        await expect(page.locator('[data-archived-show] summary')).toHaveText('Past show · Rockin’ October');
         expect(await page.locator('body').innerText()).not.toMatch(/ticket/i);
         await expect(page.locator('body')).not.toContainText(PLACEHOLDER_COPY);
     });
@@ -280,7 +297,9 @@ test.describe('repeat show button', () => {
                     await expect(page.locator('#listen-title')).toHaveText('Learn the words');
                     await expect(page.locator('[data-next-show]')).toBeHidden();
                     for (const promotion of await page.locator('[data-show-before]').all()) await expect(promotion).toBeHidden();
-                    expect(await page.locator('body').innerText()).not.toMatch(/Oct 24|Rockin’ October|Homework before|ticket/i);
+                    expect(await textOutsideShowArchive(page.locator('body'))).not.toMatch(/Oct 24|Rockin’ October|Homework before|ticket/i);
+                    await expect(page.locator('[data-archived-show] summary')).toHaveText('Past show · Rockin’ October');
+                    await expect(page.getByRole('link', { name: 'Get Saturday tickets', exact: true })).toHaveCount(0);
                     for (const name of ['meta[name="description"]', 'meta[property="og:description"]', 'meta[name="twitter:description"]']) {
                         expect(await page.locator(name).getAttribute('content')).not.toMatch(/Oct 24|Rockin/);
                     }
