@@ -141,8 +141,8 @@ test('the optional visual guide starts at the heading and closes without changin
     await move(page, 'e7', 'e5'); await expect(page.locator('#moves button')).toHaveCount(2);
 });
 
-for (const viewport of [{ width: 320, height: 568 }, { width: 844, height: 390 }, { width: 568, height: 320 }, { width: 667, height: 375 }]) {
-    test(`chess board stays square and its controls remain reachable at ${viewport.width}px`, async ({ page }) => {
+for (const viewport of [{ width: 320, height: 568 }, { width: 844, height: 390 }, { width: 480, height: 430 }, { width: 440, height: 280 }, { width: 480, height: 320 }, { width: 568, height: 320 }, { width: 667, height: 375 }]) {
+    test(`chess board stays square and its controls remain reachable at ${viewport.width}×${viewport.height}`, async ({ page }) => {
         await page.setViewportSize(viewport);
         await start(page, 'local');
         const board = await page.locator('#board').boundingBox();
@@ -172,7 +172,7 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 844, height: 390 }
 test('computer play keeps both player strips and board visible through rotation and flipping', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await start(page); await move(page, 'e2', 'e4'); await expect(page.locator('#moves button')).toHaveCount(2);
-    for (const viewport of [{ width: 568, height: 320 }, { width: 667, height: 375 }, { width: 844, height: 390 }]) {
+    for (const viewport of [{ width: 440, height: 280 }, { width: 480, height: 320 }, { width: 568, height: 320 }, { width: 667, height: 375 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
         for (const flip of [false, true]) {
             if (flip) await page.locator('#flip').click();
