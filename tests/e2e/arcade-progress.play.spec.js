@@ -3,12 +3,23 @@ const { test, expect } = require('../helpers/media-diagnostics');
 
 test.use({ reducedMotion: 'reduce' });
 
+test.beforeEach(async ({ page }) => {
+    // These journeys exercise game state, saved progress, and result images.
+    // The separate music suite covers navigation with decoded audio playing.
+    await page.addInitScript(() => {
+        try { localStorage.setItem('stalemate.music', 'off'); }
+        catch { /* The denied-storage journey intentionally cannot save preferences. */ }
+    });
+});
+
 async function move(page, lan, touch = false) {
-    for (const square of [lan.slice(0, 2), lan.slice(2, 4)]) {
-        const target = page.locator(`[data-square=${square}]`);
-        if (touch) await target.tap(); else await target.click();
-        await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-    }
+    const from = page.locator(`[data-square=${lan.slice(0, 2)}]`);
+    const to = page.locator(`[data-square=${lan.slice(2, 4)}]`);
+    const activate = target => touch ? target.tap() : target.click();
+    await activate(from);
+    await expect(from).toHaveAttribute('aria-pressed', 'true');
+    await activate(to);
+    await expect(to).toHaveClass(/\blast\b/);
 }
 
 test('a chosen goal credits one native local game and preserves replay, history and a real result image', async ({ page }, testInfo) => {
