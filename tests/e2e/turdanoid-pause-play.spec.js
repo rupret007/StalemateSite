@@ -24,3 +24,49 @@ test('Turdanoid pause keeps keyboard focus on the pause choices', async ({ page 
     expect(await board.evaluate(el => !!el.closest('[inert]'))).toBe(false);
     await expect(page.locator('#btnPause')).toBeFocused();
 });
+
+test('Turdanoid keeps keyboard focus with the title, help, and live playfield', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/play/TurdAnoid.html');
+    const board = page.locator('#game');
+    const start = page.locator('#btnStart');
+    const instructions = page.locator('#btnHowTo');
+    const back = page.locator('#btnHowBack');
+    await expect(start).toBeEnabled();
+    await page.keyboard.press('Tab');
+    await expect(board).not.toBeFocused();
+    expect(await page.evaluate(() => {
+        const target = document.activeElement;
+        const box = target.getBoundingClientRect();
+        return target !== document.body && target.contains(document.elementFromPoint(
+            box.x + box.width / 2, box.y + box.height / 2
+        ));
+    })).toBe(true);
+
+    const sound = page.locator('#btnSound');
+    const previousSound = await sound.getAttribute('aria-pressed');
+    await sound.click();
+    await expect(sound).not.toHaveAttribute('aria-pressed', previousSound);
+
+    await instructions.focus();
+    await page.keyboard.press('Enter');
+    await expect(back).toBeFocused();
+    expect(await board.evaluate(node => node.inert)).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(instructions).toBeFocused();
+
+    await start.focus();
+    await page.keyboard.press('Enter');
+    await expect(board).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(page.locator('#mobileLaunch')).not.toHaveClass(/\bshow\b/);
+
+    await page.keyboard.press('p');
+    const quit = page.locator('#btnQuit');
+    await expect(quit).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(quit).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(start).toBeFocused();
+    expect(await board.evaluate(node => node.inert)).toBe(true);
+});

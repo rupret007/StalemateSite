@@ -136,6 +136,8 @@
   #titleScreen.overlay{justify-content:flex-end;padding:24px 22px max(28px, calc(var(--safe-bot) + 22px));
     background:linear-gradient(180deg,rgba(6,16,24,.02) 0%,rgba(6,16,24,.16) 40%,rgba(6,16,24,.82) 64%,rgba(4,12,16,.96) 100%)}
   #titleScreen.overlay::after{content:"";position:absolute;inset:auto 10% 46% 10%;height:110px;pointer-events:none;background:radial-gradient(ellipse at 50% 50%,rgba(232,197,106,.2),transparent 72%)}
+  /* The title artwork covers the court, but the visible sound control stays usable. */
+  #playShell:has(#titleScreen.show) .topbtns{z-index:11}
   #playShell:has(#titleScreen.show) .hud,
   #playShell:has(#pauseScreen.show) .hud,
   #playShell:has(#endScreen.show) .hud,
@@ -290,7 +292,7 @@
       </div>
     </aside>
     <div id="playShell">
-    <canvas id="game" role="img" tabindex="0" aria-label="Turdanoid playfield. Arrow keys or A and D move the seat. Space to launch. P to pause."></canvas>
+    <canvas id="game" role="img" tabindex="0" inert aria-label="Turdanoid playfield. Arrow keys or A and D move the seat. Space to launch. P to pause."></canvas>
 
     <div class="hud" aria-hidden="true">
       <div class="col"><span class="lbl">Score</span><span class="val" id="hudScore">0</span></div>
@@ -1836,13 +1838,13 @@ window.addEventListener('keydown', e=>{
     if(state==='paused') doResume();
     else if(state==='gameover'||state==='win') restartGame();
     else if(state==='title' && document.activeElement === $('btnBoss')) startBossGame();
-    else if(state==='title' && document.activeElement === $('btnHowTo')){ hideOverlay(tTitle); showOverlay(tHow); }
+    else if(state==='title' && document.activeElement === $('btnHowTo')) openHowTo();
     else if(state==='title' && document.activeElement === $('btnStart')) startGame();
   }
   else if(e.key==='p' || e.key==='P' || e.key==='Escape'){
     if(state==='playing') doPause();
     else if(state==='paused') doResume();
-    else if(state==='title' && $('howScreen').classList.contains('show')){ hideOverlay(tHow); showOverlay(tTitle); }
+    else if(state==='title' && tHow.classList.contains('show')) closeHowTo();
     else if($('coachOverlay').classList.contains('show')) advanceCoach();
   }
   else if(e.key==='r' || e.key==='R') restartGame();
@@ -2003,7 +2005,11 @@ function beginRun(){
   if(ambientOn) startAmbient();
   sfx.launch();
   announce(gameMode === 'boss' ? 'Boss Flush started.' : 'Game started. Break every brick.');
+  cv.focus({ preventScroll: true });
   maybeShowCoach();
+}
+function syncPlayfieldAvailability(){
+  cv.inert = [tTitle, tHow, tEnd, tClearTally].some(overlay => overlay.classList.contains('show'));
 }
 function showOverlay(el){
   el.classList.add('show');
@@ -2011,13 +2017,14 @@ function showOverlay(el){
   el.setAttribute('aria-hidden', 'false');
   if (el === tPause) {
     window.SuiteDialogFocus?.open(el, { initialFocus: '#btnResume', fallbackFocus: '#btnPause' });
-  }
+  } else syncPlayfieldAvailability();
 }
 function hideOverlay(el){
   el.classList.remove('show');
   el.setAttribute('inert', '');
   el.setAttribute('aria-hidden', 'true');
   if (el === tPause) window.SuiteDialogFocus?.close(el);
+  else syncPlayfieldAvailability();
 }
 function doPause(){ if(state!=='playing') return; state='paused'; paused=true; window.Suite?.setSoundPaused?.(true); stopAmbient(); showOverlay(tPause); syncPauseButton(); }
 function doResume(){
@@ -2136,7 +2143,11 @@ function quitToMenu(){
   hideOverlay(tPause); hideOverlay(tEnd); hideOverlay(tClearTally);
   clearTally = null;
   showOverlay(tTitle); pickTitleQuip();
-  $('btnStart').focus();
+  // The pause dialog restores its prior focus in a microtask. Return to the
+  // title after that restoration so it cannot move focus behind the menu.
+  queueMicrotask(() => {
+    if(state==='title') $('btnStart').focus({ preventScroll: true });
+  });
 }
 function restartGame(){ hideOverlay(tEnd); beginRun(); }
 function gameOver(won){
@@ -2194,8 +2205,18 @@ function pickTitleQuip(){ $('titleQuip').textContent = TITLE_QUIPS[Math.floor(Ma
 $('btnStart').addEventListener('click', startGame);
 $('btnBoss').addEventListener('click', startBossGame);
 $('btnCoachNext').addEventListener('click', advanceCoach);
-$('btnHowTo').addEventListener('click', ()=>{ hideOverlay(tTitle); showOverlay(tHow); });
-$('btnHowBack').addEventListener('click', ()=>{ hideOverlay(tHow); showOverlay(tTitle); });
+function openHowTo(){
+  hideOverlay(tTitle);
+  showOverlay(tHow);
+  $('btnHowBack').focus({ preventScroll: true });
+}
+function closeHowTo(){
+  hideOverlay(tHow);
+  showOverlay(tTitle);
+  $('btnHowTo').focus({ preventScroll: true });
+}
+$('btnHowTo').addEventListener('click', openHowTo);
+$('btnHowBack').addEventListener('click', closeHowTo);
 $('btnResume').addEventListener('click', doResume);
 $('btnQuit').addEventListener('click', quitToMenu);
 $('btnRestart').addEventListener('click', restartGame);
