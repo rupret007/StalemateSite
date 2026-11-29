@@ -30,6 +30,28 @@ test('Turdtris auto-pauses on rotation and resumes the same piece', async ({ pag
     expect(await page.evaluate(() => tetromino && tetromino.name)).toBe(piece);
 });
 
+test('Turdtris keyboard pause moves focus to Resume and returns it to the board', async ({ page }) => {
+    await page.addInitScript(() => {
+        localStorage.setItem('turdsuite_guides_seen_v1', JSON.stringify({ 'turdtris.html': true }));
+    });
+    await page.goto('/play/turdtris.html');
+    const play = page.locator('#attractPlay');
+    await expect(play).toBeEnabled();
+    if (await play.isVisible()) await play.click();
+    const board = page.locator('#game');
+    await expect.poll(() => page.evaluate(() => tetromino && tetromino.name)).toBeTruthy();
+    await board.focus();
+    await board.press('p');
+    const dialog = page.getByRole('dialog', { name: 'Paused', exact: true });
+    const resume = dialog.getByRole('button', { name: 'Resume', exact: true });
+    await expect(resume).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(resume).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(board).toBeFocused();
+});
+
 test('Turdanoid auto-pauses on rotation and keeps the live ball', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('turdanoid_v3_coach_v1', '1'));
     await page.setViewportSize({ width: 390, height: 844 });

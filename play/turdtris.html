@@ -1869,7 +1869,8 @@ const SOUND_STORAGE_KEY = 'turdtrisSoundOn_v1';
 let soundEnabled = true;
 window.Suite?.setSoundLocalEnabled?.(() => soundEnabled);
 window.Suite?.setSoundSettingsPause?.(() => {
-  if (!paused && !gameOver && hasStartedRun && !onboardingOpen) togglePause();
+  // The native Audio settings dialog owns focus until it closes.
+  if (!paused && !gameOver && hasStartedRun && !onboardingOpen) togglePause({ focusDialog: false });
   return paused ? document.querySelector('#pauseOverlay button') : null;
 });
 let audioCtx = null;
@@ -3692,7 +3693,7 @@ function showGameOver(won) {
   updateScore();
 }
 
-function togglePause({ showDialog = true } = {}) {
+function togglePause({ showDialog = true, focusDialog = true } = {}) {
   if (gameOver) return;
   if (syncChallengeClock()) return;
   paused = !paused;
@@ -3704,7 +3705,16 @@ function togglePause({ showDialog = true } = {}) {
   playSfx('pause');
 
   const overlayEl = document.getElementById('pauseOverlay');
-  if (overlayEl) overlayEl.style.display = paused && showDialog ? 'grid' : 'none';
+  if (overlayEl) {
+    overlayEl.style.display = paused && showDialog ? 'grid' : 'none';
+    if (paused && showDialog && focusDialog) {
+      overlayEl.setAttribute('aria-modal', 'true');
+      window.SuiteDialogFocus?.open(overlayEl, { fallbackFocus: '#game', onEscape: () => togglePause() });
+    } else {
+      overlayEl.removeAttribute('aria-modal');
+      window.SuiteDialogFocus?.close(overlayEl);
+    }
+  }
 
   if (paused) {
     clearHeldInput();
@@ -3776,7 +3786,11 @@ function restartGame() {
   const overlayEl = document.getElementById('gameOverOverlay');
   const pauseEl = document.getElementById('pauseOverlay');
   if (overlayEl) overlayEl.style.display = 'none';
-  if (pauseEl) pauseEl.style.display = 'none';
+  if (pauseEl) {
+    pauseEl.style.display = 'none';
+    pauseEl.removeAttribute('aria-modal');
+    window.SuiteDialogFocus?.close(pauseEl);
+  }
 
   updateScore();
   drawPlayfield();
