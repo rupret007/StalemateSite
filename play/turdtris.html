@@ -4014,6 +4014,8 @@ touchButtonsToggle.addEventListener('click', () => {
   touchButtonsToggle.textContent = touchButtonsHidden ? 'Show touch buttons' : 'Hide touch buttons';
   touchButtonsToggle.setAttribute('aria-expanded', String(!touchButtonsHidden));
   updateGesturesButton();
+  setHype(touchButtonsHidden ? 'Touch buttons hidden. Tap or swipe on the board.' : 'Touch buttons restored.', 90);
+  updateScore();
 });
 let holdInterval = null;
 let holdDelayTimeout = null;
