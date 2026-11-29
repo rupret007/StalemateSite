@@ -102,6 +102,31 @@ describe('hero countdown remaining time', () => {
 });
 
 describe('hero countdown and next-show visibility', () => {
+    it('promotes the upcoming show without moving the spotlight while it has focus', async () => {
+        const window = loadCountdown(`<main>
+            <section class="hero-activity"><a href="/play/">Play solo</a></section>
+            <div class="hero-show">${nextShowMarkup()}<button>Play video</button></div>
+        </main>`);
+        const { document, StalemateCountdown } = window;
+        const main = document.querySelector('main');
+        const spotlight = main.querySelector('.hero-activity');
+        const promo = spotlight.querySelector('a');
+        const videoButton = main.querySelector('button');
+        const now = vi.spyOn(window.Date, 'now').mockReturnValue(BEFORE);
+        StalemateCountdown.apply(main, BEFORE);
+        expect(main.lastElementChild).toBe(spotlight);
+
+        promo.focus();
+        now.mockReturnValue(AFTER);
+        StalemateCountdown.apply(main, AFTER);
+        expect(document.activeElement).toBe(promo);
+        expect(main.lastElementChild).toBe(spotlight);
+
+        videoButton.focus();
+        await Promise.resolve();
+        expect(document.activeElement).toBe(videoButton);
+        expect(main.firstElementChild).toBe(spotlight);
+    });
     it('refreshes all promotions immediately when a tab becomes visible or focused', () => {
         const html = readFileSync(path.join(repoRoot, 'index.html'), 'utf8');
         const window = loadCountdown(html);

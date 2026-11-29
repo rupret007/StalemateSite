@@ -44,6 +44,15 @@
         const timestamp = assertFiniteTime(now);
         const blocks = Array.from(root.querySelectorAll('[data-next-show]'));
         const activeShow = blocks.find((block) => remainingParts(block.getAttribute('data-starts-at'), timestamp));
+        const spotlight = root.querySelector('.hero-activity');
+        const heroShow = root.querySelector('.hero-show');
+        const focused = (root.ownerDocument || root).activeElement;
+        if (spotlight && heroShow && spotlight.parentElement === heroShow.parentElement &&
+            !spotlight.contains(focused)) {
+            // Preserve visual and keyboard order while a scheduled show leads the page.
+            if (activeShow && spotlight.nextElementSibling === heroShow) heroShow.after(spotlight);
+            if (!activeShow && heroShow.nextElementSibling === spotlight) heroShow.before(spotlight);
+        }
         root.querySelectorAll('[data-show-before]').forEach((element) => { element.hidden = !activeShow; });
         root.querySelectorAll('[data-archived-show]').forEach((element) => {
             element.hidden = remainingParts(element.getAttribute('data-archived-show'), timestamp) !== null;
@@ -118,6 +127,12 @@
         } else {
             start(global.document);
         }
+        global.document.querySelector('.hero-activity')?.addEventListener('focusout', (event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) {
+                // Retry a deferred reorder after native focus has left the spotlight.
+                global.queueMicrotask(() => start(global.document));
+            }
+        });
         global.addEventListener('pagehide', stop);
         global.addEventListener('focus', () => start(global.document));
         global.document.addEventListener('visibilitychange', () => {

@@ -44,7 +44,11 @@ test('phone homepage keeps the video-show hero usable without overflow', async (
     for (const link of await nav.getByRole('link').all()) {
         expect(tapHeight(await link.boundingBox())).toBeGreaterThanOrEqual(44);
     }
-    expect(tapHeight(await page.locator('#home a.button--listen').boundingBox())).toBeGreaterThanOrEqual(44);
+    const listenActions = page.locator('#home a.button--listen');
+    await expect(listenActions).toHaveCount(2);
+    for (const link of await listenActions.all()) {
+        expect(tapHeight(await link.boundingBox())).toBeGreaterThanOrEqual(44);
+    }
     for (const cta of await page.locator('#home a.button--hot').all()) expect(tapHeight(await cta.boundingBox())).toBeGreaterThanOrEqual(44);
     for (const href of [
         'https://www.instagram.com/stalemate.punk/',
@@ -52,8 +56,11 @@ test('phone homepage keeps the video-show hero usable without overflow', async (
         'https://www.facebook.com/stalemate.band/'
     ]) {
         await expect(page.locator('#home a.social-link[href="' + href + '"]')).toHaveCount(0);
-        await expect(page.locator('.site-header a.social-link[href="' + href + '"]')).toBeVisible();
-        expect(tapHeight(await page.locator('.site-header a.social-link[href="' + href + '"]').boundingBox())).toBeGreaterThanOrEqual(44);
+        const header = page.locator('.site-header a.social-link[href="' + href + '"]');
+        const footer = page.locator('.site-footer a.social-link[href="' + href + '"]');
+        await expect(header).toBeHidden();
+        await expect(footer).toBeVisible();
+        expect(tapHeight(await footer.boundingBox())).toBeGreaterThanOrEqual(44);
     }
 
     await expect(page.locator('.hero-show__tie')).toContainText('Hear it loud Oct 24 at Los Amigo’s, Plano');
