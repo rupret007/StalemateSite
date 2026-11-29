@@ -100,8 +100,11 @@
         var navigation = performance && typeof performance.getEntriesByType === 'function'
             ? performance.getEntriesByType('navigation')[0] : null;
         var freshLanding = !navigation || navigation.type === 'navigate';
+        var musicAllowed = !pref || pref.isOn();
+        // Keep the song cued for visitors with music on. Muted visits need no media download.
+        if (musicAllowed) audio.preload = 'auto';
         // Reload and history return should stay quiet and should not count as scans.
-        if (freshLanding && (!pref || pref.isOn())) start();
+        if (freshLanding && musicAllowed) start();
 
         if (freshLanding && !countScan()) {
             var tries = 0;
