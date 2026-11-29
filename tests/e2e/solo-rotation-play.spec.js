@@ -149,6 +149,40 @@ for (const [width, height] of [[568, 320], [844, 390]]) {
     });
 }
 
+test('Spades keeps the whole hand above the dock in compact landscape', async ({ page, hasTouch }) => {
+    test.skip(!hasTouch, 'This layout is for touch controls.');
+    await page.setViewportSize({ width: 480, height: 320 });
+    await page.addInitScript(() => {
+        localStorage.setItem('turdsuite_guides_seen_v1', JSON.stringify({ 'turdspades.html': true }));
+    });
+    await page.goto('/play/turdspades.html');
+    await page.locator('#lockBid').tap();
+    await expect(page.locator('body')).toHaveAttribute('data-turn', 'you');
+
+    const cards = page.locator('#youCards .card');
+    await expect(cards).toHaveCount(13);
+    const dock = await page.locator('.dock').boundingBox();
+    for (const card of await cards.all()) {
+        await expect(card).toBeInViewport({ ratio: 1 });
+        const target = await card.boundingBox();
+        expect(target.width).toBeGreaterThanOrEqual(44);
+        expect(target.height).toBeGreaterThanOrEqual(44);
+        expect(target.y + target.height).toBeLessThanOrEqual(dock.y);
+    }
+    for (const seat of await page.locator('.table :is(.seat-west, .seat-north, .seat-east)').all()) {
+        const bounds = await seat.boundingBox();
+        for (const readout of await seat.locator('.name, .seat-count').all()) {
+            const box = await readout.boundingBox();
+            expect(box.x).toBeGreaterThanOrEqual(bounds.x);
+            expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width);
+        }
+    }
+    await page.locator('#youCards .card:enabled').first().tap();
+    await expect(page.locator('#playBtn')).toBeEnabled();
+    await page.locator('#playBtn').tap();
+    await expect(cards).toHaveCount(12);
+});
+
 test('Crap Eights phone hand pages use full-size touch controls', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/play/crapeights.html');
