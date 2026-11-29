@@ -41,8 +41,17 @@ test.describe('contact', () => {
         const mailto = page.locator('[data-contact-mailto]');
         await expect(mailto).toHaveAttribute('href', 'mailto:stalemate.punk@gmail.com');
         await expect(mailto).toHaveText('stalemate.punk@gmail.com');
+        await expect(mailto).toBeVisible();
         const noscript = await page.locator('noscript').evaluateAll((nodes) => nodes.map((n) => n.textContent).join('\n'));
         expect(noscript).toContain('stalemate.punk@gmail.com');
+    });
+
+    test('contact stays usable when the email-link script is blocked', async ({ page }) => {
+        await page.route('**/js/contact-mail.js', route => route.abort());
+        await page.goto('/#contact');
+        await expect(page.locator('[data-contact-email]')).toBeHidden();
+        await expect(page.locator('[data-contact-form]')).toBeVisible();
+        await expect(page.locator('#contact').getByRole('link', { name: 'Facebook' })).toBeVisible();
     });
 
     test('Facebook remains a contact option on the homepage', async ({ page }) => {
@@ -97,5 +106,33 @@ test.describe('contact', () => {
         await expect(page.locator('[data-contact-form]')).toBeVisible();
         await expect(page.locator('#contact-name')).toHaveValue('');
         await expect.poll(() => new URL(page.url()).search).toBe('');
+    });
+});
+
+test.describe('contact without JavaScript', () => {
+    test.use({ javaScriptEnabled: false });
+
+    test('the static redirect confirms delivery and gives users a way back to the form', async ({ page }) => {
+        await page.route(FORMSUBMIT, async (route) => {
+            expect(route.request().method()).toBe('POST');
+            const destination = new URL(route.request().postDataJSON()._next);
+            expect(destination.href).toBe('https://stalemate.band/#contact-sent');
+            await route.fulfill({
+                status: 302,
+                headers: { Location: new URL(destination.hash, page.url()).href }
+            });
+        });
+        await page.goto('/#contact');
+        await page.getByLabel('Name', { exact: true }).fill('Test Fan');
+        await page.getByLabel('Email', { exact: true }).fill('fan@example.com');
+        await page.getByLabel('Message', { exact: true }).fill('Loud show!');
+        await page.getByRole('button', { name: 'Send it' }).click();
+        await expect(page).toHaveURL(/#contact-sent$/);
+        const thanks = page.locator('#contact-sent');
+        await expect(thanks).toBeVisible();
+        await expect(thanks).toBeFocused();
+        await expect(page.locator('[data-contact-form]')).toBeHidden();
+        await thanks.getByRole('link', { name: 'Send another message' }).click();
+        await expect(page.locator('[data-contact-form]')).toBeVisible();
     });
 });

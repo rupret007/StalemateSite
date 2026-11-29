@@ -278,11 +278,16 @@
                         <p><strong>Thanks — we got it.</strong> We’ll read it between practices.</p>
                         <a href="./#contact">Send another message</a>
                     </div>
+                    <div id="contact-sent" class="contact-thanks panel contact-thanks--fallback" tabindex="-1">
+                        <p class="board-square">Sent</p>
+                        <p><strong>Thanks for the message.</strong> We’ll read it between practices.</p>
+                        <a href="./#contact">Send another message</a>
+                    </div>
                     <div data-contact-panel class="contact-panel">
                         <form class="mail-form" data-contact-form method="POST" action="https://formsubmit.co/stalemate.punk@gmail.com">
                             <input type="hidden" name="_subject" value="New message from stalemate.band">
                             <input type="hidden" name="_captcha" value="false">
-                            <input type="hidden" name="_next" value="https://stalemate.band/?contact=sent#contact">
+                            <input type="hidden" name="_next" value="https://stalemate.band/#contact-sent">
                             <p class="contact-form__honeypot" aria-hidden="true">
                                 <label for="contact-honey">Leave blank</label>
                                 <input type="text" name="_honey" id="contact-honey" tabindex="-1" autocomplete="off" aria-hidden="true">
@@ -301,11 +306,12 @@
                             </p>
                             <p><button class="button button--hot" type="submit">Send it</button></p>
                         </form>
-                        <p class="contact-alt">
-                            Prefer email?
-                            <noscript><a href="mailto:stalemate.punk@gmail.com">stalemate.punk@gmail.com</a></noscript>
-                            <a data-contact-mailto hidden></a>
+                        <p class="contact-alt" data-contact-email hidden>
+                            Prefer email? <a data-contact-mailto></a>
                         </p>
+                        <noscript>
+                            <p class="contact-alt">Prefer email? <a href="mailto:stalemate.punk@gmail.com">stalemate.punk@gmail.com</a></p>
+                        </noscript>
                         <p class="contact-alt">
                             Or say hi on
                             <a class="social-link" href="https://www.facebook.com/stalemate.band/" target="_blank" rel="noopener noreferrer">

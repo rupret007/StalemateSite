@@ -1138,6 +1138,11 @@ textarea:focus-visible {
     max-width: 28rem;
 }
 
+.contact-thanks--fallback:not(:target),
+.contact-thanks--fallback:target + .contact-panel {
+    display: none;
+}
+
 .contact-alt {
     margin: 1rem 0 0;
     display: flex;
