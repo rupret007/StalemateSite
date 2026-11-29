@@ -893,6 +893,10 @@ textarea:focus-visible {
 .content-section > .page-shell > p {
     margin: 0;
     max-width: var(--measure);
+}
+
+.section-heading p:not(.board-square),
+.content-section > .page-shell > p:not(.board-square) {
     color: var(--muted);
 }
 
@@ -957,6 +961,9 @@ textarea:focus-visible {
 
 .panel p {
     margin: 0 0 0.9rem;
+}
+
+.panel p:not(.board-square) {
     color: var(--muted);
 }
 

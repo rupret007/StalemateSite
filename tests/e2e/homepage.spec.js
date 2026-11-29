@@ -368,3 +368,16 @@ test('sharing keeps keyboard focus and prevents duplicate native requests', asyn
     await expect(share).not.toHaveAttribute('aria-disabled', 'true');
     await expect(share).toBeFocused();
 });
+
+test('light section labels retain dark text on home and QR', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const [path, names] of [['/', ['Stalemate Arcade', 'The band', 'Contact']], ['/qr/', ['Now playing', 'Keep going', 'Stay loud']]]) {
+        await page.goto(path);
+        for (const name of names) {
+            const label = page.locator('.board-square').filter({ hasText: new RegExp('^' + name + '$', 'i') });
+            await expect(label).toBeVisible();
+            await expect(label).toHaveCSS('background-color', 'rgb(244, 240, 230)');
+            await expect(label).toHaveCSS('color', 'rgb(23, 20, 16)');
+        }
+    }
+});
