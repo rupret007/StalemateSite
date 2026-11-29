@@ -19,6 +19,8 @@ test('hero PLAY HERE starts same-origin Manic audio on first tap', async ({ page
         const el = document.getElementById('stalemate-site-player');
         return el && !el.paused && el.src.includes('/play/stalemate/manic.m4a');
     })).toBe(true);
+    await expect(play).toHaveAccessibleName('Play Manic here');
+    await expect(play).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('listen section plays on-site audio only on tap', async ({ page }) => {
@@ -104,6 +106,7 @@ test('blocked on-site audio keeps focused manual reload and the existing streami
     await page.keyboard.press('Enter');
     await expect.poll(() => attempts).toBe(2);
     await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await expect(button).toHaveAccessibleName('Play Andrea here');
     expect(await row.locator('a').evaluateAll(links => links.map(link => link.href))).toEqual(destinations);
 });
 
