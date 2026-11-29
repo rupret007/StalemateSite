@@ -91,3 +91,27 @@ test('Spades keeps all thirteen cards usable before and after rotation', async (
     await rotatePhone(page);
     await expectHand();
 });
+
+for (const [width, height] of [[568, 320], [844, 390]]) {
+    test(`Turdtris keeps the well and touch rail usable at ${width}×${height}`, async ({ page, hasTouch }) => {
+        test.skip(!hasTouch, 'This layout is for phones with touch controls.');
+        await page.setViewportSize({ width, height });
+        await page.addInitScript(() => {
+            localStorage.setItem('turdsuite_guides_seen_v1', JSON.stringify({ 'turdtris.html': true }));
+        });
+        await page.goto('/play/turdtris.html');
+        const play = page.locator('#attractPlay');
+        if (await play.isVisible()) await play.click();
+        const board = page.locator('#game');
+        await expect(board).toBeInViewport({ ratio: 1 });
+        const box = await board.boundingBox();
+        expect(box.width).toBeGreaterThanOrEqual(115);
+        expect(box.height / box.width).toBeCloseTo(2, 1);
+        for (const control of await page.locator('#touchButtonsMain button, #touchButtonsMeta button').all()) {
+            await expect(control).toBeInViewport({ ratio: 1 });
+            const target = await control.boundingBox();
+            expect(target.width).toBeGreaterThanOrEqual(44);
+            expect(target.height).toBeGreaterThanOrEqual(44);
+        }
+    });
+}
