@@ -590,7 +590,7 @@
                         <button class="btn" onclick="showHowToPlay()">❓ Guide</button>
                         <button class="btn" onclick="togglePause()">⏯ Pause</button>
                         <button class="btn" data-mute-btn onclick="toggleMute()">🔇 Mute</button>
-                        <button class="btn" onclick="restartGame()">↻ Restart</button>
+                        <button class="btn" onclick="restartFromRunMenu(this)">↻ Restart</button>
                     </div>
                 </details>
             </div>
@@ -720,6 +720,13 @@
                 window.gameInstance.togglePause(false);
             }
             guidePausedGame = false;
+        }
+
+        function restartFromRunMenu(button) {
+            const menu = button.closest('details');
+            menu.open = false;
+            restartGame();
+            menu.querySelector('summary').focus({ preventScroll: true });
         }
 
         function quickStartPlay() {
