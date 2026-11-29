@@ -673,6 +673,12 @@
 <link rel="stylesheet" href="assets/suite-progress.css?v=90d3f1fc3aa82512">
 <link rel="stylesheet" href="assets/solo-play-finish.css?v=c2908bc9bd421042">
 <style>
+  @media (max-width: 540px) and (orientation: landscape) {
+    html[data-mobile-game="crapeights"] .table {
+      grid-template-columns: minmax(0, 3fr) minmax(0, 4fr);
+    }
+  }
+
 /* Keep the current action distinct from the score strip and table controls. */
 body[data-arcade-game="crapeights"] .turn-banner {
   min-width: 0;

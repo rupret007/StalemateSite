@@ -172,3 +172,19 @@ test('Crap Eights phone hand pages use full-size touch controls', async ({ page 
     await previous.click();
     await expect(first).toHaveAttribute('aria-label', firstName);
 });
+
+test('Crap Eights keeps its hand inside a compact landscape viewport', async ({ page }) => {
+    const width = 480;
+    await page.setViewportSize({ width, height: 320 });
+    await page.goto('/play/crapeights.html');
+    const start = page.getByRole('button', { name: 'Quick Start', exact: true });
+    if (await start.isVisible()) await start.click();
+    const hand = page.locator('#playerHand');
+    await expect(hand).toBeVisible();
+    await expect.poll(async () => {
+        const size = await hand.boundingBox();
+        return size?.x + size?.width;
+    }).toBeLessThanOrEqual(width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await expect(hand.locator('button:visible').last()).toBeInViewport();
+});
