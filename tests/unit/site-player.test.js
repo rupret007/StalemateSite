@@ -77,6 +77,52 @@ describe('site player', () => {
         expect(pausedCalled).toBe(true);
     });
 
+    it('restores the original accessible name after a track opens', async () => {
+        const win = loadPlayer(storage, '<button data-site-play="andrea" type="button" data-site-play-label="Play here" aria-label="Play Andrea here">Play here</button>');
+        try {
+            let resolvePlay;
+            win.HTMLMediaElement.prototype.play = () => new Promise(resolve => { resolvePlay = resolve; });
+            const button = win.document.querySelector('[data-site-play="andrea"]');
+            button.click();
+            expect(button.getAttribute('aria-label')).toBe('Opening Andrea');
+            resolvePlay();
+            await Promise.resolve();
+            expect(button.textContent).toBe('Play here');
+            expect(button.getAttribute('aria-label')).toBe('Play Andrea here');
+            expect(button.hasAttribute('aria-disabled')).toBe(false);
+        } finally {
+            win.close();
+        }
+    });
+
+    it('keeps both controls usable when a track is replaced and an old request rejects', async () => {
+        const win = loadPlayer(storage, '<button data-site-play="manic" type="button" data-site-play-label="Play Manic">Play Manic</button><button data-site-play="andrea" type="button" data-site-play-label="Play Andrea" aria-label="Play Andrea here">Play Andrea</button>');
+        try {
+            const attempts = [];
+            win.HTMLMediaElement.prototype.play = () => new Promise((resolve, reject) => attempts.push({ resolve, reject }));
+            const [manic, andrea] = win.document.querySelectorAll('[data-site-play]');
+            manic.click();
+            andrea.click();
+            expect(manic.hasAttribute('aria-disabled')).toBe(false);
+            expect(manic.hasAttribute('aria-label')).toBe(false);
+            expect(manic.textContent).toBe('Play Manic');
+            manic.click();
+            expect(andrea.getAttribute('aria-label')).toBe('Play Andrea here');
+            expect(andrea.hasAttribute('aria-disabled')).toBe(false);
+            attempts[0].reject(new Error('Superseded playback'));
+            await new Promise(resolve => setImmediate(resolve));
+            expect(manic.getAttribute('aria-disabled')).toBe('true');
+            expect(manic.getAttribute('aria-label')).toBe('Opening Manic');
+            attempts[1].resolve();
+            attempts[2].resolve();
+            await new Promise(resolve => setImmediate(resolve));
+            expect(manic.hasAttribute('aria-disabled')).toBe(false);
+            expect(manic.hasAttribute('aria-label')).toBe(false);
+        } finally {
+            win.close();
+        }
+    });
+
     it('enters reload state after a load error', () => {
         const win = loadPlayer(storage, '<li data-listen-track><button data-site-play="andrea" type="button" data-site-play-label="▶ PLAY HERE" aria-label="Play Andrea here">▶ PLAY HERE</button></li>');
         win.HTMLMediaElement.prototype.play = function playStub() {
@@ -105,6 +151,7 @@ describe('site player', () => {
         expect(button.textContent).toBe('Reload player');
         win.dispatchEvent(new win.Event('pagehide'));
         expect(button.textContent).toBe('▶ PLAY HERE');
+        expect(button.getAttribute('aria-label')).toBe('Play Andrea here');
         expect(win.document.querySelector('[data-site-play-status]').textContent).toBe('');
     });
 });

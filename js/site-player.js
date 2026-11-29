@@ -16,6 +16,7 @@
     var statusTimer = null;
     var loadAttempt = null;
     var rowStatusCount = 0;
+    var playButtonNames = new WeakMap();
 
     function pref() {
         return global.StalemateMusicPref;
@@ -105,20 +106,20 @@
         return !audio.paused && !audio.ended;
     }
 
-    function clearLoadAttempt(retireOnly) {
+    function clearLoadAttempt() {
         if (!loadAttempt) return;
-        global.clearTimeout(loadAttempt.timer);
-        if (loadAttempt.onCanPlay) loadAttempt.el.removeEventListener('canplay', loadAttempt.onCanPlay);
-        if (loadAttempt.onError) loadAttempt.el.removeEventListener('error', loadAttempt.onError);
-        if (!retireOnly && loadAttempt.button) {
-            loadAttempt.button.removeAttribute('aria-disabled');
-        }
+        var attempt = loadAttempt;
         loadAttempt = null;
+        global.clearTimeout(attempt.timer);
+        attempt.el.removeEventListener('canplay', attempt.onCanPlay);
+        attempt.el.removeEventListener('error', attempt.onError);
+        if (attempt.button) attempt.button.removeAttribute('aria-disabled');
+        attempt.status.hidden = true;
+        attempt.status.textContent = '';
     }
 
     function settleLoadFailure(message, button) {
-        var attempt = loadAttempt;
-        clearLoadAttempt(true);
+        clearLoadAttempt();
         var el = getAudio();
         try { el.pause(); } catch (e) { /* */ }
         try {
@@ -136,11 +137,10 @@
         var status = button ? getRowStatus(button) : getStatusEl();
         status.textContent = message;
         status.hidden = false;
-        if (attempt && attempt.button) attempt.button.removeAttribute('aria-disabled');
     }
 
     function resetLoadUi() {
-        clearLoadAttempt(true);
+        clearLoadAttempt();
         if (!global.document) return;
         global.document.querySelectorAll('[data-site-play]').forEach(function (button) {
             button.removeAttribute('data-site-play-reload');
@@ -148,17 +148,18 @@
             var label = button.getAttribute('data-site-play-label');
             if (label) button.textContent = label;
         });
-        global.document.querySelectorAll('[data-site-play-status]').forEach(function (el) {
+        global.document.querySelectorAll('[data-site-play-status], #stalemate-site-play-status').forEach(function (el) {
             el.hidden = true;
             el.textContent = '';
         });
     }
 
     function beginLoadWatch(id, button) {
-        clearLoadAttempt(true);
+        clearLoadAttempt();
         var el = getAudio();
         var status = button ? getRowStatus(button) : getStatusEl();
         if (button) {
+            if (!playButtonNames.has(button)) playButtonNames.set(button, button.getAttribute('aria-label'));
             button.setAttribute('aria-disabled', 'true');
             button.textContent = 'Opening\u2026';
             button.setAttribute('aria-label', 'Opening ' + (TRACKS[id] ? TRACKS[id].title : 'track'));
@@ -167,8 +168,8 @@
         status.textContent = 'Opening the player. You can also use the streaming links.';
 
         var token = {
-            id: id,
             button: button,
+            status: status,
             el: el,
             timer: null,
             onCanPlay: null,
@@ -178,10 +179,7 @@
 
         token.onCanPlay = function () {
             if (loadAttempt !== token) return;
-            clearLoadAttempt(true);
-            status.hidden = true;
-            status.textContent = '';
-            if (button) button.removeAttribute('aria-disabled');
+            clearLoadAttempt();
             syncButtons();
         };
         token.onError = function () {
@@ -195,6 +193,7 @@
 
         el.addEventListener('canplay', token.onCanPlay);
         el.addEventListener('error', token.onError);
+        syncButtons();
     }
 
     function syncButtons() {
@@ -205,6 +204,11 @@
                 return;
             }
             if (button.getAttribute('aria-disabled') === 'true') return;
+            if (playButtonNames.has(button)) {
+                var name = playButtonNames.get(button);
+                if (name === null) button.removeAttribute('aria-label');
+                else button.setAttribute('aria-label', name);
+            }
             var id = button.getAttribute('data-site-play');
             var active = playing() && currentId === id;
             button.setAttribute('aria-pressed', active ? 'true' : 'false');
@@ -239,18 +243,13 @@
             beginLoadWatch(id, button || null);
         }
         el.setAttribute('aria-label', track.title);
+        var attempt = loadAttempt;
         return el.play().then(function () {
-            if (loadAttempt && loadAttempt.id === id) {
-                clearLoadAttempt(true);
-                var status = button ? getRowStatus(button) : getStatusEl();
-                status.hidden = true;
-                status.textContent = '';
-                if (button) button.removeAttribute('aria-disabled');
-            }
+            if (attempt && loadAttempt === attempt) clearLoadAttempt();
             syncButtons();
         }).catch(function () {
-            if (loadAttempt && loadAttempt.id === id) {
-                settleLoadFailure('The track could not be opened. Reload it or use the streaming links.', button || null);
+            if (attempt && loadAttempt === attempt) {
+                settleLoadFailure('The track could not be opened. Reload it or use the streaming links.', attempt.button);
             }
             return undefined;
         });
@@ -282,9 +281,6 @@
                 button.removeAttribute('data-site-play-reload');
                 var label = button.getAttribute('data-site-play-label');
                 if (label) button.textContent = label;
-                if (button.getAttribute('aria-label')) {
-                    button.setAttribute('aria-label', 'Play ' + (TRACKS[id] ? TRACKS[id].title : 'track') + ' here');
-                }
                 toggle(id, button);
                 return;
             }
@@ -302,7 +298,7 @@
             }
         }, true);
         global.addEventListener('pagehide', function () {
-            clearLoadAttempt(true);
+            clearLoadAttempt();
             if (audio) {
                 try { audio.pause(); } catch (e) { /* */ }
             }
