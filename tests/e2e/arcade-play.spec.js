@@ -184,3 +184,19 @@ test('phone Arcade separates online play from readable solo game cards', async (
         await expect(utilities.getByRole('link', { name: /2-minute Ultra/ })).toHaveAttribute('href', 'turdtris.html?mode=ultra');
     }
 });
+
+test('Crapjack keyboard users can skip the cabinet controls to the table', async ({ page }) => {
+    await page.addInitScript(() => {
+        localStorage.setItem('turdsuite_guides_seen_v1', JSON.stringify({ 'turdjack.html': true }));
+    });
+    await page.goto('/play/turdjack.html');
+    await expect(page.locator('#welcomeGuide')).toBeHidden();
+    const skip = page.getByRole('link', { name: 'Skip to blackjack table', exact: true });
+    await page.keyboard.press('Tab');
+    await expect(skip).toBeFocused();
+    await expect(skip).toBeInViewport();
+    await page.keyboard.press('Enter');
+    const table = page.getByRole('region', { name: 'Blackjack table', exact: true });
+    await expect(table).toBeFocused();
+    await expect(table.getByRole('heading', { name: 'Dealer, Toilet Boss', exact: true })).toBeVisible();
+});

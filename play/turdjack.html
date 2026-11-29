@@ -2904,6 +2904,7 @@ body.arcade[data-arcade-game="crapjack"] .status[data-tone="push"] { outline: 1p
 <link rel="stylesheet" href="stalemate/solo-music-finish.css?v=0c2a6fee40a6d01f">
 </head>
 <body class="suite-ambient suite-no-zoom arcade" data-arcade-game="crapjack">
+  <a class="suite-skip-link" href="#jack-table">Skip to blackjack table</a>
   <div id="jackLiveRegion" class="sr-live" aria-live="polite" aria-atomic="true"></div>
   <div class="welcome-guide" id="welcomeGuide" role="dialog" aria-modal="true" aria-label="Start Crapjack 21">
     <div class="welcome-card">
@@ -3003,7 +3004,7 @@ body.arcade[data-arcade-game="crapjack"] .status[data-tone="push"] { outline: 1p
       </div>
 
     <div class="layout">
-      <section class="table" data-motto="Pit Boss Memo: no clean wins after midnight" data-phase="betting">
+      <section id="jack-table" class="table" tabindex="-1" aria-label="Blackjack table" data-motto="Pit Boss Memo: no clean wins after midnight" data-phase="betting">
         <canvas class="table-fx-canvas" id="tableFxCanvas" aria-hidden="true"></canvas>
         <div class="table-edge-streak" id="tableEdgeStreak" hidden></div>
         <div class="moment-banner" id="momentBanner" aria-hidden="true" inert></div>
