@@ -28,6 +28,8 @@ describe('QR keychain landing', () => {
         const html = read('qr/index.html');
         expect(html).toContain('src="../play/stalemate/manic.m4a"');
         expect(html).toContain('href="../play/"');
+        expect(html).toContain('href="../play/#hub-multiplayer"');
+        expect(html).not.toContain('href="../play/#hub-games"');
         expect(html).toContain('href="../"');
         expect(html.replace(/<[^>]*>/g, " ")).not.toMatch(/\bska\b/i);
         const js = read('qr/script.js');

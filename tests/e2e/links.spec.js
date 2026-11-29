@@ -102,15 +102,26 @@ test('no page calls any game "Turbo"', async ({ page }) => {
 });
 
 test('Arcade nav goes straight to all nine game cards in one click', async ({ page }) => {
-    for (const [start, nav] of [['/', 'Primary navigation'], ['/qr/', null]]) {
-        await page.goto(start);
-        const link = nav ? page.getByRole('navigation', { name: nav, exact: true }).getByRole('link', { name: 'Arcade', exact: true }) : page.locator('header').getByRole('link', { name: 'Arcade', exact: true });
-        await link.click();
-        await expect(page).toHaveURL(/\/play\/#hub-games$/);
-        const cards = page.locator('#hub-games a.game-card');
-        await expect(cards).toHaveCount(9);
-        await expect(cards.first()).toBeInViewport();
-    }
+    await page.goto('/');
+    const homeArcade = page.getByRole('navigation', { name: 'Primary navigation', exact: true }).getByRole('link', { name: 'Arcade', exact: true });
+    await homeArcade.click();
+    await expect(page).toHaveURL(/\/play\/#hub-games$/);
+    const cards = page.locator('#hub-games a.game-card');
+    await expect(cards).toHaveCount(9);
+    await expect(cards.first()).toBeInViewport();
+});
+
+test('QR Arcade nav lands on play options so solo and Hang Out stay visible on phones', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/qr/');
+    const link = page.locator('header').getByRole('link', { name: 'Arcade', exact: true });
+    await link.click();
+    await expect(page).toHaveURL(/\/play\/#hub-multiplayer$/);
+    const multiplayer = page.getByRole('region', { name: 'Play with friends' });
+    await expect(multiplayer.getByRole('link', { name: 'Join Hang Out', exact: true })).toBeInViewport();
+    const cards = page.locator('#hub-games a.game-card');
+    await expect(cards).toHaveCount(9);
+    await expect(cards.first()).toBeInViewport();
 });
 
 // Every game chip is a real 44px target: taps just inside each edge land on that same link, never a neighbor.
