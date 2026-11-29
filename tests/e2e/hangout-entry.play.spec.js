@@ -37,7 +37,7 @@ for (const prefix of ['', '/StalemateSite']) {
         await card.getByRole('link', { name: 'Single player', exact: true }).click();
         await expect(page).toHaveURL(new RegExp(`${prefix}/play/$`));
         await expect(page.locator('.subtitle')).toHaveText('Nine single-player games. In Royal Flush Chess, choose 2 players to share one device.');
-        const online = page.getByRole('link', { name: /Multiplayer online/ });
+        const online = page.getByRole('region', { name: 'Play with friends' }).getByRole('link', { name: 'Join Hang Out', exact: true });
         expect(tapHeight(await online.boundingBox())).toBeGreaterThanOrEqual(44);
         await online.click();
         await expect(page).toHaveURL(destination);

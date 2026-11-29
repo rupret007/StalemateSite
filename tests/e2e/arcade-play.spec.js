@@ -159,3 +159,28 @@ test('free play and the arcade hub remain usable when storage is unavailable', a
     await expect(page.locator('body')).not.toContainText('Daily Dump');
     expect(errors).toEqual([]);
 });
+
+test('phone Arcade separates online play from readable solo game cards', async ({ page }) => {
+    for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.goto('/play/');
+        const online = page.getByRole('region', { name: 'Play with friends' });
+        await expect(online.getByRole('link', { name: 'Join Hang Out' })).toBeInViewport();
+        const games = page.locator('#hub-games');
+        const cards = games.locator('.game-card');
+        await expect(cards).toHaveCount(9);
+        const onlineBox = await online.boundingBox();
+        const gridBox = await games.boundingBox();
+        expect(onlineBox.y + onlineBox.height).toBeLessThanOrEqual(gridBox.y);
+        for (const card of await cards.all()) {
+            await expect(card).toBeVisible();
+            const cover = await card.locator('.cover').boundingBox();
+            expect(cover.width).toBeGreaterThan(75);
+            expect(cover.height).toBeGreaterThanOrEqual(39);
+        }
+        const utilities = page.getByRole('group', { name: 'Progress and shortcuts' });
+        expect((await utilities.boundingBox()).y).toBeGreaterThanOrEqual(gridBox.y + gridBox.height);
+        await expect(utilities.getByRole('button', { name: 'Your progress' })).toBeVisible();
+        await expect(utilities.getByRole('link', { name: /2-minute Ultra/ })).toHaveAttribute('href', 'turdtris.html?mode=ultra');
+    }
+});

@@ -19,7 +19,7 @@ function fixture() {
     const upstream = join(base, 'upstream');
     mkdirSync(join(root, 'scripts/lib'), { recursive: true });
     mkdirSync(join(root, 'scripts/stalemate-overlay'), { recursive: true });
-    for (const file of ['scripts/sync-turdanoid.sh', 'scripts/lib/sync-turdanoid.cjs', 'scripts/lib/arcade-asset-versions.cjs', 'scripts/play-track.js', 'scripts/play-music-pref.js', 'scripts/play-music-pref.css', 'scripts/stalemate-strip.css', 'scripts/chess-stockfish-loader.js']) {
+    for (const file of ['scripts/sync-turdanoid.sh', 'scripts/lib/sync-turdanoid.cjs', 'scripts/lib/arcade-asset-versions.cjs', 'scripts/play-track.js', 'scripts/play-music-pref.js', 'scripts/play-music-pref.css', 'scripts/stalemate-strip.css', 'scripts/arcade-hub.css', 'scripts/chess-stockfish-loader.js']) {
         cpSync(join(sourceRoot, file), join(root, file));
     }
     for (const song of songs) writeFileSync(join(root, 'scripts/stalemate-overlay', song), song);
@@ -105,6 +105,33 @@ describe('committed Turdanoid synchronization', () => {
         const latest = sync(f, 'main');
         expect(latest.status, latest.stderr).toBe(0);
         expect(readFileSync(join(play, 'game.js'), 'utf8')).toBe('/* second committed revision */');
+    });
+
+    it('keeps the branded multiplayer entry and solo utilities on a new Arcade import', () => {
+        const f = fixture();
+        const page = join(f.upstream, 'index.html');
+        const hub = [
+            '    <div class="arcade-grid-heading"></div>',
+            '    <div class="arcade-hub-actions">',
+            '      <a href="turdtris.html?mode=ultra">Ultra</a>',
+            '      <div id="suite-progress-hub"></div>',
+            '    </div>',
+            '    <section id="hub-games"></section>',
+            '    <p class="footer-note"><a href="#hub-games">Back to games</a></p>'
+        ].join('\n');
+        writeFileSync(page, readFileSync(page, 'utf8').replace('</body>', '\n' + hub + '\n</body>'));
+        f.git('add', '.');
+        f.git('-c', 'user.name=Arcade test', '-c', 'user.email=arcade-test@example.invalid', 'commit', '--quiet', '-m', 'Modern Arcade');
+        const result = sync(f, 'main');
+        expect(result.status, result.stderr).toBe(0);
+        const output = readFileSync(join(f.root, 'play', 'index.html'), 'utf8');
+        expect(output).toContain('?via=stalemate">Join Hang Out');
+        expect(output.indexOf('Play with friends')).toBeLessThan(output.indexOf('id="hub-games"'));
+        expect(output.indexOf('aria-label="Progress and shortcuts"')).toBeGreaterThan(output.indexOf('id="hub-games"'));
+        expect(output).toContain('turdtris.html?mode=ultra');
+        expect(output).toContain('id="suite-progress-hub"');
+        expect(readFileSync(join(f.root, 'play', 'assets', 'arcade-hub.css'), 'utf8'))
+            .toBe(readFileSync(join(sourceRoot, 'scripts/arcade-hub.css'), 'utf8'));
     });
 
     it('preserves the previous import when ref resolution or transformation fails', () => {

@@ -18,6 +18,7 @@
         if (!audio || !button) return;
         var failed = false;
         var generation = 0;
+        var pref = window.StalemateMusicPref;
 
         function render() {
             var playing = !audio.paused && !audio.ended && !audio.error;
@@ -34,8 +35,9 @@
         function start(userInitiated) {
             var request = ++generation;
             function rejected(error) {
-                if (request !== generation || error?.name === 'AbortError') return;
-                if (!audio.error && error?.name === 'NotAllowedError') {
+                var errorName = error && error.name;
+                if (request !== generation || errorName === 'AbortError') return;
+                if (!audio.error && errorName === 'NotAllowedError') {
                     if (status) status.textContent = 'Your phone wants a tap first. Hit play.';
                     render();
                 } else loadFailed();
@@ -54,9 +56,17 @@
         }
 
         button.addEventListener('click', function () {
+            if (!audio.paused && !audio.ended && !audio.error) {
+                generation += 1;
+                audio.pause();
+                return;
+            }
+            if (pref && !pref.isOn()) {
+                if (status) status.textContent = 'Music is off. Turn it on, then press Play.';
+                return;
+            }
             if (status) status.textContent = '';
-            if (audio.paused || audio.ended || failed || audio.error) start(true);
-            else { generation += 1; audio.pause(); }
+            start(true);
         });
         audio.addEventListener('play', render);
         audio.addEventListener('pause', render);
@@ -68,7 +78,6 @@
         });
         audio.addEventListener('error', function () { generation += 1; loadFailed(); });
 
-        var pref = window.StalemateMusicPref;
         if (pref) {
             window.addEventListener('stalemate-music-change', function (event) {
                 if (event.detail && !event.detail.on) {
@@ -79,10 +88,22 @@
             });
         }
 
-        // Try to start right away; browsers that block autoplay keep the big button.
-        if (!pref || pref.isOn()) start();
+        window.addEventListener('pagehide', function () {
+            generation += 1;
+            audio.pause();
+            render();
+        });
+        audio.controls = false;
+        button.hidden = false;
 
-        if (!countScan()) {
+        var performance = window.performance;
+        var navigation = performance && typeof performance.getEntriesByType === 'function'
+            ? performance.getEntriesByType('navigation')[0] : null;
+        var freshLanding = !navigation || navigation.type === 'navigate';
+        // Reload and history return should stay quiet and should not count as scans.
+        if (freshLanding && (!pref || pref.isOn())) start();
+
+        if (freshLanding && !countScan()) {
             var tries = 0;
             var timer = window.setInterval(function () {
                 tries += 1;

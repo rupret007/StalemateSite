@@ -298,7 +298,7 @@ test('the branded Arcade puts one music control row above the games without cove
     await page.setViewportSize(touch ? { width: 320, height: 568 } : { width: 1440, height: 900 });
     await page.goto('/play/');
     const strip = page.getByRole('navigation', { name: 'Stalemate', exact: true });
-    const home = strip.getByRole('link', { name: 'Stalemate Arcade', exact: true });
+    const home = strip.getByRole('link', { name: 'Stalemate', exact: true });
     const contact = strip.getByRole('link', { name: 'Contact', exact: true });
     const music = strip.getByRole('button', { name: 'Site music on or off', exact: true });
     const manic = strip.getByRole('button', { name: 'Play Manic here', exact: true });

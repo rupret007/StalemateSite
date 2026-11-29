@@ -166,8 +166,8 @@
         };
         const setBusy = (value) => {
             busy = value;
-            share.disabled = value;
-            copy.disabled = value;
+            share.setAttribute('aria-disabled', String(value));
+            copy.setAttribute('aria-disabled', String(value));
         };
         share.addEventListener('click', async () => {
             if (busy) return;

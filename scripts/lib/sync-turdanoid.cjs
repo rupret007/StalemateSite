@@ -119,15 +119,31 @@ function transform(stage) {
                 .replace(/\s*\/\* -+ Changelog -+ \*\/[\s\S]*?\.changelog li \{[^}]*\}/i, '')
                 .replace(/\n[ \t]*\.changelog \{[^}]*\}/gi, '')
                 .replace('Nine games. Pick your next round.', 'Nine single-player games. In Royal Flush Chess, choose 2 players to share one device.');
-            const hangout = '<a class="arcade-hangout-link" href="https://stalemate-hangout-demo.jeffstory007.workers.dev/?via=stalemate">Multiplayer online →</a>';
-            if (html.includes('<div class="arcade-hub-actions">')) {
-                html = insert(html, '<div id="suite-progress-hub">', hangout, filename);
+            const multiplayer = `    <section class="arcade-multiplayer" aria-labelledby="arcade-multiplayer-title">
+      <div>
+        <h2 id="arcade-multiplayer-title">Play with friends</h2>
+        <p>Online multiplayer in a Game Night room.</p>
+      </div>
+      <a class="arcade-hangout-link" href="https://stalemate-hangout-demo.jeffstory007.workers.dev/?via=stalemate">Join Hang Out <span aria-hidden="true">→</span></a>
+    </section>`;
+            const heading = '    <div class="arcade-grid-heading">';
+            const hubActions = /    <div class="arcade-hub-actions">\n([\s\S]*?)\n    <\/div>\n/;
+            const actions = html.match(hubActions);
+            if (actions) {
+                fs.copyFileSync(path.join(ROOT, 'scripts/arcade-hub.css'), path.join(stage, 'assets/arcade-hub.css'));
+                html = insert(html, heading, multiplayer + '\n', filename);
+                html = html.replace(hubActions, '');
+                const footer = '    <p class="footer-note">';
+                html = insert(html, footer,
+                    '    <div class="arcade-hub-actions" role="group" aria-label="Progress and shortcuts">\n' +
+                    actions[1] + '\n    </div>', filename);
             } else {
+                const hangout = '<a class="arcade-hangout-link" href="https://stalemate-hangout-demo.jeffstory007.workers.dev/?via=stalemate">Multiplayer online →</a>';
                 html = html.replace(/(<p class="arcade-mode-shortcut">.*?)(<\/p>)/, '$1 ' + hangout + '$2');
             }
             if (/changelog/i.test(html)) throw new Error('Hub changelog strip failed');
             html = insert(html, '</head>', '<link rel="stylesheet" href="stalemate-strip.css">', filename);
-            html = html.replace(/<body\b[^>]*>/i, '$&\n<nav class="stalemate-strip" aria-label="Stalemate"><a href="../" class="sm-home"><img src="../assets/mark.svg" alt="" width="22" height="22">Stalemate Arcade</a><a href="../#contact" class="sm-contact">Contact</a><button type="button" class="stalemate-music-toggle" data-music-toggle aria-label="Site music on or off">Music on</button><button type="button" class="sm-listen" data-site-play="manic" data-site-play-label="Listen to Manic" aria-label="Play Manic here">Listen to Manic</button></nav>');
+            html = html.replace(/<body\b[^>]*>/i, '$&\n<nav class="stalemate-strip" aria-label="Stalemate"><a href="../" class="sm-home"><img src="../assets/mark.svg" alt="" width="22" height="22">Stalemate</a><a href="../#contact" class="sm-contact">Contact</a><button type="button" class="stalemate-music-toggle" data-music-toggle aria-label="Site music on or off">Music on</button><button type="button" class="sm-listen" data-site-play="manic" data-site-play-label="Listen to Manic" aria-label="Play Manic here">Listen to Manic</button></nav>');
             html = html.replace(/<p class="footer-note">[^\r\n]+<\/p>/, `$&
     <footer class="site-footer site-footer--play">
       <nav aria-label="Footer navigation">

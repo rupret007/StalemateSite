@@ -65,3 +65,45 @@ test('site music defaults to on and persists off across reload', async ({ page }
     await expect(toggle(page)).toHaveText('Music off');
     await expect.poll(() => page.evaluate(() => localStorage.getItem('stalemate.music'))).toBe('off');
 });
+
+
+test('QR refresh stays paused and does not count a second landing', async ({ page }) => {
+    await page.addInitScript(() => {
+        window.qrScanCount = 0;
+        window.qrPlayCount = 0;
+        window.goatcounter = { count: event => {
+            if (event.path === 'qr-scan') window.qrScanCount++;
+        } };
+        HTMLMediaElement.prototype.play = function () {
+            if (this.hasAttribute('data-qr-audio')) window.qrPlayCount++;
+            return Promise.resolve();
+        };
+    });
+    await page.goto('/qr/');
+    await expect.poll(() => page.evaluate(() => [window.qrScanCount, window.qrPlayCount])).toEqual([1, 1]);
+    await page.reload();
+    await expect(page.locator('[data-qr-play]')).toBeVisible();
+    expect(await page.evaluate(() => [window.qrScanCount, window.qrPlayCount])).toEqual([0, 0]);
+    await page.locator('[data-qr-play]').click();
+    expect(await page.evaluate(() => window.qrPlayCount)).toBe(1);
+});
+
+test('QR audio can still be paused after playback resumes outside the page controls', async ({ page }) => {
+    await page.goto('/qr/');
+    await toggle(page).click();
+    await expect(toggle(page)).toHaveAttribute('aria-pressed', 'false');
+    const audio = page.locator('[data-qr-audio]');
+    await audio.evaluate(node => {
+        Object.defineProperty(node, 'paused', { configurable: true, writable: true, value: false });
+        node.pause = () => {
+            node.paused = true;
+            node.dispatchEvent(new Event('pause'));
+        };
+        node.dispatchEvent(new Event('play'));
+    });
+    const pause = page.getByRole('button', { name: 'Pause Manic' });
+    await pause.focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => audio.evaluate(node => node.paused)).toBe(true);
+    await expect(page.getByRole('button', { name: 'Play Manic' })).toBeVisible();
+});

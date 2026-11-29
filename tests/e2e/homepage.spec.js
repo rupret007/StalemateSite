@@ -95,6 +95,8 @@ test('keychain QR: /tap/ forwards to /qr/, which cues Manic and links the site a
     await expect(page.locator('h1')).toContainText('You found the band.');
     await expect(page.locator('[data-qr-audio]')).toHaveAttribute('src', '../play/stalemate/manic.m4a');
     await expect(page.locator('[data-qr-play]')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Play solo', exact: true })).toHaveAttribute('href', '../play/');
+    await expect(page.getByRole('link', { name: 'Join Hang Out', exact: true })).toHaveAttribute('href', 'https://stalemate-hangout-demo.jeffstory007.workers.dev/?via=stalemate');
     expect(tapHeight(await page.locator('[data-qr-play]').boundingBox())).toBeGreaterThanOrEqual(44);
     await expect(page.locator('main a[href="../play/"]')).toHaveCount(1);
     await expect(page.locator('main a[href="../"]')).toHaveCount(1);
@@ -341,4 +343,28 @@ test.describe('keyboard navigation without JavaScript', () => {
             return heading.y >= header.y + header.height - 1;
         }).toBe(true);
     });
+});
+
+test('sharing keeps keyboard focus and prevents duplicate native requests', async ({ page }) => {
+    await page.addInitScript(() => {
+        window.testShareCalls = 0;
+        Object.defineProperty(navigator, 'share', {
+            configurable: true,
+            value: () => {
+                window.testShareCalls += 1;
+                return new Promise((resolve, reject) => { window.cancelTestShare = reject; });
+            }
+        });
+    });
+    await page.goto('/');
+    const share = page.locator('[data-share-band]');
+    await share.press('Enter');
+    await expect(share).toHaveAttribute('aria-disabled', 'true');
+    await expect(share).toBeFocused();
+    await page.keyboard.press('Enter');
+    expect(await page.evaluate(() => window.testShareCalls)).toBe(1);
+    await page.evaluate(() => window.cancelTestShare(new DOMException('Canceled', 'AbortError')));
+    await expect(page.locator('[data-copy-band]')).toBeVisible();
+    await expect(share).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(share).toBeFocused();
 });

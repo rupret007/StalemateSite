@@ -87,22 +87,26 @@ describe('homepage script behavior', () => {
 describe('share and copy single-flight behavior', () => {
     it('re-enables Copy after a Share click interleaves while Copy is still pending', async () => {
         const pendingCopy = deferred();
-        const share = () => Promise.resolve();
+        let shareCalls = 0;
+        const share = () => { shareCalls++; return Promise.resolve(); };
         const writeText = () => pendingCopy.promise;
         const { document } = loadHomepage({ share, writeText });
         const shareButton = document.querySelector('[data-share-band]');
         const copyButton = document.querySelector('[data-copy-band]');
         const status = document.querySelector('[data-share-status]');
 
+        copyButton.focus();
         copyButton.click();
-        expect(copyButton.disabled).toBe(true);
+        expect(document.activeElement).toBe(copyButton);
+        expect(copyButton.getAttribute('aria-disabled')).toBe('true');
         shareButton.click();
         await settle();
-        expect(shareButton.disabled).toBe(true);
+        expect(shareCalls).toBe(0);
+        expect(shareButton.getAttribute('aria-disabled')).toBe('true');
         pendingCopy.resolve();
         await settle();
-        expect(copyButton.disabled).toBe(false);
-        expect(shareButton.disabled).toBe(false);
+        expect(copyButton.getAttribute('aria-disabled')).toBe('false');
+        expect(shareButton.getAttribute('aria-disabled')).toBe('false');
         expect(status.textContent).toBe('Band website copied.');
     });
 
@@ -118,6 +122,6 @@ describe('share and copy single-flight behavior', () => {
         await settle();
         expect(writeTextSpy.calls).toHaveLength(0);
         expect(status.textContent).toMatch(/cancel/i);
-        expect(shareButton.disabled).toBe(false);
+        expect(shareButton.getAttribute('aria-disabled')).toBe('false');
     });
 });
