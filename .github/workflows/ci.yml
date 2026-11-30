@@ -9,7 +9,23 @@ permissions:
 
 jobs:
   test:
-    name: test
+    name: ${{ matrix.job }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - job: test
+            group: desktop
+            projects: chromium webkit-community chromium-android
+          - job: test (iPhone SE)
+            group: iphone-se
+            projects: webkit-iphone-se
+          - job: test (iPhone 15)
+            group: iphone-15
+            projects: webkit-iphone-15
+          - job: test (iPhone 15 Pro Max)
+            group: iphone-15-pro-max
+            projects: webkit-iphone-15-pro-max
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     container:
@@ -49,10 +65,24 @@ jobs:
           node --test tests/ci/browser-runtime.test.cjs
           node scripts/verify-ci-browsers.cjs
 
-      - name: Run automated tests
-        run: npm test
+      - name: Run unit tests
+        if: matrix.group == 'desktop'
+        run: npm run test:unit
+
+      - name: Run browser tests
+        shell: bash
+        env:
+          TEST_PROJECTS: ${{ matrix.projects }}
+        run: |
+          read -r -a projects <<< "$TEST_PROJECTS"
+          args=()
+          for project in "${projects[@]}"; do
+            args+=("--project=$project")
+          done
+          npm run test:e2e -- "${args[@]}"
 
       - name: Build the shared-community entry toolkit
+        if: matrix.group == 'desktop'
         shell: bash
         run: |
           set -euo pipefail
@@ -62,6 +92,7 @@ jobs:
           cat "$RUNNER_TEMP/community-entry-toolkit/SOURCE-MANIFEST.json"
 
       - name: Preserve the reviewed community entry toolkit
+        if: matrix.group == 'desktop'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: community-entry-toolkit-${{ github.run_id }}-${{ github.run_attempt }}
@@ -70,6 +101,7 @@ jobs:
           retention-days: 7
 
       - name: Verify deployment checks at local root and project paths
+        if: matrix.group == 'desktop'
         run: |
           npm run test:live:local
           npm run test:unit -- tests/unit/hangout-hidden.test.js
@@ -78,7 +110,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: playwright-artifacts-${{ github.run_id }}-${{ github.run_attempt }}
+          name: playwright-artifacts-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.group }}
           path: |
             playwright-report/
             test-results/

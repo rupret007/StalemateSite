@@ -76,7 +76,12 @@ test('workflow binds lockfile, image and preflight without changing test or depl
     assert.match(workflow, /Install Chromium and WebKit\n        timeout-minutes: 10/);
     assert.match(workflow, /node scripts\/ci-ubuntu-mirror\.cjs/);
     assert.match(workflow, /npx playwright install --with-deps chromium webkit/);
-    assert.match(workflow, /run: npm test/);
+    assert.match(workflow, /Run unit tests\n        if: matrix\.group == 'desktop'\n        run: npm run test:unit/);
+    assert.match(workflow, /npm run test:e2e -- "\$\{args\[@\]\}"/);
+    const scheduledProjects = Array.from(workflow.matchAll(/^ +projects: (.+)$/gm))
+        .flatMap(([, projects]) => projects.split(' '));
+    const config = require('../../playwright.config.js');
+    assert.deepEqual(scheduledProjects.toSorted(), config.projects.map(({ name }) => name).toSorted());
     assert.match(workflow, /needs: test/);
     assert.match(workflow, /github\.ref == 'refs\/heads\/main'/);
     assert.doesNotMatch(workflow, /continue-on-error:\s*true|--privileged/);
