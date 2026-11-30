@@ -12,7 +12,8 @@ describe('CI and Pages workflow', () => {
         const yaml = await readFile(join(repoRoot, '.github/workflows/ci.yml'), 'utf8');
 
         expect(yaml).toContain('node-version: 24');
-        expect(yaml).toContain('npm test');
+        expect(yaml).toContain('run: npm run test:unit');
+        expect(yaml).toContain('npm run test:e2e -- "${args[@]}"');
         expect(yaml).toContain('npx playwright install --with-deps chromium webkit');
 
         const playwright = await readFile(join(repoRoot, 'playwright.config.js'), 'utf8');
