@@ -261,3 +261,18 @@ test('the keychain lyric video link focuses the visible player on a compact phon
         await page.locator('.site-header').evaluate(header => header.getBoundingClientRect().bottom)
     ).toBeGreaterThanOrEqual(0);
 });
+
+test('the QR Past shows link lands on the expandable show archive', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-11-01T12:00:00-06:00'));
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/qr/');
+    await page.getByRole('link', { name: 'Past shows', exact: true }).click();
+    await expect(page).toHaveURL(/\/#shows$/);
+    const archive = page.locator('#shows');
+    await expect(archive).toBeFocused();
+    const summary = archive.locator('summary');
+    await expect(summary).toBeInViewport({ ratio: 1 });
+    await summary.click();
+    await expect(archive.getByText('Saturday, Oct 24, 2026 · 4:45 PM Central')).toBeVisible();
+});
