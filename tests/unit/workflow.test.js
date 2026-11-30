@@ -32,6 +32,11 @@ describe('CI and Pages workflow', () => {
         expect(yaml).toContain('actions/deploy-pages@');
         expect(yaml).toContain('actions/upload-pages-artifact@');
         expect(yaml).toContain('npm run package:pages');
+        expect(yaml).toContain('PAGES_ARTIFACT_NAME: github-pages-${{ github.run_attempt }}');
+        expect(yaml).toContain('name: ${{ env.PAGES_ARTIFACT_NAME }}');
+        expect(yaml).toContain('artifact_name: ${{ env.PAGES_ARTIFACT_NAME }}');
+        expect(yaml.indexOf('Wait for the Pages artifact to appear in the run'))
+            .toBeLessThan(yaml.indexOf('Deploy to GitHub Pages'));
         expect(yaml).not.toMatch(/continue-on-error:\s*true/);
     });
 });
