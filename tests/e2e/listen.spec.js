@@ -246,3 +246,18 @@ test('Manic teaser and stalemate.band share metadata', async ({ page }) => {
     expect(await page.content()).not.toContain('rupret007.github.io');
     expect((await page.request.get('assets/og.png')).status()).toBe(200);
 });
+
+test('the keychain lyric video link focuses the visible player on a compact phone', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/qr/');
+    await page.getByRole('link', { name: 'Watch the lyric video', exact: true }).click();
+    await expect(page).toHaveURL(/\/#manic-video$/);
+    const target = page.locator('#manic-video');
+    const player = target.locator('video');
+    await expect(target).toBeFocused();
+    await expect(player).toBeInViewport({ ratio: 1 });
+    await expect.poll(async () => (await player.boundingBox()).y -
+        await page.locator('.site-header').evaluate(header => header.getBoundingClientRect().bottom)
+    ).toBeGreaterThanOrEqual(0);
+});
