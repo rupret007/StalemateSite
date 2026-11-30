@@ -10,16 +10,16 @@ const TRACKS = [
 const SPOTIFY_ARTIST = 'https://open.spotify.com/artist/5cZqYe3bDw3xcKIk4aPHNH';
 const ALLOWED_SPOTIFY = new Set([SPOTIFY_ARTIST, ...TRACKS.map(([, , , id]) => `https://open.spotify.com/track/${id}`)]);
 
-test('hero PLAY HERE starts same-origin Manic audio on first tap', async ({ page }) => {
+test('hero Play audio starts same-origin Manic audio on first tap', async ({ page }) => {
     await page.goto('/');
     const play = page.locator('#home [data-site-play="manic"]').first();
-    await expect(play).toHaveText(/PLAY HERE/);
+    await expect(play).toHaveText('▶ PLAY AUDIO');
     await play.click();
     await expect.poll(() => page.evaluate(() => {
         const el = document.getElementById('stalemate-site-player');
         return el && !el.paused && el.src.includes('/play/stalemate/manic.m4a');
     })).toBe(true);
-    await expect(play).toHaveAccessibleName('Play Manic here');
+    await expect(play).toHaveAccessibleName('Play Manic audio');
     await expect(play).toHaveAttribute('aria-pressed', 'true');
 });
 
@@ -206,7 +206,7 @@ test('leaving an opening on-site preview retires it before history return', asyn
     }
 });
 
-test('QR Listen clears the actual sticky header through phone rotation without changing intro spacing', async ({ page }) => {
+test('QR Listen clears the actual sticky header through phone rotation while keeping compact portrait spacing', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/qr/');
     for (const viewport of [{ width: 320, height: 568 }, { width: 568, height: 320 }, { width: 1280, height: 900 }]) {
@@ -214,9 +214,25 @@ test('QR Listen clears the actual sticky header through phone rotation without c
         await expect.poll(() => page.evaluate(() => Math.abs(parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) - document.querySelector('.site-header').getBoundingClientRect().height))).toBeLessThan(1);
         await page.locator('.site-nav a[href="#manic"]').click();
         await expect.poll(() => page.evaluate(() => document.querySelector('#manic').getBoundingClientRect().top - document.querySelector('.site-header').getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(-1);
-        expect(await page.locator('.qr-intro').evaluate(el => getComputedStyle(el).paddingTop)).toBe('112px');
+        const introPadding = viewport.width < viewport.height ? '16px' : '112px';
+        expect(await page.locator('.qr-intro').evaluate(el => getComputedStyle(el).paddingTop)).toBe(introPadding);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
         await page.locator('a[href="#top"]').click();
+    }
+});
+
+test('scanning the keychain on a compact portrait phone keeps Play Manic on the first screen', async ({ page }) => {
+    await page.route('**/manic.m4a', route => route.abort());
+    for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+        await page.setViewportSize(viewport);
+        await page.goto('/tap/?src=keychain');
+        await expect(page).toHaveURL(/\/qr\/\?src=keychain$/);
+        const play = page.locator('[data-qr-play]');
+        await expect(play).toBeInViewport({ ratio: 1 });
+        expect(await play.evaluate(button => {
+            const top = document.querySelector('.site-header').getBoundingClientRect().bottom;
+            return button.getBoundingClientRect().top >= top;
+        })).toBe(true);
     }
 });
 

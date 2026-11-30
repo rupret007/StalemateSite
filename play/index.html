@@ -220,6 +220,9 @@
     }
 
     /* ---------- Card grid ---------- */
+    #hub-games { scroll-margin-block: .75rem; }
+    #hub-games > .arcade-grid-heading { grid-column: 1 / -1; margin-bottom: 0; }
+
     .games {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -742,8 +745,8 @@
       <a class="arcade-hangout-link" href="https://stalemate-hangout-demo.jeffstory007.workers.dev/?via=stalemate">Join Hang Out <span aria-hidden="true">→</span></a>
     </section>
 
-    <div class="arcade-grid-heading"><h2 id="arcade-games-heading">Single-player games</h2><p>Your records stay on this device.</p></div>
-    <section class="games" id="hub-games" aria-labelledby="arcade-games-heading">
+    <section class="games" id="hub-games" tabindex="-1" aria-labelledby="arcade-games-heading">
+      <div class="arcade-grid-heading"><h2 id="arcade-games-heading">Single-player games</h2><p>Your records stay on this device.</p></div>
       <a href="TurdAnoid.html" class="game-card" data-vibe="Bricks. Busted. Flushed." style="--c:#9effc8;--c2:#7ae6ff">
         <div class="cover" aria-hidden="true">
           <svg viewBox="0 0 320 150" preserveAspectRatio="xMidYMid slice">

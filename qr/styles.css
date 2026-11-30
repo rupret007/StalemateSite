@@ -21,3 +21,13 @@
 .qr-deck__status { min-height: 1.5em; color: var(--blue-bright); }
 .qr-links { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 0.75rem; }
 .qr-links a { min-height: 44px; }
+
+
+@media (max-width: 719px) and (orientation: portrait) {
+    .qr-intro { padding-block: 1rem .75rem; }
+    .qr-intro h1 { font-size: clamp(1.75rem, 8vw, 3rem); margin-block: .5rem .65rem; }
+    .qr-intro p { font-size: 1rem; margin-block: 0; }
+    .qr-player { padding-block: 0 1rem; }
+    .qr-deck { padding: 1rem; }
+    .qr-deck__board { display: none; }
+}

@@ -27,9 +27,9 @@ describe('QR keychain landing', () => {
     it('/qr/ cues Manic, links the site and games, and counts a qr-scan event', () => {
         const html = read('qr/index.html');
         expect(html).toContain('src="../play/stalemate/manic.m4a"');
-        expect(html).toContain('href="../play/"');
-        expect(html).toContain('href="../play/#hub-multiplayer"');
-        expect(html).not.toContain('href="../play/#hub-games"');
+        expect(html).toContain('href="../play/#hub-games">Play solo</a>');
+        expect(html).toContain('href="../play/#hub-multiplayer">Arcade</a>');
+        expect(html.match(/href="\.\.\/play\/#hub-games"/g)).toHaveLength(1);
         expect(html).toContain('href="../"');
         expect(html.replace(/<[^>]*>/g, " ")).not.toMatch(/\bska\b/i);
         const js = read('qr/script.js');

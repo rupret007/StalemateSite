@@ -13,7 +13,7 @@ for (const prefix of ['', '/StalemateSite']) {
         const join = spotlight.getByRole('link', { name: 'Join Hang Out', exact: true });
         await expect(join).toBeVisible();
         await expect(join).toHaveAttribute('href', destination);
-        await expect(spotlight.getByRole('link', { name: 'Play solo', exact: true })).toHaveAttribute('href', 'play/');
+        await expect(spotlight.getByRole('link', { name: 'Play solo', exact: true })).toHaveAttribute('href', 'play/#hub-games');
         await join.click();
         await expect(page).toHaveURL(destination);
         await expect(page.getByRole('heading', { name: 'Pick a nickname' })).toBeVisible();

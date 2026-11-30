@@ -17,3 +17,25 @@ test('Arcade keyboard entry reaches multiplayer and then the first solo game', a
     await page.keyboard.press('Tab');
     await expect(page.locator('#hub-games .game-card').first()).toBeFocused();
 });
+
+
+test('Back to games moves focus to the solo grid and its first game', async ({ page }) => {
+    await page.goto('/play/');
+    const back = page.getByRole('link', { name: 'Back to games', exact: true });
+    await back.focus();
+    await page.keyboard.press('Enter');
+    const games = page.getByRole('region', { name: 'Single-player games' });
+    await expect(page).toHaveURL(/#hub-games$/);
+    await expect(games).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(games.locator('.game-card').first()).toBeFocused();
+});
+
+
+for (const path of ['/', '/qr/']) test(`Play solo starts at the solo grid from ${path}`, async ({ page }) => {
+    await page.goto(path);
+    await page.getByRole('link', { name: 'Play solo', exact: true }).click();
+    await expect(page).toHaveURL(/\/play\/#hub-games$/);
+    await expect(page.getByRole('region', { name: 'Single-player games' })).toBeFocused();
+    await expect(page.getByRole('heading', { name: 'Single-player games' })).toBeInViewport({ ratio: 1 });
+});

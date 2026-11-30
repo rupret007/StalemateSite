@@ -23,7 +23,7 @@ test('QR keeps native song controls if its enhancement script is unavailable', a
     await expect(nativePlayer).toHaveJSProperty('controls', true);
     await expect(nativePlayer).toHaveAttribute('src', '../play/stalemate/manic.m4a');
     await expect(page.locator('[data-qr-play]')).toBeHidden();
-    await expect(page.getByRole('link', { name: 'Play solo', exact: true })).toHaveAttribute('href', '../play/');
+    await expect(page.getByRole('link', { name: 'Play solo', exact: true })).toHaveAttribute('href', '../play/#hub-games');
 });
 
 test('a muted QR visit defers the song download until Play is tapped', async ({ page }) => {

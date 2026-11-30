@@ -95,10 +95,10 @@ test('keychain QR: /tap/ forwards to /qr/, which cues Manic and links the site a
     await expect(page.locator('h1')).toContainText('You found the band.');
     await expect(page.locator('[data-qr-audio]')).toHaveAttribute('src', '../play/stalemate/manic.m4a');
     await expect(page.locator('[data-qr-play]')).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Play solo', exact: true })).toHaveAttribute('href', '../play/');
+    await expect(page.getByRole('link', { name: 'Play solo', exact: true })).toHaveAttribute('href', '../play/#hub-games');
     await expect(page.getByRole('link', { name: 'Join Hang Out', exact: true })).toHaveAttribute('href', 'https://stalemate-hangout-demo.jeffstory007.workers.dev/?via=stalemate');
     expect(tapHeight(await page.locator('[data-qr-play]').boundingBox())).toBeGreaterThanOrEqual(44);
-    await expect(page.locator('main a[href="../play/"]')).toHaveCount(1);
+    await expect(page.locator('main a[href="../play/#hub-games"]')).toHaveCount(1);
     await expect(page.locator('main a[href="../"]')).toHaveCount(1);
 });
 
