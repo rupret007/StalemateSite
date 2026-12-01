@@ -13,7 +13,7 @@
     var currentId = null;
     var bound = false;
     var statusEl = null;
-    var statusTimer = null;
+    var musicOffStatus = null;
     var loadAttempt = null;
     var rowStatusCount = 0;
     var playButtonNames = new WeakMap();
@@ -59,7 +59,7 @@
 
     function getRowStatus(button) {
         if (!button || !global.document) return getStatusEl();
-        var row = button.closest ? button.closest('[data-listen-track]') : null;
+        var row = button.closest ? button.closest('[data-listen-track], figcaption') : null;
         if (!row) return getStatusEl();
         var el = row.querySelector('[data-site-play-status]');
         if (!el) {
@@ -74,16 +74,21 @@
         return el;
     }
 
-    function showMusicOffStatus() {
-        var el = getStatusEl();
+    function clearMusicOffStatus() {
+        if (!musicOffStatus) return;
+        musicOffStatus.hidden = true;
+        musicOffStatus.textContent = '';
+        musicOffStatus = null;
+    }
+
+    function showMusicOffStatus(button) {
+        clearMusicOffStatus();
+        var el = getRowStatus(button);
         if (!el) return;
-        if (statusTimer) global.clearTimeout(statusTimer);
         el.textContent = 'Site music is off. Turn it on with the Music toggle.';
         el.hidden = false;
-        statusTimer = global.setTimeout(function () {
-            el.hidden = true;
-            el.textContent = '';
-        }, 4000);
+        musicOffStatus = el;
+        if (button) el.scrollIntoView({ block: 'nearest', behavior: 'instant' });
     }
 
     function getAudio() {
@@ -245,7 +250,7 @@
         var track = TRACKS[id];
         if (!track) return Promise.resolve();
         if (!musicOn()) {
-            showMusicOffStatus();
+            showMusicOffStatus(button);
             syncButtons();
             return Promise.resolve();
         }
@@ -288,7 +293,7 @@
             event.preventDefault();
             var id = button.getAttribute('data-site-play');
             if (!musicOn()) {
-                showMusicOffStatus();
+                showMusicOffStatus(button);
                 syncButtons();
                 return;
             }
@@ -304,12 +309,16 @@
         });
         global.addEventListener('stalemate-music-change', function (event) {
             if (event.detail && !event.detail.on) pauseSiteAudio();
-            else syncButtons();
+            else {
+                clearMusicOffStatus();
+                syncButtons();
+            }
         });
         global.document.addEventListener('play', function (event) {
             if (event.target !== audio) pauseSiteAudio();
         }, true);
         global.addEventListener('pagehide', function () {
+            clearMusicOffStatus();
             clearLoadAttempt();
             if (audio) {
                 try { audio.pause(); } catch (e) { /* */ }

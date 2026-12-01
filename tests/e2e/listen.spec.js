@@ -351,3 +351,27 @@ test('the QR native audio fallback follows both music toggle states if enhanceme
     await toggle.click();
     await expect(audio).toBeVisible();
 });
+
+test('muted playback explains how to turn music on beside the control that was tapped', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 740 });
+    await page.addInitScript(() => localStorage.setItem('stalemate.music', 'off'));
+    await page.goto('/');
+    const hero = page.locator('#manic-video');
+    const playManic = hero.getByRole('button', { name: 'Play Manic audio' });
+    await playManic.click();
+    const mutedMessage = /Site music is off.*Music toggle/;
+    const heroStatus = hero.getByRole('status');
+    await expect(heroStatus).toHaveText(mutedMessage);
+    await expect(heroStatus).toBeInViewport();
+    await expect(playManic).toHaveAttribute('aria-describedby', await heroStatus.getAttribute('id'));
+
+    const track = page.locator('[data-listen-track]').first();
+    await track.getByRole('button', { name: 'Play Andrea here' }).click();
+    const trackStatus = track.getByRole('status');
+    await expect(trackStatus).toHaveText(mutedMessage);
+    await expect(trackStatus).toBeInViewport();
+    await expect(heroStatus).toBeHidden();
+
+    await page.locator('[data-music-toggle]').click();
+    await expect(trackStatus).toBeHidden();
+});
