@@ -1263,7 +1263,12 @@
     }
 
     .overlay.show .overlay-card {
-      animation: suitePop 0.34s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+      animation: welcome-guide-fade-in 0.18s ease-out both;
+    }
+
+    @keyframes welcome-guide-fade-in {
+      from { opacity: 0; }
+      to { opacity: 1; }
     }
 
     .overlay-card::before {

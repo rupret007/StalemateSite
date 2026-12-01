@@ -705,7 +705,12 @@
       position: relative;
       box-shadow: 0 0 0 1px rgba(158,255,200,.22), 0 0 0 6px rgba(255,215,106,.08), 0 0 48px rgba(255,215,106,.18), 0 30px 70px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.08);
     }
-    .guide.show .guide-card { animation: suitePop .34s cubic-bezier(.2,1.4,.4,1) backwards; }
+    .guide.show .guide-card { animation: welcome-guide-fade-in 0.18s ease-out both; }
+    @keyframes welcome-guide-fade-in {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
     .guide-card::before{
       content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(120deg,rgba(255,255,255,.07),transparent 24%,transparent 72%,rgba(255,255,255,.04)),radial-gradient(circle at 12% 18%,rgba(255,215,132,.08),transparent 28%);pointer-events:none;
     }
