@@ -110,20 +110,20 @@
             </nav>
         </div>
     </footer>
-    <script src="../js/music-preference.js"></script>
+    <script src="../js/music-preference.js?v=2314f22e47396343"></script>
     <script>
         (function () {
             var audio = document.querySelector('[data-qr-audio]');
             var preference = window.StalemateMusicPref;
             // Keep native controls playable if the QR enhancement fails.
-            function enableNativePlayer() {
+            function syncNativePlayer(on) {
                 if (!audio.controls) return;
-                if (!audio.hasAttribute('src')) audio.src = audio.dataset.src;
-                audio.hidden = false;
+                if (on && !audio.hasAttribute('src')) audio.src = audio.dataset.src;
+                audio.hidden = !on;
             }
-            if (!preference || preference.isOn()) enableNativePlayer();
+            syncNativePlayer(!preference || preference.isOn());
             window.addEventListener('stalemate-music-change', function (event) {
-                if (event.detail && event.detail.on) enableNativePlayer();
+                if (event.detail) syncNativePlayer(event.detail.on);
             });
         }());
     </script>

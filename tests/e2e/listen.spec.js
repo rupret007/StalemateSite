@@ -296,3 +296,58 @@ test('denied clipboard access focuses and selects the Stalemate address for manu
         .toEqual([0, 'https://stalemate.band/'.length]);
     await expect(page.locator('[data-share-status]')).toHaveText('Copy the selected website address manually.');
 });
+
+test('the Music toggle still mutes the page when browser storage cannot be written', async ({ page }) => {
+    await page.addInitScript(() => {
+        const setItem = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key, value) {
+            if (key === 'stalemate.music') throw new DOMException('Storage is full', 'QuotaExceededError');
+            return setItem.call(this, key, value);
+        };
+    });
+    await page.goto('/qr/');
+    const toggle = page.locator('[data-music-toggle]');
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await toggle.click();
+    await expect(toggle).toHaveText('Music off');
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('html')).toHaveAttribute('data-stalemate-music-pref', 'off');
+    await expect.poll(() => page.locator('[data-qr-audio]').evaluate(audio => audio.paused)).toBe(true);
+    await toggle.click();
+    await expect(toggle).toHaveText('Music on');
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('a saved music preference from another tab replaces the temporary fallback', async ({ page, context }) => {
+    await page.addInitScript(() => {
+        const setItem = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key, value) {
+            if (key === 'stalemate.music') throw new DOMException('Storage is full', 'QuotaExceededError');
+            return setItem.call(this, key, value);
+        };
+    });
+    await page.goto('/qr/');
+    const toggle = page.locator('[data-music-toggle]');
+    await toggle.click();
+    await expect(toggle).toHaveText('Music off');
+    const otherTab = await context.newPage();
+    try {
+        await otherTab.goto('/');
+        await otherTab.evaluate(() => localStorage.setItem('stalemate.music', 'on'));
+        await expect(toggle).toHaveText('Music on');
+    } finally {
+        await otherTab.close();
+    }
+});
+
+test('the QR native audio fallback follows both music toggle states if enhancement fails', async ({ page }) => {
+    await page.route(url => url.pathname === '/qr/script.js', route => route.abort());
+    await page.goto('/qr/');
+    const audio = page.locator('[data-qr-audio]');
+    const toggle = page.locator('[data-music-toggle]');
+    await expect(audio).toBeVisible();
+    await toggle.click();
+    await expect(audio).toBeHidden();
+    await toggle.click();
+    await expect(audio).toBeVisible();
+});

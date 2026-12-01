@@ -5,8 +5,10 @@
     var KEY = 'stalemate.music';
     var SITE_AUDIO_SELECTOR = '#stalemate-site-player, [data-stalemate-site-audio], [data-qr-audio]';
     var playPatched = false;
+    var temporaryPreference = null;
 
     function read() {
+        if (temporaryPreference !== null) return temporaryPreference;
         try {
             var value = global.localStorage.getItem(KEY);
             return value === 'off' ? 'off' : 'on';
@@ -16,9 +18,14 @@
     }
 
     function write(next) {
+        var value = next === 'off' ? 'off' : 'on';
         try {
-            global.localStorage.setItem(KEY, next === 'off' ? 'off' : 'on');
-        } catch (e) { /* private mode */ }
+            global.localStorage.setItem(KEY, value);
+            temporaryPreference = null;
+        } catch (e) {
+            // Storage may be unavailable even when existing values can be read.
+            temporaryPreference = value;
+        }
     }
 
     function isOn() {
@@ -83,6 +90,7 @@
         global.document.querySelectorAll('[data-music-toggle]').forEach(bindToggle);
         global.addEventListener('storage', function (event) {
             if (event.key !== KEY) return;
+            temporaryPreference = null;
             syncDocument();
             global.document.querySelectorAll('[data-music-toggle]').forEach(renderToggle);
             if (!isOn()) pauseSiteBackgroundMedia();
