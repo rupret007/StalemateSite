@@ -375,3 +375,37 @@ test('muted playback explains how to turn music on beside the control that was t
     await page.locator('[data-music-toggle]').click();
     await expect(trackStatus).toBeHidden();
 });
+
+test('a rejected resume offers player reload and keeps the track playable', async ({ page }) => {
+    await page.goto('/#listen');
+    const track = page.locator('[data-listen-track]').first();
+    const play = track.locator('[data-site-play]');
+    await play.click();
+    await expect(play).toHaveAttribute('aria-pressed', 'true');
+    await play.click();
+    await expect(play).toHaveAttribute('aria-pressed', 'false');
+    await page.locator('#stalemate-site-player').evaluate(audio => {
+        audio.play = function () {
+            delete this.play;
+            return Promise.reject(new DOMException('Playback could not resume', 'NotAllowedError'));
+        };
+    });
+    await play.click();
+    await expect(play).toHaveAccessibleName('Reload Andrea here');
+    await expect(track.getByRole('status')).toHaveText(/could not be opened/);
+    await play.click();
+    await expect(play).toHaveAttribute('aria-pressed', 'true');
+    await expect(track.getByRole('status')).toBeHidden();
+});
+
+test('the Arcade music button shows Pause Manic while the track is playing', async ({ page }) => {
+    await page.goto('/play/');
+    const control = page.locator('.stalemate-strip [data-site-play="manic"]');
+    await expect(control).toHaveText('Listen to Manic');
+    await control.click();
+    await expect(control).toHaveAttribute('aria-pressed', 'true');
+    await expect(control).toHaveText('Pause Manic');
+    await control.click();
+    await expect(control).toHaveAttribute('aria-pressed', 'false');
+    await expect(control).toHaveText('Listen to Manic');
+});

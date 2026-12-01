@@ -18,6 +18,7 @@
         if (!audio || !button) return;
         var failed = false;
         var generation = 0;
+        var scanTimer = null;
         var pref = window.StalemateMusicPref;
 
         function render() {
@@ -90,7 +91,14 @@
             });
         }
 
+        function stopScanRetry() {
+            if (scanTimer === null) return;
+            window.clearInterval(scanTimer);
+            scanTimer = null;
+        }
+
         window.addEventListener('pagehide', function () {
+            stopScanRetry();
             generation += 1;
             audio.pause();
             render();
@@ -113,9 +121,9 @@
 
         if (freshLanding && !countScan()) {
             var tries = 0;
-            var timer = window.setInterval(function () {
+            scanTimer = window.setInterval(function () {
                 tries += 1;
-                if (countScan() || tries > 20) window.clearInterval(timer);
+                if (countScan() || tries > 20) stopScanRetry();
             }, 500);
         }
     }

@@ -41,9 +41,13 @@ function boot(playFirst, options = {}) {
     audio.play = vi.fn(playFirst || (() => Promise.resolve()));
     audio.load = vi.fn(() => { calls.push('load'); state.error = null; });
     audio.pause = vi.fn(() => { state.paused = true; audio.dispatchEvent(new w.Event('pause')); });
-    w.goatcounter = { count: vi.fn() };
+    let scanRetry;
+    if (options.deferAnalytics) {
+        w.setInterval = callback => { scanRetry = callback; return 1; };
+        w.clearInterval = () => { scanRetry = undefined; };
+    } else w.goatcounter = { count: vi.fn() };
     w.eval(source);
-    return { w, audio, button, state, calls, status: w.document.querySelector('p') };
+    return { w, audio, button, state, calls, status: w.document.querySelector('p'), retryScan: () => scanRetry?.() };
 }
 afterEach(() => windows.splice(0).forEach(w => w.close()));
 
@@ -52,6 +56,15 @@ describe('QR audio recovery', () => {
         const page = boot(undefined, { navigationType });
         await settle();
         expect(page.audio.play).not.toHaveBeenCalled();
+        expect(page.w.goatcounter.count).not.toHaveBeenCalled();
+    });
+
+    it('stops a delayed scan after leaving the QR page', () => {
+        const page = boot(undefined, { deferAnalytics: true });
+        page.w.dispatchEvent(new page.w.PageTransitionEvent('pagehide', { persisted: true }));
+        page.w.goatcounter = { count: vi.fn() };
+        page.w.dispatchEvent(new page.w.PageTransitionEvent('pageshow', { persisted: true }));
+        page.retryScan();
         expect(page.w.goatcounter.count).not.toHaveBeenCalled();
     });
 

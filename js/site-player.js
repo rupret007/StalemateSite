@@ -116,7 +116,6 @@
         var attempt = loadAttempt;
         loadAttempt = null;
         global.clearTimeout(attempt.timer);
-        attempt.el.removeEventListener('canplay', attempt.onCanPlay);
         attempt.el.removeEventListener('error', attempt.onError);
         if (attempt.button) attempt.button.removeAttribute('aria-disabled');
         attempt.status.hidden = true;
@@ -193,16 +192,10 @@
             status: status,
             el: el,
             timer: null,
-            onCanPlay: null,
             onError: null
         };
         loadAttempt = token;
 
-        token.onCanPlay = function () {
-            if (loadAttempt !== token) return;
-            clearLoadAttempt();
-            syncButtons();
-        };
         token.onError = function () {
             if (loadAttempt !== token) return;
             settleLoadFailure('The track could not be opened. Reload it or use the streaming links.', button);
@@ -212,7 +205,6 @@
             settleLoadFailure('The track is taking longer than expected. Reload it or use the streaming links.', button);
         }, LOAD_DEADLINE_MS);
 
-        el.addEventListener('canplay', token.onCanPlay);
         el.addEventListener('error', token.onError);
         syncButtons();
     }
@@ -234,7 +226,10 @@
             var active = playing() && currentId === id;
             button.setAttribute('aria-pressed', active ? 'true' : 'false');
             var label = button.getAttribute('data-site-play-label');
-            if (label) button.textContent = active ? label.replace(/^▶\s*/, '\u275a\u275a ') : label;
+            if (label) {
+                var pauseLabel = button.getAttribute('data-site-pause-label');
+                button.textContent = active ? (pauseLabel || label.replace(/^▶\s*/, '\u275a\u275a ')) : label;
+            }
         });
     }
 
@@ -261,8 +256,8 @@
         if (needsLoad) {
             el.src = src;
             currentId = id;
-            beginLoadWatch(id, button || null);
         }
+        beginLoadWatch(id, button || null);
         el.setAttribute('aria-label', track.title);
         var attempt = loadAttempt;
         return el.play().then(function () {
@@ -278,7 +273,9 @@
 
     function toggle(id, button) {
         if (playing() && currentId === id) {
+            clearLoadAttempt();
             getAudio().pause();
+            syncButtons();
             return Promise.resolve();
         }
         return play(id, button);
