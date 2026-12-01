@@ -136,3 +136,36 @@ test.describe('contact without JavaScript', () => {
         await expect(page.locator('[data-contact-form]')).toBeVisible();
     });
 });
+
+test('whitespace-only contact fields stay on the form until corrected', async ({ page }) => {
+    const sent = [];
+    await page.route(FORMSUBMIT, async route => {
+        const fields = route.request().postDataJSON();
+        sent.push(fields);
+        await route.fulfill({ status: 302, headers: { Location: fields._next } });
+    });
+
+    await page.goto('/#contact');
+    const name = page.getByLabel('Name', { exact: true });
+    const message = page.getByLabel('Message', { exact: true });
+    const send = page.getByRole('button', { name: 'Send it' });
+    await name.fill('   ');
+    await page.getByLabel('Email', { exact: true }).fill('fan@example.com');
+    await message.fill('  \n  ');
+    await send.click();
+    expect(await name.evaluate(field => field.validity.customError)).toBe(true);
+    await expect(name).toBeFocused();
+    expect(sent).toHaveLength(0);
+
+    await name.fill('Test Fan');
+    await send.click();
+    expect(await message.evaluate(field => field.validity.customError)).toBe(true);
+    await expect(message).toBeFocused();
+    expect(sent).toHaveLength(0);
+
+    await message.fill('Available for a show?');
+    await send.click();
+    await expect.poll(() => sent.length).toBe(1);
+    expect(sent[0]).toMatchObject({ name: 'Test Fan', message: 'Available for a show?' });
+    await expect(page.locator('[data-contact-thanks]')).toBeVisible();
+});

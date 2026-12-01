@@ -12,6 +12,23 @@
         nextInput.value = returnUrl.href;
     }
 
+    var textFields = form.querySelectorAll('[name="name"], [name="message"]');
+    textFields.forEach(function (field) {
+        field.addEventListener('input', function () {
+            field.setCustomValidity('');
+        });
+    });
+
+    form.addEventListener('submit', function (event) {
+        for (var field of textFields) {
+            if (field.value.trim()) continue;
+            event.preventDefault();
+            field.setCustomValidity(field.name === 'name' ? 'Enter your name.' : 'Enter a message.');
+            field.reportValidity();
+            return;
+        }
+    });
+
     var params = new URLSearchParams(window.location.search);
     if (params.get('contact') !== 'sent') return;
 
