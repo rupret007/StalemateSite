@@ -197,6 +197,7 @@
         });
         copy.addEventListener('click', async () => {
             if (busy) return;
+            const focusAtClick = document.activeElement;
             setBusy(true);
             const request = ++generation;
             try {
@@ -204,7 +205,14 @@
                 await navigator.clipboard.writeText(bandUrl);
                 if (request === generation) status.textContent = 'Band website copied.';
             } catch {
-                if (request === generation) status.textContent = 'Select the website address and copy it manually.';
+                if (request !== generation) return;
+                status.textContent = 'Select the website address and copy it manually.';
+                const urlField = fallback.querySelector('#band-share-url');
+                if (urlField && document.activeElement === focusAtClick) {
+                    urlField.focus();
+                    urlField.select();
+                    status.textContent = 'Copy the selected website address manually.';
+                }
             } finally {
                 if (request === generation) setBusy(false);
             }

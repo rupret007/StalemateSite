@@ -276,3 +276,23 @@ test('the QR Past shows link lands on the expandable show archive', async ({ pag
     await summary.click();
     await expect(archive.getByText('Saturday, Oct 24, 2026 · 4:45 PM Central')).toBeVisible();
 });
+
+test('denied clipboard access focuses and selects the Stalemate address for manual copying', async ({ page }) => {
+    await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+            writeText: async () => { throw new Error('Clipboard denied by fixture'); }
+        } });
+    });
+    await page.goto('/');
+    await page.locator('[data-share-band]').click();
+    const copy = page.locator('[data-copy-band]');
+    await copy.focus();
+    await page.keyboard.press('Enter');
+    const url = page.getByLabel('Band website');
+    await expect(url).toHaveValue('https://stalemate.band/');
+    await expect(url).toBeFocused();
+    expect(await url.evaluate(input => [input.selectionStart, input.selectionEnd]))
+        .toEqual([0, 'https://stalemate.band/'.length]);
+    await expect(page.locator('[data-share-status]')).toHaveText('Copy the selected website address manually.');
+});
