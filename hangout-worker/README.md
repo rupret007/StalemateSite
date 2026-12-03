@@ -163,6 +163,18 @@ panel. [Cloudflare verified destinations](https://developers.cloudflare.com/emai
    check the queue directly. Both brands use the same protected queue and
    their guests join the same public `#lobby`.
 
+For an expired staff bookmark, sign in again on the shared Worker's
+`/lobby-admin/login` page. If an active session loses its connection, use
+**Open the panel** to reconnect. The staff panel confirms each saved action.
+If another reviewer has already handled a report, refresh the queue before
+taking further action.
+
+If **Private-room reports** shows that storage is unavailable, leave those
+reports for review after scheduled maintenance recovers the queue. The panel
+shows Ready again only after the Worker confirms it can read and write private
+reports. Check the Worker logs if the queue remains unavailable after
+maintenance runs.
+
 ### Prepare Discord delivery
 
 1. Use a private Discord text channel and verify only the assigned staff can

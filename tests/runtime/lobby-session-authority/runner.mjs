@@ -190,7 +190,8 @@ class Visitor {
     }
     async barrier(channel = '#stalemate') {
         this.barrierSequence++;
-        await this.command('names', [channel], channel, f => f.t === 'notice' && f.text.startsWith(channel + ':'), 'ordered names response');
+        const label = channel === '#stalemate' ? '#lobby' : channel === '#lobby' ? '#lobby (room)' : channel;
+        await this.command('names', [channel], channel, f => f.t === 'notice' && f.text.startsWith(label + ':'), 'ordered names response');
     }
 }
 
