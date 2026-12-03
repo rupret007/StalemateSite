@@ -81,13 +81,30 @@ describe('concurrent public report decisions', () => {
         await cmd(second, 'dismiss', [id, previous.reviewRef]);
         await cmd(second, 'dismiss', [id]);
         expect(engine.adminState().reports).toEqual([current]);
-        expect(got(second).filter(frame => frame.kind === 'staff-action' && frame.text.includes('no longer in the queue'))).toHaveLength(3);
+        expect(got(second).filter(frame => frame.kind === 'staff-action' && frame.text.includes('Review the current report'))).toHaveLength(3);
 
         const queued = saved();
-        const restored = createLobby({ now: () => clock, openGuestDemo: true });
+        const recoveredFrames = [];
+        const restored = createLobby({ now: () => clock, openGuestDemo: true,
+            send: (recipient, frame) => { if (recipient === second.id) recoveredFrames.push(frame); } });
         restored.restoreModerationQueue(queued);
-        expect(restored.adminState().reports[0]).toMatchObject({ id, safetyConcern: true, count: 1, context: current.context });
+        const [recovered] = restored.adminState().reports;
+        expect(recovered).toMatchObject({ id, safetyConcern: true, count: 1, context: current.context });
+        expect(recovered.reviewRef).not.toBe(current.reviewRef);
         expect(queued.reports[0]).not.toHaveProperty('reviewRef');
+        expect(restored.connect({ id: second.id, dev: 'restored-reviewer', iph: 'restored-ip', role: 'band', admin: true }).ok).toBe(true);
+        await restored.message(second.id, JSON.stringify({ t: 'hello', nick: second.nick, age13: true }));
+        const reviewRecovered = (name, ref) => restored.message(second.id, JSON.stringify({
+            t: 'cmd', name, ch: LOBBY, args: ref ? [id, ref] : [id]
+        }));
+        await reviewRecovered('dismiss');
+        expect(restored.adminState().reports).toEqual([recovered]);
+        await reviewRecovered('dismiss', current.reviewRef);
+        await reviewRecovered('reportdelete', previous.reviewRef);
+        expect(restored.adminState().reports).toEqual([recovered]);
+        expect(recoveredFrames.filter(frame => frame.kind === 'staff-action' && frame.text.includes('Review the current report'))).toHaveLength(3);
+        await reviewRecovered('dismiss', recovered.reviewRef);
+        expect(restored.adminState().reports).toEqual([]);
         await cmd(second, 'reportdelete', [id, current.reviewRef]);
         expect(engine._debug.lines.has(id)).toBe(false);
         expect(engine.adminState().reports).toEqual([]);

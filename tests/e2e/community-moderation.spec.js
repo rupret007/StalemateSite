@@ -431,7 +431,7 @@ test('a stale staff review cannot delete a second witness’s newly queued repor
         await received(laterWitness, text).locator('.flag').click();
         await expect(fresh.getByRole('button', { name: 'Delete', exact: true })).toBeEnabled();
         await stale.getByRole('button', { name: 'Delete', exact: true }).click();
-        await expect(second.locator('[data-toast]')).toHaveText('This report is no longer in the queue. No action was taken.');
+        await expect(second.locator('[data-toast]')).toHaveText('This report changed. Review the current report before taking action.');
         await expect(received(author, text)).toBeVisible();
         await expect(received(witness, text)).toBeVisible();
         pauseSnapshots = false;

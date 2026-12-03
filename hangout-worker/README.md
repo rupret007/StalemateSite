@@ -166,8 +166,9 @@ panel. [Cloudflare verified destinations](https://developers.cloudflare.com/emai
 For an expired staff bookmark, sign in again on the shared Worker's
 `/lobby-admin/login` page. If an active session loses its connection, use
 **Open the panel** to reconnect. The staff panel confirms each saved action.
-If another reviewer has already handled a report, refresh the queue before
-taking further action.
+If a report changes or another reviewer has already handled it, review the
+current queue before taking further action. Following a Worker restart, the
+public message report actions require the current Reports panel snapshot.
 
 If **Private-room reports** shows that storage is unavailable, leave those
 reports for review after scheduled maintenance recovers the queue. The panel

@@ -632,6 +632,10 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         return ref;
     }
     const reportAlreadyHandled = c => bot(c, 'This report is no longer in the queue. No action was taken.', 'staff-action');
+    function reportReviewChanged(c) {
+        pushAdmin();
+        return bot(c, 'This report changed. Review the current report before taking action.', 'staff-action');
+    }
     // A room host can remove a participant locally. That action must not
     // silently close evidence queued for a site moderator.
     function resolveActionedReports(matches) {
@@ -972,6 +976,8 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             ch: r.ch, from: r.from, text: r.text, at: r.at, hidden: r.hidden,
             context: r.context.filter(line => line !== REPORT_SAFETY_MARKER),
             devs: new Set(r.devs), iphs: new Set(r.iphs), authorDev: r.authorDev, done: false,
+            // A pre-restart tab cannot act on recovered message evidence without reviewing the new snapshot.
+            ...(!(personReportId(r.id) || roomReportId(r.id)) ? { requiresReviewRef: true } : {}),
             ...(r.context.includes(REPORT_SAFETY_MARKER) || ((personReportId(r.id) || roomReportId(r.id))
                 ? reportedSafetyConcern(r.text)
                 : r.context.some(line => line.startsWith('Reporter’s reason · ')
@@ -2363,7 +2369,8 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         reportdelete(c, chan, [id, ref]) {
             if (!c.admin) return bot(c, 'Report review requires a staff sign-in.', 'error');
             const r = reports.get(id);
-            if (!reportIsOpen(r) || !ref || ref !== reportReviewRefs.get(r)) return reportAlreadyHandled(c);
+            if (!reportIsOpen(r)) return reportAlreadyHandled(c);
+            if (!ref || ref !== reportReviewRefs.get(r)) return reportReviewChanged(c);
             if (personReportId(id) || roomReportId(id)) return bot(c, 'This report does not include a message to delete.', 'error');
             handlers.delete(c, chan, [id]);
             return bot(c, 'Message deleted and report closed.', 'staff-action');
@@ -2415,7 +2422,8 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         dismiss(c, _chan, [id, ref]) {
             if (held.delete(id)) { heldChannels.delete(id); if (!lines.has(id)) lineMeta.delete(id); saveModerationQueue(); return log(c.nick, 'reject-held', id); }
             const r = reports.get(id);
-            if (!reportIsOpen(r) || ((ref || r.reviewedDevs) && (!ref || ref !== reportReviewRefs.get(r)))) return reportAlreadyHandled(c);
+            if (!reportIsOpen(r)) return reportAlreadyHandled(c);
+            if ((ref || r.requiresReviewRef) && (!ref || ref !== reportReviewRefs.get(r))) return reportReviewChanged(c);
             rememberSafetyFields(r, 'done', 'hidden');
             r.done = true;
             // Dismissing a report updates moderation state only. Rebroadcasting old text
@@ -3044,8 +3052,9 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         if (!meta || !meta.recipients.has(c.id)) return bot(c, 'You can only report a message delivered to this connection.', 'error');
         if (meta.authorDev === c.dev) return bot(c, 'You can’t report yourself.', 'error');
         let r = reports.get(id);
-        const previouslyReviewed = r?.done && now() - r.at < MODERATION_QUEUE_TTL;
-        if (r?.reviewedDevs?.has(c.dev) || (previouslyReviewed && r.devs.has(c.dev))) return reject(REPORT_REVIEWED_NOTICE, true);
+        const retained = r && now() - r.at < MODERATION_QUEUE_TTL;
+        const previouslyReviewed = retained && r.done;
+        if (retained && (r.reviewedDevs?.has(c.dev) || (r.done && r.devs.has(c.dev)))) return reject(REPORT_REVIEWED_NOTICE, true);
         if (!reportIsOpen(r)) {
             // A new witness gets a new review and contributes only evidence they received.
             // Keep prior voters in memory while the message remains appealable. Review
@@ -3063,7 +3072,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
                 .filter(line => line.id === id || lineMeta.get(line.id)?.recipients?.has(c.id));
             const context = nearby.map(line => `<${line.from}> ${line.text}`);
             r = { devs: new Set(), iphs: new Set(), ch: l.ch, from: l.from, text: l.text, hidden: false, context, at: now(), authorDev: meta.authorDev,
-                ...(reviewedDevs ? { reviewedDevs } : {}),
+                ...(reviewedDevs ? { reviewedDevs, requiresReviewRef: true } : {}),
                 ...(meta.publicOrigin ? { publicOrigin: { ...meta.publicOrigin } } : {}) };
             reports.set(id, r);
         }
