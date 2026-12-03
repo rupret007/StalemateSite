@@ -123,7 +123,7 @@ function transform(stage) {
             const multiplayer = `    <section class="arcade-multiplayer" id="hub-multiplayer" tabindex="-1" aria-labelledby="arcade-multiplayer-title">
       <div>
         <h2 id="arcade-multiplayer-title">Play with friends</h2>
-        <p>Online multiplayer in a Game Night room.</p>
+        <p>In Hang Out, open <strong>Activities</strong> and choose <strong>Multiplayer</strong>.</p>
       </div>
       ${gameNightLink}
     </section>`;

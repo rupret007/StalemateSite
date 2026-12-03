@@ -8,6 +8,7 @@ test('Arcade keyboard entry reaches multiplayer and then the first solo game', a
     await expect(skip).toBeFocused();
     await page.keyboard.press('Enter');
     const multiplayer = page.getByRole('region', { name: 'Play with friends' });
+    await expect(multiplayer.getByText('In Hang Out, open Activities and choose Multiplayer.', { exact: true })).toBeVisible();
     await expect(multiplayer).toBeFocused();
     await expect(page).toHaveURL(/#hub-multiplayer$/);
     await expect(skip).toHaveAccessibleName('Skip to play options');
