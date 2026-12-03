@@ -25,7 +25,7 @@ const TARGETS = new Set([
     'assets/vendor/three/three.module.js', 'assets/vendor/three/three.core.js',
     'stalemate/stalemate-overlay.js', 'stalemate/stalemate-overlay.css',
     'stalemate/solo-play-finish.css', 'stalemate-strip.css',
-    'assets/solo-play-finish.css', 'stalemate/solo-music-finish.css'
+    'assets/solo-play-finish.css', 'stalemate/solo-music-finish.css', 'stalemate/play-music-pref.js'
 ]);
 function versionArcadeAssets(stage) {
     const targets = new Set(TARGETS);

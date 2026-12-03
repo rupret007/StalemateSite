@@ -6,6 +6,29 @@ test.use({ trace: 'retain-on-failure' });
 
 const ROOT = path.join(__dirname, '..', '..');
 
+test('the Arcade playlist and Listen to Manic never play over each other', async ({ page }) => {
+    await page.goto('/play/');
+    const next = page.getByRole('button', { name: 'Next song', exact: true });
+    const manic = page.locator('.sm-listen');
+    const playing = () => page.evaluate(async () => {
+        const arcade = (await window.Suite.music()).audioElement;
+        const site = document.getElementById('stalemate-site-player');
+        return { arcade: !arcade.paused, site: Boolean(site && !site.paused) };
+    });
+    await next.click();
+    await expect.poll(playing).toEqual({ arcade: true, site: false });
+    await manic.click();
+    await expect(manic).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(playing).toEqual({ arcade: false, site: true });
+    await manic.click();
+    await expect(manic).toHaveAttribute('aria-pressed', 'false');
+    await expect.poll(playing).toEqual({ arcade: false, site: false });
+    await manic.click();
+    await expect(manic).toHaveAttribute('aria-pressed', 'true');
+    await next.click();
+    await expect.poll(playing).toEqual({ arcade: true, site: false });
+});
+
 test('/play/ is discoverable and hosts same-origin games that remain noindex', async ({ page }) => {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
