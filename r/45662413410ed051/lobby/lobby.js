@@ -152,7 +152,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     let latestRoomJoin;
     const roomLinkRetryPanel = $('[data-room-link-retry]');
     const roomSharePath = /^\/join\/[a-f0-9]{64}$/.test(betaBootstrap?.roomSharePath || '') ? betaBootstrap.roomSharePath : '';
-    if (gameEntry) history.replaceState(null, '', location.pathname + gameGuestQuery);
+    if (gameEntry) history.replaceState(demoEntryState(), '', location.pathname + gameGuestQuery);
 
     // GoatCounter: fixed, privacy-safe event names only (no nicks, no room names, no query string).
     const count = (event) => { try { if (window.goatcounter && window.goatcounter.count) window.goatcounter.count({ path: `hangout-${event}`, title: 'Hang Out', event: true, referrer: '' }); } catch (e) { /* analytics never breaks chat */ } };

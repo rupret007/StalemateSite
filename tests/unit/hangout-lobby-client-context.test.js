@@ -12,7 +12,7 @@ const windows = [];
 afterEach(() => { for (const dom of windows.splice(0)) dom.window.close(); });
 
 async function visitor(via = 'stalemate', features = { entrySources: 1 }, options = {}) {
-    const query = options.cleanUrl ? '' : `?preview=local-preview-key-0001&relay=ws%3A%2F%2F127.0.0.1%3A4320%2Frelay&via=${encodeURIComponent(via)}`;
+    const query = options.cleanUrl ? '' : `?preview=local-preview-key-0001&relay=ws%3A%2F%2F127.0.0.1%3A4320%2Frelay&via=${encodeURIComponent(via)}${options.gameNight ? '&game-night=1' : ''}`;
     const dom = new JSDOM(options.html ?? html, { url: `http://127.0.0.1:4320/r/45662413410ed051/lobby/${query}${options.hash || ''}`, runScripts: 'outside-only' });
     windows.push(dom);
     const { window } = dom, timers = new Map(), sockets = []; let timerId = 0, elapsed = 0;
@@ -642,6 +642,20 @@ describe('browser client privacy and bounded delivery wiring', () => {
         search.getClientRects = () => [search.getBoundingClientRect()];
         ws.receive({ t: 'list', rooms: [] });
         expect(window.document.activeElement).toBe(search);
+    });
+
+    it.each([
+        ['stalemate', 'https://stalemate.band/'],
+        ['rad-dad', 'https://raddadband.com/']
+    ])('keeps the %s brand after a direct Multiplayer entrance is reloaded', async (source, home) => {
+        const original = await visitor(source, undefined, { beta: true, openDemo: true, gameNight: true });
+        expect(original.window.location.search).toBe('');
+        const historyState = original.window.history.state;
+        expect(historyState?.openDemoEntry).toEqual({ source, share: true });
+
+        const reloaded = await visitor('', undefined, { beta: true, openDemo: true, cleanUrl: true, historyState });
+        expect(reloaded.window.document.querySelector('[data-entry-return]').getAttribute('href')).toBe(home);
+        expect(reloaded.window.document.querySelector('[data-arcade-solo]').getAttribute('href')).toBe(home + 'play/#hub-games');
     });
 
     it('keeps the original band and a hidden badge after an open-demo reload', async () => {
