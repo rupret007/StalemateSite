@@ -125,7 +125,7 @@ describe('committed Turdanoid synchronization', () => {
         const result = sync(f, 'main');
         expect(result.status, result.stderr).toBe(0);
         const output = readFileSync(join(f.root, 'play', 'index.html'), 'utf8');
-        expect(output).toContain('?via=stalemate&amp;game-night=1">Open Game Night');
+        expect(output).toContain('?via=stalemate&amp;game-night=1" aria-describedby="arcade-multiplayer-route">Open Hang Out');
         expect(output).toContain('<section id="hub-games" tabindex="-1">\n      <div class="arcade-grid-heading">');
         expect(output.indexOf('Play with friends')).toBeLessThan(output.indexOf('id="hub-games"'));
         expect(output.indexOf('aria-label="Progress and shortcuts"')).toBeGreaterThan(output.indexOf('id="hub-games"'));

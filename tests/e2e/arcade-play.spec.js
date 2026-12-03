@@ -165,7 +165,7 @@ test('phone Arcade separates online play from readable solo game cards', async (
         await page.setViewportSize({ width, height: 844 });
         await page.goto('/play/');
         const online = page.getByRole('region', { name: 'Play with friends' });
-        await expect(online.getByRole('link', { name: 'Open Game Night' })).toBeInViewport();
+        await expect(online.getByRole('link', { name: 'Open Hang Out' })).toBeInViewport();
         const games = page.locator('#hub-games');
         const cards = games.locator('.game-card');
         await expect(cards).toHaveCount(9);

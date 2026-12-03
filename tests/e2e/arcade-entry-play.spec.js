@@ -13,8 +13,9 @@ test('Arcade keyboard entry reaches multiplayer and then the first solo game', a
     await expect(page).toHaveURL(/#hub-multiplayer$/);
     await expect(skip).toHaveAccessibleName('Skip to play options');
     await page.keyboard.press('Tab');
-    const hangout = multiplayer.getByRole('link', { name: 'Open Game Night' });
+    const hangout = multiplayer.getByRole('link', { name: 'Open Hang Out' });
     await expect(hangout).toHaveAttribute('href', 'https://stalemate-hangout-demo.jeffstory007.workers.dev/?via=stalemate&game-night=1');
+    await expect(hangout).toHaveAccessibleDescription('In Hang Out, open Activities and choose Multiplayer.');
     await expect(hangout).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(page.locator('#hub-games .game-card').first()).toBeFocused();
