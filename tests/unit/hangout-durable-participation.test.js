@@ -240,16 +240,16 @@ describe('actual durable C2/C3 participation domain', () => {
             if (kind === 'stored-role-change') await tx.put(sessionKey(alice), { ...beforeSession, role: 'moderator', admin: true });
             if (kind === 'policy-expiry') f.advance(f.config.policy.expiresAt - f.now() + 1);
         };
-        expect(await f.cmd(alice, 'join', ['#art-durable-denied'])).toMatchObject({ ok: false, reason: 'participation-denied' });
+        expect(await f.cmd(alice, 'join', ['#bobross-durable-denied'])).toMatchObject({ ok: false, reason: 'participation-denied' });
         expect(sawFinalWrite).toBe(true); expect(earlyOutput).toBe(false); expect(f.driver.stats.rollbacks).toBe(beforeRollbacks + 1);
         expect(f.engine.roomSnapshot()).toEqual(beforeRooms);
         expect(f.engine.sessionSnapshot().receipts).toEqual(beforeReceipts);
-        expect(f.frames.some(frame => frame.t === 'join' && frame.ch?.name === '#art-durable-denied')).toBe(false);
+        expect(f.frames.some(frame => frame.t === 'join' && frame.ch?.name === '#bobross-durable-denied')).toBe(false);
         expect(f.engine._debug.conns.get(alice.id).frames).toBe(beforeFrames + 1);
         expect(await f.storage.transaction(tx => tx.get(sessionKey(alice)))).toEqual(beforeSession);
         expect(beforeSession.expiresAt).toBeGreaterThan(f.now());
         const sessions = await f.storage.transaction(tx => tx.get('sessions'));
-        expect(JSON.stringify(sessions)).not.toContain('#art-durable-denied');
+        expect(JSON.stringify(sessions)).not.toContain('#bobross-durable-denied');
         expect(f.legacyPersist).not.toHaveBeenCalled();
     });
 

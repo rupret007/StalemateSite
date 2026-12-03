@@ -116,32 +116,29 @@ describe('same-origin lobby test namespaces', () => {
         return { ws, next, joined: next((frame) => frame.t === 'join' && frame.ch.name === '#stalemate') };
     }
 
-    it('isolates memberships and per-IP room quotas without raising the production cap', async () => {
+    it('isolates memberships while allowing more than three rooms on a connection', async () => {
         const peers = [];
         try {
             for (let i = 0; i < 3; i += 1) {
                 const peer = guest('quota-first', `Host${i}`); peers.push(peer);
                 await peer.joined;
-                const room = `#art-first-${i}`;
+                const room = `#bobross-first-${i}`;
                 peer.ws.send(JSON.stringify({ t: 'cmd', name: 'join', args: [room], ch: '#stalemate' }));
                 await peer.next((frame) => frame.t === 'join' && frame.ch.name === room);
             }
-            const blocked = guest('quota-first', 'HostFourth'); peers.push(blocked);
-            await blocked.joined;
-            blocked.ws.send(JSON.stringify({ t: 'cmd', name: 'join', args: ['#art-fourth'], ch: '#stalemate' }));
-            // A deliberately legacy peer also receives an update notice. Wait
-            // for the actual quota decision, preserving the admission assertion.
-            const refusal = await blocked.next((frame) => frame.t === 'notice' && frame.kind === 'error' && frame.text.includes('Too many new rooms'));
-            expect(refusal.text).toContain('Too many new rooms');
+            const fourth = guest('quota-first', 'HostFourth'); peers.push(fourth);
+            await fourth.joined;
+            fourth.ws.send(JSON.stringify({ t: 'cmd', name: 'join', args: ['#bobross-fourth'], ch: '#stalemate' }));
+            await fourth.next((frame) => frame.t === 'join' && frame.ch.name === '#bobross-fourth');
 
             // Same origin/IP and same nickname as the first engine, but a new scenario.
             const separate = guest('quota-second', 'Host0'); peers.push(separate);
             const joined = await separate.joined;
             expect(joined.ch.names.map((person) => person.nick)).toEqual(['Host0']);
-            separate.ws.send(JSON.stringify({ t: 'cmd', name: 'join', args: ['#art-second'], ch: '#stalemate' }));
-            await separate.next((frame) => frame.t === 'join' && frame.ch.name === '#art-second');
+            separate.ws.send(JSON.stringify({ t: 'cmd', name: 'join', args: ['#bobross-second'], ch: '#stalemate' }));
+            await separate.next((frame) => frame.t === 'join' && frame.ch.name === '#bobross-second');
             const logs = await fetch(`${hangoutRelayWsBase(origin, 'quota-second').replace(/^ws/, 'http')}/__test/modlog.json`).then((response) => response.json());
-            expect(logs.filter((entry) => entry.action === 'room-open').map((entry) => entry.target)).toEqual(['#art-second']);
+            expect(logs.filter((entry) => entry.action === 'room-open').map((entry) => entry.target)).toEqual(['#bobross-second']);
         } finally { for (const peer of peers) peer.ws.terminate(); }
     });
 });

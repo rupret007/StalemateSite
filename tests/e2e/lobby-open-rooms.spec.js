@@ -1,3 +1,4 @@
+const { mountLobbyCanvas } = require('../support/lobby-canvas-fixture.cjs');
 // Open lobby rooms: shared canvas, synced YouTube, 18+ camera gate (two browsers).
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
@@ -22,11 +23,13 @@ test.beforeEach(async ({ baseURL }) => {
 
 const lobbyUrl = () => `/r/${SLUG}/lobby/?preview=${KEY}&relay=${encodeURIComponent(relayWs)}`;
 
-async function fan(browser, nick) {
+async function fan(browser, nick, canvas = false, preparePage) {
     const ctx = await browser.newContext({ permissions: ['camera', 'microphone'] });
     await ctx.route(/youtube\.com|ytimg|googlevideo/, (route) => route.abort());
     await ctx.route('https://www.youtube.com/iframe_api', (route) => route.fulfill({ path: FAKE_YT, contentType: 'text/javascript' }));
     const page = await ctx.newPage();
+    if (canvas) await mountLobbyCanvas(page);
+    if (preparePage) await preparePage(page);
     await page.goto(lobbyUrl());
     await page.fill('[data-nick]', nick);
     await page.click('[data-enter]');
@@ -35,6 +38,7 @@ async function fan(browser, nick) {
 }
 
 async function drawOnCanvas(page) {
+    await page.locator('[data-act-canvas]').scrollIntoViewIfNeeded();
     const box = await page.locator('[data-act-canvas]').boundingBox();
     await page.mouse.move(box.x + 30, box.y + 30);
     await page.mouse.down();
@@ -42,13 +46,13 @@ async function drawOnCanvas(page) {
     await page.mouse.up();
 }
 
-test('art room: strokes sync between two browsers; clear is host-only', async ({ browser }) => {
-    const host = await fan(browser, 'ArtHost');
-    const guest = await fan(browser, 'ArtGuest');
+test('Paint Along canvas fixture: strokes sync between two browsers; clear is host-only', async ({ browser }) => {
+    const host = await fan(browser, 'ArtHost', true);
+    const guest = await fan(browser, 'ArtGuest', true);
     const guestErrors = [];
     guest.on('pageerror', (e) => guestErrors.push(e));
 
-    await host.click('[data-start="art"]');
+    await host.click('[data-start="bobross"]');
     await expect(host.locator('[data-act-canvas]')).toBeVisible();
     const room = await host.evaluate(() => window.__lobby.active);
     await guest.evaluate((r) => window.__lobby.cmd('join', [r]), room);
@@ -89,6 +93,84 @@ test('art room: strokes sync between two browsers; clear is host-only', async ({
     await guest.context().close();
 });
 
+test('watch room: the empty stage leaves the phone host’s form and the guest’s waiting message in view', async ({ browser }) => {
+    const host = await fan(browser, 'FirstWatchHost');
+    const guest = await fan(browser, 'FirstWatchGuest');
+    try {
+        await Promise.all([host, guest].map(page => page.setViewportSize({ width: 375, height: 667 })));
+        await host.locator('.phonetabs [data-show="rooms"]').click();
+        await host.locator('[data-start="watch"]').click();
+        const input = host.getByRole('textbox', { name: 'YouTube URL' });
+        await expect(input).toBeInViewport({ ratio: 1 });
+        await expect(host.locator('.yt-wrap')).toBeHidden();
+
+        const room = await host.evaluate(() => window.__lobby.active);
+        await guest.locator('.phonetabs [data-show="rooms"]').click();
+        await guest.locator('[data-roomlist] button').filter({ hasText: room }).click();
+        const waiting = guest.getByText('Waiting for the host to choose a video.');
+        await expect(waiting).toBeInViewport({ ratio: 1 });
+        await expect(guest.locator('.yt-wrap')).toBeHidden();
+        await expect(guest.getByRole('textbox', { name: 'YouTube URL' })).toBeHidden();
+
+        await input.fill('https://youtu.be/oh5p5f5_-7A');
+        await host.getByRole('button', { name: 'Play video', exact: true }).click();
+        await expect(waiting).toBeHidden();
+        await expect(guest.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'playing');
+        await expect(host.getByRole('button', { name: 'Switch video', exact: true })).toBeVisible();
+    } finally {
+        await Promise.all([host.context().close(), guest.context().close()]);
+    }
+});
+
+test('watch links wait for confirmation and stay out of a different room', async ({ browser }) => {
+    let publish;
+    const host = await fan(browser, 'LinkRecoveryHost', false, page =>
+        page.routeWebSocket(url => url.pathname.endsWith('/lobby'), socket => {
+            const server = socket.connectToServer();
+            socket.onMessage(raw => {
+                const message = JSON.parse(String(raw));
+                if (message.t === 'act' && message.kind === 'video') publish = () => server.send(raw);
+                else server.send(raw);
+            });
+        }));
+    try {
+        await host.setViewportSize({ width: 375, height: 667 });
+        await host.locator('.phonetabs [data-show="rooms"]').click();
+        await host.getByRole('button', { name: 'Choose an activity', exact: true }).click();
+        await host.getByRole('button', { name: /^Watch together/ }).click();
+        const input = host.getByRole('textbox', { name: 'YouTube URL' });
+        const link = 'https://youtu.be/oh5p5f5_-7A';
+        await input.fill(link);
+        await input.press('Enter');
+        await expect.poll(() => typeof publish).toBe('function');
+        await expect(input).toHaveValue(link);
+        await expect(host.locator('[data-fake-yt]')).toHaveCount(0);
+
+        const nextLink = 'https://youtu.be/1gmiiHjw1IM';
+        await input.fill(nextLink);
+        publish();
+        await expect(host.locator('[data-fake-yt]')).toHaveAttribute('data-video-id', 'oh5p5f5_-7A');
+        await expect(input).toHaveValue(nextLink);
+        publish = undefined;
+        await input.press('Enter');
+        await expect.poll(() => typeof publish).toBe('function');
+        await expect(input).toHaveValue(nextLink);
+        publish();
+        await expect(host.locator('[data-fake-yt]')).toHaveAttribute('data-video-id', '1gmiiHjw1IM');
+        await expect(input).toHaveValue('');
+
+        await input.fill('https://example.com/other');
+        await input.press('Enter');
+        await expect(input).toHaveJSProperty('validationMessage', 'Enter a YouTube video link or video ID.');
+
+        await host.evaluate(() => window.__lobby.cmd('join', ['#watch-new-link']));
+        await expect(host.locator('[data-chat-context]')).toHaveText('#watch-new-link');
+        await expect(input).toBeVisible();
+        await expect(input).toHaveValue('');
+        await expect(input).toHaveJSProperty('validationMessage', '');
+    } finally { await host.context().close(); }
+});
+
 test('watch room: host loads YouTube and guest stays in sync', async ({ browser }) => {
     const host = await fan(browser, 'WatchHost');
     await host.click('[data-start="watch"]');
@@ -121,6 +203,62 @@ test('watch room: host loads YouTube and guest stays in sync', async ({ browser 
     await expect.poll(drift).toBeLessThan(1.5);
     await host.context().close();
     await guest.context().close();
+});
+
+test('watch camera ends locally and for room guests when the browser removes access', async ({ browser }) => {
+    const host = await fan(browser, 'CameraEndHost');
+    const guest = await fan(browser, 'CameraEndGuest');
+    try {
+        await host.setViewportSize({ width: 375, height: 667 });
+        await host.locator('.phonetabs [data-show="rooms"]').click();
+        await host.locator('[data-start="watch"]').click();
+        await expect(host.locator('[data-chat-context]')).toHaveText(/^#watch-/);
+        const channel = await host.evaluate(() => window.__lobby.active);
+        await guest.evaluate(room => window.__lobby.cmd('join', [room]), channel);
+        await expect(guest.locator('[data-chat-context]')).toHaveText(channel);
+        const hostCamera = () => guest.evaluate(room => Boolean(window.__lobby.chans.get(room)?.names.find(person => person.nick === 'CameraEndHost')?.cam), channel);
+        const enableCamera = async page => {
+            await page.locator('[data-cam]').click();
+            await page.locator('[data-adult]').check();
+            await page.locator('[data-cam-yes]').click();
+            await expect.poll(() => page.evaluate(() => window.__lobbyRoom.state.stream?.getVideoTracks()[0]?.readyState)).toBe('live');
+        };
+
+        const camera = host.locator('[data-cam]');
+        await enableCamera(host);
+        await expect.poll(hostCamera).toBe(true);
+        await expect(host.locator('[data-camera-key="self"]')).toBeVisible();
+        await enableCamera(guest);
+        const guestId = await guest.evaluate(() => window.__lobby.selfId);
+        const incoming = host.locator(`[data-camera-key="${guestId}"]`);
+        await expect(incoming).toBeVisible();
+        await expect.poll(() => host.evaluate(id => window.__lobbyRoom.state.pcs.get(id)?.pc.connectionState, guestId)).toBe('connected');
+        const incomingConnection = await host.evaluateHandle(id => window.__lobbyRoom.state.pcs.get(id).pc, guestId);
+
+        await host.evaluate(() => {
+            const track = window.__lobbyRoom.state.stream.getVideoTracks()[0];
+            // stop() alone does not emit the ended event that permission loss emits.
+            track.stop();
+            track.dispatchEvent(new Event('ended'));
+        });
+        await expect(camera).toHaveAttribute('aria-pressed', 'false');
+        await expect(host.locator('[data-act-relay-status]')).toContainText('Camera stopped');
+        await expect(host.locator('[data-camera-key="self"]')).toHaveCount(0);
+        await expect.poll(hostCamera).toBe(false);
+        await expect(incoming).toBeVisible();
+        expect(await incomingConnection.evaluate((pc, id) => window.__lobbyRoom.state.pcs.get(id)?.pc === pc && pc.connectionState === 'connected', guestId)).toBe(true);
+        expect(await host.evaluate(() => window.__lobbyRoom.state.stream)).toBeNull();
+
+        await enableCamera(host);
+        await expect(host.locator('[data-act-relay-status]')).toBeEmpty();
+        const retired = await host.evaluateHandle(() => window.__lobbyRoom.state.stream.getVideoTracks()[0]);
+        await host.evaluate(() => window.__lobby.cmd('join', ['#watch-replacement-camera']));
+        await expect(host.locator('[data-chat-context]')).toHaveText('#watch-replacement-camera');
+        await enableCamera(host);
+        await retired.evaluate(track => track.dispatchEvent(new Event('ended')));
+        await expect(camera).toHaveAttribute('aria-pressed', 'true');
+        await expect(host.locator('[data-camera-key="self"]')).toBeVisible();
+    } finally { await Promise.all([host.context().close(), guest.context().close()]); }
 });
 
 test('watch source changes wait for one player and a canceled room cannot start late playback', async ({ browser }) => {
@@ -166,11 +304,110 @@ test('watch source changes wait for one player and a canceled room cannot start 
     }
 });
 
-test('bob ross room: headline episode and paint canvas appear for host', async ({ browser }) => {
+test('paint along guests see a waiting message until a lesson is shared', async ({ browser }) => {
+    let shareLesson;
+    const host = await fan(browser, 'PaintWaitingHost', false, page =>
+        page.routeWebSocket(url => url.pathname.endsWith('/lobby'), socket => {
+            const server = socket.connectToServer();
+            socket.onMessage(raw => {
+                const message = JSON.parse(String(raw));
+                if (message.t === 'act' && message.kind === 'video') shareLesson = () => server.send(raw);
+                else server.send(raw);
+            });
+        }));
+    const guest = await fan(browser, 'PaintWaitingGuest');
+    try {
+        await host.locator('[data-start="bobross"]').click();
+        await expect.poll(() => typeof shareLesson).toBe('function');
+        const room = await host.evaluate(() => window.__lobby.active);
+
+        await guest.setViewportSize({ width: 375, height: 667 });
+        await guest.locator('.phonetabs [data-show="rooms"]').click();
+        await guest.locator('[data-roomlist] button').filter({ hasText: room }).click();
+        const waiting = guest.getByText('Waiting for the host to choose a lesson.', { exact: true });
+        await expect(waiting).toBeInViewport({ ratio: 1 });
+        await expect(guest.locator('[data-act-player]')).toBeHidden();
+
+        shareLesson();
+        await expect(waiting).toBeHidden();
+        await expect(guest.locator('[data-fake-yt]')).toHaveAttribute('data-video-id', 'mT0RNrTDHkI');
+    } finally {
+        await Promise.all([host.context().close(), guest.context().close()]);
+    }
+});
+
+test('bob ross room: curated episodes and custom lesson links sync for real-canvas painting', async ({ browser }) => {
     const host = await fan(browser, 'BobHost');
     await host.click('[data-start="bobross"]');
-    await expect(host.locator('[data-act-canvas]')).toBeVisible();
+    await expect(host.locator('[data-act-canvas]')).toBeHidden();
+    await expect(host.locator('[data-bob-picks]')).toBeHidden();
+    await host.getByText('Choose a lesson', { exact: true }).click();
     await expect(host.locator('[data-bob-picks]')).toBeVisible();
-    await expect.poll(() => host.evaluate(() => window.__lobbyRoom.state.room.video?.source?.id)).toBeTruthy();
+    await expect.poll(() => host.evaluate(() => window.__lobbyRoom.state.room.video?.source?.id)).toBe('mT0RNrTDHkI');
+    await expect(host.locator('[data-bob-picks] button')).toHaveCount(12);
+    await expect(host.locator('[data-bob-picks] button').first()).toContainText('The Grandeur of Summer');
+    const guide = host.locator('[data-paint-start]');
+    await expect(guide).toBeVisible();
+    await guide.locator('summary').click();
+    await expect(guide).toContainText('The kit is optional');
+    await expect(guide.locator('a').first()).toHaveAttribute('href', 'https://www.bobross.com/bob-ross-master-paint-set/');
+    await expect(guide.locator('a').first()).toHaveAttribute('rel', 'noopener noreferrer');
+    // The host's estimate can lead the actual relay clock on a network.
+    // An accepted source change must stay authoritative despite that skew.
+    await host.evaluate(() => {
+        const clock = window.__lobbyRoom.state.clock;
+        const relayNow = clock.relayNow.bind(clock);
+        clock.relayNow = () => relayNow() + 60000;
+    });
+    const chooser = host.getByText('Choose a lesson', { exact: true });
+    await host.getByRole('button', { name: 'S7 E11 · Grey Winter', exact: true }).press('Enter');
+    await expect.poll(() => host.evaluate(() => window.__lobbyRoom.state.room.video?.source?.id)).toBe('sS-hNYgDUak');
+    await expect(host.locator('[data-bob-picks]')).toBeHidden();
+    await expect(chooser).toBeFocused();
+    expect(await host.evaluate(() => window.__lobbyRoom.state.room.video.t - Date.now())).toBeLessThan(5000);
+    const guest = await fan(browser, 'BobGuest');
+    const room = await host.evaluate(() => window.__lobby.active);
+    await guest.evaluate((r) => window.__lobby.cmd('join', [r]), room);
+    await expect(guest.locator('[data-fake-yt]')).toHaveAttribute('data-video-id', 'sS-hNYgDUak');
+    await expect(host.locator('[data-act-url]')).toBeHidden();
+    await host.getByText('Use another YouTube link', { exact: true }).click();
+    const lesson = host.getByRole('textbox', { name: 'YouTube URL' });
+    await lesson.fill('https://example.com/lesson');
+    await lesson.press('Enter');
+    await expect(lesson).toHaveJSProperty('validationMessage', 'Enter a YouTube video link or video ID.');
+    await expect(lesson).toHaveValue('https://example.com/lesson');
+    await expect(guest.locator('[data-fake-yt]')).toHaveAttribute('data-video-id', 'sS-hNYgDUak');
+    await lesson.fill('https://youtu.be/vgbMONXc9Cs');
+    await lesson.press('Enter');
+    await expect(guest.locator('[data-fake-yt]')).toHaveAttribute('data-video-id', 'vgbMONXc9Cs');
+    await expect(guest.locator('[data-act-canvas]')).toBeHidden();
+    await expect(guest.locator('[data-act-url]')).toBeHidden();
+    await host.evaluate(() => {
+        const Player = window.YT.Player;
+        window.YT.Player = function (element, options) {
+            if (new URL(element.src).pathname !== '/embed/sS-hNYgDUak') {
+                return new Player(element, options);
+            }
+            queueMicrotask(() => options.events.onError({ data: 150 }));
+        };
+    });
+    await chooser.click();
+    const greyWinter = host.locator('[data-bob-picks]').getByText('S7 E11 · Grey Winter', { exact: true });
+    await greyWinter.click();
+    await expect(greyWinter).toHaveAttribute('aria-pressed', 'true');
+    await expect(host.locator('[data-act-video-status]')).toContainText('doesn’t allow playback inside a room');
+    const external = host.getByRole('link', { name: /Open on YouTube/ });
+    await expect(external).toBeVisible();
+    await expect(external).toHaveAttribute('href', 'https://www.youtube.com/watch?v=sS-hNYgDUak');
+    await expect(external).toHaveAttribute('rel', 'noopener noreferrer');
+    await expect(guest.locator('[data-fake-yt]')).toHaveAttribute('data-video-id', 'sS-hNYgDUak');
+    await expect(guest.locator('[data-act-watch-link]')).toBeHidden();
+    await chooser.click();
+    await host.getByRole('button', { name: 'S8 E13 · Northern Lights', exact: true }).click();
+    await expect(host.locator('[data-fake-yt]')).toHaveAttribute('data-video-id', 'vgbMONXc9Cs');
+    await expect(guest.locator('[data-fake-yt]')).toHaveAttribute('data-video-id', 'vgbMONXc9Cs');
+    await expect(host.locator('[data-act-watch-link]')).toBeHidden();
+    await expect(host.locator('[data-act-watch-link]')).not.toHaveAttribute('href');
+    await guest.context().close();
     await host.context().close();
 });

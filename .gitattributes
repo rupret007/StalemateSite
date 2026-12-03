@@ -11,6 +11,8 @@ play/assets/fonts/*.txt -text
 
 # Keep the pinned chess vendor/artwork/license hashes identical after checkout.
 play/assets/chess/** -text
+hangout-worker/arcade/assets/chess/** -text
+hangout-worker/arcade-browser/assets/chess/** -text
 
 # iCalendar content lines require literal CRLF bytes on every host.
 events/*.ics -text

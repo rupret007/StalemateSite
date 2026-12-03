@@ -78,9 +78,38 @@ export function personalInfo(text) {
     return null;
 }
 
-export function badLink(text) {
+const YOUTUBE_FORWARDING_PATHS = new Set(['redirect', 'attribution_link']);
+
+function allowedLink(link, rejectForwarding) {
+    const cleaned = link.replace(/[).,!?]+$/, '');
+    if (!YOUTUBE.test(cleaned)) return false;
+    if (!rejectForwarding) return true;
+    try {
+        const url = new URL(/^https?:/i.test(cleaned) ? cleaned : 'https://' + cleaned);
+        const route = decodeURIComponent(url.pathname).toLowerCase().split('/').find(Boolean);
+        return url.hostname.replace(/^(www|m)\./, '') !== 'youtube.com' || !YOUTUBE_FORWARDING_PATHS.has(route);
+    } catch {
+        return false;
+    }
+}
+
+export function badLink(text, rejectForwarding = false) {
     const links = text.match(URLISH) || [];
-    return links.some((l) => !YOUTUBE.test(l.replace(/[).,!?]+$/, '')));
+    return links.some(link => !allowedLink(link, rejectForwarding));
+}
+
+// Refuse recognizable room keys and access credentials in moderation form notes.
+export function containsReportCredential(value) {
+    let decoded = value;
+    for (let pass = 0; pass < 3; pass += 1) {
+        if (/\bwebjam:\/\/|\bwebjam-signal\s*:|(?:\/#|#)invite\s*=|[?#&]preview\s*=|#r=[A-Za-z0-9_-]{24}(?:[&\s]|$)|authorization\s*:\s*bearer\s+\S+/i.test(decoded)) return true;
+        try {
+            const next = decodeURIComponent(decoded);
+            if (next === decoded) break;
+            decoded = next;
+        } catch { break; }
+    }
+    return false;
 }
 
 export function defaultLists() {
@@ -109,13 +138,13 @@ function variants(text) {
 }
 
 // verdict: ok | hold | block. `reason` is for the mod log, never shown to other fans.
-export function checkText(raw, lists = defaultLists(), { handles = true } = {}) {
+export function checkText(raw, lists = defaultLists(), { handles = true, rejectForwarding = false } = {}) {
     const text = normalize(raw);
     if (!text) return { verdict: 'block', reason: 'empty', text };
     const pi = personalInfo(text);
     if (pi) return { verdict: 'block', reason: `personal-info:${pi}`, text };
     if (handles && HANDLE.test(text)) return { verdict: 'block', reason: 'personal-info:handle', text };
-    if (badLink(text)) return { verdict: 'block', reason: 'link', text };
+    if (badLink(text, rejectForwarding)) return { verdict: 'block', reason: 'link', text };
     if (THREAT.test(text)) return { verdict: 'block', reason: 'threat', text };
     if (/(.)\1{14,}/u.test(text)) return { verdict: 'block', reason: 'spam', text };
     const allow = lists.allow || [];

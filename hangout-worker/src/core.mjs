@@ -72,7 +72,7 @@ export async function roomRelayTokenOk(given, roomId, previewKey) {
 }
 
 // Decide whether a WebSocket upgrade may proceed. Returns {status, reason} or null for OK.
-export async function admit({ url, origin, env, extraOrigins, previewKey }) {
+export async function admit({ url, origin, env, extraOrigins, protocols }) {
     if (!env || typeof env.HANGOUT_PREVIEW_KEY !== 'string' || !env.ROOMS || !env.QUOTA) {
         return { status: 503, reason: 'not-configured' };
     }
@@ -80,16 +80,21 @@ export async function admit({ url, origin, env, extraOrigins, previewKey }) {
     if (url.searchParams.has('preview')) return { status: 403, reason: 'preview' };
     const room = url.searchParams.get('room');
     if (!validRoomId(room)) return { status: 400, reason: 'room' };
-    if (previewKeyOk(previewKey, env.HANGOUT_PREVIEW_KEY)) return null;
-    if (await roomRelayTokenOk(previewKey, room, env.HANGOUT_PREVIEW_KEY)) return null;
-    return { status: 403, reason: 'preview' };
+    const [previewKey, ...features] = offeredProtocols(protocols);
+    if (!previewKeyOk(previewKey, env.HANGOUT_PREVIEW_KEY) && !await roomRelayTokenOk(previewKey, room, env.HANGOUT_PREVIEW_KEY)) {
+        return { status: 403, reason: 'preview' };
+    }
+    if (!features.includes('hangout-age13')) return { status: 403, reason: 'age-confirmation' };
+    return null;
 }
 
-/** Preview gate secret travels in Sec-WebSocket-Protocol, never in the URL. */
+function offeredProtocols(header) {
+    return String(header || '').split(',').map(value => value.trim()).filter(Boolean);
+}
+
+/** The preview gate secret is the first offered WebSocket protocol. */
 export function previewKeyFromProtocols(header) {
-    if (!header) return undefined;
-    const token = String(header).split(',').map((s) => s.trim()).find(Boolean);
-    return token || undefined;
+    return offeredProtocols(header)[0];
 }
 
 export async function takeConnectionQuota(env) {

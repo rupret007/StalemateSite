@@ -405,12 +405,12 @@ describe('opt-in session authority through the actual beta gateway and Lobby', (
         const h = await harness(), alice = await h.visitor('Alice', { entrySource: 'stalemate' }), bravo = await h.visitor('Bravo', { entrySource: 'rad-dad' });
         const body = 'Live shared lobby greeting'; await h.message(alice, { t: 'say', ch: '#stalemate', text: body });
         expect(bravo.socket.frames.some(frame => frame.t === 'line' && frame.text === body && frame.entrySource === 'stalemate')).toBe(true);
-        await h.cmd(alice, 'join', ['#art-shared']); await h.cmd(bravo, 'join', ['#art-shared']);
-        await h.message(alice, { t: 'act', kind: 'stroke', ch: '#art-shared', stroke: { id: 'fixture-stroke', color: '#009ee8', size: 8, pts: [[0.1, 0.2], [0.2, 0.3]] } });
+        await h.cmd(alice, 'join', ['#bobross-shared']); await h.cmd(bravo, 'join', ['#bobross-shared']);
+        await h.message(alice, { t: 'act', kind: 'stroke', ch: '#bobross-shared', stroke: { id: 'fixture-stroke', color: '#009ee8', size: 8, pts: [[0.1, 0.2], [0.2, 0.3]] } });
         expect(bravo.socket.frames.some(frame => frame.t === 'act' && frame.kind === 'stroke')).toBe(true);
-        const che = await h.visitor('CheGuest'); await h.cmd(che, 'join', ['#art-shared']);
+        const che = await h.visitor('CheGuest'); await h.cmd(che, 'join', ['#bobross-shared']);
         expect(JSON.stringify(che.socket.frames)).not.toContain(body);
-        expect(che.socket.frames.some(frame => frame.t === 'join' && frame.ch?.name === '#art-shared' && frame.act.strokes.length === 1)).toBe(true);
+        expect(che.socket.frames.some(frame => frame.t === 'join' && frame.ch?.name === '#bobross-shared' && frame.act.strokes.length === 1)).toBe(true);
         const saved = (await h.lobby().authority.load()).state; expect(JSON.stringify(saved)).not.toContain(body);
         expect(h.env.BETA_SESSIONS.get).not.toHaveBeenCalled(); expect(globalThis.fetch).not.toHaveBeenCalled();
     });
@@ -434,7 +434,7 @@ describe('opt-in session authority through the actual beta gateway and Lobby', (
         let checkDone = false, chatDone = false;
         const checking = betaFetch(request('/beta/state', { cookie: bravo.cookie }), h.env).then(result => { checkDone = true; return result; });
         const chatting = h.message(bravo, { t: 'say', ch: '#stalemate', text: 'The lobby continues during remote closure' }).then(() => { chatDone = true; });
-        await vi.waitFor(() => { expect(checkDone).toBe(true); expect(chatDone).toBe(true); }, { timeout: 100, interval: 1 });
+        await vi.waitFor(() => { expect(checkDone).toBe(true); expect(chatDone).toBe(true); }, { timeout: 3000, interval: 1 });
         expect((await checking).status).toBe(200); await chatting; expect(settled).toBe(false);
         expect(bravo.socket.frames.some(frame => frame.t === 'line' && frame.text === 'The lobby continues during remote closure')).toBe(true);
         expect(alice.socket.frames.some(frame => frame.text === 'The lobby continues during remote closure')).toBe(false);

@@ -1,7 +1,7 @@
 // Open-room paint + synced video: pure validation shared by lobby-core and unit tests.
 import H from '../../r/45662413410ed051/sync-core.js';
 
-export const PAINT_KINDS = new Set(['art', 'bobross']);
+export const PAINT_KINDS = new Set(['bobross']);
 export const VIDEO_KINDS = new Set(['bobross', 'watch']);
 export const ACT_KINDS = new Set(['stroke', 'clear', 'video', 'rtc']);
 
@@ -63,6 +63,32 @@ export function cleanRtc(body) {
         return { to, ice };
     }
     return null;
+}
+
+// Check each active SDP media section's effective direction. An unspecified
+// direction defaults to sendrecv, and receive-only sections need no capture.
+export function allowedMediaDescription(description, tracks, mediaKinds = ['audio', 'video']) {
+    let media = '', enabled = false, sessionDirection = '', direction = '';
+    const allowed = () => !enabled || ['inactive', 'recvonly'].includes(direction || sessionDirection) || tracks[media] === true;
+    for (const line of description.split(/\r\n|[\r\n]/)) {
+        if (line.startsWith('m=')) {
+            if (!allowed()) return false;
+            const [kind, port] = line.slice(2).split(/\s+/);
+            if (!mediaKinds.includes(kind) || !/^\d+$/.test(port || '')) return false;
+            media = kind; enabled = Number(port) !== 0; direction = '';
+        } else if (line === 'a=bundle-only' && media && !enabled) {
+            return false;
+        } else if (/^a=(sendrecv|sendonly|recvonly|inactive)$/.test(line)) {
+            if (media) {
+                if (direction) return false;
+                direction = line.slice(2);
+            } else {
+                if (sessionDirection) return false;
+                sessionDirection = line.slice(2);
+            }
+        }
+    }
+    return !!media && allowed();
 }
 
 export function parseActFrame(f) {

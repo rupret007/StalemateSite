@@ -150,8 +150,8 @@ test.describe('active camera shutdown after own sharing confirmation', () => {
             await page.locator('[data-cam-gate] [data-adult]').check(); await page.locator('[data-cam-gate] [data-cam-yes]').click();
         };
         try {
-            await say(app.host, '/join #art-sharing-camera'); await expect(app.host.locator('[data-chat-context]')).toHaveText('#art-sharing-camera');
-            await say(app.other, '/join #art-sharing-camera'); await expect(app.other.locator('[data-chat-context]')).toHaveText('#art-sharing-camera');
+            await say(app.host, '/join #bobross-sharing-camera'); await expect(app.host.locator('[data-chat-context]')).toHaveText('#bobross-sharing-camera');
+            await say(app.other, '/join #bobross-sharing-camera'); await expect(app.other.locator('[data-chat-context]')).toHaveText('#bobross-sharing-camera');
             await requestCamera(app.host); await requestCamera(app.other);
             for (const page of [app.host, app.other]) await expect.poll(async () => {
                 const state = await decoded(page);
@@ -159,6 +159,10 @@ test.describe('active camera shutdown after own sharing confirmation', () => {
                     && state.peers.every(peer => peer.signaling === 'stable' && peer.connected === 'connected' && peer.frames > 0 && peer.liveTracks > 0);
             }).toBe(true);
             const beforeMedia = await Promise.all([decoded(app.host), decoded(app.other)]);
+            for (const page of [app.host, app.other]) {
+                await page.getByRole('button', { name: 'Show room chat', exact: true }).click();
+                await expect(page.locator('[data-text]')).toBeVisible();
+            }
             await say(app.other, 'Received camera-room line kept after Stop');
             const selected = app.host.locator('[data-buffer] [data-id]').filter({ hasText: 'Received camera-room line kept after Stop' });
             await expect(selected).toBeVisible();

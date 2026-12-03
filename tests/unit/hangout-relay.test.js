@@ -8,7 +8,7 @@ const ROOM = 'a'.repeat(64);
 
 function connectRelay(relay, roomId = ROOM) {
     return new Promise((resolve, reject) => {
-        const ws = new WebSocket(`ws://127.0.0.1:${relay.port}/room?room=${roomId}`, [KEY], {
+        const ws = new WebSocket(`ws://127.0.0.1:${relay.port}/room?room=${roomId}`, [KEY, 'hangout-age13'], {
             headers: { origin: 'http://127.0.0.1:4320' }
         });
         ws.on('message', (data) => {

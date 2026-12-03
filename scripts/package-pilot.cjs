@@ -18,4 +18,27 @@ for (const room of fs.readdirSync(rooms, { withFileTypes: true })) {
     const privateLobby = html.replace(/(<a class="show-link lobby-link" href=")https:[^"]+"/, '$1lobby/"');
     if (privateLobby !== html) fs.writeFileSync(index, privateLobby);
 }
+if (target === 'beta') {
+    const chessJoin = path.join(root, 'hangout-worker', 'web-join-chess');
+    for (const file of ['index.html', 'session.js', 'game-offer.js']) {
+        fs.copyFileSync(path.join(chessJoin, file), path.join(out, 'join', file));
+    }
+    const browser = path.join(root, 'hangout-worker', 'arcade-browser');
+    const serverReceipt = path.join(root, 'hangout-worker', 'arcade', 'VENDORED.txt');
+    if (fs.existsSync(serverReceipt)) {
+        const source = fs.readFileSync(serverReceipt, 'utf8').trim();
+        const browserReceipt = fs.readFileSync(path.join(browser, 'VENDORED.txt'), 'utf8').split('\n')[0];
+        if (!/^Turdanoid@[a-f0-9]{40}$/.test(source) || browserReceipt !== `Vendored from github.com/rupret007/${source}.`) {
+            throw Error('The protected match and arcade imports must use the same revision.');
+        }
+        // Match clients stay pinned to the Worker, independently of the public solo Arcade.
+        const output = path.join(out, 'play');
+        fs.cpSync(browser, output, { recursive: true });
+        fs.unlinkSync(path.join(output, 'VENDORED.txt'));
+    } else {
+        const output = path.join(out, 'play', 'assets');
+        fs.mkdirSync(output, { recursive: true });
+        fs.copyFileSync(path.join(root, 'play', 'assets', 'suite-sound.js'), path.join(output, 'suite-sound.js'));
+    }
+}
 console.log(`Built private ${target} assets. Deploy with wrangler.${target}.toml only.`);

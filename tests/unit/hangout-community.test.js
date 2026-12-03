@@ -148,14 +148,14 @@ describe('room lifecycle and abuse regressions', () => {
         engine.disconnect(b); engine.message(a, JSON.stringify({ t: 'cmd', name: 'cohost', args: ['remove', 'account-b'], ch: '#friends', roomInstance: room().keepRef, cohostAccount: true })); expect(room().cohosts.size).toBe(0);
     });
     it('retains drawing state but never camera activation across restart, then clears idle activity', () => {
-        const a = guest('Painter', { account: 'account-a' }); cmd(a, 'join', ['#art-friends']); cmd(a, 'register', [], '#art-friends');
-        engine.message(a, JSON.stringify({ t: 'act', ch: '#art-friends', kind: 'stroke', stroke: { id: 'stroke-one', color: '#009ee8', size: 8, pts: [[0.2, 0.2], [0.5, 0.5]] } }));
-        engine.message(a, JSON.stringify({ t: 'cam', ch: '#art-friends', on: true, adult18: true }));
+        const a = guest('Painter', { account: 'account-a' }); cmd(a, 'join', ['#bobross-friends']); cmd(a, 'register', [], '#bobross-friends');
+        engine.message(a, JSON.stringify({ t: 'act', ch: '#bobross-friends', kind: 'stroke', stroke: { id: 'stroke-one', color: '#009ee8', size: 8, pts: [[0.2, 0.2], [0.5, 0.5]] } }));
+        engine.message(a, JSON.stringify({ t: 'cam', ch: '#bobross-friends', on: true, adult18: true }));
         boot(engine.roomSnapshot());
-        expect(room('#art-friends').act.strokes).toHaveLength(1);
-        const b = guest('PainterBack', { account: 'account-a' }); cmd(b, 'join', ['#art-friends']);
+        expect(room('#bobross-friends').act.strokes).toHaveLength(1);
+        const b = guest('PainterBack', { account: 'account-a' }); cmd(b, 'join', ['#bobross-friends']);
         expect(engine._debug.conns.get(b).cams.size).toBe(0);
-        engine.disconnect(b); now += 11 * 60000; engine.tick(); expect(room('#art-friends').act.strokes).toEqual([]);
+        engine.disconnect(b); now += 11 * 60000; engine.tick(); expect(room('#bobross-friends').act.strokes).toEqual([]);
     });
     it('shares public and private message allowances across tabs', () => {
         const a = guest('Alice', { account: 'account-a' }); const b = guest('Bravo'); const other = guest('AnotherTab', { account: 'account-a', dev: 'other-device' }); now += 3 * 60000;

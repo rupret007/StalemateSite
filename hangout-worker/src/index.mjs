@@ -32,8 +32,8 @@ export default {
         if (url.pathname === '/lobby' || url.pathname === '/lobby-admin' || url.pathname === '/lobby-owner') return admitLobby(request, env, url);
         if (url.pathname !== '/room') return new Response('nope', { status: 404 });
         if (request.headers.get('Upgrade') !== 'websocket') return new Response('websocket only', { status: 426 });
-        const previewKey = previewKeyFromProtocols(request.headers.get('Sec-WebSocket-Protocol'));
-        const denied = await admit({ url, origin: request.headers.get('Origin'), env, extraOrigins: env.HANGOUT_EXTRA_ORIGINS, previewKey });
+        const protocols = request.headers.get('Sec-WebSocket-Protocol');
+        const denied = await admit({ url, origin: request.headers.get('Origin'), env, extraOrigins: env.HANGOUT_EXTRA_ORIGINS, protocols });
         if (denied) return new Response(denied.reason, { status: denied.status });
         if (env.HANGOUT_BETA_MODE === 'protected') {
             let beta;

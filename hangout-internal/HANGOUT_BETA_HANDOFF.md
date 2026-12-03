@@ -11,14 +11,14 @@ part of this deployment.
 
 ## Operator setup
 
-1. Jeff confirmed `jeffstory007@gmail.com` as the moderation contact and sole
+1. Jeff confirmed `the configured owner mailbox` as the moderation contact and sole
    initial owner/reviewer. Both beta configuration fields are set; the hosted
    contact link is verified. Agree review coverage and backup before invitations.
    Additional role allowlists remain empty.
 2. The two distinct Access applications on `/lobby-owner*` and `/lobby-admin*`
    are saved and dashboard-verified; [the setup receipt](../pr-assets/beta-collaboration/hosted-access-setup.json)
    records their public IDs/audiences. Both initial Allow
-   policies include only `jeffstory007@gmail.com` and require One-time PIN;
+   policies include only `the configured owner mailbox` and require One-time PIN;
    their audiences remain different. Future named cohort owners go only into
    the owner app and gain no staff role. Zero Trust Free has a shared 50-user
    limit; check seat use before expanding verified identities. Guest nickname

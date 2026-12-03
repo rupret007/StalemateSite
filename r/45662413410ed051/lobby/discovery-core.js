@@ -5,11 +5,11 @@
     'use strict';
 
     const ACTIVITY = Object.freeze({
-        chat: Object.freeze({ label: 'Chat channel', description: 'A named conversation hosted by the person who starts it.' }),
-        bobross: Object.freeze({ label: 'Bob Ross paint-along', description: 'Watch and paint on a shared canvas. Camera optional.' }),
+        chat: Object.freeze({ label: 'Hang Out room', description: 'A room to talk and chat with friends.' }),
+        bobross: Object.freeze({ label: 'Bob Ross paint-along', description: 'Watch a lesson and paint along. Camera optional.' }),
         watch: Object.freeze({ label: 'Watch together', description: 'Share a YouTube video and chat. Camera optional.' }),
-        art: Object.freeze({ label: 'Draw together', description: 'Make something on a shared canvas. Camera optional.' }),
-        jam: Object.freeze({ label: 'Jam together', description: 'Meet musicians and share a WebJam invite. Audio needs a host and a supported WebJam setup.' })
+        jam: Object.freeze({ label: 'Jam together', description: 'Meet musicians and share a WebJam invite. Audio needs a host and a supported WebJam setup.' }),
+        game: Object.freeze({ label: 'Game Night', description: 'Multiplayer with friends or computers.' })
     });
     const ROOM_NAME = /^#[a-z0-9-]{2,30}$/i;
     const NICK = /^[A-Za-z][A-Za-z0-9_\-[\]{}^`|]{2,19}$/;
@@ -44,6 +44,8 @@
                 locked: source.locked,
                 key: source.key,
                 cams: source.cams === true, persistent: source.persistent === true, mine: source.mine === true, hostPresent: source.hostPresent === true,
+                ...(typeof source.reportRef === 'string' && /^[a-f0-9]{32}$/.test(source.reportRef)
+                    ? { reportRef: source.reportRef } : {}),
                 joined: joined.has(nameKey)
             };
             room.state = room.joined ? 'joined' : room.count >= room.max ? 'full' : room.locked ? 'invite' : room.key ? 'key' : room.count > 0 ? 'open' : 'empty';
@@ -85,8 +87,8 @@
         }
         const headline = others ? `${others} other visitor${others === 1 ? '' : 's'} in #stalemate` : 'It is quiet in #stalemate';
         const detail = others
-            ? `${available} not marked away${band ? ` · ${band} band member${band === 1 ? '' : 's'} present` : ''}. Presence does not mean someone is reading or talking.`
-            : 'Say hello, try /help, or start a room while you wait for someone to join.';
+            ? `${available} not marked away${band ? ` · ${band} band member${band === 1 ? '' : 's'} present` : ''}.`
+            : 'Say hello or start a room.';
         return { others, available, band, headline, detail };
     }
 
@@ -94,17 +96,13 @@
     // activity shown for a gathering someone can join with nothing to bring.
     const EQUIPMENT_FREE = Object.freeze({
         chat: 'Talk in #stalemate. A camera, microphone, and instrument are optional and stay off unless you choose them.',
-        draw: 'Draw on the shared canvas or on paper. A camera is not required.',
+        draw: 'Draw on paper. A camera is not required.',
         write: 'Write one line together in chat. Nothing to install.',
         listen: 'Read along, or listen if you want. Headphones are optional.',
         watch: 'Watch a shared video together. A camera is not required.'
     });
     const ACTIVITY_SUMMARY = Object.freeze({
         chat: 'text chat', draw: 'drawing', write: 'one-line writing', listen: 'reading together', watch: 'a shared video'
-    });
-    const QUIET_PROMPT = Object.freeze({
-        label: 'Offer a one-line idea',
-        draft: 'One line is enough, and no gear is needed: what should we make together? '
     });
     const MIN_GATHERING_MS = 15 * 60 * 1000;
     const MAX_GATHERING_MS = 4 * 60 * 60 * 1000;
@@ -115,35 +113,30 @@
         if (connection === 'reconnecting') {
             return {
                 headline: 'Reconnecting to the lobby',
-                detail: 'The people list from before the drop is not proof the room is empty. Your unsent draft stays in this tab.',
-                welcomeTitle: 'Reconnecting. This is not an empty room.'
+                detail: 'The people list from before the drop is not proof the room is empty. Your unsent draft stays in this tab.'
             };
         }
         if (connection === 'connecting') {
             return {
                 headline: 'Connecting to the lobby',
-                detail: 'People, rooms, and gatherings appear after the connection is up. Nothing shown yet means the lobby has not answered.',
-                welcomeTitle: 'Connecting. The lobby has not answered yet.'
+                detail: 'People, rooms, and gatherings appear after the connection is up. Nothing shown yet means the lobby has not answered.'
             };
         }
         if (connection === 'offline') {
             return {
                 headline: 'The lobby is offline',
-                detail: 'Hang Out cannot show who is here or whether a gathering is confirmed until you reconnect. Your unsent draft stays in this tab. This is not an empty room.',
-                welcomeTitle: 'Hang Out is not connected.'
+                detail: 'Hang Out cannot show who is here or whether a gathering is confirmed until you reconnect. Your unsent draft stays in this tab. This is not an empty room.'
             };
         }
         if (connection === 'ended') {
             return {
                 headline: 'This session has ended',
-                detail: 'Hang Out cannot show who is here or whether a gathering is confirmed in a closed session. Your unsent draft stays in this tab. This is not an empty room.',
-                welcomeTitle: 'This session is closed. Your draft can be copied.'
+                detail: 'Hang Out cannot show who is here or whether a gathering is confirmed in a closed session. Your unsent draft stays in this tab. This is not an empty room.'
             };
         }
         return {
             headline: 'The lobby connection is not available',
-            detail: 'Hang Out will not describe the room as empty until a connection says who is here. Your unsent draft stays in this tab.',
-            welcomeTitle: 'Hang Out is not connected.'
+            detail: 'Hang Out will not describe the room as empty until a connection says who is here. Your unsent draft stays in this tab.'
         };
     }
 
@@ -220,8 +213,8 @@
             const service = serviceCopy(state);
             return Object.freeze({
                 connection: state, quiet: false, known: false, others: 0, available: 0, band: 0,
-                headline: service.headline, detail: service.detail, welcomeTitle: service.welcomeTitle,
-                gatheringStatus: 'unavailable', gathering: null, creation: null, quietPrompt: null
+                headline: service.headline, detail: service.detail,
+                gatheringStatus: 'unavailable', gathering: null, creation: null
             });
         }
         const summary = summarizeLobby(channel, me);
@@ -232,9 +225,7 @@
         const quiet = known && summary.others === 0;
         const detail = shown
             ? `${summary.detail} Next confirmed gathering: ${shown.host}, ${shown.timing.toLowerCase()}, ${shown.localStart} to ${shown.localEnd}. ${shown.activityLabel}`
-            : quiet
-                ? `${summary.detail} No confirmed gathering was supplied. Anyone visiting can host one.`
-                : summary.detail;
+            : summary.detail;
         return Object.freeze({
             connection: 'connected',
             quiet,
@@ -245,11 +236,9 @@
             band: summary.band,
             headline: summary.headline,
             detail,
-            welcomeTitle: known ? (quiet ? 'First one here? Make yourself at home.' : 'A good conversation starts with a hello.') : 'Waiting for the lobby',
             gatheringStatus: shown ? 'confirmed' : known && clock !== null ? 'none' : 'unavailable',
             gathering: shown,
-            creation: quiet ? creationOf(creation) : null,
-            quietPrompt: quiet ? QUIET_PROMPT : null
+            creation: quiet ? creationOf(creation) : null
         });
     }
 
@@ -268,24 +257,20 @@
             presenceTitle: visit && typeof visit.headline === 'string' ? visit.headline : 'Waiting for the lobby',
             presenceDetail: visit && typeof visit.detail === 'string' ? visit.detail : '',
             lobbyCount: lobbyCount(visit),
-            welcomeTitle: visit && typeof visit.welcomeTitle === 'string' ? visit.welcomeTitle : 'Waiting for the lobby',
             showGathering: confirmed || none,
             gatheringHeading: confirmed ? 'Next confirmed gathering' : 'Confirmed gathering',
             gatheringHost: confirmed ? `Host: ${visit.gathering.host}` : '',
             gatheringWhen: confirmed ? `${visit.gathering.timing}: ${visit.gathering.localStart} to ${visit.gathering.localEnd}${visit.gathering.timeZoneAssumed ? ' (shown in UTC)' : ''}` : '',
             gatheringActivity: confirmed
                 ? visit.gathering.activityLabel
-                : none ? 'No confirmed gathering was supplied. Anyone visiting can host one. This screen does not invent a time or a weekly cadence, and it does not require a band member to be present.' : '',
+                : none ? 'Nothing scheduled yet. Anyone can host; no band member needs to be here.' : '',
             gatheringNote: confirmed ? visit.gathering.note : '',
             showSave: confirmed,
             showCreation: quiet,
             creationHeading: past ? 'Approved past creation' : 'Past creation',
             creationTitle: past ? past.title : '',
             creationDetail: past ? (past.room ? `${past.detail} It was made in ${past.room}.` : past.detail) : '',
-            creationMissing: quiet && !past ? 'No approved past creation was supplied for this quiet visit.' : '',
-            showQuietPrompt: !!(visit && visit.quietPrompt),
-            quietPromptLabel: visit && visit.quietPrompt ? visit.quietPrompt.label : '',
-            quietPromptDraft: visit && visit.quietPrompt ? visit.quietPrompt.draft : ''
+            creationMissing: quiet && !past ? 'No past creations shared yet.' : ''
         });
     }
 
@@ -369,7 +354,7 @@
     }
 
     const api = Object.freeze({
-        ACTIVITY, EQUIPMENT_FREE, QUIET_PROMPT, describeRooms, summarizeLobby, isMention, describeVisit, visitView, calendarReminder, icsText
+        ACTIVITY, EQUIPMENT_FREE, describeRooms, summarizeLobby, isMention, describeVisit, visitView, calendarReminder, icsText
     });
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     if (root) root.HangoutDiscovery = api;

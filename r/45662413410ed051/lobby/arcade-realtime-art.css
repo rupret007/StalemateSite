@@ -1,0 +1,461 @@
+/* An ink cabinet frames every Turdtris chapter. The illustrated well stays on the canvas. */
+.arcade-tris {
+  --tris-cabinet: #14242c;
+  --tris-rim: #a8d6d3;
+  --tris-lit: #f1f9ee;
+}
+
+.arcade-tris[open]:has([data-tris-match]:not([hidden])) > summary { color: #f0e2c4; }
+
+#chat-pane[data-activity-view="stage"] .arcade-tris .tris-hud,
+.arcade-tris .tris-hud {
+  color: #eef7fa;
+  background:
+    linear-gradient(90deg, #a9e5d4 var(--tris-race-progress, 0%), #395863 0) bottom / 100% 2px no-repeat,
+    linear-gradient(110deg, #263e48, #14252c 60%, #2a3740);
+  box-shadow: inset 0 1px #dcf2e44d;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The clock is the lead readout: a recessed amber chip. The negative margin keeps its flex size unchanged. */
+.arcade-tris .tris-hud time {
+  color: var(--tris-lit);
+  margin-inline: -4px;
+  padding-inline: 4px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #0c0a08, #221c15);
+  box-shadow: inset 0 0 0 1px #8a7356, inset 0 1px 2px #000c;
+  text-shadow: 0 0 6px #e6d3aa66;
+}
+.arcade-tris .tris-hud [data-tris-score] { color: #e6dcc8; }
+.arcade-tris .tris-rival { color: #e6dcc8; }
+.arcade-tris [data-tris-rival] {
+  background: linear-gradient(90deg, #b7d9ed var(--tris-rival-progress, 0%), #46616f 0) bottom / 100% 2px no-repeat,
+    linear-gradient(150deg, #28404b, #182930);
+  border-radius: 5px;
+  padding: 4px 4px 5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.arcade-tris .tris-hud[data-clear] { box-shadow: inset 0 1px #c6eedc, inset 3px 0 #a9e5d4; }
+.arcade-tris .tris-hud[data-clear="four"] { box-shadow: inset 0 1px #eedbb0, inset 3px 0 #ffda85; }
+.arcade-tris [data-tris-feedback]:not(:empty) {
+  inset: 5px 4px auto;
+  border: 1px solid #9ee8d7;
+  border-left-width: 3px;
+  background: #102f36;
+  color: #e2fff5;
+  box-shadow: 0 2px #04151a;
+}
+.arcade-tris [data-tris-feedback]:not(:empty)::before {
+  content: "";
+  display: inline-block;
+  width: .65em;
+  height: calc(var(--clear-rows, 1) * 3px);
+  margin-inline-end: .42em;
+  vertical-align: middle;
+  background: repeating-linear-gradient(to bottom, currentColor 0 2px, transparent 2px 3px);
+}
+.arcade-tris [data-tris-feedback][data-impact="four"]:not(:empty) {
+  border-color: #e8c47b;
+  background: #3f3023;
+  color: #fff2bd;
+}
+
+@media (min-width: 1200px) and (min-height: 760px) {
+  .game-night:has(> :is(.arcade-tris, .arcade-mania)[open] :is([data-tris-match], [data-mania-match]):not([hidden])) {
+    grid-template-columns: minmax(0, clamp(27rem, 65%, 34rem)) minmax(0, 1fr);
+  }
+  .game-night > :is(.arcade-tris, .arcade-mania)[open] :is([data-tris-match], [data-mania-match]) {
+    max-width: none;
+  }
+  /* Leave room for call controls and the reconnect status above the well. */
+  .arcade-tris .tris-primary { width: min(13rem, max(6.25rem, calc((100dvh - 512px) / 2))); }
+  .arcade-tris .tris-rival > canvas { width: min(100%, 7rem); }
+  .arcade-mania .mania-own { width: min(100%, 22rem); }
+}
+
+#chat-pane[data-activity-view="stage"] [data-game-night] .arcade-tris .tris-primary canvas,
+.arcade-tris .tris-primary canvas {
+  border-color: var(--tris-rim);
+  box-shadow: 0 0 0 1px var(--tris-cabinet), 0 0 0 3px #100e0c, 0 0 8px #e6d3aa33, 0 5px 11px #0008;
+}
+
+.arcade-tris .tris-rival > canvas {
+  border-color: #7a6a52;
+  box-shadow: 0 0 0 1px #1a140e;
+}
+
+.arcade-tris .tris-preview {
+  background: linear-gradient(160deg, #3a3024, #1a140e 65%);
+  border-color: #a89068;
+  box-shadow: inset 0 1px #f0e2c440, inset 0 -2px #100e0c;
+}
+
+.arcade-tris .tris-controls .btn {
+  color: #eaf7ff;
+  background: linear-gradient(155deg, #2d5076, #172d45 86%);
+  border-color: #5b82a4;
+  box-shadow: inset 0 1px #c3e2ff54, inset 0 -3px #090f1b82;
+}
+
+.arcade-tris .tris-controls :is([data-tris-input="ccw"], [data-tris-input="cw"], [data-tris-input="hold"]) {
+  color: #eee8ff;
+  background: linear-gradient(155deg, #454778, #262749 86%);
+  border-color: #75739e;
+}
+
+.arcade-tris .tris-controls :is([data-tris-input="soft"], [data-tris-input="drop"]) {
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1;
+}
+.arcade-tris .tris-controls .btn small { font-size: .58rem; line-height: 1.05; white-space: normal; }
+
+.arcade-tris .tris-controls [data-tris-input="drop"] {
+  color: #cefff2;
+  background: linear-gradient(155deg, #326e6b, #164044 86%);
+  border-color: #8cd5c8;
+}
+
+.arcade-tris .tris-countdown {
+  color: var(--tris-lit);
+  background: radial-gradient(ellipse at center, #0b1f2edd, #091729ac 68%, #0917295c);
+  text-shadow: 0 2px #0b1b29, 0 0 12px #62e8ff72;
+}
+
+/* The ceramic puzzle favors warm walnut and colored enamel over the room's green. */
+.arcade-mania[open]:has([data-mania-match]:not([hidden])) > summary { color: #ffdeb5; }
+
+.arcade-mania .mania-board {
+  background-color: #191921;
+  background-image:
+    linear-gradient(90deg, #c59e733d 1px, transparent 1px),
+    linear-gradient(0deg, #c59e733d 1px, transparent 1px),
+    radial-gradient(ellipse at 45% 0%, #3d3845, #191922 84%);
+}
+
+#chat-pane[data-activity-view="stage"] [data-game-night] .arcade-mania .mania-board,
+.arcade-mania .mania-board {
+  border-color: #d1a572;
+  /* A glaze sheen and brass rim sit inside the walnut frame, under the tiles. */
+  box-shadow: 0 0 0 1px #725030, 0 0 0 3px #1a110c, 0 5px 11px #0008,
+    inset 0 1px #f3d8b04d, inset 0 0 0 2px #1a110c80, inset 0 14px 18px -12px #ffe9c82e, inset 0 -10px 16px -10px #0009;
+}
+
+.arcade-mania .mania-tile {
+  --tile-glaze: #c48758;
+  --tile-shade: #6f453e;
+  border-color: #231915;
+  background:
+    linear-gradient(var(--tile-veil, transparent), var(--tile-veil, transparent)),
+    radial-gradient(ellipse at 35% 0%, #fff2d251, transparent 68%),
+    linear-gradient(0deg, #1e111345, transparent 38%),
+    linear-gradient(148deg, var(--tile-glaze), var(--tile-shade) 87%);
+  box-shadow: inset 0 1px #f2d9ba85, inset 1px 0 #f2d9ba40, inset -1px 0 #130c0a55, inset 0 -3px #150c0b80;
+}
+
+.arcade-mania .mania-tile[data-kind="1"] { --tile-glaze: #eec35f; --tile-shade: #a47525; }
+.arcade-mania .mania-tile[data-kind="2"] { --tile-glaze: #83c483; --tile-shade: #3e886c; }
+.arcade-mania .mania-tile[data-kind="3"] { --tile-glaze: #faf0d6; --tile-shade: #b6b7c2; }
+.arcade-mania .mania-tile[data-kind="4"] { --tile-glaze: #ce8ea9; --tile-shade: #9b4f77; }
+.arcade-mania .mania-tile[data-kind="5"] { --tile-glaze: #ffc37c; --tile-shade: #cc883d; }
+
+/* The painted shadow is part of each icon, so the enamel stays crisp. */
+.arcade-mania .mania-tile svg { filter: none; }
+.arcade-mania [data-mania-forecast]:not(:empty) {
+  inset: 4px 4px auto;
+  border: 1px dashed #dbbc7e;
+  background: #382b33;
+  color: #fff0c8;
+}
+.arcade-mania [data-mania-match]:not([data-phase="play"]) [data-mania-forecast],
+.arcade-mania .mania-own:has([data-mania-feedback]:not(:empty):not([data-quiet="true"])) [data-mania-forecast] { visibility: hidden; }
+.arcade-mania .mania-tile[data-group-size] {
+  z-index: 2;
+}
+.arcade-mania .mania-tile[data-group-size]::after {
+  content: "×" attr(data-group-size);
+  position: absolute;
+  inset: 2px 2px auto auto;
+  pointer-events: none;
+  padding: 1px 2px;
+  border: 1px solid #fff1c7;
+  border-radius: 3px;
+  background: #2a2427;
+  color: #fff1c7;
+  font: 800 clamp(9px, 2.9vw, 12px)/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.arcade-mania [data-mania-feedback][data-pop-size]:not([data-quiet="true"])::before {
+  content: "×" attr(data-pop-size);
+  margin-inline-end: .42em;
+  padding-inline-end: .42em;
+  border-inline-end: 1px solid currentColor;
+}
+.arcade-mania [data-mania-feedback]:not(:empty) {
+  border: 1px solid #8ad4be;
+  border-left-width: 3px;
+  background: #162e2f;
+  color: #ddfff2;
+}
+.arcade-mania [data-mania-feedback]:is([data-impact="large"], [data-impact="clear"]):not(:empty) {
+  border-color: #f5c77a;
+  background: #412d26;
+  color: #fff0bc;
+}
+
+/* Light only the exposed edges so a connected group reads as one shape. */
+.arcade-mania .mania-tile.mania-group {
+  --group-light: #fff8e6;
+  --group-perimeter: inset 0 3px var(--group-top, transparent), inset -3px 0 var(--group-right, transparent),
+    inset 0 -3px var(--group-bottom, transparent), inset 3px 0 var(--group-left, transparent);
+  border-color: #231915;
+  box-shadow: var(--group-perimeter), inset 0 -3px #150c0b80;
+}
+.arcade-mania .mania-tile[data-group-edges~="top"] { --group-top: var(--group-light); }
+.arcade-mania .mania-tile[data-group-edges~="right"] { --group-right: var(--group-light); }
+.arcade-mania .mania-tile[data-group-edges~="bottom"] { --group-bottom: var(--group-light); }
+.arcade-mania .mania-tile[data-group-edges~="left"] { --group-left: var(--group-light); }
+
+/* While a group is lit the rest of the glaze steps back, so the pop reads at a glance. The focused tile keeps full tone. */
+.arcade-mania .mania-board:has(.mania-group) .mania-tile:not(.mania-group, :focus-visible) { --tile-veil: #170e0d52; }
+
+/* Selection is a light ring on a dark gap, including the darkest brown and green tiles. */
+.arcade-mania .mania-tile:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 1px;
+  box-shadow: 0 0 0 2px #1a120c;
+}
+
+.arcade-mania .mania-tile.mania-group:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 1px;
+  box-shadow: 0 0 0 2px #1a120c, var(--group-perimeter), inset 0 -3px #150c0b80;
+}
+
+.arcade-mania button.mania-tile:active { box-shadow: inset 0 0 0 2px #fff8e6, inset 0 2px 5px #160d0a; }
+
+#chat-pane[data-activity-view="stage"] [data-game-night] .arcade-mania .mania-hud > *,
+.arcade-mania .mania-hud > * {
+  background: linear-gradient(160deg, #4a3533, #312322);
+  color: #eee0d2;
+  border-color: #9d7767;
+  box-shadow: inset 0 1px #f2d1a44a, inset 0 -2px #1f1513;
+}
+
+#chat-pane[data-activity-view="stage"] [data-game-night] .arcade-mania .mania-hud > [data-self],
+.arcade-mania .mania-hud > [data-self] {
+  border-color: #cf9e68;
+  background: linear-gradient(160deg, #6a4b32, #3c2a1d);
+}
+
+#chat-pane[data-activity-view="stage"] [data-game-night] .arcade-mania .mania-hud > time,
+.arcade-mania .mania-hud > time {
+  border-color: #9d815e;
+  background: linear-gradient(165deg, #493d2d, #282119);
+}
+
+.arcade-mania .mania-hud :is(time, b) { color: #ffe8b1; }
+.arcade-mania .mania-hud b { font-variant-numeric: tabular-nums; }
+#chat-pane[data-activity-view="stage"] .arcade-mania .mania-hud > [data-mania-score],
+.arcade-mania .mania-hud > [data-mania-score] {
+  --mania-progress-ink: #bfa7d3;
+  background:
+    linear-gradient(90deg, var(--mania-progress-ink) var(--mania-progress, 0%), #917a755c 0) bottom / 100% 2px no-repeat,
+    linear-gradient(160deg, #473742, #2f2630);
+}
+#chat-pane[data-activity-view="stage"] .arcade-mania .mania-hud > [data-mania-score][data-self],
+.arcade-mania .mania-hud > [data-mania-score][data-self] {
+  --mania-progress-ink: #ffe0a6;
+  background:
+    linear-gradient(90deg, var(--mania-progress-ink) var(--mania-progress, 0%), #ad91675c 0) bottom / 100% 2px no-repeat,
+    linear-gradient(160deg, #6a4b32, #3c2a1d);
+}
+.arcade-mania .mania-countdown {
+  color: #ffe8b1;
+  background: radial-gradient(ellipse at center, #24150acf, #21160c69);
+  text-shadow: 0 2px #20150c;
+}
+
+/* The local lap is aqua, the rival is amber, and the shared clock is violet. */
+.arcade-rush-race {
+  --rush-local: #b7faed;
+  --rush-rival: #ffdca5;
+}
+
+.arcade-rush-race[open]:has([data-race-match]:not([hidden])) > summary { color: #d0fff2; }
+
+#chat-pane[data-activity-view="stage"] [data-game-night] .arcade-rush-race .rush-race-track,
+.arcade-rush-race .rush-race-track {
+  border-color: #c4a574;
+  background: #12161c;
+  box-shadow: 0 0 0 1px #32586e, 0 0 0 3px #0b1521, 0 0 8px #53b9dc36, 0 5px 11px #0008;
+}
+
+#chat-pane[data-activity-view="stage"] [data-game-night] .arcade-rush-race .rush-race-hud > *,
+.arcade-rush-race .rush-race-hud > * {
+  --rush-score: var(--rush-rival);
+  color: #f3f1e9;
+  border-color: #8a7467;
+  background: linear-gradient(160deg, #413d3d, #232b34);
+  box-shadow: inset 0 1px #f2dbbf42, inset 0 -2px #0b1a2575;
+}
+
+#chat-pane[data-activity-view="stage"] [data-game-night] .arcade-rush-race .rush-race-hud > [data-self],
+.arcade-rush-race .rush-race-hud > [data-self] {
+  --rush-score: var(--rush-local);
+  border-color: #72b7b1;
+  background: linear-gradient(160deg, #265c60, #162d3a);
+}
+
+#chat-pane[data-activity-view="stage"] [data-game-night] .arcade-rush-race .rush-race-clock,
+.arcade-rush-race .rush-race-clock {
+  color: #eeedff;
+  border-color: #8b8aa6;
+  background: linear-gradient(160deg, #454864, #252b3d);
+}
+
+.arcade-rush-race .rush-race-hud > div > b { color: var(--rush-score); }
+.arcade-rush-race .rush-race-hud progress { accent-color: var(--rush-score); }
+.arcade-rush-race .rush-race-hud span { font-variant-numeric: tabular-nums; }
+
+/* Phones: one fixed row per player beside a two-row clock, so changing scores never reflow the track or keys. */
+@media (max-width: 32rem) {
+  .arcade-rush-race .rush-race-hud { grid-template-columns: minmax(0, 1fr) 3.5rem; gap: 3px 6px; }
+  .arcade-rush-race .rush-race-hud > div { grid-column: 1; flex-wrap: nowrap; padding-block: 2px; white-space: nowrap; }
+  .arcade-rush-race .rush-race-hud > div b { flex: 0 0 5ch; }
+  .arcade-rush-race .rush-race-hud > div span { flex: none; min-width: 20ch; }
+  .arcade-rush-race .rush-race-hud > div progress { flex: 1 1 0; min-width: 1.5rem; width: auto; }
+  .arcade-rush-race .rush-race-hud > .rush-race-clock { grid-area: 1 / 2 / span 2; }
+}
+
+.arcade-rush-race .rush-race-controls .btn {
+  --rush-key-face: #3a342c;
+  --rush-key-base: #1c1814;
+  --rush-key-edge: #c4a574;
+  color: #defff2;
+  background: linear-gradient(155deg, var(--rush-key-face), var(--rush-key-base) 86%);
+  border-color: var(--rush-key-edge);
+  box-shadow: inset 0 1px #d8f2fb50, inset 0 -3px #090f1b85;
+}
+
+/* The two vertical actions use the same accent and arrow as the course cues. */
+.arcade-rush-race .rush-race-controls [data-race-input="jump"] {
+  --rush-key-face: #775331;
+  --rush-key-base: #432c23;
+  --rush-key-edge: #d1a263;
+  color: #ffebbe;
+}
+
+.arcade-rush-race .rush-race-controls [data-race-input="slide"] {
+  --rush-key-face: #714560;
+  --rush-key-base: #40273e;
+  --rush-key-edge: #b783a5;
+  color: #ffe4f0;
+}
+
+
+/* Match the track plaque to the existing input, without moving the controls.
+   A dashed outline says prepare; a filled face says act now. */
+.arcade-rush-race .rush-race-controls [data-rush-suggested] { --rush-suggestion: #8ff4cf; }
+.arcade-rush-race .rush-race-controls [data-race-input="jump"][data-rush-suggested] { --rush-suggestion: #ffd36b; }
+.arcade-rush-race .rush-race-controls [data-race-input="slide"][data-rush-suggested] { --rush-suggestion: #ffa9c6; }
+
+.arcade-rush-race .rush-race-controls [data-rush-suggested="soon"]:enabled {
+  border-color: var(--rush-suggestion);
+  border-style: dashed;
+  box-shadow: inset 0 0 0 1px var(--rush-suggestion);
+}
+
+.arcade-rush-race .rush-race-controls [data-rush-suggested="now"]:enabled {
+  border-color: var(--rush-suggestion);
+  background: var(--rush-suggestion);
+  color: #0b242d;
+  box-shadow: inset 0 0 0 2px #12303b;
+}
+
+@media (forced-colors: active) {
+  .arcade-rush-race .rush-race-controls [data-rush-suggested="soon"]:enabled { border-color: Highlight; }
+  .arcade-rush-race .rush-race-controls [data-rush-suggested="now"]:enabled {
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+
+.arcade-rush-race .rush-race-track b {
+  color: #fff1d6;
+  background: radial-gradient(ellipse, #132434de, #0b182879);
+  text-shadow: 0 2px #172232, 0 0 10px #19334b;
+}
+
+/* Turdanoid shares the brass cabinet: the local card is aqua enamel with a wide stripe, the rival is garnet, the clock an amber dial. */
+.arcade-brick-race .brick-race-board {
+  border-color: #c4a574;
+  box-shadow: 0 0 0 1px #4a3a26, 0 0 0 3px #100e0c, 0 0 9px #e6c27a2e, 0 5px 14px #0009;
+}
+
+.arcade-brick-race .brick-race-rail > time {
+  color: var(--brick-highlight);
+  border-color: #c4a574;
+  background: linear-gradient(165deg, #4e3a22, #1e1812 82%);
+  box-shadow: inset 0 1px #fff1d04d, inset 0 -2px #0b0806;
+  text-shadow: 0 0 6px #e6b45e59;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The last ten seconds double the dial's rim; the digits carry the actual time. */
+.arcade-brick-race .brick-race-rail > time[data-brick-low] {
+  border-color: #ffd0a0;
+  box-shadow: inset 0 0 0 1px #ffd0a0, inset 0 -2px #0b0806;
+}
+
+.arcade-brick-race .brick-race-rail > div:not([data-brick-you]) {
+  border-color: #9a6e66;
+  background: linear-gradient(155deg, #48303a, #221a20 83%);
+  box-shadow: inset 2px 0 #c99486, inset 0 1px #ffe6dc26, inset 0 -2px #0a060866;
+}
+
+.arcade-brick-race .brick-race-rail > [data-brick-you] {
+  box-shadow: inset 4px 0 var(--brick-counter), inset 0 1px #d8fff433, inset 0 -2px #04100e80;
+}
+
+.arcade-brick-race .brick-race-rail > div[data-brick-lost] {
+  border-color: #ff9f8c;
+  box-shadow: inset 2px 0 #ff9f8c, inset 0 1px #ffe0d820;
+}
+
+@media (hover: hover) {
+  .arcade-tris .tris-controls .btn:hover:enabled,
+  .arcade-rush-race .rush-race-controls .btn:hover:enabled {
+    border-color: currentColor;
+  }
+}
+
+.arcade-tris .tris-controls .btn:enabled:active,
+.arcade-rush-race .rush-race-controls .btn:enabled:active {
+  border-color: currentColor;
+  box-shadow: inset 0 0 6px #061c28c9;
+}
+
+@media (prefers-contrast: more) {
+  .arcade-mania .mania-tile.mania-group {
+    border-color: #fff;
+    box-shadow: inset 0 0 0 2px #000, inset 0 0 0 5px #fff;
+  }
+  .arcade-mania .mania-tile:focus-visible {
+    outline-color: #fff;
+  }
+  .arcade-mania .mania-board:has(.mania-group) .mania-tile:not(.mania-group, :focus-visible) { --tile-veil: transparent; }
+}
+
+@media (forced-colors: active) {
+  .arcade-mania .mania-tile:focus-visible,
+  .arcade-mania .mania-tile.mania-group {
+    outline: 3px solid Highlight;
+    outline-offset: 2px;
+  }
+  .arcade-mania .mania-board:has(.mania-group) .mania-tile:not(.mania-group, :focus-visible) { --tile-veil: transparent; }
+  .arcade-mania .mania-tile[data-group-size]::after { border-color: Highlight; background: Canvas; color: CanvasText; }
+}

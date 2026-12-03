@@ -17,14 +17,20 @@ function store() {
     const enqueue = operation => { const task = tail.then(operation); tail = task.catch(() => {}); return task; };
     return {
         transaction: operation => enqueue(async () => {
-            const staged = clone(committed), metric = { reads: 0, puts: 0, deletes: 0, lists: 0, maxValue: 0 }; metrics.push(metric);
+            // Copy-on-write. Deep-cloning the whole map on every transaction made 96 enrollments quadratic and crossed the 5s cap.
+            const base = committed, staged = new Map(base), metric = { reads: 0, puts: 0, deletes: 0, lists: 0, maxValue: 0 }; metrics.push(metric);
+            const detach = key => {
+                const current = staged.get(key);
+                if (current !== undefined && current === base.get(key)) { const copied = clone(current); staged.set(key, copied); return copied; }
+                return current;
+            };
             const tx = { get: async key => { metric.reads++; return clone(staged.get(key)); },
                 put: async (key, value) => { metric.puts++; metric.maxValue = Math.max(metric.maxValue, size(value)); staged.set(key, clone(value)); afterPut?.(key); },
                 delete: async key => { metric.deletes++; staged.delete(key); },
                 list: async ({ prefix, startAfter = '', limit }) => {
                     metric.lists++; metric.limit = limit;
-                    const entries = [...staged].filter(([key]) => key.startsWith(prefix) && key > startAfter).sort(([a], [b]) => a.localeCompare(b));
-                    return new Map(entries.slice(0, badList ? limit + 1 : limit));
+                    const keys = [...staged.keys()].filter(key => key.startsWith(prefix) && key > startAfter).sort((a, b) => a.localeCompare(b));
+                    return new Map(keys.slice(0, badList ? limit + 1 : limit).map(key => [key, detach(key)]));
                 } };
             const result = await operation(tx); if (fail) { fail = false; throw Error('Synthetic failed commit'); }
             committed = staged; return clone(result);
@@ -144,13 +150,13 @@ describe('fresh author dependencies for ordinary public text', () => {
         const opened = f.frames.find(frame => frame.t === 'pm-open' && frame.recipient === alice.id);
         expect(opened).toMatchObject({ peer: bravo.id, ref: expect.stringMatching(/^[a-f0-9]{32}$/) });
         if (kind === 'rtc') {
-            await f.cmd(alice, 'join', ['#art-scope']); await f.cmd(bravo, 'join', ['#art-scope']);
-            await f.message(alice, { t: 'cam', ch: '#art-scope', on: true, adult18: true });
+            await f.cmd(alice, 'join', ['#bobross-scope']); await f.cmd(bravo, 'join', ['#bobross-scope']);
+            await f.message(alice, { t: 'cam', ch: '#bobross-scope', on: true, adult18: true });
         }
         expect((await f.withdraw(bravo)).state).toBe('withdrawn'); f.reader.mockClear(); f.frames.length = 0;
         const frame = kind === 'pm-context' ? { t: 'say', ch: `pm:${opened.ref}`, pmPeer: opened.peer, pmRef: opened.ref, text: 'Withdrawn peer cannot receive this' }
             : kind === 'slash-command' ? { t: 'say', ch: '#stalemate', text: `/msg ${bravo.nick} Withdrawn peer cannot receive this` }
-                : { t: 'act', kind: 'rtc', ch: '#art-scope', to: bravo.id, sdp: { type: 'offer', sdp: 'v=0\r\nm=video 9 RTP/AVP 96\r\n' } };
+                : { t: 'act', kind: 'rtc', ch: '#bobross-scope', to: bravo.id, sdp: { type: 'offer', sdp: 'v=0\r\nm=video 9 RTP/AVP 96\r\n' } };
         expect((await f.message(alice, frame)).ok).toBe(false);
         expect(f.reader.mock.calls.length).toBeGreaterThan(0); expect(f.reader.mock.calls.every(([arg]) => arg.identities.length === 2)).toBe(true);
         expect(f.frames.some(frame => frame.t === 'pm' || frame.kind === 'rtc')).toBe(false);

@@ -9,12 +9,13 @@ const H = require('../../r/45662413410ed051/sync-core.js');
 const chan = (kind) => ({ kind, act: { strokes: [], video: null } });
 
 describe('lobby open-room activity relay', () => {
-    it('keeps paint strokes on art and bobross channels', () => {
-        const c = chan('art');
+    it('keeps paint strokes on Paint Along channels', () => {
+        const c = chan('bobross');
         const stroke = { id: 's1', color: H.COLORS[2], size: 8, pts: [[0.1, 0.2], [0.3, 0.4]] };
         expect(applyStroke(c, stroke)).toMatchObject({ id: 's1' });
         expect(c.act.strokes).toHaveLength(1);
         expect(applyStroke(chan('watch'), stroke)).toBeNull();
+        expect(applyStroke(chan('art'), stroke)).toBeNull();
     });
 
     it('clear wipes strokes', () => {

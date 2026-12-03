@@ -1,6 +1,9 @@
 // Separate read-only operations credential. It never admits a guest or grants a moderation role.
 import { equalInvite } from './beta-auth.mjs';
 import { aiEligibility } from './ai-eligibility.mjs';
+import { staffAllowlistConfigured } from './auth.mjs';
+import { moderationAlertsConfigured } from './moderation-alerts.mjs';
+import { discordModerationAlertsConfigured } from './discord-moderation-delivery.mjs';
 
 export const INTERNAL_HEALTH_PATH = '/__beta/health';
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -65,7 +68,7 @@ async function internalRead(binding, name, path = INTERNAL_HEALTH_PATH) {
 const inSet = (value, values) => values.includes(value) ? value : 'unknown';
 const bool = (value) => typeof value === 'boolean' ? value : null;
 
-export async function betaHealth(request, env, { betaConfigured = false, accessConfigured = false } = {}) {
+export async function betaHealth(request, env, { betaConfigured = false, accessConfigured = false, staffAccessConfigured = accessConfigured } = {}) {
     const key = env.HANGOUT_BETA_OPS_KEY;
     if (env.HANGOUT_BETA_MODE !== 'protected' || typeof key !== 'string' || key.length < 32 || key.length > 256 || /\s/.test(key)) return healthJson({ error: 'ops-not-configured' }, 503);
     const bearer = /^Bearer ([^\s]{32,256})$/i.exec(request.headers.get('Authorization') || '')?.[1];
@@ -88,12 +91,16 @@ export async function betaHealth(request, env, { betaConfigured = false, accessC
     if (admission.lock !== 'off') reasons.push(admission.lock === 'unknown' ? 'lobby-state-unknown' : `lobby-${admission.lock}`);
     if (admission.shield) reasons.push('shield-on');
     if (lobby?.evidenceStorage === 'degraded') reasons.push('storage-degraded');
-    if (!accessConfigured) reasons.push('identity-unconfigured');
-    const staffConfigured = accessConfigured && [env.HANGOUT_OWNER_EMAIL, env.HANGOUT_BAND_EMAILS, env.HANGOUT_MODERATOR_EMAILS].some((list) =>
-        String(list || '').split(',').some((email) => /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,63}$/i.test(email.trim())));
+    if (!accessConfigured && env.HANGOUT_OPEN_GUEST_DEMO !== '1') reasons.push('identity-unconfigured');
+    const staffConfigured = staffAccessConfigured && staffAllowlistConfigured(env);
     if (!staffConfigured) reasons.push('staff-unconfigured');
     const contactConfigured = /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,63}$/i.test(String(env.HANGOUT_MODERATION_CONTACT || '').trim());
     if (!contactConfigured) reasons.push('contact-unconfigured');
+    const moderationAlerts = env.HANGOUT_DISCORD_MODERATION_ALERTS === '1'
+        ? { configured: discordModerationAlertsConfigured(env), transport: 'discord', provider: 'not-probed' }
+        : env.HANGOUT_MODERATION_ALERTS === '1'
+            ? { configured: moderationAlertsConfigured(env), provider: 'not-probed' } : { configured: false, transport: 'off' };
+    if (!moderationAlerts.configured && moderationAlerts.transport !== 'off') reasons.push('moderation-alerts-misconfigured');
     const eligibility = aiEligibility(env);
     const ai = { enabled: eligibility.allowed, requested: eligibility.requested, eligibility,
         configured: typeof env.OPENAI_API_KEY === 'string' && !!env.OPENAI_API_KEY.trim(),
@@ -124,6 +131,7 @@ export async function betaHealth(request, env, { betaConfigured = false, accessC
     const unavailable = !betaConfigured || Object.values(storage).includes('unavailable');
     return healthJson({ version: 1, checkedAt: new Date().toISOString(), service: { state: unavailable ? 'unavailable' : reasons.length ? 'degraded' : 'ready', reasons },
         admission, storage, storageCheck: 'read-only', providerChecks: 'not-performed',
-        features: { email: { configured: !!accessConfigured, provider: 'not-probed' }, staffAuth: { configured: !!staffConfigured }, moderationContact: { configured: contactConfigured }, ai,
+        features: { email: { purpose: 'sign-in', configured: !!accessConfigured, provider: 'not-probed' }, staffAuth: { configured: !!staffConfigured }, moderationContact: { configured: contactConfigured },
+            moderationAlerts, ai,
             turn: { enabled: env.HANGOUT_TURN_ENABLED === '1', configured: turnConfigured, providerUsage: 'unknown' } }, usage }, unavailable ? 503 : 200);
 }

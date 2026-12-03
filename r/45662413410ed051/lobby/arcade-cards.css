@@ -1,0 +1,1278 @@
+/* Each court has its own materials. Ivory faces and lime turn cues tie the tables together. */
+.arcade-card-table:has(> .arcade-cards-court) {
+  --court-felt: #246a57;
+  --court-trim: #b0caa0;
+  --court-title: #dcf3d5;
+  --court-overhead: #a7edb933;
+  --court-rail: #1c3124;
+  --court-lining: #d2e3ac28;
+  --court-pattern: repeating-linear-gradient(58deg, #e8ffbd08 0 1px, transparent 1px 4px);
+  --court-back-tint: #152d2575;
+  --court-action-light: #e3fbc7;
+  --court-action: #afdb9c;
+  --court-recess: color-mix(in srgb, var(--court-felt), #101619 79%);
+  --court-raised: color-mix(in srgb, var(--court-felt), #141619 49%);
+  --court-seam: color-mix(in srgb, var(--court-trim), #101619 55%);
+  --court-texture: url("../../../assets/table-art/paper-texture.svg");
+  --court-paper: var(--court-texture), radial-gradient(ellipse at 20% 0%, #fffdfa, transparent 77%),
+    linear-gradient(153deg, #fffaee 8%, #f6efde 64%, #e7dfca);
+  --court-paper-edge: inset 0 0 0 1px #fffaeb, inset 0 0 0 2px #74614532, inset 0 -2px #d9c9ae85;
+  --court-paper-shadow: var(--court-paper-edge), 0 2px 0 #968267, 0 3px 6px #111522a6;
+  --court-card-ink: #1d2b33;
+  --court-card-red: #8c213e;
+  --court-apron: linear-gradient(132deg, #b0f4d817 0 11%, transparent 11.25% 88%, #b0f4d817 88.25%);
+}
+.arcade-card-table.arcade-eights {
+  --court-felt: #49427b;
+  --court-trim: #c0adea;
+  --court-title: #f0e2ff;
+  --court-overhead: #a995f56e;
+  --court-rail: #252246;
+  --court-lining: #c6a9ff45;
+  --court-pattern: repeating-linear-gradient(114deg, #8fb6ff14 0 1px, transparent 1px 23px),
+    repeating-linear-gradient(66deg, #daafff10 0 1px, transparent 1px 23px);
+  --court-back-tint: #462c6ba6;
+  --court-action-light: #f6ecff;
+  --court-action: #d6b7f5;
+  --court-apron: linear-gradient(126deg, #899cff3b 0 10%, transparent 10.25% 86%, #c7a3f42e 86.25%);
+}
+.arcade-card-table.arcade-rummy {
+  --court-felt: #287164;
+  --court-overhead: #93dec155;
+  --court-apron: linear-gradient(132deg, #a4e7cf32 0 12%, transparent 12.25% 88%, #e2d19b2a 88.25%);
+  --court-pattern: repeating-linear-gradient(132deg, #c7fff017 0 1px, transparent 1px 5px);
+}
+
+.arcade-card-table.arcade-spades {
+  --court-felt: #315980;
+  --court-trim: #adcae5;
+  --court-title: #e0edff;
+  --court-overhead: #8dbdf255;
+  --court-rail: #16283e;
+  --court-lining: #adcae534;
+  --court-pattern: repeating-linear-gradient(100deg, #b3dcff14 0 1px, transparent 1px 7px);
+  --court-action-light: #ecf7ff;
+  --court-action: #a9d4f5;
+  --court-apron: linear-gradient(132deg, #8adbc331 0 11%, transparent 11.25% 87%, #f0b98239 87.25%);
+}
+.arcade-card-table.arcade-jack {
+  --court-felt: #6f344c;
+  --court-trim: #dfb479;
+  --court-title: #ffebc2;
+  --court-overhead: #dfa27472;
+  --court-rail: #39272e;
+  --court-lining: #f6c99040;
+  --court-pattern: radial-gradient(ellipse 72% 98% at 50% 4%, transparent 77%, #edbc7e33 77.5% 78%, transparent 79% 82%,
+    #edbc7e20 82.5% 83%, transparent 84%);
+  --court-action-light: #fff0cc;
+  --court-action: #ebbc7c;
+  --court-apron: radial-gradient(ellipse 85% 97% at 50% 4%, transparent 77%,
+    #ffca7860 77.5% 78%, transparent 79% 82%, #ffca783b 82.5% 83%, transparent 84%);
+}
+.arcade-card-table .arcade-cards-court {
+  max-width: 100%;
+  padding: 8px;
+  background:
+    var(--court-apron),
+    radial-gradient(ellipse at 52% 33%, var(--court-overhead), transparent 73%),
+    var(--court-pattern),
+    url("../../../assets/table-art/felt-noise.svg"),
+    radial-gradient(ellipse at 49% 42%, var(--court-felt), var(--court-raised) 73%, var(--court-recess));
+  box-shadow:
+    inset 0 0 0 1px var(--court-trim), inset 0 0 0 4px var(--court-rail),
+    inset 0 0 0 5px var(--court-lining), inset 0 7px 18px #070c16b6,
+    0 3px 0 #070b128a, 0 8px 18px #080c12a0;
+}
+.arcade-card-table:has(> .arcade-cards-court:not([hidden])) > summary {
+  color: var(--court-title);
+  letter-spacing: .02em;
+}
+.arcade-card-table:has(> .arcade-cards-court:not([hidden])) > .arcade-card-status {
+  min-width: 0;
+  padding: 3px 7px;
+  border-inline-start: 3px solid var(--court-trim);
+  border-radius: 0 4px 4px 0;
+  background: linear-gradient(105deg, var(--court-raised), var(--court-recess) 78%);
+  color: var(--cream);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.arcade-card-table:has(> .arcade-cards-court:not([hidden])) > .arcade-card-status[data-arcade-your-turn] {
+  background: linear-gradient(95deg, color-mix(in srgb, var(--court-raised), #929c59 36%), var(--court-raised) 85%);
+  border-inline-start-color: var(--lime);
+  color: #f5ffd9;
+  font-weight: 750;
+}
+.arcade-cards-court .arcade-card-score {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  align-items: stretch;
+}
+.arcade-cards-court .arcade-card-score > span {
+  min-width: 0;
+  padding: 3px 5px;
+  background: linear-gradient(165deg, var(--court-raised), var(--court-recess) 80%);
+  border-color: var(--court-seam);
+  box-shadow: inset 0 1px #ffffff1a, 0 1px 3px #090c1466;
+  font-size: .72rem;
+  line-height: 1.24;
+  overflow-wrap: anywhere;
+}
+.arcade-card-score b { color: var(--court-title); font-size: .74rem; }
+.arcade-card-score small {
+  display: block;
+  color: #e1e4e7;
+  font-size: .67rem;
+  font-variant-numeric: tabular-nums;
+}
+.arcade-cards-court .arcade-card-score > span[data-active="true"] {
+  background: linear-gradient(100deg, #354c38, var(--court-recess));
+  border-color: var(--lime);
+  box-shadow: inset 2px 0 #d7fd7f9e;
+}
+.arcade-cards-court .arcade-card-hand-label { color: var(--court-title); }
+.arcade-cards-court .arcade-card-hand button {
+  background: var(--court-paper);
+  border-color: #d9cfb8;
+  box-shadow: var(--court-paper-shadow);
+  color: var(--court-card-ink);
+}
+.arcade-cards-court .arcade-card-hand button:enabled:hover { border-color: var(--lime); }
+.arcade-cards-court .arcade-card-hand button:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 1px;
+}
+.arcade-cards-court .arcade-card-hand button:disabled {
+  background: var(--court-texture), linear-gradient(156deg, #e9e5d9, #ccc3b1);
+  border-color: #b6aa8d;
+  box-shadow: inset 0 1px #ffffff48, 0 1px 0 #887961, 0 2px 3px #141326;
+}
+.arcade-spades .arcade-cards-court .arcade-card-hand [data-cannot-follow] {
+  background: linear-gradient(156deg, #e4e9eb, #c5cdd1) #c5cdd1;
+  border-color: #748694;
+  box-shadow: 0 2px 0 #637381, 0 3px 4px #111727;
+}
+.arcade-rummy .arcade-cards-court .arcade-card-hand [data-drawn="true"]:not([aria-pressed="true"]) {
+  box-shadow: inset 0 0 0 2px #a07c32, inset 0 0 0 3px #ffedb3, 0 2px 3px #071c1a;
+}
+.arcade-rummy .arcade-cards-court .arcade-card-hand [aria-pressed="true"] {
+  background: #f9eac6;
+  border-color: #a77234;
+  box-shadow: inset 0 0 0 1px #a77234, 0 2px 3px #071c1a;
+}
+/* Card state reads by position and outline as well as tint: live cards stand
+   up from the felt, unavailable cards lie flat, cards that cannot be played on
+   your turn get a dashed edge, and a selected card rises further with a check. */
+.arcade-cards-court .arcade-card-hand button { position: relative; transition: transform 90ms ease-out; }
+.arcade-cards-court .arcade-card-hand button:enabled {
+  transform: translateY(-2px);
+  box-shadow: var(--court-paper-edge), 0 4px 0 #a19479, 0 6px 7px #0c111ab3;
+}
+.arcade-cards-court .arcade-card-hand button:disabled { transform: none; }
+.arcade-cards-court .arcade-card-hand :is([data-cannot-follow], [data-cannot-play]) {
+  border-style: dashed;
+  box-shadow: none;
+}
+.arcade-eights .arcade-cards-court .arcade-card-hand [data-cannot-play] {
+  background: linear-gradient(156deg, #e9e6ec, #d0c9d4);
+  border-color: #91809a;
+}
+.arcade-eights .arcade-cards-court .arcade-card-hand [data-wild-card] {
+  background: var(--court-texture), linear-gradient(148deg, #fbf5ff, #e1cfed);
+  border-color: #c2a3d9;
+}
+.arcade-eights .arcade-cards-court .arcade-card-hand [data-wild-card] span { color: #653a79; font-weight: 750; }
+.arcade-eights .arcade-cards-court .arcade-card-hand [data-wild-choice] {
+  background: linear-gradient(148deg, #fff4d6, #f5dfa7);
+  border-color: #dcb370;
+  box-shadow: inset 0 0 0 1px #805238, 0 3px 5px #151025a0;
+}
+.arcade-eights .arcade-cards-court [data-eights-choose] {
+  border-color: #c9a9e7;
+  border-radius: 6px;
+  background: linear-gradient(150deg, var(--court-raised), var(--court-recess));
+}
+.arcade-eights .arcade-cards-court [data-eights-choose] legend { color: var(--court-title); font-weight: 700; }
+.arcade-cards-court .arcade-card-hand [aria-pressed="true"] { transform: translateY(-4px); }
+.arcade-cards-court .arcade-card-hand [aria-pressed="true"]::before {
+  content: "\2713";
+  position: absolute;
+  inset: -6px -5px auto auto;
+  z-index: 1;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #2c4520;
+  box-shadow: 0 0 0 1px #effdb8;
+  color: #effdb8;
+  font: 800 .66rem/16px var(--mono);
+  text-align: center;
+}
+.arcade-rummy .arcade-card-hand [data-drawn="true"]:not([aria-pressed="true"])::before {
+  content: "NEW" / "";
+  position: absolute;
+  inset: auto 2px 1px auto;
+  z-index: 1;
+  padding: 1px 3px;
+  border: 1px solid #957237;
+  border-radius: 3px;
+  background: #fff1bc;
+  color: #4a3412;
+  font: 800 .54rem/1.05 var(--mono);
+  pointer-events: none;
+}
+.arcade-rummy .arcade-card-hand [data-drawn="true"][data-held-discard]:not([aria-pressed="true"])::before {
+  content: "HELD" / "";
+  border-color: #6e6f65;
+  background: #eff0df;
+  color: #364238;
+}
+.arcade-cards-court .arcade-card-hand b { font-variant-numeric: tabular-nums; }
+.arcade-cards-court .arcade-card-hand button span { line-height: 1.12; }
+.arcade-cards-court .arcade-card-hand [data-red="true"] b { color: var(--court-card-red); }
+.arcade-cards-court [data-suit-mark]::after {
+  inset: auto .11em .03em auto;
+  color: color-mix(in srgb, var(--court-felt) 28%, transparent);
+  font-size: 1.65rem;
+}
+.arcade-cards-court [data-suit-mark][data-red="true"]::after { color: #9b384d33; }
+
+/* Keep the printed rank and suit clear on compact cards. The held-card
+   marker and system contrast settings take precedence over decoration. */
+@media (max-width: 480px), (orientation: landscape) and (max-height: 450px) {
+  .arcade-cards-court .arcade-card-hand [data-suit-mark]::after {
+    inset: auto 2px 1px auto;
+    font-size: 1.05rem;
+    line-height: 1;
+    opacity: .6;
+  }
+  .arcade-rummy .arcade-card-hand [data-held-discard][data-suit-mark]::after {
+    content: none;
+  }
+}
+@media (forced-colors: active) {
+  .arcade-cards-court .arcade-card-hand [data-suit-mark]::after { content: none; }
+}
+.arcade-cards-court .arcade-cards-piles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  align-items: start;
+}
+.arcade-cards-pile { display: grid; gap: 2px; min-width: 0; }
+.arcade-cards-pile-label {
+  color: var(--court-title);
+  font-size: .67rem;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.arcade-cards-pile .arcade-card-discard {
+  min-height: 44px;
+  padding: 0;
+  background: linear-gradient(145deg, var(--court-recess), transparent 85%);
+  box-shadow: inset 0 0 0 1px var(--court-lining), inset 0 2px 4px #0b10144d;
+  color: var(--cream);
+}
+.arcade-cards-pile .arcade-card-discard span { min-width: 0; overflow-wrap: anywhere; }
+.arcade-eights [data-eights-suit] { color: var(--court-title); font-weight: 650; }
+/* The call: the discard is a small physical pile with the suit in force
+   pinned beside it as a seal. Wild, draw-two and skip calls change the
+   tray edge as well as the caption. The table mode rings the pile or control
+   to act on (solid) and marks a waiting table (dashed). */
+.arcade-eights [data-eights-discard] {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding-inline-end: 34px;
+}
+.arcade-eights [data-eights-discard] .arcade-cards-pile-face {
+  margin-inline-end: 4px;
+  box-shadow: var(--court-paper-shadow), 3px 1px 0 -1px #efe5cf, 3px 1px 0 0 #8c7b60,
+    6px 2px 0 -1px #e6dac0, 6px 2px 0 0 #6e5f48;
+}
+.arcade-eights [data-eights-discard]::after {
+  content: attr(data-active-suit) / "";
+  position: absolute;
+  inset: 50% 5px auto auto;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--court-trim);
+  border-radius: 50%;
+  translate: 0 -50%;
+  background: radial-gradient(circle at 36% 30%, #fffdf6, #f3ead6 72%);
+  box-shadow: 0 0 0 1px #1a1426, 0 2px 4px #0b0814a6;
+  color: var(--court-card-ink);
+  font: 800 1rem/1 system-ui, sans-serif;
+  pointer-events: none;
+}
+.arcade-eights [data-eights-discard]:is([data-active-suit="♥"], [data-active-suit="♦"])::after { color: var(--court-card-red); }
+.arcade-eights [data-eights-discard][data-wild-suit] {
+  background: linear-gradient(140deg, #4a3155, var(--court-recess));
+  box-shadow: inset 3px 0 #f4cf91, inset 0 0 0 1px #cea363a1;
+}
+.arcade-eights [data-eights-discard][data-wild-suit]::after {
+  border-color: #f4cf91;
+  box-shadow: 0 0 0 1px #1a1426, 0 0 8px #f4cf9173;
+}
+.arcade-eights [data-wild-suit] [data-eights-suit] { color: #ffe4b4; }
+.arcade-eights [data-eights-discard][data-eights-call="draw-two"] {
+  background: repeating-linear-gradient(135deg, #f2a48312 0 4px, transparent 4px 9px),
+    linear-gradient(145deg, #4a2532, var(--court-recess) 85%);
+  box-shadow: inset 3px 0 #f2a483, inset 0 0 0 1px #f2a48380;
+}
+.arcade-eights [data-eights-call="draw-two"] [data-eights-suit] { color: #ffd9c7; }
+.arcade-eights [data-eights-discard][data-eights-call="skip"] {
+  box-shadow: inset 3px 0 #c3cde0, inset 0 0 0 1px var(--court-lining);
+}
+[data-eights-table][data-eights-mode="match"] [data-eights-discard] {
+  outline: 2px solid #f0d49a;
+  outline-offset: 1px;
+}
+[data-eights-table][data-eights-mode="wait"] [data-eights-discard] {
+  outline: 1px dashed var(--court-trim);
+  outline-offset: 1px;
+}
+[data-eights-table][data-eights-mode="draw"] [data-eights-action="draw"]:enabled:not(:focus-visible),
+[data-eights-table][data-eights-mode="pass"] [data-eights-action="pass"]:enabled:not(:focus-visible) {
+  outline: 2px solid var(--lime);
+  outline-offset: 1px;
+}
+[data-eights-table][data-eights-mode="wild"] [data-eights-choose] {
+  outline: 2px solid #f4cf91;
+  outline-offset: 1px;
+}
+[data-eights-table][data-eights-mode="wild"] [data-eights-discard]::after {
+  content: "?" / "";
+  border-style: dashed;
+  color: #5e3874;
+}
+.arcade-cards-draw-actions { display: flex; flex-wrap: wrap; gap: 3px; min-width: 0; }
+.arcade-cards-draw-actions:has(> [data-eights-action="pass"]:not([hidden])) {
+  display: grid;
+  grid-template-columns: minmax(44px, 1fr) auto;
+}
+.arcade-cards-draw-actions > [data-eights-action="pass"] { min-width: 44px; min-height: 44px; }
+.arcade-cards-pile .arcade-cards-stock,
+.arcade-cards-pile .arcade-cards-discard-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  gap: 4px;
+  padding: 2px 5px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.arcade-cards-pile .arcade-cards-stock::before,
+#chat-pane[data-activity-view="stage"] .arcade-cards-pile .arcade-cards-stock::before,
+.arcade-cards-stock-count::before {
+  content: "";
+  flex: 0 0 23px;
+  width: 23px;
+  height: 32px;
+  margin: 0 2px 0 0;
+  border: 1px solid var(--court-trim);
+  border-radius: 3px;
+  background: linear-gradient(var(--court-back-tint), var(--court-back-tint)),
+    url("../../../assets/table-art/card-back-weave.svg") var(--suite-card-back-base);
+  background-size: 14px;
+  box-shadow: inset 0 0 0 1px #101518bb, 2px 2px 0 var(--court-seam), 3px 3px 0 var(--court-recess);
+  pointer-events: none;
+}
+.arcade-cards-stock-count {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 5px;
+  color: var(--cream);
+  font-size: .76rem;
+}
+/* Paint the commands that act on the table. Leave and other session controls use the room style. */
+.arcade-cards-court :is(
+  .arcade-cards-stock,
+  [data-rummy-action="discard"],
+  [data-spades-action="bid"], [data-spades-action="next-round"],
+  [data-jack-action="wager"], [data-jack-action="hit"], [data-jack-action="stand"],
+  [data-jack-action="cover"], [data-jack-action="next-round"]
+):enabled {
+  border-color: var(--court-action);
+  background: linear-gradient(160deg, var(--court-action-light), var(--court-action));
+  box-shadow: inset 0 1px #ffffff75, 0 2px 0 var(--court-seam);
+  color: #171e22;
+}
+.arcade-cards-court :is(
+  .arcade-cards-stock,
+  [data-rummy-action="discard"],
+  [data-spades-action="bid"], [data-spades-action="next-round"],
+  [data-jack-action="wager"], [data-jack-action="hit"], [data-jack-action="stand"],
+  [data-jack-action="cover"], [data-jack-action="next-round"]
+):enabled:hover {
+  border-color: var(--court-action-light);
+  background: var(--court-action-light);
+}
+.arcade-cards-court :is(.arcade-cards-discard-action, [data-rummy-action="knock"], [data-rummy-action="gin"]):enabled {
+  border-color: var(--court-trim);
+  background: linear-gradient(145deg, color-mix(in srgb, var(--court-raised) 80%, var(--court-trim)), var(--court-recess));
+  box-shadow: inset 0 1px #ffffff3d, inset 0 -1px var(--court-lining), 0 2px 0 var(--court-recess);
+  color: var(--court-title);
+  font-weight: 700;
+}
+.arcade-cards-court :is(.arcade-cards-discard-action, [data-rummy-action="knock"], [data-rummy-action="gin"]):enabled:hover {
+  border-color: var(--court-action-light);
+  background: var(--court-rail);
+}
+.arcade-cards-court :is(.btn:not(.btn--ghost), .arcade-cards-discard-action):disabled {
+  background: var(--court-recess);
+  border-color: var(--court-seam);
+  color: #b5bec6;
+  opacity: 1;
+}
+.arcade-cards-court :is(.btn, select):focus-visible {
+  outline: 2px solid var(--cream);
+  outline-offset: 2px;
+}
+.arcade-cards-pile-face {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  min-width: 32px;
+  min-height: 40px;
+  padding-inline: 3px;
+  border: 1px solid #e6d7b5;
+  border-radius: 5px;
+  background: var(--court-paper);
+  box-shadow: var(--court-paper-shadow);
+  color: var(--court-card-ink);
+  font: 750 .9rem/1 var(--mono);
+}
+.arcade-cards-pile .arcade-card-discard .arcade-cards-pile-face { font-size: .9rem; }
+.arcade-cards-pile-face[data-red="true"],
+.arcade-cards-pile .arcade-card-discard .arcade-cards-pile-face[data-red="true"] { color: var(--court-card-red); }
+.arcade-cards-court .spades-trick,
+.arcade-cards-court .jack-dealer,
+.arcade-cards-court .jack-hand {
+  border: 1px solid var(--court-seam);
+  border-radius: 7px;
+  background: var(--court-recess);
+}
+.arcade-cards-court .spades-trick {
+  align-items: stretch;
+  gap: 2px;
+  padding: 2px;
+  background: radial-gradient(ellipse at 50% 100%, transparent 43%, #b5dfff19 44% 45%, transparent 46%),
+    radial-gradient(ellipse at 50% 100%, #42739633, transparent 74%),
+    linear-gradient(165deg, var(--court-raised), var(--court-recess));
+  box-shadow: inset 0 1px #ffffff22, inset 0 -2px var(--court-rail);
+}
+.arcade-cards-court .spades-trick li {
+  grid-template-rows: 1fr auto auto;
+  row-gap: 2px;
+  justify-items: center;
+  padding: 3px 2px;
+  background: transparent;
+  border-color: transparent;
+  text-align: center;
+}
+.arcade-cards-court .spades-trick li[data-active="true"] {
+  background: linear-gradient(150deg, #344937, var(--court-raised));
+  border-color: var(--lime);
+}
+.spades-trick .spades-seat-label { line-height: 1.14; }
+.spades-trick .spades-seat-label strong { color: var(--court-title); font-size: .72rem; }
+.spades-trick .spades-seat-stats { display: block; color: #d7e2f1; font-size: .65rem; }
+.spades-trick li[data-active="true"] .spades-seat-label strong { color: #effdb8; }
+/* Seat role is a quiet tag after the bold seat name, kept together when it wraps. */
+.spades-trick .spades-seat-role { color: #c5d7f0; font-size: .6rem; font-weight: 600; white-space: nowrap; }
+.spades-trick li[data-role="you"] .spades-seat-role { color: var(--lime); }
+/* Played cards use the hand's paper, face and suit watermark. Empty and played
+   slots share one size, and the tag row is always reserved, so the hand below
+   never moves as cards arrive. */
+.arcade-cards-court .spades-trick .spades-trick-card {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  justify-self: center;
+  box-sizing: border-box;
+  width: 42px;
+  height: 54px;
+  margin-top: 2px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px dashed var(--court-seam);
+  border-radius: 5px;
+  background: #0d17224d;
+  color: #8fa6c2;
+  font: 700 .8rem/1 var(--mono);
+}
+.arcade-cards-court .spades-trick li[data-active="true"] .spades-trick-card:not([data-played-card]) {
+  border-color: var(--lime);
+  color: #effdb8;
+}
+[data-spades-table][data-phase="bid"] .spades-trick :is(.spades-trick-card, .spades-trick-tag) { display: none; }
+.arcade-cards-court .spades-trick .spades-trick-card[data-played-card] {
+  border: 1px solid #e6d7b5;
+  background: var(--court-paper);
+  box-shadow: var(--court-paper-shadow);
+  color: var(--court-card-ink);
+  font: 800 1.12rem/1.15 var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.arcade-cards-court .spades-trick .spades-trick-card[data-suit-mark]::after {
+  inset: auto 2px 0 auto;
+  z-index: -1;
+  font-size: 1.3rem;
+  line-height: 1;
+}
+.arcade-cards-court .spades-trick .spades-trick-card[data-trick-lead] {
+  outline: 2px solid var(--court-trim);
+  outline-offset: 1px;
+}
+.arcade-cards-court .spades-trick .spades-trick-card[data-trick-winner] {
+  outline: 2px solid #f6d18a;
+  outline-offset: 1px;
+  box-shadow: inset 0 0 0 2px #b89961, 0 2px 5px #151327b3;
+}
+.arcade-cards-court .spades-trick [data-red="true"] .spades-trick-card[data-played-card] { color: var(--court-card-red); }
+.arcade-cards-court .spades-trick [data-red="true"] [data-suit-mark]::after { color: #9b384d33; }
+.arcade-spades .spades-trick .spades-trick-tag {
+  display: block;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  height: 15px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  font: 750 .62rem/13px var(--mono);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.arcade-spades .spades-trick .spades-trick-tag:empty { visibility: hidden; }
+.arcade-spades .spades-trick [data-trick-mark="lead"] {
+  border-color: var(--court-trim);
+  background: #183048;
+  color: var(--court-title);
+}
+.arcade-spades .spades-trick :is([data-trick-mark="won"], [data-trick-mark="lead won"]) {
+  border-color: #b89961;
+  background: #f6d18a;
+  color: #2a1d07;
+}
+.arcade-spades .spades-trick [data-trick-mark="won"]::before {
+  content: "\2605  ";
+  content: "\2605  " / "";
+}
+.arcade-spades .spades-trick :is([data-trick-mark="next"], [data-trick-mark="leads"]) {
+  border-color: var(--lime);
+  color: #effdb8;
+}
+/* One line that names the trick, its lead and its winner. Not a live region:
+   the status line above keeps the announcements. */
+.arcade-spades .spades-trick-caption {
+  min-height: 1.35em;
+  margin: 4px 0 0;
+  padding: 1px 6px;
+  border-inline-start: 3px solid var(--court-trim);
+  border-radius: 0 4px 4px 0;
+  background: linear-gradient(95deg, var(--court-recess), transparent);
+  color: var(--court-title);
+  font-size: .7rem;
+  font-weight: 650;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.arcade-spades .spades-trick-caption[data-trick-state="last"] { border-inline-start-color: #f6d18a; }
+.arcade-spades .spades-trick-caption[data-trick-state="first"] { border-inline-start-color: var(--lime); }
+.arcade-spades .spades-trick-caption:not([hidden]) + .spades-trick { margin-top: 2px; }
+@media (max-width: 420px) and (orientation: portrait) {
+  .arcade-spades [data-spades-table][data-phase="play"] .spades-seat-stats { min-block-size: 2.28em; }
+}
+@media (max-width: 360px) and (max-height: 640px) and (orientation: portrait) {
+  /* The caption shows the winner. Keep the status announcement available. */
+  .arcade-spades:has(.spades-trick-caption[data-trick-state="last"]:not([hidden])) .spades-status-trick {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .arcade-spades [data-spades-table][data-phase="play"] { padding-block: 5px; }
+  .arcade-spades [data-spades-table][data-phase="play"] .arcade-card-score > span { padding-block: 2px; }
+  .arcade-spades .spades-trick-caption { margin-top: 2px; padding-block: 0; }
+  .arcade-spades [data-spades-table]:not([data-phase="bid"]) .spades-trick li {
+    position: relative;
+    grid-template-rows: 1fr auto;
+    row-gap: 0;
+    padding-block: 2px 6px;
+  }
+  .arcade-spades .spades-trick .spades-trick-card {
+    width: 38px;
+    height: 39px;
+    margin-top: 1px;
+  }
+  .arcade-spades .spades-trick .spades-trick-tag {
+    position: absolute;
+    inset-block-end: 1px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: calc(100% - 4px);
+    height: 12px;
+    line-height: 10px;
+  }
+  .arcade-spades [data-spades-table][data-phase="play"] .arcade-card-hand-label { margin-block: 2px; }
+  .arcade-spades [data-spades-table][data-phase="play"] .arcade-card-hand { row-gap: 4px; }
+  /* Keep translated cards above the 44px touch target floor during their lift. */
+  .arcade-spades [data-spades-table][data-phase="play"] .arcade-card-hand button { min-height: 45px; }
+}
+.arcade-cards-court .jack-seats li {
+  background: linear-gradient(150deg, var(--court-raised), var(--court-recess));
+  border-color: var(--court-seam);
+  box-shadow: inset 0 1px #ffffff24, 0 1px 3px #100a136b;
+}
+.arcade-cards-court .jack-seats [data-active="true"],
+.arcade-cards-court .jack-hand[data-active="true"] { border-color: var(--lime); }
+.arcade-cards-court [data-jack-bank] {
+  color: var(--court-title);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 2px var(--court-recess);
+}
+.arcade-cards-court [data-jack-bank][data-chip-stack] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.arcade-cards-court [data-chip-stack]::before {
+  content: "";
+  flex: 0 0 17px;
+  height: 10px;
+  margin-block-end: 3px;
+  border: 1px solid #f7d7a3;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #785131 33%, transparent 36%),
+    repeating-conic-gradient(#f6d8a3 0deg 24deg, #94714b 24deg 48deg);
+  box-shadow: 0 2px 0 -1px #3e2b26, 0 3px 0 #a16f49, 0 4px 0 #402b24;
+}
+.arcade-cards-court :is(.jack-dealer, .jack-hand) {
+  padding: 2px 4px;
+}
+.arcade-cards-court :is(.jack-dealer, .jack-hand) > b { color: #f0e3bf; }
+/* The brass house rail separates the dealer's cards from the player's hand. */
+.arcade-cards-court .jack-dealer,
+#chat-pane[data-activity-view="stage"] [data-jack-table].arcade-cards-court .jack-dealer {
+  border-color: var(--court-trim);
+  background: repeating-linear-gradient(112deg, #f7c5970b 0 1px, transparent 1px 5px),
+    linear-gradient(176deg, #3d2c34, #221a24 76%);
+  box-shadow: inset 0 1px #e2bb8070, inset 0 -2px #100e14, 0 2px 4px #100a1366;
+}
+.arcade-cards-court .jack-hand,
+#chat-pane[data-activity-view="stage"] [data-jack-table].arcade-cards-court .jack-hand {
+  background: radial-gradient(ellipse at 50% 100%, #bd697c30, transparent 73%),
+    linear-gradient(155deg, var(--court-felt), var(--court-raised));
+  box-shadow: inset 0 1px #ffffff1c, inset 0 -2px #1812206e;
+}
+.arcade-cards-court .jack-hand[data-active="true"] > b { color: var(--lime); }
+.arcade-cards-court .jack-hand:is([data-outcome="win"], [data-outcome="blackjack"]) {
+  border-color: #f6d18a;
+  box-shadow: inset 3px 0 #f6d18a, inset 0 0 0 1px #f6d18a80, 0 0 8px #f6d18a36;
+}
+.arcade-cards-court .jack-hand:is([data-outcome="lose"], [data-outcome="bust"], [data-outcome="surrender"]) {
+  border-color: #d99ca1;
+  box-shadow: inset 3px 0 #d99ca1;
+}
+.arcade-cards-court .jack-hand[data-outcome="push"] { box-shadow: inset 3px 0 #c8afb2; }
+.arcade-cards-court .jack-face { min-width: 36px; }
+.arcade-cards-court .jack-face:not([data-face-down]) {
+  background: var(--court-paper);
+  box-shadow: var(--court-paper-shadow);
+  color: var(--court-card-ink);
+}
+.arcade-cards-court .jack-face[data-red="true"]:not([data-face-down]) { color: var(--court-card-red); }
+.arcade-cards-court .jack-face[data-face-down] {
+  background: linear-gradient(#7142629c, #34213780), url("../../../assets/table-art/card-back-weave.svg") center / 24px;
+  box-shadow: inset 0 0 0 1px #f3daaa, inset 0 0 0 3px #291b28, 0 2px 0 #111019;
+  color: transparent;
+}
+
+@media (max-width: 370px) {
+  .arcade-spades .arcade-cards-court .arcade-card-hand { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+@media (max-width: 355px) {
+  .arcade-spades .arcade-cards-court .arcade-card-hand { column-gap: 4px; }
+  .spades-trick .spades-seat-label strong { font-size: .68rem; }
+  .spades-trick .spades-seat-stats { font-size: .63rem; }
+}
+@media (min-width: 1100px) {
+  .game-night:has(> .arcade-card-table[open] > .arcade-cards-court:not([hidden])) {
+    grid-template-columns: minmax(0, min(34rem, 64%)) minmax(0, 1fr);
+  }
+  .arcade-cards-court .arcade-card-hand button { min-height: 62px; }
+  .arcade-eights .arcade-cards-court .arcade-card-hand { grid-template-columns: repeat(7, minmax(0, 4.25rem)); }
+  .arcade-rummy .arcade-cards-court .arcade-card-hand { grid-template-columns: repeat(6, minmax(0, 4.75rem)); }
+  .arcade-spades .arcade-cards-court .arcade-card-hand { grid-template-columns: repeat(7, minmax(0, 4.25rem)); }
+  .arcade-cards-court .spades-trick .spades-trick-card { width: 46px; height: 60px; }
+  .arcade-cards-court .spades-trick .spades-trick-card[data-played-card] { font-size: 1.2rem; }
+  .arcade-cards-court .jack-face { min-width: 42px; min-height: 52px; }
+}
+
+@media (orientation: landscape) and (max-height: 450px) {
+  .arcade-cards-pile-label { display: none; }
+  .arcade-spades .arcade-card-hand button { min-height: 45px; }
+  /* Short landscape keeps the trick compact so the hand stays on screen. */
+  .arcade-cards-court .spades-trick .spades-trick-card { width: 36px; height: 44px; }
+  .arcade-cards-court .spades-trick .spades-trick-card[data-played-card] { font-size: 1rem; }
+  .arcade-cards-court .spades-trick .spades-trick-card[data-suit-mark]::after { font-size: 1.05rem; }
+}
+@media (forced-colors: active) {
+  .arcade-card-table:has(> .arcade-cards-court) { --court-texture: none; }
+  .arcade-card-table .arcade-cards-court { background-image: none; }
+  .arcade-eights [data-eights-discard][data-active-suit]::after {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+    background: Canvas;
+    box-shadow: none;
+    color: CanvasText;
+  }
+  .arcade-cards-court :is(.btn, select):focus-visible { outline-color: Highlight; }
+  .arcade-cards-court .btn:disabled { opacity: 1; }
+  .arcade-rummy .arcade-cards-court .arcade-card-hand [data-drawn="true"]:not([aria-pressed="true"]) {
+    border-color: CanvasText;
+    border-style: dashed;
+  }
+  .arcade-spades .spades-trick .spades-trick-tag:not(:empty),
+  .arcade-spades .spades-trick-caption { border: 1px solid CanvasText; }
+  .arcade-cards-court .spades-trick .spades-trick-card[data-trick-lead] { outline-color: CanvasText; }
+  .arcade-cards-court .spades-trick .spades-trick-card[data-trick-winner] { outline: 3px double Highlight; }
+}
+
+@media (orientation: landscape) and (min-width: 620px) and (max-width: 900px) and (min-height: 360px) and (max-height: 450px) {
+  /* Keep the piles and hand above the scores when height is scarce. */
+  :is([data-eights-table], [data-rummy-table]):not([hidden]) {
+    display: grid;
+    grid-template:
+      "piles choice"
+      "piles label"
+      "piles hand"
+      "score move"
+      "score exit"
+      / clamp(130px, 28%, 180px) minmax(0, 1fr);
+    align-items: start;
+    column-gap: 8px;
+  }
+  :is([data-eights-table], [data-rummy-table]) > .arcade-card-score { grid-area: score; }
+  :is([data-eights-table], [data-rummy-table]) > .arcade-cards-piles {
+    grid-area: piles;
+    grid-template-columns: minmax(0, 1fr);
+    margin-block: 4px;
+  }
+  [data-eights-table] > [data-eights-choose] { grid-area: choice; min-width: 0; }
+  :is([data-eights-table], [data-rummy-table]) > .arcade-card-hand-label { grid-area: label; }
+  :is([data-eights-table], [data-rummy-table]) > .arcade-card-hand { grid-area: hand; }
+  [data-eights-table] > .arcade-card-hand { grid-template-columns: repeat(7, minmax(44px, 1fr)); }
+  [data-rummy-table] > .arcade-card-actions:has(> [data-rummy-action="discard"]) { grid-area: move; }
+  :is([data-eights-table], [data-rummy-table]) > .arcade-card-actions:last-child {
+    grid-area: exit;
+    margin-top: 4px;
+  }
+}
+
+/* TurdRummy: draw uses button edges. The discard destination uses an amber dashed rail. */
+.arcade-rummy .arcade-cards-pile {
+  padding: 3px 4px 4px;
+  border-radius: 7px;
+  background: linear-gradient(160deg, var(--court-recess), transparent 92%);
+  box-shadow: inset 0 1px 3px #0009, inset 0 0 0 1px var(--court-lining);
+}
+.arcade-rummy .arcade-cards-pile-label {
+  justify-self: start;
+  padding: 0 5px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #f6efdc, #e4d9bd);
+  box-shadow: 0 1px 0 #0006;
+  color: #24342d;
+}
+.arcade-rummy [data-stage="draw"] [data-rummy-pile] > button:enabled:not(:focus-visible) {
+  outline: 1px solid #b5e6cd;
+  outline-offset: -3px;
+}
+.arcade-rummy [data-stage="discard"] [data-rummy-pile="discard"] {
+  outline: 2px dashed #e0b77f;
+  outline-offset: -4px;
+}
+.arcade-rummy [data-rummy-discard-ready] [data-rummy-pile="discard"] {
+  outline-color: #ffe3a9;
+}
+.arcade-rummy .arcade-card-hand [data-held-discard]:not(:focus-visible) {
+  outline: 2px dashed #b3829b;
+  outline-offset: -4px;
+}
+
+/* TurdSpades: the open trick lies on its own slate mat with a stitched
+   edge, darker than the seat text needs, so the four slots read as one
+   surface. Each seat and its partnership score share a team edge. */
+.arcade-cards-court .spades-trick {
+  background: radial-gradient(ellipse at 50% 45%, #31566d, #23445a 62%, #1b3446);
+  outline: 1px dashed #e3eef261;
+  outline-offset: -4px;
+  box-shadow: inset 0 1px #ffffff22, inset 0 2px 8px #0008, inset 0 -2px var(--court-rail);
+}
+.arcade-cards-court .spades-trick li[data-team="ns"] { box-shadow: inset 0 2px #9fd3c0; }
+.arcade-cards-court .spades-trick li[data-team="we"] { box-shadow: inset 0 2px #e6c79c; }
+.arcade-spades .arcade-cards-court .arcade-card-score [data-spades-score="0"] { box-shadow: inset 0 2px #9fd3c0, 0 1px 3px #090c1466; }
+.arcade-spades .arcade-cards-court .arcade-card-score [data-spades-score="1"] { box-shadow: inset 0 2px #e6c79c, 0 1px 3px #090c1466; }
+/* A finished trick stays on show until the next lead. The winning card keeps
+   full colour and the rest recede, so a settled trick never reads as live. */
+.arcade-spades .spades-trick-caption[data-trick-state="last"]:not([hidden]) + .spades-trick .spades-trick-card[data-played-card]:not([data-trick-winner]) {
+  filter: saturate(.7) brightness(.86);
+}
+
+/* Crapjack 21: the dealer plays from the brass house tray; your hands sit
+   in a box chalked on the felt. Chips rest in a walnut tray, the stake has
+   a printed spot, and the round actions sit on a leather armrest. */
+.arcade-cards-court .jack-hand {
+  outline: 1px solid #f3e1bd59;
+  outline-offset: -4px;
+}
+.arcade-cards-court .jack-dealer > b { color: #f0d6a4; }
+.arcade-cards-court [data-jack-bank][data-chip-stack] {
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #3a1f1ccc, #241214cc);
+  box-shadow: inset 0 2px 4px #000a, inset 0 -1px 0 #c9955a40;
+}
+.arcade-jack [data-jack-wager]:not([hidden]) {
+  padding: 4px 8px;
+  border: 1px solid #e3c08a73;
+  border-radius: 10px;
+  background: radial-gradient(ellipse at 50% 0%, #ffd76a14, transparent 70%), #1a0e1259;
+}
+.arcade-jack .jack-controls:has(> :not([hidden])) {
+  padding: 4px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #3b2022f2, #22111ae6);
+  box-shadow: inset 0 1px 0 #ffe7b02e, inset 0 -2px 0 #0007;
+}
+/* Settlement prints a receipt slip for each hand: cream paper, dark ink for
+   the total, outcome and amount, with a stamp-coloured edge. */
+.arcade-cards-court .jack-hand[data-outcome] > b {
+  --stamp: #8a6414;
+  padding: 2px 7px 4px;
+  border-inline-start: 3px solid var(--stamp);
+  border-block-end: 1px dashed #8d7459;
+  background: repeating-linear-gradient(180deg, transparent 0 15px, #5a4a3a14 15px 16px),
+    linear-gradient(180deg, #fbf5e6, #eee2c8);
+  color: #2b1d14;
+  font: 700 .74rem/1.3 var(--mono);
+}
+.arcade-cards-court .jack-hand:is([data-outcome="win"], [data-outcome="blackjack"]) > b { --stamp: #1f6b3a; }
+.arcade-cards-court .jack-hand:is([data-outcome="lose"], [data-outcome="bust"], [data-outcome="surrender"]) > b { --stamp: #a3122b; }
+.arcade-cards-court .jack-hand[data-outcome="push"] > b { --stamp: #7a5214; }
+
+@media (forced-colors: active) {
+  .arcade-rummy .arcade-cards-pile { border: 1px solid CanvasText; }
+  .arcade-rummy [data-stage="draw"] [data-rummy-pile] > button:enabled:not(:focus-visible) { outline-color: Highlight; }
+  .arcade-rummy :is([data-stage="discard"] [data-rummy-pile="discard"], .arcade-card-hand [data-held-discard]) { outline-color: CanvasText; }
+  .arcade-rummy [data-rummy-discard-ready] [data-rummy-pile="discard"] { outline-color: Highlight; }
+  .arcade-cards-court .spades-trick { outline-color: CanvasText; }
+  .arcade-spades .spades-trick-caption[data-trick-state="last"]:not([hidden]) + .spades-trick .spades-trick-card[data-played-card]:not([data-trick-winner]) { filter: none; }
+  .arcade-cards-court .jack-hand { outline-color: CanvasText; }
+  .arcade-cards-court .jack-hand[data-outcome] > b { border-color: CanvasText; }
+}
+
+/* Live table pass: each court gets its own overhead lamp. The hand rests in a
+   recessed bed of the same felt. Cards have a printed frame and a cut edge.
+   Every active seat gets the same structural start bar. */
+.arcade-card-table:has(> .arcade-cards-court) {
+  --court-lamp: #e8ffc026;
+  --court-lamp-x: 0px;
+  --court-bed: color-mix(in srgb, var(--court-recess) 72%, var(--court-raised));
+  --court-bed-lip: color-mix(in srgb, var(--court-trim) 55%, transparent);
+  --court-bed-lip-y: 1px;
+  --court-paper-edge: 0 0 0 1px #1b130b73, inset 0 1px #fffffff0, inset 0 0 0 1px #fffaeb,
+    inset 0 0 0 2px #74614532, inset 0 -2px #d9c9ae85,
+    inset 0 0 0 3px #fffbefb3, inset 0 0 0 4px #8f774f4d;
+}
+.arcade-card-table.arcade-eights { --court-lamp: #e4c8ff33; --court-lamp-x: 14px; }
+.arcade-card-table.arcade-spades { --court-lamp: #d2e8ff2b; --court-lamp-x: 6px; }
+.arcade-card-table.arcade-jack { --court-lamp: #ffd99a3d; --court-lamp-x: -14px; }
+.arcade-card-table:has(> .arcade-card-status[data-arcade-your-turn]) {
+  --court-bed-lip: var(--lime);
+  --court-bed-lip-y: 2px;
+}
+.arcade-card-table .arcade-cards-court {
+  box-shadow:
+    inset 0 1px 0 1px var(--court-trim),
+    inset 0 0 0 3px var(--court-rail),
+    inset 0 0 0 4px var(--court-lining),
+    inset 0 0 0 5px #05080c73,
+    inset var(--court-lamp-x) 16px 28px -12px var(--court-lamp),
+    inset 0 -14px 24px -12px #04070bb3,
+    0 3px 0 #070b1290,
+    0 7px 14px #080c12a0;
+}
+.arcade-card-table:has(> .arcade-cards-court:not([hidden])) > .arcade-card-status {
+  box-shadow: inset 0 1px #ffffff14, inset 0 -1px #00000066;
+}
+.arcade-card-table:has(> .arcade-cards-court:not([hidden])) > .arcade-card-status[data-arcade-your-turn] {
+  box-shadow: inset 0 0 0 1px #d7fd7f4d, inset 0 -2px var(--lime);
+}
+/* Quiet cloth behind the printed cards. The raised bottom lip marks your turn. */
+.arcade-cards-court .arcade-card-hand:has(button) {
+  border-radius: 6px;
+  background: radial-gradient(ellipse at 50% 100%, var(--court-overhead), transparent 82%), var(--court-bed);
+  box-shadow:
+    0 0 0 3px var(--court-bed),
+    0 -1px 0 3px #04060a99,
+    0 var(--court-bed-lip-y) 0 3px var(--court-bed-lip),
+    inset 0 2px 5px #0009;
+}
+.arcade-cards-pile .arcade-card-discard {
+  box-shadow:
+    inset 0 0 0 1px var(--court-lining),
+    inset 0 3px 6px #070a0e99,
+    0 1px 0 color-mix(in srgb, var(--court-trim) 30%, transparent);
+}
+.arcade-cards-court :is(.arcade-card-score > span, .jack-seats li) {
+  box-shadow:
+    inset 0 1px color-mix(in srgb, var(--court-trim) 38%, transparent),
+    inset 0 -1px #0000004d,
+    0 1px 3px #090c1466;
+}
+/* One active-seat bar everywhere. Spades partnerships keep their top team edge. */
+.arcade-cards-court :is(.spades-trick li[data-team="ns"], [data-spades-score="0"]) { --seat-team: #9fd3c0; }
+.arcade-cards-court :is(.spades-trick li[data-team="we"], [data-spades-score="1"]) { --seat-team: #e6c79c; }
+.arcade-card-table .arcade-cards-court :is(
+  .arcade-card-score > span, .spades-trick li, .jack-seats li, .jack-hand:not([data-outcome])
+)[data-active="true"] {
+  box-shadow:
+    inset 0 2px var(--seat-team, #0000),
+    inset 4px 0 var(--lime),
+    inset 0 0 0 1px #d7fd7f59,
+    0 0 0 1px #0a0d0bcc;
+}
+
+@media (forced-colors: active) {
+  .arcade-card-table .arcade-cards-court :is(
+    .arcade-card-score > span, .spades-trick li, .jack-seats li, .jack-hand:not([data-outcome])
+  )[data-active="true"],
+  .arcade-card-table:has(> .arcade-cards-court:not([hidden])) > .arcade-card-status[data-arcade-your-turn] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .arcade-card-table:has(> .arcade-card-status[data-arcade-your-turn]) .arcade-cards-court .arcade-card-hand:has(button) {
+    outline: 1px solid CanvasText;
+    outline-offset: 3px;
+  }
+}
+
+/* Put the rank, the phase and the next real move ahead of table decoration. */
+.arcade-card-table .arcade-cards-court .arcade-card-hand button > b {
+  font-size: clamp(1rem, 2.9vw, 1.32rem);
+  letter-spacing: -.035em;
+}
+.arcade-eights .arcade-card-hand [data-special-card] > span {
+  align-self: end;
+  width: max-content;
+  max-width: 100%;
+  padding-inline: 3px;
+  border-radius: 3px;
+  color: #492e58;
+  background: #d4c2e6;
+  font-weight: 700;
+}
+.arcade-eights .arcade-card-hand [data-special-card][data-cannot-play] > span {
+  background: #ded6e3;
+}
+.arcade-eights [data-eights-discard][data-wild-suit] {
+  outline-offset: -2px;
+}
+.arcade-rummy .arcade-card-hand [data-drawn="true"]:not([aria-pressed="true"])::before {
+  inset: auto 2px 2px auto;
+  padding: 1px 2px;
+  font-size: .6rem;
+}
+.arcade-rummy .arcade-card-hand [data-drawn="true"][data-suit-mark]::after {
+  content: none;
+}
+.arcade-spades [data-spades-table][data-phase="bid"] [data-spades-bid] {
+  gap: 5px;
+  padding: 3px 5px;
+  border-radius: 5px;
+  box-shadow: inset 2px 0 #c1e4fc, inset 0 0 0 1px #a4c9ec45;
+  background: #152b44;
+}
+.arcade-spades .spades-trick :is([data-trick-mark="lead"], [data-trick-mark="won"], [data-trick-mark="lead won"]) {
+  width: 100%;
+  text-align: center;
+  letter-spacing: .02em;
+}
+.arcade-spades .spades-trick [data-trick-mark="lead"] {
+  border-style: dashed;
+  background: #254c70;
+}
+.arcade-jack .jack-hand[data-active="true"] {
+  outline: 2px solid #efcb8e;
+  outline-offset: -2px;
+  background: linear-gradient(110deg, #51392f, var(--court-raised) 72%);
+}
+.arcade-jack .jack-hand-total {
+  display: inline-block;
+  padding-inline: 4px;
+  border: 1px solid #d6b48a;
+  border-radius: 3px;
+  color: #ffefd2;
+  background: #38242d;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.arcade-jack .jack-hand-total[data-kind="soft"] {
+  color: #e9ffdc;
+  background: #284337;
+  border-color: #bdd5a5;
+}
+.arcade-jack .jack-hand-total[data-kind="bust"] {
+  color: #ffedf0;
+  background: #7a2439;
+}
+@media (forced-colors: active) {
+  .arcade-rummy [data-stage="discard"] .arcade-card-hand,
+  .arcade-jack .jack-hand[data-active="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .arcade-spades [data-spades-bid]:not([hidden]),
+  .arcade-jack .jack-hand-total { border: 1px solid CanvasText; }
+}
+
+.arcade-card-table .arcade-cards-court .arcade-card-hand button:not(:focus-visible) > b {
+  font-weight: 900;
+  color: #182532;
+}
+.arcade-card-table .arcade-cards-court .arcade-card-hand button[data-red="true"] > b { color: #921738; }
+.arcade-card-table .arcade-cards-court .arcade-card-hand button:enabled:not(
+  [aria-pressed="true"], [data-special-card], [data-wild-card], [data-wild-choice], [data-drawn]
+) {
+  background: radial-gradient(ellipse at 24% 13%, #ffffff 0 12%, transparent 79%),
+    linear-gradient(153deg, #fffaf2, #eee1c7 95%);
+}
+
+/* Crappy Eights puts the suit, stock, and the action card in separate enamel wells. */
+.arcade-eights [data-eights-discard] {
+  background: radial-gradient(ellipse at 46% 29%, #9c86db7d, transparent 82%),
+    linear-gradient(145deg, #493565, #322540);
+}
+.arcade-eights [data-eights-discard][data-eights-call="draw-two"] {
+  background: radial-gradient(ellipse at 42% 30%, #d39a897b, transparent 75%),
+    linear-gradient(145deg, #604356, #3e2a47);
+}
+.arcade-eights [data-eights-discard][data-eights-call="skip"] {
+  background: repeating-linear-gradient(137deg, #a4b8ef2d 0 2px, transparent 2px 7px), #44365d;
+}
+.arcade-eights [data-eights-discard][data-wild-suit] {
+  background: linear-gradient(125deg, #aa76938c, #6768af8a 40%, #47355d 79%);
+}
+.arcade-eights [data-eights-discard][data-active-suit]::after {
+  background: radial-gradient(circle at 34% 22%, #fffaf3, #e5d6f5 75%);
+  box-shadow: 0 0 0 1px #f3d8ffba, 0 2px 4px #1a102c9c;
+}
+.arcade-eights [data-eights-table][data-eights-mode="draw"] [data-eights-action="draw"]:enabled {
+  box-shadow: inset 0 0 0 1px #ddfae2, inset 0 2px 0 #fff8, 0 0 7px 1px #c1f2d679;
+}
+.arcade-eights [data-eights-table][data-eights-mode="match"] [data-eights-discard] {
+  box-shadow: inset 0 0 0 2px #eccc9c, 0 0 7px 1px #e9c7a95b;
+}
+
+/* Keep well materials fixed through the turn. Only the edge and label change. */
+.arcade-rummy [data-rummy-pile="stock"] {
+  background: linear-gradient(158deg, #294a41, #122b28);
+}
+.arcade-rummy [data-rummy-pile="discard"] {
+  background: linear-gradient(156deg, #565141, #303a33);
+}
+.arcade-rummy [data-stage="discard"] [data-rummy-action="discard"]:enabled {
+  background: #f3dbab;
+  color: #3e2811;
+  border-color: #e1b879;
+}
+
+/* Spades keeps partnership colors on the outer rails and a brass winner treatment inside. */
+.arcade-spades .arcade-cards-court .spades-trick {
+  background: radial-gradient(ellipse at 50% 54%, #85a9c876, transparent 75%),
+    repeating-linear-gradient(140deg, #bce3ff13 0 1px, transparent 1px 7px), #214261;
+  box-shadow: inset 0 0 0 1px #bbcdb9a8, inset 0 0 0 4px #263c54a6, 0 2px 6px #071827aa;
+}
+.arcade-spades .arcade-cards-court .spades-trick li[data-team="ns"]:not([data-active="true"]) {
+  background: linear-gradient(161deg, #2c4f52, #1b3548 78%);
+}
+.arcade-spades .arcade-cards-court .spades-trick li[data-team="we"]:not([data-active="true"]) {
+  background: linear-gradient(161deg, #4b4052, #233646 78%);
+}
+.arcade-spades .arcade-cards-court .spades-trick-card[data-trick-winner] {
+  box-shadow: inset 0 0 0 1px #fff9dc, 0 0 0 3px #e9ca9060, 0 4px 9px #071726a8;
+}
+
+/* Crapjack's wager hardware is brass. The dealer and each result keep their own material. */
+.arcade-jack [data-jack-table][data-phase="wager"] [data-jack-wager]:not([hidden]) {
+  background:
+    repeating-linear-gradient(139deg, #f5c99b19 0 2px, transparent 2px 8px),
+    linear-gradient(152deg, #6b4b48, #392737);
+  box-shadow: inset 0 0 0 1px #f0c491b3, inset 0 3px 7px #3319277d;
+}
+.arcade-jack [data-jack-table] .jack-dealer {
+  background: radial-gradient(ellipse at 48% 31%, #482c3d, #2d1b2d 90%);
+}
+.arcade-jack [data-jack-table] .jack-hand:not([data-active="true"], [data-outcome]) {
+  background: linear-gradient(148deg, #644156, #39283d);
+}
+.arcade-jack .jack-hand:is([data-outcome="win"], [data-outcome="blackjack"]) {
+  background: linear-gradient(145deg, #3c5946, #2d3e3d);
+}
+.arcade-jack .jack-hand:is([data-outcome="lose"], [data-outcome="bust"], [data-outcome="surrender"]) {
+  background: linear-gradient(145deg, #6a394c, #442637);
+}
+@media (forced-colors: active) {
+  .arcade-card-table .arcade-cards-court,
+  .arcade-card-table .arcade-cards-court .arcade-card-hand button { background-image: none; }
+  .arcade-eights [data-eights-discard][data-active-suit]::after {
+    background: Canvas;
+    box-shadow: none;
+  }
+}
+
+/* Keep the eight's suit selector visually related to the resulting suit seal. */
+.arcade-eights [data-eights-choose]:not([hidden]) {
+  border-color: #bfb0e4;
+  background: #25203f;
+  box-shadow: inset 0 2px #bb9bd966;
+}
+.arcade-eights [data-eights-choose] legend { color: #fff0ce; }
+.arcade-eights [data-eights-suits] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.arcade-eights [data-eights-suits] [data-eights-suit-choice] {
+  min-height: 44px;
+  width: 100%;
+  color: #252747;
+  background: #e8e9f8;
+  border: 1px solid #bbadd7;
+  box-shadow: inset 0 -3px #2e235327;
+  font-weight: 740;
+}
+.arcade-eights [data-eights-suits] [data-eights-suit-choice]:is([data-eights-suit-choice="H"], [data-eights-suit-choice="D"]) {
+  color: #762840;
+  background: #f7e0e7;
+}
+.arcade-eights [data-eights-suits] [data-eights-suit-choice]:not(:disabled):hover {
+  border-color: #f0c87c;
+  box-shadow: inset 0 0 0 2px #ab7626;
+}
+.arcade-eights [data-eights-suits] .btn--ghost { justify-self: start; grid-column: 1 / -1; }
+.arcade-eights [data-eights-discard][data-wild-suit] {
+  outline: 2px double #deb96d;
+  outline-offset: -2px;
+}
+.arcade-eights [data-eights-discard][data-wild-suit]::after {
+  border-color: #e7bd71;
+  outline: 1px solid #e7bd71;
+}
+@media (min-width: 720px) {
+  .arcade-eights [data-eights-suits] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* Move attention from the active draw controls to the selected card and discard rail. */
+.arcade-rummy [data-stage="discard"] [data-rummy-pile="discard"] .arcade-cards-pile-label {
+  outline: 1px dashed #f1ce91;
+  outline-offset: 2px;
+}
+.arcade-rummy [data-rummy-discard-ready] [data-rummy-pile="discard"] .arcade-cards-pile-label {
+  color: #3e2811;
+  background: #f3dbab;
+}
+.arcade-rummy [data-stage="discard"] .arcade-card-hand {
+  outline: 1px solid #dfbc7a;
+  outline-offset: -2px;
+}
+.arcade-rummy .arcade-card-hand button[aria-pressed="true"]:not(:focus-visible) {
+  outline: 2px solid #ac742e;
+  outline-offset: -4px;
+}
+.arcade-rummy .arcade-card-hand [data-drawn="true"][data-held-discard]:not([aria-pressed="true"])::before {
+  color: #4c3312;
+  background: #f4dfa8;
+  border-color: #aa8242;
+}
+
+/* Led cards stay marked after the winner receives the gold finish. */
+.arcade-spades .spades-trick-caption[data-trick-state="current"] {
+  background: #203e56;
+  color: #ecf5ff;
+}
+.arcade-spades .spades-trick-caption[data-trick-state="current"]:is([data-lead-suit="H"], [data-lead-suit="D"]) {
+  background: #4f3044;
+  color: #ffe8ef;
+  border-inline-start-color: #f5a7c0;
+}
+.arcade-spades .spades-trick-caption[data-trick-state="last"] {
+  background: #f6db9e;
+  color: #3c2b13;
+  border-inline-start-color: #ae7537;
+}
+.arcade-spades .spades-trick li:has(.spades-trick-card[data-trick-lead]:not([data-trick-winner])) {
+  box-shadow: inset 0 -2px #a9cfea;
+}
+.arcade-spades .spades-trick li:has(.spades-trick-card[data-trick-winner]) {
+  outline: 2px solid #f6d18a;
+  outline-offset: -2px;
+}
+
+/* Keep the wager and settlement numbers separated from hand values. */
+.arcade-jack [data-jack-table][data-phase="wager"] [data-jack-wager]:not([hidden]) label {
+  font-weight: 700;
+  color: #ffdfa4;
+}
+.arcade-jack [data-jack-table][data-phase="wager"] [data-jack-wager]:not([hidden]) select {
+  border-color: #d5a36f;
+  color: #fff5dd;
+  background: #381f2c;
+  font-variant-numeric: tabular-nums;
+}
+.arcade-jack .jack-dealer[data-upcard-only] > b { color: #eddfca; }
+.arcade-jack [data-jack-table]:is([data-phase="insurance"], [data-phase="settled"]) .jack-dealer {
+  outline: 2px solid #e5bb78;
+  outline-offset: -2px;
+}
+.arcade-jack .jack-hand[data-outcome] .jack-settlement {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.arcade-jack .jack-hand[data-outcome="push"] .jack-settlement { text-decoration-style: double; }
+@media (forced-colors: active) {
+  .arcade-eights [data-eights-discard][data-wild-suit],
+  .arcade-eights [data-eights-suits] [data-eights-suit-choice]:focus-visible,
+  .arcade-rummy .arcade-card-hand button[aria-pressed="true"]:not(:focus-visible),
+  .arcade-spades .spades-trick li:has(.spades-trick-card[data-trick-winner]),
+  .arcade-jack [data-jack-table]:is([data-phase="insurance"], [data-phase="settled"]) .jack-dealer {
+    outline-color: Highlight;
+  }
+  .arcade-rummy [data-stage="discard"] [data-rummy-pile="discard"] .arcade-cards-pile-label {
+    outline-color: CanvasText;
+  }
+}

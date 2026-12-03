@@ -142,6 +142,28 @@ test('an older server snapshot without privateReports keeps the private section 
     expect(fixture.providerRequests).toEqual([]);
 });
 
+test('ordinary report deadlines come from the staff snapshot and older rows still render', async ({ page, baseURL }) => {
+    const base = { id: 'mqueue', from: 'Visitor', ch: '#stalemate', count: 1, text: 'A synthetic report', context: [] };
+    const queuedAt = 1800000000000, expiresAt = queuedAt + 24 * 60 * 60 * 1000;
+    const fixture = await openFixture(page, baseURL, snapshot({
+        reportQueueCapacity: 1, reports: [{ ...base, queuedAt, expiresAt }]
+    }));
+    const full = page.locator('[data-report-capacity]');
+    await expect(full).toBeVisible();
+    await expect(full).toContainText('The active report queue is full.');
+    const row = page.locator('[data-reports] li');
+    await expect(row).toContainText('Active queue expires');
+    await expect(row.locator('time')).toHaveCount(2);
+    await expect(row.locator('time').first()).toHaveAttribute('datetime', new Date(queuedAt).toISOString());
+    await expect(row.locator('time').last()).toHaveAttribute('datetime', new Date(expiresAt).toISOString());
+
+    fixture.publish(snapshot({ reports: [base] }));
+    await expect(row).toContainText(base.text);
+    await expect(row.locator('time')).toHaveCount(0);
+    await expect(full).toBeHidden();
+    expect(fixture.commands).toEqual([]);
+});
+
 test('current staff socket close4401 clears private evidence and state and disables the review panel', async ({ page, baseURL }) => {
     const evidence = report();
     const fixture = await openFixture(page, baseURL, snapshot({ privateReports: privateQueue([evidence]) }));
@@ -163,6 +185,35 @@ test('current staff socket close4401 clears private evidence and state and disab
     expect(ended).toEqual({ stateCleared: true, panelHidden: true, gateVisible: true,
         privateRows: 0, quoteAbsent: true, reasonAbsent: true, enabledPrivateActions: 0 });
     expect(fixture.commands).toEqual([]);
+});
+
+for (const event of ['offline', 'pagehide']) test(`staff evidence clears immediately on ${event}`, async ({ page, baseURL }) => {
+    const evidence = report();
+    const next = report({ id: SECOND, excerpt: 'Refreshed review after reopening' });
+    const fixture = await openFixture(page, baseURL, generation =>
+        snapshot({ privateReports: privateQueue([generation === 1 ? evidence : next]) }));
+    await expect(page.locator('[data-private-reports]')).toContainText(evidence.excerpt);
+    const released = await page.evaluate(({ event, evidence }) => {
+        const socket = window.__admin.ws;
+        window.dispatchEvent(new Event(event));
+        const state = window.__admin;
+        const view = document.body.textContent;
+        const stored = JSON.stringify([Object.values(localStorage), Object.values(sessionStorage)]);
+        return {
+            closed: socket.readyState >= WebSocket.CLOSING,
+            stateCleared: state.ws === null && state.state === null,
+            viewCleared: !view.includes(evidence.excerpt) && !view.includes(evidence.reason),
+            storageClear: !stored.includes(evidence.excerpt) && !stored.includes(evidence.reason)
+        };
+    }, { event, evidence });
+    expect(released).toEqual({ closed: true, stateCleared: true, viewCleared: true, storageClear: true });
+    await expect(page.locator('[data-panel]')).toBeHidden();
+    await expect(page.locator('[data-gate]')).toBeVisible();
+    expect(fixture.commands).toEqual([]);
+    await page.getByRole('button', { name: 'Open the panel' }).click();
+    await expect.poll(() => fixture.socketCount()).toBe(2);
+    await expect(page.locator('[data-private-reports]')).toContainText(next.excerpt);
+    await expect(page.locator('[data-private-reports]')).not.toContainText(evidence.excerpt);
 });
 
 test('retired staff callbacks cannot repopulate evidence or clear a replacement staff connection', async ({ page, baseURL }) => {

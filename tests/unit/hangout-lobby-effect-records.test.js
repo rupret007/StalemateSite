@@ -8,6 +8,7 @@ import { createLobby } from '../../hangout-worker/src/lobby-core.mjs';
 import { createDurableRecordStorage } from '../../hangout-worker/src/durable-record-storage.mjs';
 import { initializeLobbyEffects, writeLobbyEffects, readLobbyState, pruneLobbyEffectLogs, LOBBY_EFFECT_MARKER, LOBBY_LOG_INDEX, LOBBY_LOG_PREFIX } from '../../hangout-worker/src/lobby-effect-records.mjs';
 import { LOG_TTL } from '../../hangout-worker/src/community-state.mjs';
+import { createModerationAlertQueue } from '../../hangout-worker/src/moderation-alert-queue.mjs';
 import { openDurableRecordSqlite } from '../support/durable-record-sqlite.mjs';
 const NOW = 1800000000000, cleanups = [];
 const hashRows = driver => createHash('sha256').update(JSON.stringify([...driver.rows()].map(([key, value]) => [key, value instanceof Uint8Array ? Buffer.from(value).toString('base64') : value]))).digest('hex');
@@ -28,6 +29,44 @@ async function fixture({ logs = [], initialize = true } = {}) {
 }
 const log = (n, at = NOW) => ({ at, by: 'TestOwner', action: 'room-register', target: `#test-${n}`, reason: '', ch: '#stalemate' });
 describe('known lobby effects in one physical-record transaction', () => {
+    it('rolls back a Discord alert with its guarded effect and restores committed alerts after reopening SQLite', async () => {
+        const f = await fixture();
+        const event = { id: 'f'.repeat(32), site: 'stalemate', kind: 'ban-issued' };
+        const effect = ['net', { ...f.initial.net, lock: 'readonly' }, [event]];
+        await expect(f.write([effect], { costsOnly: true })).rejects.toThrow();
+        await expect(f.write([effect, ['unknown', {}]])).rejects.toThrow();
+        expect((await f.read()).net.lock).toBe('off');
+        const deliver = async () => { throw Error('rolled-back event must not be delivered'); };
+        expect(await createModerationAlertQueue({ storage: f.storage, deliver, now: () => NOW }).runNext()).toBe('idle');
+        await f.write([effect]);
+        expect((await f.read()).net.lock).toBe('readonly');
+        const reopened = await f.reopen(), calls = [];
+        const queue = createModerationAlertQueue({ storage: reopened.storage, now: () => NOW,
+            deliver: async payload => { calls.push(payload); return { status: 'accepted' }; } });
+        expect(await queue.runNext()).toBe('accepted');
+        expect(calls).toEqual([{ site: 'stalemate', kind: 'ban-issued' }]);
+    });
+
+    it('persists Game Night as an ordinary invite-only chat record without the call URL', async () => {
+        const f = await fixture(), frames = [];
+        const app = createLobby({ gameNight: true, now: () => NOW, send: (_, frame) => frames.push(frame) });
+        const room = '#game-123456x789012';
+        app.connect({ id: 'host', dev: 'test-host-device', iph: 'test-host-ip', role: 'fan' });
+        app.message('host', JSON.stringify({ t: 'hello', nick: 'GameHost', age13: true }));
+        app.message('host', JSON.stringify({ t: 'cmd', ch: '#stalemate', name: 'join', args: [room] }));
+        const view = frames.findLast(m => m.t === 'join').ch;
+        expect(view).toMatchObject({ name: room, kind: 'game' });
+        app.message('host', JSON.stringify({ t: 'cmd', ch: room, roomInstance: view.keepRef, name: 'discord',
+            args: ['https://discord.gg/GameNightFixture'] }));
+        expect(frames.findLast(m => m.t === 'chan').ch.gameCall).toBe('https://discord.gg/GameNightFixture');
+
+        await f.write([['rooms', app.roomSnapshot()]]);
+        const { rooms } = await f.read();
+        expect(rooms.rooms).toHaveLength(1);
+        expect(rooms.rooms[0]).toMatchObject({ name: room, kind: 'chat', modes: { i: true, C: false } });
+        expect(JSON.stringify(rooms)).not.toContain('GameNightFixture');
+    });
+
     it('requires explicit known-new initialization and refuses missing or overwritten initialized state', async () => {
         const f = await fixture({ initialize: false });
         await expect(f.read()).rejects.toThrow('lobby-effects-unavailable');
@@ -248,7 +287,7 @@ describe('strict restricted-safety session records', () => {
             broken[kind] = [{ key: [from.id, to.id].sort().join('|'), from: from.dev, fromId: from.id, toId: to.id, ...(kind === 'pm' ? { state: 'open' } : { at: NOW, hadFirst: false }) }];
             const before = hashRows(f.driver); await expect(f.write([['sessions', broken]])).rejects.toThrow(); expect(hashRows(f.driver)).toBe(before);
         }
-        for (const change of [{ safetyOnly: false }, { nick: 'PublicAgain' }, { channels: ['#stalemate'] }, { cams: ['#art-room'] }, { pmOff: false }, { unknownAuthority: true }]) {
+        for (const change of [{ safetyOnly: false }, { nick: 'PublicAgain' }, { channels: ['#stalemate'] }, { cams: ['#bobross-room'] }, { pmOff: false }, { unknownAuthority: true }]) {
             const broken = structuredClone(saved); Object.assign(broken.connections[0], change); const before = hashRows(f.driver);
             await expect(f.write([['sessions', broken]])).rejects.toThrow(); expect(hashRows(f.driver)).toBe(before);
         }

@@ -30,8 +30,8 @@ const roomUrl = (extra = '') => `/r/${SLUG}/?preview=${KEY}&relay=${encodeURICom
 async function hostAndGuest(browser) {
     const host = await openBrowser(browser);
     await host.goto(roomUrl());
-    await expect(host.locator('.lobby-link')).toHaveAttribute('href', 'lobby/');
     await host.fill('[data-name]', 'Jeff');
+    await host.check('[data-room-age13]');
     await host.click('[data-enter]');
     await expect(host.locator('[data-room]')).toBeVisible();
     const invite = host.url();
@@ -39,8 +39,8 @@ async function hostAndGuest(browser) {
     const guest = await openBrowser(browser);
     await guest.goto(invite);
     await expect(guest.locator('[data-gate-title]')).toHaveText('You’re invited');
-    await expect(guest.locator('.lobby-link')).toHaveAttribute('href', 'lobby/');
     await guest.fill('[data-name]', 'Karen');
+    await guest.check('[data-room-age13]');
     await guest.click('[data-enter]');
     await expect(guest.locator('[data-peers]')).toContainText('2 here');
     await expect(host.locator('[data-peers]')).toContainText('Karen');
@@ -77,10 +77,30 @@ test('without the preview key the room stays shut and never dials the relay', as
     expect(sockets).toEqual([]);
 });
 
+test('the private room requires age confirmation before dialing the relay', async ({ browser }) => {
+    const page = await openBrowser(browser);
+    const sockets = [];
+    page.on('websocket', ws => sockets.push(ws.url()));
+    await page.goto(roomUrl());
+    await page.fill('[data-name]', 'PrivateVisitor');
+    const age = page.getByRole('checkbox', { name: 'I’m 13 or older' });
+    await expect(age).not.toBeChecked();
+    await page.click('[data-enter]');
+    await expect(page.locator('[data-gate-status]')).toHaveText('Confirm you’re 13 or older to join.');
+    await expect(age).toBeFocused();
+    expect(sockets).toEqual([]);
+    await age.check();
+    await page.click('[data-enter]');
+    await expect(page.locator('[data-room]')).toBeVisible();
+    expect(sockets).toHaveLength(1);
+    expect(new URL(sockets[0]).searchParams.has('age13')).toBe(false);
+});
+
 test('copied invite link joins without the preview query param', async ({ browser }) => {
     const host = await openBrowser(browser);
     await host.goto(roomUrl());
     await host.fill('[data-name]', 'Jeff');
+    await host.check('[data-room-age13]');
     await host.click('[data-enter]');
     const invite = await host.evaluate(() => {
         const link = new URL(window.location.href);
@@ -93,6 +113,7 @@ test('copied invite link joins without the preview query param', async ({ browse
     await guest.goto(invite);
     await expect(guest.locator('[data-gate-title]')).toHaveText('You’re invited');
     await guest.fill('[data-name]', 'Karen');
+    await guest.check('[data-room-age13]');
     await guest.click('[data-enter]');
     await expect(guest.locator('[data-peers]')).toContainText('2 here');
     await expect(host.locator('[data-peers]')).toContainText('Karen');
@@ -102,6 +123,7 @@ test('a wrong preview key is refused by the relay', async ({ browser }) => {
     const page = await openBrowser(browser);
     await page.goto(`/r/${SLUG}/?preview=wrong-key-wrong-key&relay=${encodeURIComponent(hangoutRelayWsBase(testOrigin))}`);
     await page.fill('[data-name]', 'Nope');
+    await page.check('[data-room-age13]');
     await page.click('[data-enter]');
     await expect(page.locator('[data-gate-status]')).toContainText('Couldn’t get in');
 });
@@ -158,6 +180,7 @@ test('late joiner who receives snapshot from a guest still gets lastHostSeq and 
     const late = await openBrowser(browser);
     await late.goto(invite);
     await late.fill('[data-name]', 'Pat');
+    await late.check('[data-room-age13]');
     await late.click('[data-enter]');
     await expect.poll(() => late.evaluate(() => window.__hangout.state.strokes.length)).toBeGreaterThan(0);
 
@@ -261,6 +284,7 @@ test('multi-chunk host snapshot (>100 strokes) with lastHostSeqSigned replaces a
     const late = await openBrowser(browser);
     await late.goto(invite);
     await late.fill('[data-name]', 'Pat');
+    await late.check('[data-room-age13]');
     await late.click('[data-enter]');
     await expect.poll(() => late.evaluate(() => window.__hangout.snapshotDone)).toBe(true);
     expect(await host.evaluate(() => window.__hangout.state.strokes.length)).toBeGreaterThanOrEqual(strokeCount);
@@ -309,6 +333,7 @@ test('snapshot with a non-video host signature still renders strokes without imp
     const late = await openBrowser(browser);
     await late.goto(invite);
     await late.fill('[data-name]', 'Pat');
+    await late.check('[data-room-age13]');
     await late.click('[data-enter]');
 
     const lateId = await late.evaluate(() => window.__hangout.myId);
@@ -380,6 +405,7 @@ test('late joiner receives lastHostSeq and ignores replayed clear messages', asy
     const late = await openBrowser(browser);
     await late.goto(invite);
     await late.fill('[data-name]', 'Latecomer');
+    await late.check('[data-room-age13]');
     await late.click('[data-enter]');
     await expect.poll(() => late.evaluate(() => window.__hangout.state.strokes.length)).toBeGreaterThan(0);
 
@@ -399,6 +425,7 @@ test('guest snapshot cannot poison lastHostSeq and block host clears', async ({ 
     const late = await openBrowser(browser);
     await late.goto(invite);
     await late.fill('[data-name]', 'Pat');
+    await late.check('[data-room-age13]');
     await late.click('[data-enter]');
     await expect.poll(() => late.evaluate(() => window.__hangout.state.strokes.length)).toBeGreaterThan(0);
 
@@ -468,6 +495,7 @@ test('guest snapshot without host seq proof still completes and blocks a later w
     const late = await openBrowser(browser);
     await late.goto(invite);
     await late.fill('[data-name]', 'Pat');
+    await late.check('[data-room-age13]');
     await late.click('[data-enter]');
     await expect.poll(() => late.evaluate(() => window.__hangout.snapshotDone)).toBe(true);
     await expect.poll(() => late.evaluate(() => window.__hangout.state.strokes.length)).toBeGreaterThan(0);
@@ -506,6 +534,7 @@ test('guest snapshot cannot tamper with video timestamp to skew late joiner play
     const late = await openBrowser(browser);
     await late.goto(invite);
     await late.fill('[data-name]', 'Pat');
+    await late.check('[data-room-age13]');
     await late.click('[data-enter]');
     const lateId = await late.evaluate(() => window.__hangout.myId);
     await late.evaluate(() => {
@@ -555,6 +584,7 @@ test('snapshot with a forged video host signature does not change playback state
     const late = await openBrowser(browser);
     await late.goto(invite);
     await late.fill('[data-name]', 'Pat');
+    await late.check('[data-room-age13]');
     await late.click('[data-enter]');
     const lateId = await late.evaluate(() => window.__hangout.myId);
     await late.evaluate(() => {
@@ -600,6 +630,7 @@ test('guest snapshot with an unsigned moderation mod cannot change lock state', 
     const late = await openBrowser(browser);
     await late.goto(invite);
     await late.fill('[data-name]', 'Pat');
+    await late.check('[data-room-age13]');
     await late.click('[data-enter]');
     const lateId = await late.evaluate(() => window.__hangout.myId);
     await late.evaluate(() => {
@@ -650,6 +681,7 @@ test('room page loads under its CSP without violations', async ({ browser }) => 
     });
     await page.goto(roomUrl());
     await page.fill('[data-name]', 'Csp');
+    await page.check('[data-room-age13]');
     await page.click('[data-enter]');
     await expect(page.locator('[data-room]')).toBeVisible();
     expect(await page.evaluate(() => window.__cspViolations || [])).toEqual([]);
@@ -735,6 +767,7 @@ test('host-driven YouTube stays in sync: load, play, pause, seek, late joiner', 
     const late = await openBrowser(browser);
     await late.goto(invite);
     await late.fill('[data-name]', 'Latecomer');
+    await late.check('[data-room-age13]');
     await late.click('[data-enter]');
     const lYt = late.locator('[data-fake-yt]');
     await expect(lYt).toHaveAttribute('data-video-id', 'oh5p5f5_-7A');
@@ -882,6 +915,7 @@ test('TURN servers are fetched before peer connections are opened', async ({ bro
     });
     await host.goto(roomUrl('&turn=/room-turn'));
     await host.fill('[data-name]', 'Jeff');
+    await host.check('[data-room-age13]');
     await host.click('[data-enter]');
     await expect(host.locator('[data-room]')).toBeVisible();
 
@@ -899,6 +933,7 @@ test('TURN servers are fetched before peer connections are opened', async ({ bro
     const guest = await openBrowser(browser);
     await guest.goto(host.url());
     await guest.fill('[data-name]', 'Karen');
+    await guest.check('[data-room-age13]');
     await guest.click('[data-enter]');
     await guest.click('[data-cam]');
     await guest.click('[data-ask-yes]');
@@ -1052,8 +1087,29 @@ test('the name box starts blank, needs a name, offers a dice name, and is rememb
     await expect(page.locator('[data-dice]')).toHaveText('🎲 Roll again');
     await expect(page.locator('[data-name]')).toHaveValue(/^[A-Z][A-Za-z0-9-]{2,19}$/);
     await page.fill('[data-name]', 'Remembered');
+    await page.check('[data-room-age13]');
     await page.click('[data-enter]');
     await expect(page.locator('[data-room]')).toBeVisible();
     await page.goto(roomUrl());
     await expect(page.locator('[data-name]')).toHaveValue('Remembered');
+});
+
+test('private room page exit releases camera and mic and history return keeps them off', async ({ browser }) => {
+    const { host } = await hostAndGuest(browser);
+    for (const kind of ['cam', 'mic']) {
+        await host.locator(`[data-${kind}]`).click();
+        await host.locator('[data-ask-yes]').click();
+        await expect.poll(() => host.evaluate(name => __hangout.av[name], kind)).toBe(true);
+    }
+    const afterExit = await host.evaluate(() => {
+        const tracks = __hangout.av.stream.getTracks();
+        window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+        return { tracks: tracks.map(track => track.readyState), stream: __hangout.av.stream === null };
+    });
+    expect(afterExit).toEqual({ tracks: ['ended', 'ended'], stream: true });
+    await host.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await expect(host.locator('[data-room]')).toBeVisible();
+    await expect(host.locator('[data-cam]')).toHaveAttribute('aria-pressed', 'false');
+    await expect(host.locator('[data-mic]')).toHaveAttribute('aria-pressed', 'false');
+    expect(await host.evaluate(() => __hangout.av.stream === null)).toBe(true);
 });

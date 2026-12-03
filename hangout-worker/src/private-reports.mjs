@@ -1,5 +1,7 @@
 // Consent-only private-room allegations. This module does not authenticate
 // membership, verify a quote, inspect ordinary chat, call AI or impose sanctions.
+import { containsReportCredential } from './filter.mjs';
+
 export const LIMITS = Object.freeze({ controlBytes: 4096, excerptChars: 400, reasonChars: 400, nameChars: 24,
     entries: 100, receipts: 200, ttlMs: 86400000, perMinute: 5, perSidDay: 20, globalDay: 100, stateBytes: 512 * 1024 });
 const enc = new TextEncoder();
@@ -25,19 +27,6 @@ const provenanceKeys = ['reporterRef', 'roomRef', 'reporterConnection', 'targetC
 const receiptKeys = ['id', 'at', 'reporterRef', 'request', 'digest', 'status'];
 const recordKeys = ['id', 'at', 'kind', 'claimedName', 'excerpt', 'reason', 'roomRef',
     'reporterConnection', 'targetConnection', 'targetSessionRef', 'targetMembership'];
-function unsafeContent(value) {
-    let decoded = value;
-    for (let pass = 0; pass < 3; pass += 1) {
-        if (/\bwebjam:\/\/|\bwebjam-signal\s*:|(?:\/#|#)invite\s*=|[?#&]preview\s*=|#r=[A-Za-z0-9_-]{24}(?:[&\s]|$)|authorization\s*:\s*bearer\s+\S+/i.test(decoded)) return true;
-        try {
-            const next = decodeURIComponent(decoded);
-            if (next === decoded) break;
-            decoded = next;
-        } catch { break; }
-    }
-    return false;
-}
-
 export async function privateReportRef(kind, value, key) {
     if (!['reporter', 'room', 'target'].includes(kind) || typeof value !== 'string'
         || !/^[A-Za-z0-9_-]{1,128}$/.test(value) || typeof key !== 'string' || key.length < 32 || key.length > 4096) {
@@ -62,7 +51,7 @@ export function validatePrivateReportControl(raw) {
             target: raw.target, claimedName: raw.claimedName.trim(), excerpt: newlines(raw.excerpt),
             reason: newlines(raw.reason).trim(), consent: true };
         if (report.kind === 'message' ? !report.excerpt.trim() : !report.reason) return failure('invalid-report', 400);
-        if ([report.claimedName, report.excerpt, report.reason].some(unsafeContent)) return failure('unsafe-content', 400);
+        if ([report.claimedName, report.excerpt, report.reason].some(containsReportCredential)) return failure('unsafe-content', 400);
         return { ok: true, report };
     } catch { return failure('invalid-report', 400); }
 }

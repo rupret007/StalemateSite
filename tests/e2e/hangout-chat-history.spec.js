@@ -93,6 +93,7 @@ async function visitor(browser, baseURL) {
 async function join(page, url, name) {
     await page.goto(url);
     await page.fill('[data-name]', name);
+    await page.check('[data-room-age13]');
     await page.click('[data-enter]');
     await expect(page.locator('[data-room]')).toBeVisible();
     await expect.poll(() => page.evaluate(() => window.__hangout.connected)).toBe(true);
@@ -170,6 +171,7 @@ test('late invitees and refreshed connections receive activity state but no earl
     const oldId = await late.evaluate(() => window.__hangout.myId);
     await late.reload();
     await late.fill('[data-name]', 'HistoryLate');
+    await late.check('[data-room-age13]');
     await late.click('[data-enter]');
     await completedSnapshot(late, host);
     expect(await late.evaluate(() => window.__hangout.myId)).not.toBe(oldId);

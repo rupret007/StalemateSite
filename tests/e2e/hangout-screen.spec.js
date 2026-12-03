@@ -14,6 +14,7 @@ async function join(page) {
     await page.route(/youtube\.com|ytimg|googlevideo/, (route) => route.abort());
     await page.goto(`/r/45662413410ed051/?preview=${KEY}&relay=${encodeURIComponent(hangoutRelayWsBase(testOrigin))}`);
     await page.fill('[data-name]', 'Artist');
+    await page.check('[data-room-age13]');
     await page.click('[data-enter]');
     await expect(page.locator('[data-room]')).toBeVisible();
     await page.evaluate(() => {

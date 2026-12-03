@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import worker from '../src/index.mjs';
 import { createLobby, BOT } from '../src/lobby-core.mjs';
 
@@ -68,13 +69,13 @@ describe('approved deployment decisions', () => {
         lobby.connect({ id: 'fan', dev: 'test-device', iph: 'test-ip' });
         const send = (body) => lobby.message('fan', JSON.stringify(body));
         await send({ t: 'hello', nick: 'TestFan', age13: true });
-        await send({ t: 'cmd', name: 'join', args: ['#art-cams'], ch: '#stalemate' });
+        await send({ t: 'cmd', name: 'join', args: ['#bobross-cams'], ch: '#stalemate' });
         const cameras = lobby._debug.conns.get('fan').cams;
         expect(cameras.size).toBe(0);
-        await send({ t: 'cam', ch: '#art-cams', on: true });
+        await send({ t: 'cam', ch: '#bobross-cams', on: true });
         expect(cameras.size).toBe(0);
-        await send({ t: 'cam', ch: '#art-cams', on: true, adult18: true });
-        expect(cameras.has('#art-cams')).toBe(true);
+        await send({ t: 'cam', ch: '#bobross-cams', on: true, adult18: true });
+        expect(cameras.has('#bobross-cams')).toBe(true);
     });
     it('ships empty public Access/account placeholders, an open lobby and disabled TURN', () => {
         const config = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
@@ -85,7 +86,7 @@ describe('approved deployment decisions', () => {
     });
     it('vault dry-run works without a vault and emits item/binding names only', () => {
         const script = new URL('../../scripts/hangout-secrets-from-vault.sh', import.meta.url);
-        const output = execFileSync('bash', [script.pathname, '--dry-run'], { env: { PATH: process.env.PATH, HOME: '/nonexistent-vault' }, encoding: 'utf8' });
+        const output = execFileSync('bash', [fileURLToPath(script), '--dry-run'], { env: { PATH: process.env.PATH, HOME: '/nonexistent-vault' }, encoding: 'utf8' });
         expect(output.trim().split('\n')).toEqual([
             'Hangout HMAC Key -> HANGOUT_HMAC_KEY',
             'Hangout Turnstile Secret -> HANGOUT_TURNSTILE_SECRET',

@@ -5,57 +5,57 @@ import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 
 const require = createRequire(import.meta.url);
-const { ACTIVITY, QUIET_PROMPT, describeRooms, summarizeLobby, isMention, describeVisit, visitView, calendarReminder, icsText } = require('../../r/45662413410ed051/lobby/discovery-core.js');
-const room = (name, overrides = {}) => ({ name, kind: 'art', title: 'Drawing room', count: 1, max: 8, locked: false, key: false, cams: true, ...overrides });
+const { ACTIVITY, describeRooms, summarizeLobby, isMention, describeVisit, visitView, calendarReminder, icsText } = require('../../r/45662413410ed051/lobby/discovery-core.js');
+const room = (name, overrides = {}) => ({ name, kind: 'bobross', title: 'Drawing room', count: 1, max: 8, locked: false, key: false, cams: true, ...overrides });
 const visitor = (nick, overrides = {}) => ({ nick, away: false, band: false, ...overrides });
 
 describe('room discovery', () => {
     it('puts joined rooms first, then occupied public rooms, empty rooms, and restrictions, with names breaking ties', () => {
         const result = describeRooms([
-            room('#art-zebra'),
-            room('#art-full', { count: 8 }),
-            room('#art-empty', { count: 0 }),
-            room('#art-key', { key: true }),
-            room('#art-mine', { count: 8, locked: true, key: true }),
-            room('#art-alpha'),
-            room('#art-locked', { locked: true })
-        ], ['#ART-MINE']);
-        expect(result.map((r) => r.name)).toEqual(['#art-mine', '#art-alpha', '#art-zebra', '#art-empty', '#art-full', '#art-key', '#art-locked']);
+            room('#bobross-zebra'),
+            room('#bobross-full', { count: 8 }),
+            room('#bobross-empty', { count: 0 }),
+            room('#bobross-key', { key: true }),
+            room('#bobross-mine', { count: 8, locked: true, key: true }),
+            room('#bobross-alpha'),
+            room('#bobross-locked', { locked: true })
+        ], ['#BOBROSS-MINE']);
+        expect(result.map((r) => r.name)).toEqual(['#bobross-mine', '#bobross-alpha', '#bobross-zebra', '#bobross-empty', '#bobross-full', '#bobross-key', '#bobross-locked']);
         expect(result[0]).toMatchObject({ state: 'joined', canJoin: true, actionLabel: 'Return to room' });
         expect(result[3]).toMatchObject({ state: 'empty', statusLabel: 'No one here yet' });
     });
 
     it('honors capacity without hiding a joined room or understating over-capacity counts', () => {
-        expect(describeRooms([room('#art-full', { count: 9, max: 8 })])[0]).toMatchObject({ count: 9, max: 8, state: 'full', canJoin: false });
-        expect(describeRooms([room('#art-full', { count: 9, max: 8 })], new Set(['#art-full']))[0]).toMatchObject({ state: 'joined', canJoin: true });
-        expect(describeRooms([room('#art-small', { count: 1, max: 2 })])[0]).toMatchObject({ state: 'open', canJoin: true });
+        expect(describeRooms([room('#bobross-full', { count: 9, max: 8 })])[0]).toMatchObject({ count: 9, max: 8, state: 'full', canJoin: false });
+        expect(describeRooms([room('#bobross-full', { count: 9, max: 8 })], new Set(['#bobross-full']))[0]).toMatchObject({ state: 'joined', canJoin: true });
+        expect(describeRooms([room('#bobross-small', { count: 1, max: 2 })])[0]).toMatchObject({ state: 'open', canJoin: true });
     });
 
     it('keeps invite and key restrictions explicit without pretending to know private invitation membership', () => {
-        const [invite] = describeRooms([room('#art-invite', { locked: true, invited: true, secret: 'do not publish' })]);
+        const [invite] = describeRooms([room('#bobross-invite', { locked: true, invited: true, secret: 'do not publish' })]);
         expect(invite).toMatchObject({ state: 'invite', statusLabel: 'Invite only', actionLabel: 'Need host invite', canJoin: true });
         expect(invite).not.toHaveProperty('invited');
         expect(invite).not.toHaveProperty('secret');
-        expect(describeRooms([room('#art-key', { key: true })])[0]).toMatchObject({ state: 'key', statusLabel: 'Key required', actionLabel: 'Enter room key' });
+        expect(describeRooms([room('#bobross-key', { key: true })])[0]).toMatchObject({ state: 'key', statusLabel: 'Key required', actionLabel: 'Enter room key' });
     });
 
     it('does not turn malformed directory records into imaginary empty or open rooms', () => {
         expect(describeRooms(null)).toEqual([]);
-        const malformed = [null, 12, {}, room('bad name'), room('#art-nan', { count: NaN }), room('#art-negative', { count: -1 }), room('#art-fraction', { count: 1.5 }), room('#art-string', { count: '1' }), room('#art-cap', { max: 0 }), room('#art-infinity', { max: Infinity }), room('#art-kind', { kind: '__proto__' }), room('#art-kind-object', { kind: { toString: null } }), room('#art-lock', { locked: 'false' }), room('#art-secret', { key: 'secret' })];
+        const malformed = [null, 12, {}, room('bad name'), room('#bobross-nan', { count: NaN }), room('#bobross-negative', { count: -1 }), room('#bobross-fraction', { count: 1.5 }), room('#bobross-string', { count: '1' }), room('#bobross-cap', { max: 0 }), room('#bobross-infinity', { max: Infinity }), room('#bobross-kind', { kind: '__proto__' }), room('#bobross-kind-object', { kind: { toString: null } }), room('#bobross-lock', { locked: 'false' }), room('#bobross-secret', { key: 'secret' })];
         expect(describeRooms(malformed)).toEqual([]);
-        expect(describeRooms([room('#art-one'), room('#ART-ONE')])).toHaveLength(1);
+        expect(describeRooms([room('#bobross-one'), room('#BOBROSS-ONE')])).toHaveLength(1);
     });
 
     it('copies public fields without changing the source or treating titles as markup', () => {
-        const source = Object.freeze(room('#art-copy', { title: '<img src=x onerror=alert(1)>', unrelated: { token: 'private' } }));
+        const source = Object.freeze(room('#bobross-copy', { title: '<img src=x onerror=alert(1)>', unrelated: { token: 'private' } }));
         const input = Object.freeze([source]);
         const [copy] = describeRooms(input, Object.freeze([]));
         expect(copy).not.toBe(source);
         expect(copy.title).toBe(source.title);
         expect(copy).not.toHaveProperty('unrelated');
         expect(source).not.toHaveProperty('state');
-        expect(ACTIVITY.art.label).toBe('Draw together');
-        expect(ACTIVITY.art.description).toMatch(/Camera optional/);
+        expect(ACTIVITY.bobross.label).toBe('Bob Ross paint-along');
+        expect(ACTIVITY.bobross.description).toMatch(/Camera optional/);
         expect(ACTIVITY.jam.description).toMatch(/needs a host/);
     });
 });
@@ -81,8 +81,7 @@ describe('honest lobby presence', () => {
         ]);
         const summary = summarizeLobby({ names, count: 99 }, 'MEHERE');
         expect(summary).toMatchObject({ others: 3, available: 1, band: 1 });
-        expect(summary.detail).toMatch(/1 not marked away/);
-        expect(summary.detail).toMatch(/Presence does not mean someone is reading or talking/);
+        expect(summary.detail).toBe('1 not marked away · 1 band member present.');
     });
 
     it('distinguishes an unavailable people list from an empty lobby', () => {
@@ -145,7 +144,6 @@ describe('quiet visits and confirmed gatherings', () => {
         const result = visit({ gathering: source, channel: { count: 40, names: [visitor('MeHere'), visitor('QuietHost', { band: true })] } });
         expect(result.gatheringStatus).toBe('confirmed');
         expect(result.quiet).toBe(false);
-        expect(result.quietPrompt).toBeNull();
         expect(result.creation).toBeNull();
         expect(result.gathering).toMatchObject({
             host: 'QuietHost', activity: 'write', timing: 'Upcoming', timeZone: 'UTC', timeZoneAssumed: false,
@@ -163,7 +161,6 @@ describe('quiet visits and confirmed gatherings', () => {
         expect(source).not.toHaveProperty('state');
         const view = visitView(result);
         expect(view).toMatchObject({
-            showGathering: true, showSave: true, showQuietPrompt: false, showCreation: false,
             gatheringHeading: 'Next confirmed gathering', gatheringHost: 'Host: QuietHost'
         });
         expect(view.gatheringWhen).toContain(result.gathering.localStart);
@@ -199,33 +196,32 @@ describe('quiet visits and confirmed gatherings', () => {
         expect(edge.gatheringStatus).toBe('confirmed');
     });
 
-    it('offers a quiet prompt and an approved past creation only when the room is actually quiet', () => {
-        const past = Object.freeze({ approved: true, title: 'Paper birds <ink>', detail: 'A shared drawing.', room: '#art-birds', url: 'https://example.invalid/secret' });
+    it('shows an approved past creation only when the room is actually quiet', () => {
+        const past = Object.freeze({ approved: true, title: 'Paper birds <ink>', detail: 'A shared drawing.', room: '#bobross-birds', url: 'https://example.invalid/secret' });
         const quiet = visit({ creation: past });
         expect(quiet.quiet).toBe(true);
         expect(quiet.headline).toMatch(/quiet/);
-        expect(quiet.welcomeTitle).toMatch(/First one here/);
         expect(quiet.detail).toMatch(/start a room/);
-        expect(quiet.detail).toMatch(/No confirmed gathering was supplied/);
+        expect(quiet.gatheringStatus).toBe('none');
+        expect(quiet.gathering).toBeNull();
         expect(quiet.detail).not.toMatch(/active|talking now|band is here/);
-        expect(quiet.quietPrompt).toEqual(QUIET_PROMPT);
-        expect(quiet.creation).toEqual({ title: 'Paper birds <ink>', detail: 'A shared drawing.', room: '#art-birds' });
+        expect(quiet.creation).toEqual({ title: 'Paper birds <ink>', detail: 'A shared drawing.', room: '#bobross-birds' });
         expect(quiet.creation).not.toHaveProperty('url');
         const view = visitView(quiet);
-        expect(view.showQuietPrompt).toBe(true);
-        expect(view.quietPromptDraft).toBe(QUIET_PROMPT.draft);
         expect(view.creationTitle).toBe('Paper birds <ink>');
-        expect(view.creationDetail).toBe('A shared drawing. It was made in #art-birds.');
-        expect(view.gatheringActivity).toMatch(/does not invent a time/);
-        expect(view.gatheringActivity).toMatch(/does not require a band member/);
+        expect(view.creationDetail).toBe('A shared drawing. It was made in #bobross-birds.');
+        expect(view.gatheringActivity).toMatch(/Nothing scheduled yet/);
+        expect(view.gatheringActivity).toMatch(/Anyone can host/);
+        expect(view.gatheringActivity).toMatch(/no band member needs to be here/);
+        expect(view.gatheringWhen).toBe('');
+        expect(view.showSave).toBe(false);
         expect(visit({ creation: { approved: false, title: 'Nope', detail: 'Hidden.' } }).creation).toBeNull();
         expect(visit({ creation: { approved: true, title: 'Bad\nline', detail: 'Hidden.' } }).creation).toBeNull();
         expect(visit({ creation: { approved: true, title: 'Named', detail: 'Hidden.', room: 'art' } }).creation).toBeNull();
-        expect(visitView(visit({ creation: null })).creationMissing).toMatch(/No approved past creation was supplied/);
+        expect(visitView(visit({ creation: null })).creationMissing).toBe('No past creations shared yet.');
         const busy = visit({ channel: { names: [visitor('MeHere'), visitor('Alpha')] }, creation: past, gathering: confirmed() });
         expect(busy.quiet).toBe(false);
         expect(busy.creation).toBeNull();
-        expect(busy.quietPrompt).toBeNull();
         expect(busy.gathering.host).toBe('QuietHost');
         expect(visitView(busy).showCreation).toBe(false);
     });
@@ -240,7 +236,6 @@ describe('quiet visits and confirmed gatherings', () => {
             expect(result.gatheringStatus, connection).toBe('unavailable');
             expect(result.gathering, connection).toBeNull();
             expect(result.creation, connection).toBeNull();
-            expect(result.quietPrompt, connection).toBeNull();
             expect(result.detail, connection).not.toMatch(/No confirmed gathering was supplied/);
             expect(visitView(result).showGathering, connection).toBe(false);
         }
@@ -248,7 +243,6 @@ describe('quiet visits and confirmed gatherings', () => {
         expect(describeVisit({ connection: 'reconnecting' }).detail).toMatch(/not proof the room is empty/);
         expect(describeVisit({ connection: 'connecting' }).detail).toMatch(/has not answered/);
         expect(describeVisit({ connection: 'ended' }).headline).toMatch(/session has ended/);
-        expect(describeVisit({ connection: 'connected', now: NOW, timeZone: 'UTC' }).welcomeTitle).toBe('Waiting for the lobby');
         expect(describeVisit({ connection: 'connected', channel: { names: [visitor('MeHere')] }, me: 'MeHere', gathering: confirmed(), timeZone: 'UTC' }).gatheringStatus).toBe('unavailable');
     });
 

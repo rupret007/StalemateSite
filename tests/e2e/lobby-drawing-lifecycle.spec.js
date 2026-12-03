@@ -1,3 +1,4 @@
+const { mountLobbyCanvas } = require('../support/lobby-canvas-fixture.cjs');
 // Real local engine/WebSockets and browser mouse/keyboard events. The browser
 // clock holds the existing 80ms brush flush across navigation deterministically.
 const { randomUUID } = require('node:crypto');
@@ -10,18 +11,18 @@ test('a held brush gesture cannot follow keyboard navigation into another shared
     const contexts = [], errors = [];
     async function visitor(nick) {
         const context = await browser.newContext({ viewport: { width: 1280, height: 900 } }); contexts.push(context);
-        const page = await context.newPage(); page.on('pageerror', error => errors.push(error.message));
+        const page = await context.newPage(); await mountLobbyCanvas(page); page.on('pageerror', error => errors.push(error.message));
         await page.route(/youtube\.com|ytimg|googlevideo|goatcounter/, route => route.abort());
         await page.goto(url); await page.fill('[data-nick]', nick); await page.click('[data-enter]');
         await expect(page.locator('[data-connection]')).toHaveText('Connected'); return page;
     }
     try {
         const host = await visitor('FirstArtist'), painter = await visitor('SecondArtist');
-        await host.click('[data-start="art"]'); await expect(host.locator('[data-act-canvas]')).toBeVisible();
+        await host.click('[data-start="bobross"]'); await expect(host.locator('[data-act-canvas]')).toBeVisible();
         const first = await host.evaluate(() => __lobby.active);
         // Discovery deliberately joins an existing activity. Request a distinct
         // permitted room explicitly so this test exercises a real room change.
-        await painter.fill('[data-text]', '/join #art-second-lifecycle'); await painter.press('[data-text]', 'Enter');
+        await painter.fill('[data-text]', '/join #bobross-second-lifecycle'); await painter.press('[data-text]', 'Enter');
         await expect(painter.locator('[data-act-canvas]')).toBeVisible();
         const second = await painter.evaluate(() => __lobby.active); expect(second).not.toBe(first);
         await host.evaluate(channel => __lobby.cmd('join', [channel]), second);
@@ -58,7 +59,7 @@ async function activityVisitors(browser, baseURL) {
     const contexts = [], errors = [], received = new Map(), providerRequests = new Map();
     async function visitor(nick, { fakeVideo = false } = {}) {
         const context = await browser.newContext({ viewport: { width: 1280, height: 900 } }); contexts.push(context);
-        const page = await context.newPage(); received.set(page, []); providerRequests.set(page, []);
+        const page = await context.newPage(); await mountLobbyCanvas(page); received.set(page, []); providerRequests.set(page, []);
         await page.addInitScript(() => {
             window.__activityCaptureCalls = 0;
             const original = navigator.mediaDevices.getUserMedia;
@@ -78,7 +79,7 @@ async function activityVisitors(browser, baseURL) {
     async function join(page, name) {
         await page.fill('[data-text]', `/join ${name}`); await page.press('[data-text]', 'Enter');
         await expect(page.locator('[data-chat-context]')).toHaveText(name);
-        if (name.startsWith('#art-')) await expect(page.locator('[data-act-canvas]')).toBeVisible();
+        if (name.startsWith('#bobross-')) await expect(page.locator('[data-act-canvas]')).toBeVisible();
     }
     async function paint(page, channel, start, end) {
         const before = received.get(page).length;
@@ -116,7 +117,7 @@ test('a background art update keeps its own canvas without replacing the visible
     const { visitor, join, paint, state, received, errors } = fixture;
     try {
         const observer = await visitor('CanvasObserver'), painter = await visitor('BackgroundArtist');
-        const first = '#art-cache-first', second = '#art-cache-second';
+        const first = '#bobross-cache-first', second = '#bobross-cache-second';
         await join(observer, first); const firstId = await paint(observer, first, 0.1, 0.2);
         await join(painter, second); const secondId = await paint(painter, second, 0.6, 0.7);
         expect(secondId).not.toBe(firstId);
@@ -154,7 +155,7 @@ test('a background canvas clears and receives new paint while the lobby stays vi
     const { visitor, join, paint, state, received, errors } = fixture;
     try {
         const observer = await visitor('LobbyArtist'), painter = await visitor('ClearArtist');
-        const first = '#art-lobby-first', second = '#art-lobby-second';
+        const first = '#bobross-lobby-first', second = '#bobross-lobby-second';
         await join(observer, first); const firstId = await paint(observer, first, 0.1, 0.2);
         await join(painter, second); const oldId = await paint(painter, second, 0.6, 0.7);
         await join(observer, second);
@@ -199,7 +200,7 @@ test('a background playing video advances relay time while a private tab stays a
         const observer = await visitor('ClockObserver', { fakeVideo: true });
         const connectedAt = performance.now(); // After the actual server welcome/Connected UI witness.
         const host = await visitor('ClockHost', { fakeVideo: true });
-        const art = '#art-clock-view', watch = '#watch-clock-background';
+        const art = '#bobross-clock-view', watch = '#watch-clock-background';
         await join(observer, art); await join(host, watch); await join(observer, watch);
         // The normal local relay retains its existing 1500ms PM eligibility
         // policy. Measure elapsed real time; do not retry a refused request.

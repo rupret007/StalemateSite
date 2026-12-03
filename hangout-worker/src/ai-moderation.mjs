@@ -1,5 +1,7 @@
 // Server-only, review-only classifier. Never logs input, credentials or provider responses.
 // Only the text of an eligible new public line leaves the Worker; no user/room identifiers.
+import { personalInfo } from './filter.mjs';
+
 export const AI_MODERATION_MODEL = 'omni-moderation-latest';
 export const AI_CATEGORIES = Object.freeze([
     'harassment', 'harassment/threatening', 'hate', 'hate/threatening',
@@ -7,6 +9,10 @@ export const AI_CATEGORIES = Object.freeze([
     'self-harm/instructions', 'sexual', 'sexual/minors', 'violence', 'violence/graphic'
 ]);
 const ENDPOINT = 'https://api.openai.com/v1/moderations';
+// Leave links and handles intact for local moderation without exporting them.
+const EXTERNAL_REFERENCE = /(?:\b[a-z][a-z0-9+.-]*:\/\/|(?:^|\s)\/\/|\b(?:mailto|tel|magnet):|@[\p{L}\p{N}_]|\b[\p{L}\p{N}-]+\.[\p{L}]{2,}\b|\b(?:\d{1,3}\.){3}\d{1,3}\b)/iu;
+// A visitor can paste a signed invite or a room fragment without its hostname.
+const HANGOUT_SHARE_REFERENCE = /(?:[a-z0-9_-]{20,}\.[a-z0-9_-]{43}|(?:^|[\s(])\/(?:beta\/|r\/[a-f0-9]{16}\/)|#(?:room=(?:%23|#)|game=game-|grants=[a-f0-9]{64}))/i;
 const object = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const dayOf = (time) => new Date(time).toISOString().slice(0, 10);
 const positive = (v, fallback, max) => Number.isSafeInteger(Number(v)) && Number(v) > 0 ? Math.min(Number(v), max) : fallback;
@@ -83,6 +89,10 @@ export function createAiModerator({ enabled = false, apiKey = '', fetchImpl = gl
         if (!enabled) return { status: 'unavailable', reason: 'disabled' };
         if (!configured) return skip('not-configured');
         if (typeof text !== 'string' || !text.trim() || text.length > 300) return skip('invalid-input');
+        const normalized = text.normalize('NFKC');
+        if (EXTERNAL_REFERENCE.test(normalized) || HANGOUT_SHARE_REFERENCE.test(normalized) || personalInfo(normalized)) {
+            return skip('contains-reference');
+        }
         if (used >= limit) return skip('daily-limit');
         if (pending >= concurrency) return skip('busy');
         if (now() < retryAfter) return skip('backoff');

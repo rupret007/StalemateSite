@@ -6,6 +6,9 @@
     const BOB = window.BobRoss;
     const STUN = [{ urls: 'stun:stun.cloudflare.com:3478' }];
     const CAM = { width: { ideal: 480, max: 640 }, height: { ideal: 360, max: 480 }, frameRate: { ideal: 15, max: 20 } };
+    const YT = { ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3 };
+    const VIDEO_SYNC_MS = 2000, PLAY_START_MS = 10000, VIDEO_SELECTION_MS = 10000;
+    const HOST_BUFFER_POSITION_TOLERANCE = 0.5;
 
     function attach(deps) {
         const { app, send: rawSend, $, previewKey, turnUrl, isLocal, params } = deps;
@@ -16,31 +19,47 @@
             swatches: $('[data-act-swatches]'),
             clear: $('[data-act-clear]'),
             video: $('[data-act-video]'),
+            playerWrap: $('[data-act-player]'),
+            waiting: $('[data-act-waiting]'),
             yt: $('[data-act-yt]'),
             tap: $('[data-act-tap]'),
+            sound: $('[data-act-sound]'),
             videoStatus: $('[data-act-video-status]'),
+            watchLink: $('[data-act-watch-link]'),
+            source: $('[data-act-source]'),
             load: $('[data-act-load]'),
             url: $('[data-act-url]'),
+            submit: $('[data-act-submit]'),
+            lessonPicker: $('[data-paint-lessons]'),
             bobPicks: $('[data-bob-picks]'),
+            paintStart: $('[data-paint-start]'),
             tiles: $('[data-act-tiles]'), relayStatus: $('[data-act-relay-status]')
         };
         const state = {
-            ch: null, kind: null, clock: H.createClock(), room: H.emptyState(),
+            ch: null, kind: null, room: H.emptyState(),
+            // Keep elapsed playback stable when the device adjusts its wall clock.
+            clock: H.createClock(() => performance.timeOrigin + performance.now()),
             myId: null, names: new Map(), camOn: false, ice: null,
             pcs: new Map(), stream: null, peers: new Set()
         };
-        const player = { yt: null, kind: null, key: '', readyKey: '', failedKey: '', loading: null, applying: 0, autoplayBlocked: false, seenPlaying: false, playPending: false };
+        const player = { yt: null, kind: null, key: '', readyKey: '', failedKey: '', loading: null,
+            applying: 0, seekAt: -Infinity, seekPending: false, autoplayBlocked: false, seenPlaying: false,
+            playPending: null, lastPlaying: null, bufferedAt: null };
         const youtube = window.HangoutYouTube.create({
             getElement: () => ui.yt, setElement: (element) => { ui.yt = element; },
             onStateChange: onYtState, onAutoplayBlocked: onYtAutoplayBlocked,
-            onError: () => videoFailure(player.key)
+            onError: (error) => videoFailure(player.key, error)
         });
-        let videoPublishTimer;
+        let videoPublishTimer, videoSelectionTimer;
+        const pendingVideoSelections = [];
+        // Each joined room retains its local mute choice across tab switches.
+        const mutedVideoRooms = new WeakSet();
         let live = null;
         let pendingPts = [];
         let flushTimer = 0;
         let roomGeneration = 0, captureVersion = 0, turnClient = null, turnInit = null;
         let cameraFailureNotice = '';
+        let pendingCamera = null;
         // The server keeps one activity allowance (burst 24, refill 10/s).
         // Drawing and camera signaling share this smaller client allowance so
         // an ICE burst queues rather than silently consuming an SDP's budget.
@@ -184,9 +203,12 @@
 
         function teardown() {
             roomGeneration += 1; captureVersion += 1;
+            discardCapture(pendingCamera);
+            pendingCamera = null;
             clearTimeout(activity.timer); activity.timer = 0; activity.queue = []; activity.bytes = 0;
             cancelStroke();
             clearTimeout(videoPublishTimer);
+            clearVideoSelections();
             turnClient?.stop(); turnClient = null; turnInit = null; state.ice = null;
             ui.relayStatus.textContent = '';
             cameraFailureNotice = '';
@@ -201,33 +223,58 @@
             state.camOn = false;
             resetCameraPresentation();
             ui.stage.hidden = true;
-            ui.paint.hidden = true;
+            if (ui.paint) ui.paint.hidden = true;
             ui.video.hidden = true;
+            ui.url.value = '';
+            ui.url.setCustomValidity('');
             youtube.cancel(); player.yt = null;
             player.key = ''; player.readyKey = ''; player.failedKey = ''; player.loading = null; player.autoplayBlocked = false;
-            player.seenPlaying = false; player.playPending = false;
+            player.seenPlaying = false; player.playPending = null; player.lastPlaying = null; player.bufferedAt = null; player.seekAt = -Infinity; player.seekPending = false;
             ui.videoStatus.hidden = true; ui.videoStatus.textContent = '';
+            clearWatchLink();
             ui.tap.hidden = true;
+            ui.sound.hidden = true;
         }
 
         function onJoin(chan, act) {
             teardown();
-            if (!chan || !['art', 'bobross', 'watch'].includes(chan.kind)) return;
+            const jamCamera = chan?.kind === 'jam' && chan.jam?.cameras === true;
+            if (!chan || !jamCamera && !['bobross', 'watch'].includes(chan.kind)) return;
             state.ch = chan.name;
             state.kind = chan.kind;
+            if (jamCamera) {
+                syncNames(chan);
+                return;
+            }
             ui.stage.hidden = false;
-            const paint = chan.kind === 'art' || chan.kind === 'bobross';
-            const video = chan.kind === 'bobross' || chan.kind === 'watch';
-            ui.paint.hidden = !paint;
+            // An optional shared canvas uses Paint Along stroke state (tests may inject it).
+            const paintAlong = chan.kind === 'bobross';
+            if (paintAlong && !ui.paint) {
+                ui.paint = $('[data-act-paint]');
+                ui.canvas = $('[data-act-canvas]');
+                ui.swatches = $('[data-act-swatches]');
+                ui.clear = $('[data-act-clear]');
+            }
+            const paint = paintAlong && !!ui.canvas;
+            const video = !paint;
+            if (ui.paint) ui.paint.hidden = !paint;
             ui.video.hidden = !video;
-            ui.load.hidden = chan.kind !== 'watch';
-            ui.bobPicks.hidden = chan.kind !== 'bobross';
+            ui.waiting.textContent = paintAlong ? 'Waiting for the host to choose a lesson.' : 'Waiting for the host to choose a video.';
+            ui.waiting.hidden = !video;
+            ui.playerWrap.hidden = true;
+            ui.submit.textContent = paintAlong ? 'Load' : 'Play video';
+            ui.source.hidden = !video;
+            ui.source.open = !paintAlong;
+            ui.source.querySelector('summary').hidden = !paintAlong;
+            ui.lessonPicker.hidden = !paintAlong;
+            ui.lessonPicker.open = false;
+            ui.paintStart.hidden = chan.kind !== 'bobross';
             if (paint) setupCanvas();
             if (video) setupVideoUi();
             if (act) ingestSnap(act);
             syncNames(chan);
             if (video && chan.kind === 'bobross' && isOp() && !state.room.video) {
-                const ep = BOB.EPISODES[2];
+                const ep = BOB.DEFAULT_LESSON;
                 hostVideo({ kind: 'yt', id: ep.id }, true, 0);
             }
         }
@@ -250,15 +297,33 @@
             if (!state.ch || chan.name !== state.ch) return;
             syncNames(chan);
             const c = app.chans.get(state.ch);
+            if (!c?.modes?.C) cancelPendingCam();
             state.camOn = !!(c && c.myCam);
             refreshAv();
         }
 
         function onCam(ch, on) {
             if (ch !== state.ch) return;
+            const wasOn = state.camOn;
             state.camOn = on;
-            if (!on) stopCam();
-            else startCam();
+            if (!on) {
+                // The relay may confirm an off action after local cleanup.
+                // Do not retire the remaining receive-only peers a second time.
+                if (wasOn || pendingCamera || state.stream) stopCam();
+            }
+            else if (!pendingCamera) startCam();
+            else if (pendingCamera.waiting) {
+                const capture = pendingCamera;
+                capture.waiting = false;
+                clearTimeout(capture.timer);
+                if (capture.discarded) {
+                    // The request expired or was canceled before the relay accepted it.
+                    state.camOn = false;
+                    stopCam();
+                    if (typeof deps.onCameraFailure === 'function') deps.onCameraFailure(ch);
+                    else send({ t: 'cam', ch, on: false });
+                } else startCam(capture);
+            }
             refreshAv();
         }
 
@@ -280,20 +345,24 @@
                 redraw();
             }
             if (m.kind === 'video' && m.video) {
-                H.apply(state.room, { type: 'video', source: m.video.source, playing: m.video.playing, pos: m.video.pos }, { t: m.video.t });
-                syncToState(true);
+                const applied = H.apply(state.room, { type: 'video', source: m.video.source, playing: m.video.playing, pos: m.video.pos }, { t: m.video.t });
+                if (applied) {
+                    if (m.by === app.me && m.video.playing && m.video.pos === 0) confirmVideoSelection(m.video.source.id);
+                    syncToState(m.by !== app.me);
+                }
             }
             if (m.kind === 'rtc' && m.from) onRtc(m.from, m);
         }
 
         /* ---- canvas ---- */
-        const paintActive = () => !!state.ch && state.ch === app.active && ['art', 'bobross'].includes(state.kind);
+        const paintActive = () => !!state.ch && state.ch === app.active && state.kind === 'bobross' && !!ui.canvas;
         const currentStroke = () => live && paintActive() && live.channel === state.ch && live.generation === roomGeneration;
         function cancelStroke() {
             clearTimeout(flushTimer); flushTimer = 0; live = null; pendingPts = [];
         }
 
         function setupCanvas() {
+            if (!ui.canvas || !ui.swatches) return;
             if (!ui.swatches.dataset.ready) {
                 ui.swatches.dataset.ready = '1';
                 ui.swatches.dataset.color = H.COLORS[2];
@@ -373,7 +442,7 @@
         }
 
         function drawStroke(stroke, from = 0) {
-            if (!stroke || !stroke.pts.length) return;
+            if (!ui.canvas || !stroke || !stroke.pts.length) return;
             const ctx = ui.canvas.getContext('2d');
             const w = ui.canvas.width;
             const h = ui.canvas.height;
@@ -389,6 +458,7 @@
         }
 
         function redraw() {
+            if (!ui.canvas) return;
             const ctx = ui.canvas.getContext('2d');
             ctx.clearRect(0, 0, ui.canvas.width, ui.canvas.height);
             state.room.strokes.forEach((s) => drawStroke(s));
@@ -398,30 +468,82 @@
         function setupVideoUi() {
             if (ui.bobPicks.dataset.ready) return;
             ui.bobPicks.dataset.ready = '1';
-            BOB.EPISODES.slice(0, 6).forEach((ep) => {
+            BOB.STARTER_EPISODES.forEach((ep) => {
                 const b = document.createElement('button');
                 b.type = 'button';
-                b.className = 'btn btn--small';
+                b.className = 'btn btn--small btn--ghost';
+                b.dataset.lesson = ep.id;
+                b.setAttribute('aria-pressed', 'false');
                 b.textContent = `${BOB.label(ep)} · ${ep.title}`;
-                b.addEventListener('click', () => hostVideo({ kind: 'yt', id: ep.id }, true, 0));
+                b.addEventListener('click', () => chooseVideo(ep.id));
                 ui.bobPicks.append(b);
             });
             ui.load.addEventListener('submit', (e) => {
                 e.preventDefault();
                 const id = H.parseYouTubeId(ui.url.value);
-                if (!id) return;
-                ui.url.value = '';
-                hostVideo({ kind: 'yt', id }, true, 0);
+                if (!id) {
+                    ui.url.setCustomValidity('Enter a YouTube video link or video ID.');
+                    ui.url.reportValidity();
+                    return;
+                }
+                chooseVideo(id, ui.url.value);
             });
-            ui.tap.addEventListener('click', () => syncToState(true, true));
+            ui.url.addEventListener('input', () => ui.url.setCustomValidity(''));
+            ui.tap.addEventListener('click', () => {
+                if (player.autoplayBlocked && !explicitlyMutedVideo()) enableVideoSound();
+                void syncToState(true, true);
+            });
+            ui.sound.addEventListener('click', () => {
+                const channel = app.chans.get(state.ch);
+                if (!player.yt || !channel) return;
+                if (videoIsMuted()) {
+                    mutedVideoRooms.delete(channel);
+                    enableVideoSound();
+                } else {
+                    mutedVideoRooms.add(channel);
+                    player.yt.mute();
+                }
+                drawVideoSound();
+            });
         }
 
-        function videoFailure(key) {
+        function explicitlyMutedVideo() { return mutedVideoRooms.has(app.chans.get(state.ch)); }
+
+        function videoIsMuted() {
+            return player.yt?.isMuted?.() === true || player.yt?.getVolume?.() === 0;
+        }
+
+        function enableVideoSound() {
+            if (player.yt?.getVolume?.() === 0) player.yt.setVolume?.(70);
+            player.yt?.unMute?.();
+        }
+
+        function drawVideoSound() {
+            const yt = player.yt;
+            const hidden = player.autoplayBlocked || typeof yt?.mute !== 'function' || typeof yt?.unMute !== 'function';
+            if (ui.sound.hidden !== hidden) ui.sound.hidden = hidden;
+            if (hidden) return;
+            const action = videoIsMuted() ? 'Unmute video' : 'Mute video';
+            if (ui.sound.textContent !== action) ui.sound.textContent = action;
+        }
+
+        function clearWatchLink() {
+            ui.watchLink.hidden = true;
+            ui.watchLink.removeAttribute('href');
+        }
+
+        function videoFailure(key, error) {
             if (!state.ch || player.key !== key) return;
             player.yt = null; player.readyKey = ''; player.failedKey = key; player.autoplayBlocked = false;
-            player.seenPlaying = false; player.playPending = false;
-            ui.videoStatus.textContent = 'YouTube couldn’t load. Retry video when you’re ready.';
+            player.seenPlaying = false; player.playPending = null; player.lastPlaying = null; player.bufferedAt = null;
+            ui.sound.hidden = true;
+            ui.videoStatus.textContent = window.HangoutYouTube.failureMessage(error, { canChooseVideo: Boolean(isOp()) });
             ui.videoStatus.hidden = false;
+            const source = state.room.video?.source;
+            if (source?.kind === 'yt' && key === `yt:${source.id}`) {
+                ui.watchLink.href = new URL('/watch?v=' + encodeURIComponent(source.id), 'https://www.youtube.com');
+                ui.watchLink.hidden = false;
+            }
             ui.tap.textContent = 'Retry video'; ui.tap.hidden = false;
         }
 
@@ -434,10 +556,18 @@
                 if (player.readyKey === key) return true;
             }
             player.key = key;
+            ui.waiting.hidden = true;
+            ui.playerWrap.hidden = false;
+            if (state.kind === 'watch') ui.submit.textContent = 'Switch video';
+            clearWatchLink();
+            for (const lesson of ui.bobPicks.querySelectorAll('[data-lesson]')) {
+                lesson.setAttribute('aria-pressed', String(lesson.dataset.lesson === source.id));
+            }
             player.readyKey = ''; player.failedKey = '';
             player.autoplayBlocked = false;
-            player.seenPlaying = false; player.playPending = false;
-            ui.tap.hidden = true; ui.tap.textContent = 'Tap to play';
+            player.seenPlaying = false; player.playPending = null; player.lastPlaying = null; player.bufferedAt = null; player.seekAt = -Infinity; player.seekPending = false;
+            ui.tap.hidden = true; ui.tap.textContent = 'Play with sound';
+            ui.sound.hidden = true;
             ui.videoStatus.hidden = true; ui.videoStatus.textContent = '';
             player.kind = 'yt';
             player.yt = null;
@@ -447,11 +577,15 @@
                 try {
                     const instance = await youtube.select(source.id);
                     if (!instance || generation !== roomGeneration || !state.ch || player.key !== key) return false;
+                    // A host's new source replaces the iframe. Restore this visitor's
+                    // mute choice before the replacement receives any playback command.
+                    if (explicitlyMutedVideo()) instance.mute?.();
                     player.yt = instance; player.readyKey = key;
                     ui.videoStatus.hidden = true; ui.videoStatus.textContent = '';
+                    drawVideoSound();
                     return true;
-                } catch (_) {
-                    if (generation === roomGeneration) videoFailure(key);
+                } catch (error) {
+                    if (generation === roomGeneration) videoFailure(key, error);
                     return false;
                 }
             })();
@@ -461,74 +595,213 @@
         }
 
         function localTime() { return player.yt && player.yt.getCurrentTime ? player.yt.getCurrentTime() || 0 : 0; }
-        function localPlaying() { return player.yt && player.yt.getPlayerState ? player.yt.getPlayerState() === 1 : false; }
-        function hold(fn) { player.applying = Date.now() + 900; fn(); }
-        function seekTo(s) { hold(() => { if (player.yt) player.yt.seekTo(s, true); }); }
-        function playLocal() { hold(() => { if (player.yt) { player.playPending = true; player.yt.playVideo(); } }); }
-        function pauseLocal() { hold(() => { player.playPending = false; if (player.yt) player.yt.pauseVideo(); }); }
+        function localState() { return player.yt?.getPlayerState?.(); }
+        function rememberPlayingPosition(pos) {
+            player.lastPlaying = { pos, at: performance.now() };
+        }
+        function hold(fn) { player.applying = performance.now() + 900; fn(); }
+        function seekTo(s) { hold(() => player.yt.seekTo(s, true)); }
+        function playLocal() {
+            player.playPending = performance.now();
+            hold(() => player.yt.playVideo());
+        }
+        function pauseLocal() {
+            player.playPending = null;
+            hold(() => player.yt.pauseVideo());
+        }
 
         async function syncToState(force, retry = false) {
             const requested = state.room.video;
             if (!requested) return;
             const generation = roomGeneration;
-            if (!await ensureSource(requested.source, retry)) return;
+            const sourceKey = `${requested.source.kind}:${requested.source.id}`;
+            // Keep playVideo in the original click when the player is ready.
+            if (player.readyKey !== sourceKey && !await ensureSource(requested.source, retry)) return;
             const v = state.room.video;
-            if (generation !== roomGeneration || v !== requested || player.readyKey !== `${v.source.kind}:${v.source.id}`) return;
-            if (!v.playing) { player.autoplayBlocked = false; ui.tap.hidden = true; }
-            else if (player.autoplayBlocked && !force) return;
+            if (generation !== roomGeneration || v !== requested || player.readyKey !== sourceKey) return;
+            const phase = localState();
             const want = H.expectedPosition(v, state.clock.relayNow());
-            if (force || H.needsCorrection(localTime(), want)) seekTo(want);
-            if (v.playing && !localPlaying()) playLocal();
-            if (!v.playing && localPlaying()) pauseLocal();
+            const needsSeek = force || H.needsCorrection(localTime(), want);
+            if (!v.playing) {
+                player.autoplayBlocked = false;
+                player.seekPending = false;
+                ui.tap.hidden = true;
+                drawVideoSound();
+                const active = phase === YT.PLAYING || phase === YT.BUFFERING || player.playPending !== null;
+                if (active) pauseLocal();
+                if (needsSeek) {
+                    seekTo(want);
+                    if (!active && phase !== YT.PAUSED) pauseLocal();
+                }
+                return;
+            }
+            if (phase === YT.ENDED) {
+                // An advancing room clock does not restart a finished video.
+                // A host update back inside the video can still resume playback.
+                const duration = player.yt.getDuration?.();
+                if (Number.isFinite(duration) && duration > 0 && want >= duration) return;
+            }
+            if ((player.autoplayBlocked || phase === YT.BUFFERING) && !retry) return;
+            if (phase !== YT.PLAYING) {
+                // The first playing event can align to the current timeline.
+                // Seeking before then may restart buffering or be ignored.
+                if (player.playPending === null || retry) playLocal();
+                return;
+            }
+            const now = performance.now();
+            const settled = now - player.seekAt >= VIDEO_SYNC_MS;
+            if (settled) player.seekPending = false;
+            if (needsSeek && (force || settled)) {
+                player.seekAt = now;
+                player.seekPending = true;
+                seekTo(want);
+            }
+        }
+
+        function clearVideoSelections() {
+            clearTimeout(videoSelectionTimer);
+            pendingVideoSelections.length = 0;
+        }
+
+        function confirmVideoSelection(id) {
+            // Relay echoes are ordered. Match the earliest copy so a rapid
+            // A → B → A does not confirm the final A from the first echo.
+            const index = pendingVideoSelections.findIndex(choice => choice.id === id);
+            if (index < 0) return;
+            const choice = pendingVideoSelections[index];
+            pendingVideoSelections.splice(0, index + 1);
+            if (pendingVideoSelections.length) return;
+            clearTimeout(videoSelectionTimer);
+            if (choice.link !== undefined) {
+                if (ui.url.value === choice.link) ui.url.value = '';
+            } else if (ui.lessonPicker.open) {
+                if (ui.bobPicks.contains(document.activeElement)) ui.lessonPicker.querySelector('summary').focus({ preventScroll: true });
+                ui.lessonPicker.open = false;
+            }
+        }
+
+        function chooseVideo(id, link) {
+            if (!hostVideo({ kind: 'yt', id }, true, 0)) return;
+            pendingVideoSelections.push({ id, link });
+            clearTimeout(videoSelectionTimer);
+            // Recover normal controls when a choice was dropped without an echo.
+            videoSelectionTimer = setTimeout(clearVideoSelections, VIDEO_SELECTION_MS);
         }
 
         function hostVideo(source, playing, pos) {
-            if (!isOp()) return;
-            actSend({ kind: 'video', source, playing, pos }, () => {
-                H.apply(state.room, { type: 'video', source, playing, pos }, { t: state.clock.relayNow() });
-                syncToState(true, true);
+            if (!isOp()) return false;
+            // The relay echoes every accepted video update. Room playback
+            // timestamps must come from that echo: even a small positive
+            // clock estimate can make the real source change look stale.
+            clearTimeout(videoPublishTimer);
+            return actSend({ kind: 'video', source, playing, pos }, () => {
+                const shared = state.room.video?.source;
+                if (shared?.id === source.id && player.failedKey === `${source.kind}:${source.id}`) {
+                    syncToState(true, true);
+                }
             });
         }
 
         function onYtAutoplayBlocked() {
             const v = state.room.video;
-            if (!state.ch || !player.playPending || localPlaying() || !v?.playing || v.source.kind !== 'yt' || player.readyKey !== `${v.source.kind}:${v.source.id}`) return;
+            if (!state.ch || player.playPending === null || localState() === YT.PLAYING || !v?.playing || v.source.kind !== 'yt'
+                || player.readyKey !== `${v.source.kind}:${v.source.id}`) return;
             // Policy denial is local, not a request to pause everyone else.
+            player.playPending = null;
             player.autoplayBlocked = true;
+            ui.tap.textContent = explicitlyMutedVideo() ? 'Play muted' : 'Play with sound';
             ui.tap.hidden = false;
+            drawVideoSound();
+        }
+        function publishVideoPosition(v, fromEvent = false) {
+            // Until the relay echoes the choice, the old player can still
+            // report positions. Sending them would restore the previous video.
+            if (pendingVideoSelections.length) return;
+            const phase = localState();
+            if (phase !== YT.PLAYING && phase !== YT.PAUSED && phase !== YT.ENDED) return;
+            const playing = phase === YT.PLAYING, pos = localTime();
+            if (!playing && v.playing && player.playPending !== null) return;
+            if (playing && v.playing && player.seekPending && performance.now() - player.seekAt < VIDEO_SYNC_MS) return;
+            if (playing && v.playing) rememberPlayingPosition(pos);
+            if (playing === v.playing) {
+                const want = H.expectedPosition(v, state.clock.relayNow());
+                const echoed = performance.now() < player.applying && Math.abs(pos - want) < 2;
+                // Opposite host controls still count during our own sync window.
+                if (fromEvent ? echoed : !H.needsCorrection(pos, want)) return;
+            }
+            actSend({ kind: 'video', source: v.source, playing, pos });
         }
         function onYtState(ev) {
-            if (!state.ch || ev.target !== player.yt || ev.data !== player.yt?.getPlayerState()) return;
-            if (ev.data === 1) { player.seenPlaying = true; player.playPending = false; player.autoplayBlocked = false; ui.tap.hidden = true; }
-            if (!isOp() || player.autoplayBlocked || !state.room.video || (!player.seenPlaying && state.room.video.playing)
+            if (!state.ch || ev.target !== player.yt || ev.data !== localState()) return;
+            const video = state.room.video;
+            const host = isOp();
+            const firstPlay = ev.data === YT.PLAYING && !player.seenPlaying;
+            if (ev.data === YT.BUFFERING && player.bufferedAt === null && host && video?.playing
+                && player.lastPlaying && !player.seekPending) {
+                const pos = localTime();
+                const last = player.lastPlaying;
+                const projected = last.pos + (performance.now() - last.at) / 1000;
+                // A scrub can start buffering near the room position. Also
+                // check that the local player was advancing without a jump.
+                if (!H.needsCorrection(pos, projected, HOST_BUFFER_POSITION_TOLERANCE) &&
+                    !H.needsCorrection(pos, H.expectedPosition(video, state.clock.relayNow()))) player.bufferedAt = pos;
+            }
+            const bufferedAt = player.bufferedAt;
+            if (ev.data !== YT.BUFFERING) player.bufferedAt = null;
+            if (ev.data === YT.PLAYING) {
+                if (host && video?.playing) rememberPlayingPosition(localTime());
+                // A seek can buffer again. Let playback settle after it
+                // resumes before another automatic correction.
+                if (player.seekPending) {
+                    player.seekPending = false;
+                    player.seekAt = performance.now();
+                }
+                player.seenPlaying = true; player.playPending = null; player.autoplayBlocked = false; ui.tap.hidden = true;
+            }
+            drawVideoSound();
+            // A newly mounted host player can also be joining an in-progress
+            // lesson. Follow the room before publishing any provider position.
+            if (firstPlay && video?.playing) {
+                void syncToState(false);
+                return;
+            }
+            if (host && ev.data === YT.PLAYING && video?.playing && bufferedAt !== null
+                && !H.needsCorrection(localTime(), bufferedAt)
+                && H.needsCorrection(localTime(), H.expectedPosition(video, state.clock.relayNow()))) {
+                // Recover a stalled host locally. A genuine scrub changes the
+                // provider position and still controls the shared timeline.
+                clearTimeout(videoPublishTimer);
+                void syncToState(true);
+                return;
+            }
+            if (!host) {
+                if (ev.data === YT.PLAYING) void syncToState(false);
+                return;
+            }
+            if (player.autoplayBlocked || !state.room.video || (!player.seenPlaying && state.room.video.playing)
                 || player.readyKey !== `${state.room.video.source.kind}:${state.room.video.source.id}`) return;
-            if (ev.data !== 1 && ev.data !== 2) return;
+            if (ev.data !== YT.PLAYING && ev.data !== YT.PAUSED) return;
             clearTimeout(videoPublishTimer);
             const channel = state.ch, generation = roomGeneration, instance = player.yt, key = player.readyKey;
             videoPublishTimer = setTimeout(() => {
                 if (generation === roomGeneration && state.ch === channel && isOp() && !player.autoplayBlocked && state.room.video
                     && player.yt === instance && player.readyKey === key && key === `${state.room.video.source.kind}:${state.room.video.source.id}`) {
-                    const v = state.room.video, playing = localPlaying(), pos = localTime();
-                    // Suppress the echo of our own sync, not a subsequent
-                    // opposite host control within the same 900ms window.
-                    if (Date.now() < player.applying && playing === v.playing && Math.abs(pos - H.expectedPosition(v, state.clock.relayNow())) < 2) return;
-                    actSend({ kind: 'video', source: v.source, playing, pos });
+                    publishVideoPosition(state.room.video, true);
                 }
             }, 100);
         }
         setInterval(() => {
+            drawVideoSound(); // YouTube does not publish a local volume-change event.
+            if (player.playPending !== null && performance.now() - player.playPending >= PLAY_START_MS) onYtAutoplayBlocked();
             if (!isOp()) return syncToState(false);
             const v = state.room.video;
-            if (!v || !player.yt || (!player.seenPlaying && v.playing) || player.autoplayBlocked || player.readyKey !== `${v.source.kind}:${v.source.id}` || Date.now() < player.applying) return;
+            if (!v || !player.yt || (!player.seenPlaying && v.playing) || player.autoplayBlocked
+                || player.readyKey !== `${v.source.kind}:${v.source.id}` || performance.now() < player.applying) return;
             // YouTube does not reliably emit a state change when a paused
             // player is scrubbed. Publish the host's changed position instead
             // of correcting the host back to the previous shared position.
-            const pos = localTime(), playing = localPlaying();
-            if (playing !== v.playing || H.needsCorrection(pos, H.expectedPosition(v, state.clock.relayNow()))) {
-                actSend({ kind: 'video', source: v.source, playing, pos }, () =>
-                    H.apply(state.room, { type: 'video', source: v.source, playing, pos }, { t: state.clock.relayNow() }));
-            }
-        }, 2000);
+            publishVideoPosition(v);
+        }, VIDEO_SYNC_MS);
 
         /* ---- P2P video (cameras only) ---- */
         async function iceServers() {
@@ -562,47 +835,118 @@
             return ice;
         }
 
-        async function startCam() {
-            const generation = roomGeneration, version = ++captureVersion;
+        async function captureCamera() {
+            return navigator.mediaDevices.getUserMedia({ video: CAM, audio: false });
+        }
+
+        function discardCapture(capture) {
+            if (!capture || capture.discarded) return;
+            capture.discarded = true;
+            clearTimeout(capture.timer);
+            capture.stream?.getTracks().forEach(track => track.stop());
+            capture.stream = null;
+        }
+
+        function cancelPendingCam() {
+            if (pendingCamera?.waiting) discardCapture(pendingCamera);
+        }
+
+        function cameraInUse(ch) {
+            return ch === state.ch && (state.camOn || !!state.stream || !!pendingCamera && !pendingCamera.discarded);
+        }
+
+        function prepareCam(ch, waiting = true, streamRequest = null) {
+            // A caller receiving null still owns its stream. Never return an
+            // earlier request as if it accepted a newly requested stream.
+            if (ch !== state.ch || ch !== app.active || cameraInUse(ch)) return null;
+            const capture = { waiting, discarded: false, stream: null, timer: null };
+            pendingCamera = capture;
+            // Open the device inside the confirm click. Keep tracks local
+            // until the relay accepts the room's camera request.
+            capture.ready = (streamRequest || captureCamera()).then(stream => {
+                if (capture.discarded) {
+                    stream?.getTracks().forEach(track => track.stop());
+                    return null;
+                }
+                return capture.stream = stream;
+            }, () => null);
+            if (waiting) capture.timer = setTimeout(() => {
+                discardCapture(capture);
+                cameraFailureNotice = 'Camera request was not confirmed. Try again.';
+                activityNotice(cameraFailureNotice);
+            }, 8000);
+            return capture;
+        }
+
+        function cameraFailed(notice) {
+            state.camOn = false;
+            const channel = state.ch, c = app.chans.get(channel);
+            if (c) c.myCam = false;
+            stopCam();
             try {
-                await iceServers();
-                if (state.stream || !state.camOn || generation !== roomGeneration || version !== captureVersion) return;
+                if (typeof deps.onCameraFailure === 'function') deps.onCameraFailure(channel);
+                else send({ t: 'cam', ch: channel, on: false });
+            } catch { /* Capture is already off; no automatic retry. */ }
+            cameraFailureNotice = notice;
+            activityNotice(notice);
+        }
+
+        async function startCam(capture = null) {
+            const generation = roomGeneration, version = ++captureVersion;
+            const current = () => state.camOn && generation === roomGeneration && version === captureVersion && state.ch === app.active;
+            try {
+                // A server-initiated update can still arrive without a local
+                // request. Explicit starts and switches already opened capture.
+                if (!capture) await iceServers();
+                if (state.stream || !current()) return;
                 if (cameraFailureNotice && ui.relayStatus.textContent === cameraFailureNotice) activityNotice('');
                 cameraFailureNotice = '';
-                const got = await navigator.mediaDevices.getUserMedia({ video: CAM, audio: false });
-                if (!state.camOn || generation !== roomGeneration || version !== captureVersion) {
-                    got.getTracks().forEach((track) => track.stop()); return;
+                const got = capture ? await capture.ready : await captureCamera();
+                if (!current()) {
+                    if (!capture) got.getTracks().forEach(track => track.stop());
+                    return;
+                }
+                if (!got) throw new Error('Camera capture failed');
+                if (capture) {
+                    await iceServers();
+                    if (!current()) return;
                 }
                 state.stream = got;
+                const tracks = got.getVideoTracks();
+                if (!tracks.some(track => track.readyState === 'live')) throw new Error('Camera capture failed');
+                pendingCamera = null;
+                for (const track of tracks) track.addEventListener('ended', () => {
+                    if (current() && state.stream === got && tracks.every(video => video.readyState === 'ended')) {
+                        cameraFailed('Camera stopped. Check your camera connection or permissions, then turn it on again.');
+                    }
+                }, { once: true });
                 // Signaling can create a receive-only pair while the browser
                 // permission/capture promise is pending. Add our opted-in
                 // tracks to those current pairs too, without another capture.
                 for (const entry of state.pcs.values()) entry.attachLocalTracks();
-                for (const id of state.peers) if (!state.pcs.has(id)) openPc(id);
-                layoutTiles();
+                refreshAv();
             } catch {
                 // An old permission result must not turn off a newer camera or
                 // change another room. Current failure always retires capture
                 // locally, even when its off notification cannot be delivered.
-                if (!state.camOn || generation !== roomGeneration || version !== captureVersion || state.ch !== app.active) return;
-                state.camOn = false;
-                const channel = state.ch, c = app.chans.get(channel);
-                if (c) c.myCam = false;
-                stopCam();
-                try {
-                    if (typeof deps.onCameraFailure === 'function') deps.onCameraFailure(channel);
-                    else send({ t: 'cam', ch: channel, on: false });
-                } catch { /* Capture is already off; no automatic retry. */ }
-                cameraFailureNotice = 'Camera could not start. It is off in this tab. Check camera permissions or device availability, then choose the camera button to try again.';
-                activityNotice(cameraFailureNotice);
+                if (!current()) return;
+                cameraFailed('Camera could not start. It is off in this tab. Check camera permissions or device availability, then choose the camera button to try again.');
             }
         }
 
         function stopCam() {
             captureVersion += 1;
+            discardCapture(pendingCamera);
+            pendingCamera = null;
+            const hadCamera = !!state.stream;
             if (state.stream) state.stream.getTracks().forEach((t) => t.stop());
             state.stream = null;
-            for (const id of [...state.pcs.keys()]) closePc(id);
+            for (const [id, entry] of state.pcs) {
+                // A failed local permission request can overlap an incoming
+                // camera offer. Keep that receive-only negotiation intact.
+                if (!entry.current() || !state.peers.has(id) || (hadCamera && entry.pc.connectionState !== 'connected')) closePc(id);
+                else if (hadCamera) for (const sender of entry.pc.getSenders()) if (sender.track) entry.pc.removeTrack(sender);
+            }
             layoutTiles();
         }
 
@@ -611,8 +955,11 @@
             const ids = new Set((c && c.names || []).filter((n) => n.cam && n.id && mediaPeerAllowed(n.id)).map((n) => n.id));
             if (state.camOn && state.myId) ids.add(state.myId);
             state.peers = ids;
-            if (state.camOn && state.stream) ids.forEach((id) => { if (id !== state.myId && !state.pcs.has(id)) openPc(id); });
-            ids.forEach((id) => { if (id !== state.myId && !state.pcs.has(id) && state.stream) openPc(id); });
+            // A camera sender calls everyone in the active room. Viewers can
+            // receive video without opening their own camera.
+            if (state.camOn && state.stream) {
+                for (const id of state.names.keys()) openPc(id);
+            }
             // An existing receiver need not publish their own camera. Preserve
             // that current allowed pair while our opted-in capture is active.
             for (const [id, entry] of [...state.pcs]) if (!entry.current() || !ids.has(id) && !(state.camOn && state.stream)) closePc(id);
@@ -660,7 +1007,12 @@
             };
             state.pcs.set(id, entry);
             pc.onicecandidate = (e) => { if (entry.current() && e.candidate) entry.signal({ ice: e.candidate.toJSON() }); };
-            pc.ontrack = (e) => { if (!entry.current()) { e.track.stop(); return; } entry.stream.addTrack(e.track); layoutTiles(); };
+            pc.ontrack = (e) => {
+                if (!entry.current()) { e.track.stop(); return; }
+                entry.stream = e.streams?.[0] || entry.stream;
+                if (!entry.stream.getTracks().includes(e.track)) entry.stream.addTrack(e.track);
+                layoutTiles();
+            };
             entry.pumpOffer = async () => {
                 // Accepted remote offers own SRD through answer publication.
                 // A paced answer must get its raw send attempt before another
@@ -802,7 +1154,7 @@
             const wasFocused = ui.tiles.contains(document.activeElement);
             const view = layoutTiles.view;
             if (view) {
-                for (const row of view.rows.values()) { row.video.srcObject = null; row.figure.remove(); }
+                for (const row of view.rows.values()) removeCameraRow(row);
                 view.rows.clear(); view.scrollLeft = 0;
             }
             ui.tiles.replaceChildren(); ui.tiles.scrollLeft = 0; ui.tiles.tabIndex = -1;
@@ -816,6 +1168,29 @@
             const summary = $('[data-act-camera-summary]'); if (summary) { summary.hidden = true; summary.textContent = ''; }
             if (activity) activity.scrollTop = 0;
             if (wasFocused) retireCameraFocus(activity);
+        }
+
+        function removeCameraRow(row) {
+            clearTimeout(row.timer);
+            row.presentation?.reset();
+            row.video.srcObject = null;
+            row.figure.remove();
+        }
+
+        function playCamera(row, reattach = false) {
+            const stream = row.video.srcObject;
+            if (!stream || !row.figure.isConnected) return;
+            if (reattach && !row.video.videoWidth) {
+                row.video.srcObject = null;
+                row.video.srcObject = stream;
+            }
+            row.video.play()?.catch(() => {
+                if (row.video.srcObject === stream && row.video.paused) row.play.hidden = false;
+            });
+        }
+
+        function playCameras() {
+            for (const row of layoutTiles.view?.rows.values() || []) playCamera(row);
         }
 
         function layoutTiles() {
@@ -860,11 +1235,13 @@
             const cameras = [];
             if (state.stream && state.camOn) cameras.push({ key: 'self', stream: state.stream, self: true, name: 'You · preview' });
             for (const [id, entry] of state.pcs) {
-                if (state.peers.has(id) && entry.stream.getVideoTracks().length) cameras.push({ key: id, stream: entry.stream, self: false, name: nickOf(id) });
+                if (state.peers.has(id) && entry.stream.getVideoTracks().some(track => track.readyState !== 'ended')) {
+                    cameras.push({ key: id, stream: entry.stream, self: false, name: nickOf(id) });
+                }
             }
             const wanted = new Set(cameras.map(camera => camera.key));
             for (const [key, row] of view.rows) if (!wanted.has(key)) {
-                row.video.srcObject = null; row.figure.remove(); view.rows.delete(key);
+                removeCameraRow(row); view.rows.delete(key);
             }
             cameras.forEach((camera, index) => {
                 let row = view.rows.get(camera.key);
@@ -872,15 +1249,39 @@
                     const figure = document.createElement('figure'), video = document.createElement('video'), caption = document.createElement('figcaption');
                     figure.className = 'camera-tile'; figure.dataset.cameraKey = camera.key;
                     caption.id = `lobby-camera-caption-${++view.nextLabel}`; figure.setAttribute('aria-labelledby', caption.id);
-                    video.autoplay = true; video.playsInline = true;
-                    figure.append(video, caption); row = { figure, video, caption }; view.rows.set(camera.key, row);
+                    // The camera strip is silent. Setting both muted flags before
+                    // assigning the stream allows inline playback in Safari.
+                    video.defaultMuted = true; video.muted = true; video.autoplay = true; video.playsInline = true;
+                    const play = document.createElement('button');
+                    play.type = 'button'; play.className = 'btn btn--small btn--ghost'; play.hidden = true;
+                    play.textContent = 'Play camera';
+                    figure.append(video, caption, play);
+                    row = { figure, video, caption, play, presentation: window.LobbyCamera?.attach(video) };
+                    view.rows.set(camera.key, row);
+                    const currentRow = row;
+                    play.addEventListener('click', () => playCamera(currentRow, true));
+                    video.addEventListener('loadedmetadata', () => playCamera(currentRow));
+                    video.addEventListener('playing', () => {
+                        if (!video.videoWidth) return;
+                        clearTimeout(currentRow.timer);
+                        play.hidden = true;
+                    });
                 }
-                row.video.muted = camera.self;
-                if (row.video.srcObject !== camera.stream) row.video.srcObject = camera.stream;
+                const changed = row.video.srcObject !== camera.stream;
+                if (changed) {
+                    clearTimeout(row.timer);
+                    row.presentation?.reset();
+                    row.video.srcObject = camera.stream;
+                    row.play.hidden = true;
+                    if (camera.stream) row.timer = setTimeout(() => {
+                        if (!row.video.videoWidth || row.video.paused) row.play.hidden = false;
+                    }, 5000);
+                }
                 row.video.title = camera.name;
                 row.video.setAttribute('aria-label', camera.self ? 'Your muted camera preview' : `Camera from ${camera.name}`);
                 if (row.caption.textContent !== camera.name) row.caption.textContent = camera.name;
                 if (ui.tiles.children[index] !== row.figure) ui.tiles.insertBefore(row.figure, ui.tiles.children[index] || null);
+                if (changed) playCamera(row);
             });
             if (!cameras.length) { view.scrollLeft = 0; ui.tiles.scrollLeft = 0; }
             if (strip) strip.hidden = cameras.length === 0;
@@ -891,7 +1292,8 @@
             if (wasFocused && !cameras.length) retireCameraFocus(activity);
         }
 
-        return { onJoin, onChan, onCam, onAct, observeTimestamp, onLeave: teardown };
+        const hasCameraIntent = ch => ch === state.ch && (state.camOn || !!pendingCamera);
+        return { onJoin, onChan, onCam, prepareCam, cancelPendingCam, cameraInUse, hasCameraIntent, playCameras, onAct, observeTimestamp, onLeave: teardown };
     }
 
     window.LobbyRoom = { attach };

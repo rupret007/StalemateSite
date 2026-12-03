@@ -14,7 +14,7 @@
     const mq = (q) => { try { return Boolean(win.matchMedia && win.matchMedia(q).matches); } catch (error) { return false; } };
     const PHONE = V.isPhoneDevice({ ua: navigator.userAgent, maxTouchPoints: navigator.maxTouchPoints, coarse: mq('(pointer: coarse)'), fine: mq('(any-pointer: fine)'), cores: navigator.hardwareConcurrency });
     const CAM = PHONE
-        ? { width: { ideal: 480, max: 640 }, height: { ideal: 360, max: 480 }, frameRate: { ideal: 15, max: 20 } }
+        ? { width: { ideal: 640, max: 640 }, height: { ideal: 480, max: 480 }, frameRate: { ideal: 24, max: 24 } }
         : { width: { ideal: 640, max: 640 }, height: { ideal: 360, max: 480 }, frameRate: { ideal: 24, max: 24 } };
     const CANVAS_CAM = { width: { ideal: 640, max: 640 }, height: { ideal: 480, max: 480 }, frameRate: { ideal: 15, max: 15 }, facingMode: { ideal: 'environment' } };
     const CAM_BPS = 250000;
@@ -43,7 +43,7 @@
         reportRetry: $('[data-report-retry]'), reportNew: $('[data-report-new]'), reportClose: $('[data-report-close]'),
         mic: $('[data-mic]'), cam: $('[data-cam]'), hangup: $('[data-hangup]'), ask: $('[data-ask]'), turnStatus: $('[data-turn-status]'),
         askTitle: $('[data-ask-title]'), askCopy: $('[data-ask-copy]'), askYes: $('[data-ask-yes]'), askNo: $('[data-ask-no]'),
-        yt: $('[data-yt]'), file: $('[data-file]'), tap: $('[data-tap]'), videoStatus: $('[data-video-status]'),
+        yt: $('[data-yt]'), file: $('[data-file]'), tap: $('[data-tap]'), facesPlay: $('[data-faces-play]'), videoStatus: $('[data-video-status]'),
         bobToggle: $('[data-bob-toggle]'), bob: $('[data-bob]'), bobNow: $('[data-bob-now]'), bobHold: $('[data-bob-hold]'),
         bobRewind: $('[data-bob-rewind]'), bobCatchup: $('[data-bob-catchup]'), bobNudge: $('[data-bob-nudge]'),
         bobEpisodes: $('[data-bob-episodes]'), bobPalette: $('[data-bob-palette]'), bobBrushes: $('[data-bob-brushes]'),
@@ -73,7 +73,10 @@
     };
     win.__hangout = app; // test hook, read-only use
 
-    function say(text) { ui.status.textContent = text; }
+    function say(text, opts) {
+        if (opts && opts.soft && isDurableHostStatus(ui.status.textContent)) return;
+        ui.status.textContent = text;
+    }
     function setGate(text) { ui.gateStatus.textContent = text; }
 
     /* Private reports are deliberately outside chat state, encrypted snapshots,
@@ -575,7 +578,7 @@
         app.lastClearSigned = next.lastClearSigned;
         app.drawingEpoch = next.drawingEpoch;
         applyDeferredStrokes();
-        for (const signed of [next.mods.lock, next.mods.spot].filter(Boolean)) applyHostAction(signed.body, signed, false);
+        for (const signed of [next.mods.lock, next.mods.spot].filter(Boolean)) applyHostAction(signed.body, signed, false, true);
         redraw(); renderChat(); showEpisode();
         void syncToState(true);
         app.snapshotDone = true; app.snapshotFrom = meta.from;
@@ -633,7 +636,12 @@
         const url = `${relayBase.replace(/\/$/, '')}/room?room=${app.roomId}`;
         setGate('Connecting…');
         const admission = relayAdmission(readInvite());
-        const ws = admission ? new WebSocket(url, [admission]) : new WebSocket(url);
+        if (!admission) {
+            setGate('Ask the host for a fresh invitation.');
+            ui.enter.disabled = false;
+            return;
+        }
+        const ws = new WebSocket(url, [admission, 'hangout-age13']);
         app.ws = ws;
         const incoming = new Set();
         inboundWork.set(ws, incoming);
@@ -855,8 +863,14 @@
             if (finishing) {
                 for (const mod of (Array.isArray(msg.mods) ? msg.mods.slice(0, 4) : [])) {
                     if (mod && V.cleanHostAction(mod.body) && await verifyHost(mod) && relayCurrent(meta)) {
-                        if (mod.body.seq < app.lastHostSeq) continue; // snapshot replay guard
-                        applyHostAction(mod.body, mod, false);
+                        // Current lock/spot in a snapshot are room state, not a
+                        // replay of older events. Only skip a stale copy of the
+                        // same kind; do not drop them just because lastHostSeq
+                        // moved on (mute, cam-off, etc.).
+                        const existing = mod.body.kind === 'lock' ? app.av.mods.lock
+                            : mod.body.kind === 'spot' ? app.av.mods.spot : null;
+                        if (existing && Number.isFinite(existing.body?.seq) && mod.body.seq < existing.body.seq) continue;
+                        applyHostAction(mod.body, mod, false, true);
                         app.lastHostSeq = Math.max(app.lastHostSeq, mod.body.seq);
                     }
                 }
@@ -1051,9 +1065,9 @@
             ui.gateCopy.textContent = 'This room isn’t open to the public. Ask whoever sent you here for the full link.';
             ui.enter.hidden = true;
             ui.name.closest('label').hidden = true;
+            $('[data-room-age13]').closest('label').hidden = true;
             return;
         }
-        if (isLocal) $('.lobby-link')?.setAttribute('href', 'lobby/');
         if (invite) {
             ui.gateTitle.textContent = 'You’re invited';
             ui.gateCopy.textContent = 'Somebody wants to hang out. Pick a name (or don’t) and jump in.';
@@ -1069,9 +1083,11 @@
             document.querySelector('[data-gate-status]').textContent = r.legendary ? '✨ LEGENDARY name! Keep it, it’s rare.' : '';
             ui.name.focus();
         });
+        const age13 = $('[data-room-age13]');
         ui.enter.addEventListener('click', async () => {
             const typed = (ui.name.value || '').replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 24);
             if (typed.length < 2) { document.querySelector('[data-gate-status]').textContent = 'Type a name (or tap 🎲 for a fun one).'; ui.name.focus(); return; }
+            if (!age13.checked) { setGate('Confirm you’re 13 or older to join.'); age13.focus(); return; }
             try { localStorage.setItem('hangout-nick', typed); } catch (error) { /* private mode */ }
             ui.enter.disabled = true;
             app.name = typed;
@@ -1084,7 +1100,6 @@
                 ui.enter.disabled = false;
             }
         });
-        if (invite && params.get('autojoin') === '1') ui.enter.click();
     }
 
     ui.copy.addEventListener('click', async () => {
@@ -1263,14 +1278,14 @@
     const youtube = win.HangoutYouTube.create({
         getElement: () => ui.yt, setElement: (element) => { ui.yt = element; },
         onStateChange: onYtState, onAutoplayBlocked: onYtAutoplayBlocked,
-        onError: () => videoFailure(player.currentKey)
+        onError: (error) => videoFailure(player.currentKey, error)
     });
 
-    function videoFailure(key) {
+    function videoFailure(key, error) {
         if (app.ended || player.currentKey !== key || player.kind !== 'yt') return;
         player.yt = null; player.readyKey = ''; player.failedKey = key; player.autoplayBlocked = false;
         player.seenPlaying = false; player.playPending = false;
-        ui.videoStatus.textContent = 'YouTube couldn’t load. Retry video when you’re ready.';
+        ui.videoStatus.textContent = win.HangoutYouTube.failureMessage(error, { canChooseVideo: Boolean(app.isHost) });
         ui.videoStatus.hidden = false;
         ui.tap.textContent = 'Retry video'; ui.tap.hidden = false;
     }
@@ -1312,7 +1327,7 @@
                 player.yt = instance; player.readyKey = key;
                 ui.videoStatus.hidden = true; ui.videoStatus.textContent = '';
                 return true;
-            } catch (_) { videoFailure(key); return false; }
+            } catch (error) { videoFailure(key, error); return false; }
         })();
         player.loading = loading;
         try { return await loading; }
@@ -1468,6 +1483,76 @@
      * Media goes browser to browser (DTLS-SRTP), signaling rides the encrypted relay.
      * Every receiver has its own sender, so people only get our sharp feed when they're
      * watching us big (speaker view, pin, spotlight); everyone else gets a thumbnail. */
+    ui.avResume = doc.createElement('button');
+    ui.avResume.type = 'button';
+    // Fixed just above "Tap to play": on phones anything in the page flow sits under the call bar.
+    ui.avResume.className = 'btn faces-play av-resume';
+    ui.avResume.hidden = true;
+    ui.avResume.textContent = 'Tap to resume video';
+    ui.avResume.setAttribute('data-av-resume', '');
+    ui.tiles.insertAdjacentElement('afterend', ui.avResume);
+    // Capture and play both start inside this tap: iOS refuses them anywhere else.
+    ui.avResume.addEventListener('click', () => { acceptAvResumeTap(); unblockFaces(); resumeLocalMedia(true); });
+    /* Faces that stopped reconnecting (rebuild budget spent, see rebuildPc): an honest line that
+     * stays put, with one small button to try again. Chat and drawing never depend on it. */
+    ui.facesRetry = doc.createElement('p');
+    ui.facesRetry.className = 'faces-retry';
+    ui.facesRetry.hidden = true;
+    ui.facesRetry.setAttribute('data-faces-stuck', '');
+    ui.facesRetry.setAttribute('role', 'status');
+    ui.facesRetryText = doc.createElement('span');
+    ui.facesRetryBtn = doc.createElement('button');
+    ui.facesRetryBtn.type = 'button';
+    ui.facesRetryBtn.className = 'btn';
+    ui.facesRetryBtn.textContent = 'Try faces again';
+    ui.facesRetryBtn.setAttribute('data-faces-retry', '');
+    ui.facesRetry.append(ui.facesRetryText, ui.facesRetryBtn);
+    ui.tiles.insertAdjacentElement('beforebegin', ui.facesRetry);
+    const stuckFaces = () => Array.from(app.av.pcs.keys()).filter((id) => relayPeers.get(id)?.facesStopped);
+    function paintFacesRetry() {
+        const ids = stuckFaces();
+        ui.facesRetry.hidden = !ids.length;
+        if (ids.length) ui.facesRetryText.textContent = `Faces with ${ids.map(peerName).join(', ')} aren’t connecting, so we stopped trying. Chat and draw still work.${turnStatus === 'ready' ? '' : ' If anyone is on cellular data, everyone should join the same Wi-Fi, then tap “Try faces again”.'}`;
+    }
+    ui.facesRetryBtn.addEventListener('click', () => {
+        for (const id of stuckFaces()) {
+            const peer = relayPeers.get(id);
+            peer.rebuilds = 0;
+            peer.facesStopped = false;
+            rebuildPc(id);
+        }
+        paintFacesRetry();
+    });
+
+    // The button stays up while remote playback or the local camera/mic still needs a tap.
+    const avResumeWhy = { playback: false, video: false, audio: false };
+    // Once playback was blocked, keep the control up until a user tap. A later
+    // play() that succeeds without a gesture (desktop Chromium after a
+    // NotAllowedError is lifted, or a tile re-attach) must not hide it mid-frame:
+    // iOS still needs the tap, and hiding here makes the button not stable.
+    let avResumeUntilTap = false;
+    let avResumePlayGen = 0;
+    function paintAvResume() {
+        if (!app.av.cam || app.av.screen) avResumeWhy.video = false;
+        if (!app.av.mic) avResumeWhy.audio = false;
+        ui.avResume.hidden = !(avResumeWhy.playback || avResumeWhy.video || avResumeWhy.audio);
+    }
+    function showAvResume(on) {
+        if (on) {
+            avResumeWhy.playback = true;
+            avResumeUntilTap = true;
+        } else if (!avResumeUntilTap) {
+            avResumeWhy.playback = false;
+        }
+        paintAvResume();
+    }
+    function acceptAvResumeTap() {
+        avResumeUntilTap = false;
+        // Invalidate in-flight play() attempts so a stale NotAllowedError
+        // cannot re-arm the button after this tap already started playback.
+        avResumePlayGen += 1;
+    }
+    function captureNeedsTap(kind, on) { avResumeWhy[kind] = Boolean(on); paintAvResume(); }
     function avFlags() {
         return { mic: app.av.mic, cam: app.av.cam, canvas: app.av.canvas, screen: Boolean(app.av.screen), hand: app.av.hand, away: app.av.away };
     }
@@ -1508,7 +1593,7 @@
         layout();
     }
 
-    function ask(title, copy, { adult18 = false } = {}) {
+    function ask(title, copy, { adult18 = false, onYes = null } = {}) {
         if (ui.ask.open) return Promise.resolve(false);
         return new Promise((resolve) => {
             ui.askTitle.textContent = title;
@@ -1521,19 +1606,25 @@
                 if (v && confirmAge) app.av.adult18 = true;
                 resolve(v);
             };
-            ui.askYes.onclick = () => done(true);
+            // iOS only allows getUserMedia inside the tap that confirms, not after the dialog's promise.
+            ui.askYes.onclick = () => { try { if (onYes) onYes(); } catch (error) { /* toggle reads the failed capture */ } done(true); };
             ui.askNo.onclick = () => done(false);
             ui.ask.addEventListener('cancel', cancel);
-            if (ui.ask.showModal) ui.ask.showModal(); else done(win.confirm(`${title}\n\n${ui.askCopy.textContent}`));
+            if (ui.ask.showModal) ui.ask.showModal();
+            else if (win.confirm(`${title}\n\n${ui.askCopy.textContent}`)) { try { if (onYes) onYes(); } catch (error) { /* toggle reads the failed capture */ } done(true); }
+            else done(false);
         });
     }
 
     let turnClient;
+    let turnStatus = '';
     async function iceServers() {
         if (!turnClient) turnClient = win.HangoutTurn.createTurnClient({
             url: turnUrl, preview: relayAdmission(readInvite()), room: app.roomId,
             getDevice: () => { try { return localStorage.getItem('hangout-dev'); } catch (_) { return ''; } },
             onStatus: (status) => {
+                turnStatus = status;
+                paintFacesRetry();
                 ui.turnStatus.textContent = status === 'ready' ? 'Video relay available for connections that need it.'
                     : status === 'device-required' ? 'Direct connections only. Join the lobby once on this browser to enable relay access.'
                         : 'Video relay unavailable for now. Direct connections, chat and drawing remain available.';
@@ -1550,7 +1641,11 @@
     }
     win.addEventListener('pagehide', () => turnClient?.stop());
     win.addEventListener('pageshow', (event) => {
-        if (event.persisted && app.roomId) { turnClient = null; iceServers(); }
+        if (!event.persisted || !app.roomId || app.ended) return;
+        turnClient = null;
+        turnStatus = '';
+        iceServers();
+        if (app.connected) void refreshAv();
     });
 
     function prefs() {
@@ -1568,58 +1663,105 @@
 
     // A permission prompt can outlive leaving the call or host moderation.
     const captureVersion = { audio: 0, video: 0 };
+    function stopTrack(track) {
+        if (!track) return;
+        track.__hangoutStopped = true;
+        if (track.readyState !== 'ended') track.stop();
+    }
     function keepCapture(kind, version, stream, restore) {
         if (!app.ended && version === captureVersion[kind] && !app.av.kicked && (restore || !(app.av.locked && !(app.av.mic || app.av.cam)))) return true;
-        stream.getTracks().forEach((track) => track.stop());
+        stream.getTracks().forEach(stopTrack);
         return false;
+    }
+    function adoptLocalTrack(kind, track) {
+        if (!track || track.__hangoutWatched || (kind === 'video' && app.av.screen === track)) return;
+        track.__hangoutWatched = true;
+        track.addEventListener('ended', () => {
+            queueMicrotask(() => {
+                if (track.__hangoutStopped || app.ended) return;
+                if (kind === 'video' && (!app.av.cam || app.av.screen)) return;
+                if (kind === 'audio' && !app.av.mic) return;
+                if (doc.visibilityState === 'hidden') return;
+                resumeLocalMedia();
+            });
+        });
     }
     function setTrack(kind, track) {
         if (!app.av.stream) app.av.stream = new MediaStream();
         app.av.stream.getTracks().filter((t) => t.kind === kind).forEach((t) => app.av.stream.removeTrack(t));
-        if (track) app.av.stream.addTrack(track);
+        if (track) {
+            app.av.stream.addTrack(track);
+            adoptLocalTrack(kind, track);
+        }
     }
     function stopRaw(kind) {
         captureVersion[kind] += 1;
         if (kind === 'video') {
-            if (app.av.screen) { app.av.screen.stop(); app.av.screen = null; }
+            if (app.av.screen) { stopTrack(app.av.screen); app.av.screen = null; }
             if (app.av.bg.proc) { const p = app.av.bg.proc; app.av.bg.proc = null; p.destroy().catch(() => {}); }
-            if (app.av.rawCam) { app.av.rawCam.stop(); app.av.rawCam = null; }
+            if (app.av.rawCam) { stopTrack(app.av.rawCam); app.av.rawCam = null; }
         }
-        if (app.av.stream) app.av.stream.getTracks().filter((t) => t.kind === kind).forEach((t) => t.stop());
+        if (app.av.stream) app.av.stream.getTracks().filter((t) => t.kind === kind).forEach(stopTrack);
         setTrack(kind, null);
     }
 
+    let primedCapture = null;
+    const openBrowserHint = 'Video needs Safari or Chrome. Tap ⋯ or Share, then Open in Safari (iPhone) or Open in Chrome (Android). Chat and games still work here.';
+    function needsOpenBrowserHint(error) {
+        return win.isSecureContext === false || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia
+            || (Boolean(error) && /FBAN|FBAV|Instagram|GSA\/|Snapchat|Line\/|; wv\)/i.test(navigator.userAgent));
+    }
+    function startCapture(constraints) {
+        try { return navigator.mediaDevices.getUserMedia(constraints); }
+        catch (error) { return Promise.reject(error); }
+    }
+    function dropPrimed() {
+        const pending = primedCapture;
+        primedCapture = null;
+        if (pending && pending.then) pending.then((stream) => stream.getTracks().forEach((track) => track.stop())).catch(() => {});
+    }
     async function toggle(kind, restore) {
         if (app.ended) return;
         const turningOn = !app.av[kind] || (kind === 'cam' && Boolean(app.av.screen));
         const mediaKind = kind === 'cam' ? 'video' : 'audio';
         if (kind === 'cam' && app.av.canvas) { await toggleCanvasCam(); return; }
         if (turningOn) {
-            if (app.av.kicked) { say('The host took you off faces in this room. Chat and draw still work.'); return; }
-            if (!restore && app.av.locked && !(app.av.mic || app.av.cam)) { say('The host locked faces for now. Chat and draw still work.'); return; }
-            if (!restore && !(app.av.mic || app.av.cam) && avCount() >= V.MAX_CAMS) { say(`Faces are full (${V.MAX_CAMS} max). Chat and draw still work.`); return; }
+            if (!restore && !(app.av.mic || app.av.cam)) await awaitHostControls();
+            if (app.av.kicked) { dropPrimed(); say('The host took you off faces in this room. Chat and draw still work.'); return; }
+            if (!restore && app.av.locked && !(app.av.mic || app.av.cam)) { dropPrimed(); say('The host locked faces for now. Chat and draw still work.'); return; }
+            if (!restore && !(app.av.mic || app.av.cam) && avCount() >= V.MAX_CAMS) { dropPrimed(); say(`Faces are full (${V.MAX_CAMS} max). Chat and draw still work.`); return; }
+            if (needsOpenBrowserHint()) { say(openBrowserHint); return; }
             const version = ++captureVersion[mediaKind];
+            const constraints = kind === 'cam'
+                ? { video: camConstraints() }
+                : { audio: V.micConstraints(app.av.music, prefs().mic) };
             if (!app.av.asked[kind]) {
                 const ok = await ask(kind === 'cam' ? 'Turn on your camera?' : 'Turn on your mic?',
                     kind === 'cam'
                         ? 'Tap Allow on the next pop-up. Only this room sees you.'
                         : app.av.jam
                             ? 'This is for talking between songs. Your playing goes through WebJam, so keep this off while you play or people hear you twice. Your browser will ask: tap Allow.'
-                            : 'Tap Allow on the next pop-up. Only this room hears you.', { adult18: kind === 'cam' });
+                            : 'Tap Allow on the next pop-up. Only this room hears you.', {
+                        adult18: kind === 'cam',
+                        onYes: () => { primedCapture = startCapture(constraints); }
+                    });
                 if (!ok) return;
             }
-            if (version !== captureVersion[mediaKind]) return;
+            if (version !== captureVersion[mediaKind]) { dropPrimed(); return; }
+            const pending = primedCapture;
+            primedCapture = null;
             try {
                 if (kind === 'cam') {
-                    const got = await navigator.mediaDevices.getUserMedia({ video: camConstraints() });
+                    const got = await (pending || startCapture(constraints));
                     if (!keepCapture('video', version, got, restore)) return;
                     stopRaw('video');
                     app.av.rawCam = got.getVideoTracks()[0];
                     app.av.canvas = false;
+                    adoptLocalTrack('video', app.av.rawCam);
                     setTrack('video', app.av.rawCam);
                     if (app.av.bg.choice && app.av.bg.choice !== 'none') setBackground(app.av.bg.choice, true);
                 } else {
-                    const got = await navigator.mediaDevices.getUserMedia({ audio: V.micConstraints(app.av.music, prefs().mic) });
+                    const got = await (pending || startCapture(constraints));
                     if (!keepCapture('audio', version, got)) return;
                     stopRaw('audio');
                     setTrack('audio', got.getAudioTracks()[0]);
@@ -1629,10 +1771,16 @@
                 ensureAudioCtx();
             } catch (error) {
                 if (version !== captureVersion[mediaKind]) return;
+                if (needsOpenBrowserHint(error)) { say(openBrowserHint); return; }
+                // Busy camera still gets the voice-only offer below; a busy mic just gets the reload hint.
+                if (captureBusyOrStuck(error)) { say(captureBusyMessage(kind)); if (!(kind === 'cam' && !app.av.mic && !app.av.jam)) return; }
                 if (kind === 'cam' && !app.av.mic && !app.av.jam) {
                     // No camera (blocked, missing or busy)? Don't strand them: offer voice only.
-                    const voice = await ask('Camera’s not available', 'Join with just your voice? You can add the camera later.');
-                    if (version !== captureVersion[mediaKind]) return;
+                    const voiceConstraints = { audio: V.micConstraints(app.av.music, prefs().mic) };
+                    const voice = await ask('Camera’s not available', 'Join with just your voice? You can add the camera later.', {
+                        onYes: () => { primedCapture = startCapture(voiceConstraints); }
+                    });
+                    if (version !== captureVersion[mediaKind]) { dropPrimed(); return; }
                     if (voice) { app.av.asked.mic = true; await toggle('mic'); }
                     if (app.av.mic) { say('You’re in with voice only. To add video, allow Camera by the address bar, then tap the camera button.'); return; }
                 }
@@ -1657,6 +1805,7 @@
             await refreshAv();
             return;
         }
+        if (!restore && !(app.av.mic || app.av.cam)) await awaitHostControls();
         if (app.av.kicked || (!restore && app.av.locked && !(app.av.mic || app.av.cam))) { say('Faces are locked by the host right now.'); return; }
         if (!restore && !(app.av.mic || app.av.cam) && avCount() >= V.MAX_CAMS) { say(`Faces are full (${V.MAX_CAMS} max). Chat and draw still work.`); return; }
         const version = ++captureVersion.video;
@@ -1668,11 +1817,13 @@
             if (!keepCapture('video', version, got, restore)) return;
             stopRaw('video');
             app.av.rawCam = got.getVideoTracks()[0];
+            adoptLocalTrack('video', app.av.rawCam);
             setTrack('video', app.av.rawCam);
             app.av.cam = true;
             app.av.canvas = true;
         } catch (error) {
             if (version !== captureVersion.video) return;
+            if (captureBusyOrStuck(error)) { say(captureBusyMessage('cam')); return; }
             say('Camera’s blocked. Tap the lock or “aA” icon by the address bar, allow Camera, then try again.');
             return;
         }
@@ -1683,6 +1834,7 @@
     async function toggleScreen() {
         if (app.av.screen) { await stopScreen(); return; }
         if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) { say('Screen sharing needs a computer browser (Chrome, Edge, Firefox or Safari).'); return; }
+        if (!(app.av.mic || app.av.cam)) await awaitHostControls();
         if (app.av.kicked || (app.av.locked && !(app.av.mic || app.av.cam))) { say('Faces are locked by the host right now.'); return; }
         if (!(app.av.mic || app.av.cam) && avCount() >= V.MAX_CAMS) { say(`Faces are full (${V.MAX_CAMS} max).`); return; }
         const version = ++captureVersion.video;
@@ -1742,6 +1894,7 @@
     }
 
     function paintControls() {
+        paintAvResume();
         // Phones show big icons with a one-word caption; the full words stay for screen readers and desktops.
         const ico = (el, i, short) => { el.dataset.ico = i; el.dataset.short = short; };
         ico(ui.mic, app.av.mic ? '🎤' : '🔇', app.av.mic ? 'Mute' : (app.av.jam ? 'Talk' : 'Mic'));
@@ -1758,13 +1911,17 @@
      * share don't renegotiate. A sender is only added the first time a kind appears. */
     function syncTracks(entry) {
         const tracks = app.av.stream ? app.av.stream.getTracks() : [];
+        const replacements = [];
         for (const kind of ['audio', 'video']) {
             const t = tracks.find((x) => x.kind === kind) || null;
             const sender = entry.senders[kind];
+            // replaceTrack keeps the existing sender. addTrack is only the first
+            // time a kind appears, so a lock/resume does not renegotiate.
             if (!sender && t) entry.senders[kind] = entry.pc.addTrack(t, app.av.stream);
-            else if (sender && sender.track !== t) sender.replaceTrack(t).catch(() => {});
+            else if (sender && sender.track !== t) replacements.push(sender.replaceTrack(t));
         }
         applyEncoding();
+        if (replacements.length) Promise.all(replacements).then(() => applyEncoding()).catch(() => {});
     }
 
     /* One uplink plan for all viewers (see HangoutVideo.planUplink), then apply it. */
@@ -1778,6 +1935,7 @@
             for (const kind of ['audio', 'video']) {
                 const sender = entry.senders[kind];
                 if (!sender || !sender.track) continue;
+                if (typeof sender.getParameters !== 'function' || typeof sender.setParameters !== 'function') continue;
                 const p = sender.getParameters();
                 if (!p.encodings || !p.encodings.length) p.encodings = [{}];
                 if (kind === 'video') {
@@ -1796,6 +1954,36 @@
         }
     }
 
+    function hostControlsReady() {
+        // snapshotDone can flip true after 1.5s without host proof, so do not
+        // use it here. A verified lock/spot already applied, or a finished
+        // recovery with seq proof, is what lets a latecomer know if faces are locked.
+        if (app.isHost) return true;
+        if (app.av.mods.lock || app.av.mods.spot) return true;
+        if (app.snapshotHasSeqProof && (!recovery || recovery.complete || recovery.failed)) return true;
+        return false;
+    }
+    async function awaitHostControls() {
+        if (hostControlsReady() || app.ended) return;
+        const deadline = Date.now() + 4000;
+        while (!hostControlsReady() && !app.ended && Date.now() < deadline) {
+            await new Promise((resolve) => win.setTimeout(resolve, 25));
+        }
+    }
+    function isDurableHostStatus(text) {
+        return /locked|muted you|took you off faces|wiped the canvas|in the spotlight|unlocked faces|turned your camera off/i.test(text || '');
+    }
+
+    let echoTipShown = false;
+    function maybeShowEchoTip(entry) {
+        if (echoTipShown || app.av.music || app.av.locked || app.av.kicked || entry.pc.connectionState !== 'connected') return;
+        if (!hostControlsReady()) return;
+        if (!entry.stream.getTracks().some((track) => track.readyState === 'live' && !track.muted)) return;
+        if (isDurableHostStatus(ui.status.textContent)) return;
+        echoTipShown = true;
+        say("Same room? Use headphones, or keep only one phone's mic on, to avoid echo.", { soft: true });
+    }
+
     async function openPc(id) {
         const peer = relayPeers.get(id);
         if (!peer?.live || app.av.pcs.has(id) || app.av.removed.has(id)) return;
@@ -1811,10 +1999,10 @@
             const pc = new RTCPeerConnection({ iceServers: app.av.ice || STUN });
             const conn = navigator.connection || {};
             const thrifty = Boolean(conn.saveData) || conn.type === 'cellular' || /(^|-)2g|3g/.test(conn.effectiveType || '');
-            const entry = { pc, polite: app.myId > id, makingOffer: false, offerNeeded: false, waitingInitialOffer: false, ignoreOffer: false, settingRemoteAnswer: false, remoteOfferPending: false, remoteOfferJobs: 0, pendingIce: [], relayed: false, stream: new MediaStream(), senders: {}, wantHi: false, tier: thrifty ? 'weak' : 'ok', hist: [], restarts: 0, last: null };
+            const entry = { pc, polite: app.myId > id, makingOffer: false, offerNeeded: false, waitingInitialOffer: false, ignoreOffer: false, settingRemoteAnswer: false, remoteOfferPending: false, remoteOfferJobs: 0, pendingIce: [], relayed: false, stream: new MediaStream(), senders: {}, wantHi: false, tier: thrifty ? 'weak' : 'ok', hist: [], restarts: 0, restartTimer: 0, last: null };
             app.av.pcs.set(id, entry);
             const current = () => peer.live && app.av.pcs.get(id) === entry;
-            pc.onicecandidate = (e) => { if (current() && e.candidate) send({ type: 'rtc', to: id, ice: e.candidate.toJSON() }); };
+            pc.onicecandidate = (e) => { if (current() && e.candidate) send(rtcMsg(peer, id, { ice: e.candidate.toJSON() })); };
             const initial = () => !pc.localDescription && !pc.remoteDescription;
             const waitForInitialOffer = () => initial() && entry.polite && (app.av.mic || app.av.cam) && app.av.peers.has(id);
             entry.pumpOffer = async () => {
@@ -1844,7 +2032,7 @@
                     await pc.setLocalDescription(offer);
                     if (!current()) return;
                     entry.waitingInitialOffer = false;
-                    await send({ type: 'rtc', to: id, sdp: pc.localDescription.toJSON() });
+                    await send(rtcMsg(peer, id, { sdp: pc.localDescription.toJSON() }));
                 } catch (error) {
                     failed = true;
                     if (initialAttempt && !pc.remoteDescription) entry.waitingInitialOffer = true;
@@ -1869,14 +2057,28 @@
                     pruneStreamTracks(entry.stream);
                     layout();
                 };
+                e.track.addEventListener('unmute', () => { if (current()) { resumeRemotePlayback(); maybeShowEchoTip(entry); } });
                 pruneStreamTracks(entry.stream);
                 if (e.track.kind === 'audio') watchLevel(id, entry.stream);
+                maybeShowEchoTip(entry);
                 layout();
             };
             pc.onconnectionstatechange = () => {
                 if (!current()) return;
                 const s = pc.connectionState;
-                if (s === 'connected') { entry.restarts = 0; checkRelay(id, entry); layout(); }
+                clearTimeout(entry.steadyTimer);
+                entry.steadyTimer = 0;
+                if (s === 'connected') {
+                    entry.restarts = 0; clearTimeout(entry.restartTimer); entry.restartTimer = 0;
+                    peer.facesStopped = false;
+                    paintFacesRetry();
+                    // Only a link that holds earns the rebuild budget back; one that flaps does not.
+                    entry.steadyTimer = win.setTimeout(() => {
+                        entry.steadyTimer = 0;
+                        if (current() && pc.connectionState === 'connected') peer.rebuilds = 0;
+                    }, REBUILD_STEADY_MS);
+                    checkRelay(id, entry); layout(); maybeShowEchoTip(entry);
+                }
                 if (s === 'disconnected') win.setTimeout(() => { if (pc.connectionState === 'disconnected') restartIce(id, entry); }, 3000);
                 if (s === 'failed') restartIce(id, entry);
             };
@@ -1893,17 +2095,75 @@
         }
     }
 
-    /* Reconnect: ICE restart a few times, then give up on that one face politely. */
+    /* Reconnect: paced ICE restarts (each one gets 2 s / 4 s / 8 s to finish its
+     * negotiation before the next counts), then replace the connection with a fresh one. */
+    const ICE_RETRY_MS = [2000, 4000, 8000];
+    /* Fresh connections we start per peer. The count lives on the peer, not the connection, so it
+     * survives each rebuild. It is earned back by a link that stays connected for REBUILD_STEADY_MS,
+     * by the browser coming back online, by "Try faces again", or by the peer rejoining (a rejoin
+     * is a new peer record). */
+    const MAX_REBUILDS = 3;
+    const REBUILD_STEADY_MS = 10000;
+    const rtcMsg = (peer, to, body) => Object.assign({ type: 'rtc', to }, peer.rtcEpoch ? { e: peer.rtcEpoch } : null, body);
     function restartIce(id, entry) {
-        if (app.av.pcs.get(id) !== entry) return;
+        if (app.av.pcs.get(id) !== entry || entry.restartTimer) return;
+        if (relayPeers.get(id)?.facesStopped) return;
+        if (entry.restarts >= ICE_RETRY_MS.length) { rebuildPc(id); return; }
+        const wait = ICE_RETRY_MS[entry.restarts];
         entry.restarts += 1;
-        if (entry.restarts > 3) {
-            say(`Couldn’t connect faces with ${peerName(id)}. Chat and draw still work.`);
-            closePc(id);
-            return;
-        }
         say(`Reconnecting to ${peerName(id)}…`);
         try { entry.pc.restartIce(); } catch (error) { /* old browser */ }
+        entry.restartTimer = win.setTimeout(() => {
+            entry.restartTimer = 0;
+            if (app.av.pcs.get(id) === entry && entry.pc.connectionState !== 'connected') restartIce(id, entry);
+        }, wait);
+    }
+
+    // The network is back: retry any face that is still down now instead of waiting out a backoff.
+    win.addEventListener('online', () => {
+        for (const peer of relayPeers.values()) { peer.rebuilds = 0; peer.facesStopped = false; }
+        paintFacesRetry();
+        for (const [id, entry] of app.av.pcs) {
+            if (entry.pc.connectionState === 'connected') continue;
+            clearTimeout(entry.restartTimer);
+            entry.restartTimer = 0;
+            entry.restarts = 0;
+            restartIce(id, entry);
+        }
+    });
+
+    /* Restarts ran out: start over with a fresh RTCPeerConnection on both ends. The
+     * epoch rides on every rtc message so signaling from the replaced connection is
+     * dropped and simultaneous rebuilds settle on one pair. */
+    function rebuildPc(id, epoch) {
+        const peer = relayPeers.get(id);
+        if (!peer?.live) { closePc(id); return; }
+        const mine = peer.rtcEpoch || 0;
+        if (epoch !== undefined && epoch <= mine) return;
+        if (epoch === undefined) {
+            if ((peer.rebuilds || 0) >= MAX_REBUILDS) { stopFaces(id, peer); return; }
+            peer.rebuilds = (peer.rebuilds || 0) + 1;
+        }
+        // The other side starting over is a new attempt too; its own budget bounds how often.
+        peer.facesStopped = false;
+        peer.rtcEpoch = epoch === undefined ? mine + 1 : epoch;
+        closePc(id);
+        if (epoch === undefined) {
+            say(`Couldn’t connect faces with ${peerName(id)} yet. Trying a fresh connection; chat and draw still work.`);
+            send(rtcMsg(peer, id, { reset: true }));
+        }
+        openPc(id);
+    }
+
+    /* Budget spent: stop restarting and rebuilding. The connection is left as it is, with no
+     * timers, so only a tap, the network returning or the other side can start it again. */
+    function stopFaces(id, peer) {
+        if (peer.facesStopped) return;
+        peer.facesStopped = true;
+        const entry = app.av.pcs.get(id);
+        if (entry) { clearTimeout(entry.restartTimer); entry.restartTimer = 0; }
+        say(`Faces with ${peerName(id)} aren’t connecting. Chat and draw still work.`);
+        paintFacesRetry();
     }
 
     async function checkRelay(id, entry) {
@@ -1956,6 +2216,10 @@
     async function onRtc(from, msg, peer) {
         if (!peer.live || app.av.removed.has(from)) return;
         if (!(app.av.mic || app.av.cam) && !app.av.peers.has(from)) return;
+        const epoch = Number.isSafeInteger(msg.e) && msg.e > 0 ? msg.e : 0;
+        if (epoch < (peer.rtcEpoch || 0)) return;
+        if (epoch > (peer.rtcEpoch || 0)) rebuildPc(from, epoch);
+        if (msg.reset) return;
         if (!app.av.pcs.has(from)) await openPc(from);
         const entry = app.av.pcs.get(from);
         if (!entry || !peer.live) return;
@@ -1988,7 +2252,7 @@
                         if (app.av.music) answer.sdp = V.musicSdp(answer.sdp);
                         await pc.setLocalDescription(answer);
                         if (!current()) return;
-                        await send({ type: 'rtc', to: from, sdp: pc.localDescription.toJSON() });
+                        await send(rtcMsg(peer, from, { sdp: pc.localDescription.toJSON() }));
                     }
                 } finally {
                     if (offer) {
@@ -2009,7 +2273,8 @@
 
     function closePc(id) {
         const entry = app.av.pcs.get(id);
-        if (entry) { entry.offerNeeded = false; entry.waitingInitialOffer = false; entry.pc.close(); app.av.pcs.delete(id); }
+        if (entry) { entry.offerNeeded = false; entry.waitingInitialOffer = false; clearTimeout(entry.restartTimer); clearTimeout(entry.steadyTimer); entry.pc.close(); app.av.pcs.delete(id); }
+        paintFacesRetry();
         app.av.relayed.delete(id);
         delete app.av.levels[id];
         const meter = app.av.meters.get(id);
@@ -2109,6 +2374,45 @@
         renderHands();
     }
 
+    function remoteFacesWaiting() {
+        return [...ui.tiles.querySelectorAll('.tile:not([data-tile="me"]) video')].some((video) => video.srcObject && video.paused);
+    }
+    // Remote autoplay is blocked on iOS until a tap. One tap plays and unmutes every face.
+    function playRemoteFace(video) {
+        if (!video) return;
+        const gen = avResumePlayGen;
+        let attempt;
+        try { attempt = video.play(); } catch (error) {
+            if (gen !== avResumePlayGen) return;
+            ui.facesPlay.hidden = false;
+            showAvResume(true);
+            return;
+        }
+        if (!attempt || typeof attempt.then !== 'function') return;
+        attempt.then(() => {
+            if (gen !== avResumePlayGen) return;
+            if (!remoteFacesWaiting()) ui.facesPlay.hidden = true;
+            const stillPaused = [...ui.tiles.querySelectorAll('.tile:not([data-tile="me"]) video')].some((el) => el.paused);
+            if (!stillPaused) showAvResume(false);
+        }).catch((error) => {
+            // A tap already started a newer play(), or a re-attach did: that one decides.
+            if (gen !== avResumePlayGen) return;
+            // Interrupted by a re-attach (renderTile) that already started a newer play(): that one decides.
+            if (error && error.name === 'AbortError' && !video.paused) return;
+            if (!error || error.name === 'NotAllowedError') ui.facesPlay.hidden = false;
+            showAvResume(true);
+        });
+    }
+    function unblockFaces() {
+        ensureAudioCtx();
+        if (app.av.ac && app.av.ac.state === 'suspended') app.av.ac.resume().catch(() => {});
+        for (const video of ui.tiles.querySelectorAll('.tile:not([data-tile="me"]) video')) {
+            video.muted = false;
+            playRemoteFace(video);
+        }
+        if (!remoteFacesWaiting()) ui.facesPlay.hidden = true;
+    }
+
     function bars(tier) {
         const n = { good: 4, ok: 3, weak: 2, bad: 1 }[tier] || 0;
         return `${'▮'.repeat(n)}${'▯'.repeat(4 - n)}`;
@@ -2125,6 +2429,8 @@
             const v = doc.createElement('video');
             v.autoplay = true;
             v.playsInline = true;
+            v.setAttribute('playsinline', '');
+            v.setAttribute('webkit-playsinline', '');
             v.muted = id === 'me';
             const cap = doc.createElement('figcaption');
             const nm = doc.createElement('span');
@@ -2151,8 +2457,14 @@
             if (id !== 'me' && app.av.sink && v.setSinkId) v.setSinkId(app.av.sink).catch(() => {});
         }
         const v = tile.querySelector('video');
+        // A camera track that joins a stream the <video> already holds may never start decoding in
+        // WebKit (suspected on GStreamer builds, unknown on Apple's): attach again, once per new track.
+        const face = id !== 'me' && stream ? (stream.getVideoTracks().find((t) => t.readyState === 'live') || null) : null;
+        const lateFace = Boolean(face) && v.srcObject === stream && v.__hangoutFace !== face;
+        if (lateFace) v.srcObject = null;
         if (v.srcObject !== (stream || null)) v.srcObject = stream || null;
-        if (id !== 'me' && v.paused && stream) v.play().catch(() => {});
+        v.__hangoutFace = face;
+        if (id !== 'me' && stream && (v.paused || lateFace)) playRemoteFace(v);
         const isCanvas = id === 'me' ? app.av.canvas : app.av.canvasPeers.has(id);
         const isScreen = id === 'me' ? Boolean(app.av.screen) : app.av.screenPeers.has(id);
         const camOn = id === 'me' ? app.av.cam : app.av.camPeers.has(id);
@@ -2260,16 +2572,27 @@
             await send(signed);
         });
     }
-    function applyHostAction(body, signed, mine) {
+    function applyHostAction(body, signed, mine, fromSnapshot) {
         const a = V.cleanHostAction(body);
         if (!a) return;
         const me = app.myId;
         if (a.kind === 'lock') {
+            const hadFaces = Boolean(app.av.mic || app.av.cam);
             app.av.locked = a.on;
             app.av.mods.lock = signed;
             ui.lock.setAttribute('aria-pressed', String(a.on));
             ui.lock.textContent = a.on ? 'Unlock faces' : 'Lock faces';
-            if (!mine) say(a.on ? 'The host locked faces: nobody new can join the call for now.' : 'The host unlocked faces.');
+            if (a.on && !mine && fromSnapshot && hadFaces && !app.av.kicked) {
+                stopRaw('audio');
+                stopRaw('video');
+                app.av.mic = false;
+                app.av.cam = false;
+                app.av.canvas = false;
+                refreshAv();
+                say('The host locked faces: nobody new can join the call for now.');
+            } else if (!mine) {
+                say(a.on ? 'The host locked faces: nobody new can join the call for now.' : 'The host unlocked faces.');
+            }
         } else if (a.kind === 'spot') {
             app.av.spot = a.target;
             app.av.mods.spot = signed;
@@ -2350,26 +2673,183 @@
                 if (app.av.bg.proc) await app.av.bg.proc.restart({ kind: 'video', track: got.getVideoTracks()[0], element: app.av.bg.el });
                 if (!keepCapture('video', version, got)) return;
                 app.av.rawCam = got.getVideoTracks()[0];
+                adoptLocalTrack('video', app.av.rawCam);
                 setTrack('video', app.av.bg.proc ? app.av.bg.proc.processedTrack : app.av.rawCam);
                 pendingCamera = null;
-                if (old) old.stop();
+                if (old) stopTrack(old);
             }
             if (kind === 'mic' && app.av.mic) await restartMic();
             for (const entry of app.av.pcs.values()) syncTracks(entry);
             layout();
         } catch (error) {
-            if (pendingCamera) pendingCamera.getTracks().forEach((track) => track.stop());
+            if (pendingCamera) pendingCamera.getTracks().forEach(stopTrack);
             say('Couldn’t switch to that device. Is another app using it?');
         }
     }
-    async function restartMic() {
+    // Runs synchronously so a tap can start the mic capture before any await.
+    function primeMic() {
         const version = ++captureVersion.audio;
-        const got = await navigator.mediaDevices.getUserMedia({ audio: V.micConstraints(app.av.music, prefs().mic) });
-        if (!keepCapture('audio', version, got)) return;
+        const capture = startCapture({ audio: V.micConstraints(app.av.music, prefs().mic) });
+        capture.catch(() => {});
+        return { version, capture };
+    }
+    async function restartMic(primed) {
+        const { version, capture } = primed || primeMic();
+        const got = await capture;
+        if (!keepCapture('audio', version, got)) return false;
         stopRaw('audio');
         setTrack('audio', got.getAudioTracks()[0]);
         for (const entry of app.av.pcs.values()) syncTracks(entry);
         if (app.av.ac) watchLevel('me', app.av.stream);
+        captureNeedsTap('audio', false);
+        return true;
+    }
+    // Refused inside a tap for one of these reasons is a real "no", not a missing gesture.
+    function captureDenied(error) {
+        return Boolean(error) && (error.name === 'NotAllowedError' || error.name === 'SecurityError' || error.name === 'NotFoundError');
+    }
+    function captureBusyOrStuck(error) {
+        return Boolean(error) && (['NotReadableError', 'AbortError', 'TrackStartError'].includes(error.name)
+            || (error.name === 'NotAllowedError' && /AVAudioSession/i.test(error.message || '')));
+    }
+    function captureBusyMessage(kind) {
+        return `Your ${kind === 'cam' ? 'camera' : 'mic'} is busy or stuck. End any FaceTime or phone call, then reload this page. Chat and games still work.`;
+    }
+    async function restartCam(gesture) {
+        if (app.ended || app.av.kicked || !app.av.cam || app.av.screen) return false;
+        const canvas = app.av.canvas;
+        const version = ++captureVersion.video;
+        let got;
+        try {
+            // No await before this call: inside a tap it has to run in the tap itself.
+            got = await startCapture({ video: canvas ? CANVAS_CAM : camConstraints() });
+        } catch (error) {
+            if (version !== captureVersion.video || !app.av.cam || doc.visibilityState === 'hidden') return false;
+            if (captureBusyOrStuck(error)) {
+                captureNeedsTap('video', false);
+                say(captureBusyMessage('cam'));
+                return 'busy';
+            }
+            // After a screen lock or app switch iOS refuses the camera outside a tap. That is not
+            // the person turning it off: keep it on and ask for one tap instead.
+            if (!gesture || !captureDenied(error)) { captureNeedsTap('video', true); return false; }
+            captureNeedsTap('video', false);
+            await dropCameraKeepVoice();
+            return false;
+        }
+        if (!keepCapture('video', version, got, true)) return false;
+        if (!app.av.cam || app.av.screen || app.av.canvas !== canvas || doc.visibilityState === 'hidden') {
+            got.getTracks().forEach(stopTrack);
+            return false;
+        }
+        const track = got.getVideoTracks()[0];
+        if (!track) { got.getTracks().forEach(stopTrack); return false; }
+        const old = app.av.rawCam;
+        let send = track;
+        if (app.av.bg.proc && !canvas) {
+            try {
+                await app.av.bg.proc.restart({ kind: 'video', track, element: app.av.bg.el });
+                if (!keepCapture('video', version, got, true) || !app.av.cam) return false;
+                send = app.av.bg.proc.processedTrack || track;
+            } catch (error) {
+                const proc = app.av.bg.proc;
+                app.av.bg.proc = null;
+                if (proc) proc.destroy().catch(() => {});
+                send = track;
+            }
+        }
+        if (version !== captureVersion.video || !app.av.cam || app.av.screen) {
+            stopTrack(track);
+            return false;
+        }
+        app.av.rawCam = track;
+        adoptLocalTrack('video', track);
+        setTrack('video', send);
+        if (old && old !== track) stopTrack(old);
+        for (const entry of app.av.pcs.values()) syncTracks(entry);
+        captureNeedsTap('video', false);
+        return true;
+    }
+    async function dropCameraKeepVoice() {
+        if (!app.av.cam || app.av.screen) return;
+        const voice = app.av.mic;
+        stopRaw('video');
+        app.av.cam = false;
+        app.av.canvas = false;
+        await refreshAv();
+        say(voice
+            ? 'You’re in with voice only. To add video, allow Camera by the address bar, then tap the camera button.'
+            : 'Camera’s blocked. Tap the lock or “aA” icon by the address bar, allow Camera, then try again.');
+    }
+    function localCapture(kind) {
+        if (!app.av.stream) return null;
+        return app.av.stream.getTracks().find((track) => track.kind === kind) || null;
+    }
+    let resumeJob = null;
+    function resumeLocalMedia(gesture) {
+        if (app.ended || doc.visibilityState === 'hidden') return Promise.resolve();
+        // A tap never waits behind an automatic attempt: its captures must start in the tap.
+        if (resumeJob && !gesture) return resumeJob;
+        const job = recoverLocalMedia(Boolean(gesture)).finally(() => { if (resumeJob === job) resumeJob = null; });
+        resumeJob = job;
+        return job;
+    }
+    async function recoverLocalMedia(gesture) {
+        if (app.ended || doc.visibilityState !== 'visible') return;
+        const plan = V.resumeCapture({
+            visible: true,
+            ended: app.ended,
+            kicked: app.av.kicked,
+            micOn: app.av.mic,
+            camOn: app.av.cam,
+            screen: Boolean(app.av.screen),
+            audio: localCapture('audio'),
+            video: app.av.rawCam || localCapture('video')
+        });
+        // Everything that needs the tap starts here, before the first await.
+        const camJob = plan.video ? restartCam(gesture) : null;
+        const micPrimed = plan.audio && app.av.mic ? primeMic() : null;
+        const playJob = gesture ? resumeRemotePlayback() : null;
+        const busyCam = camJob && (await camJob) === 'busy';
+        let busyMic = false;
+        if (micPrimed) {
+            try {
+                await restartMic(micPrimed);
+            } catch (error) {
+                if (!app.ended && app.av.mic && doc.visibilityState === 'visible' && micPrimed.version === captureVersion.audio) {
+                    if (captureBusyOrStuck(error)) {
+                        captureNeedsTap('audio', false);
+                        say(captureBusyMessage('mic'));
+                        busyMic = true;
+                    } else if (!gesture || !captureDenied(error)) {
+                        // Refused outside a tap: the mic stays on as far as the person is concerned.
+                        captureNeedsTap('audio', true);
+                    } else {
+                        captureNeedsTap('audio', false);
+                        stopRaw('audio');
+                        app.av.mic = false;
+                        await refreshAv();
+                        say('Mic’s blocked. Tap the lock or “aA” icon by the address bar, allow Microphone, then try again.');
+                    }
+                }
+            }
+        }
+        if (playJob) await playJob;
+        else if (doc.visibilityState === 'visible') await resumeRemotePlayback();
+        if (!busyCam && !busyMic && (avResumeWhy.video || avResumeWhy.audio)) say('Tap “Tap to resume video” to bring your camera and mic back.');
+        layout();
+    }
+    async function resumeRemotePlayback() {
+        const gen = avResumePlayGen;
+        const videos = [...ui.tiles.querySelectorAll('.tile:not([data-tile="me"]) video')];
+        let blocked = false;
+        await Promise.all(videos.map(async (video) => {
+            if (!video.paused || !video.srcObject) return;
+            try { await video.play(); }
+            catch (error) { blocked = true; }
+        }));
+        if (gen !== avResumePlayGen) return;
+        showAvResume(blocked);
     }
     async function setMusic(on) {
         app.av.music = Boolean(on);
@@ -2455,7 +2935,7 @@
         }
     }
 
-    /* ---------------- phones: keep awake, pause camera when hidden ---------------- */
+    /* ---------------- phones: keep awake; reopen a camera the OS ended ---------------- */
     async function wakeLock(on) {
         try {
             if (on && !app.av.lock && navigator.wakeLock && doc.visibilityState === 'visible') {
@@ -2473,7 +2953,10 @@
             applyEncoding();
             send({ type: 'av', av: avFlags() });
         }
-        if (!hidden && (app.av.mic || app.av.cam)) wakeLock(true);
+        if (!hidden) {
+            if (app.av.mic || app.av.cam) wakeLock(true);
+            resumeLocalMedia();
+        }
     });
 
     /* ---------------- pre-join check ---------------- */
@@ -2525,6 +3008,7 @@
             lines.push('🎤 Say something: the bar should jump.');
         } catch (error) {
             if (activeCheck !== check) return;
+            if (needsOpenBrowserHint(error)) { ui.checkOut.textContent = openBrowserHint; return; }
             lines.push('⚠️ Camera or mic is blocked. Allow them by the address bar if you want faces. Chat and draw work either way.');
         }
         ui.checkOut.textContent = lines.join(' ');
@@ -2556,6 +3040,12 @@
     }
 
     ui.canvasCam.addEventListener('click', () => toggleCanvasCam());
+    ui.facesPlay.addEventListener('click', () => {
+        acceptAvResumeTap();
+        unblockFaces();
+        // Whichever button gets the tap, a camera or mic waiting on one comes back with it.
+        if (avResumeWhy.video || avResumeWhy.audio) resumeLocalMedia(true);
+    });
     ui.mic.addEventListener('click', () => toggle('mic'));
     ui.cam.addEventListener('click', () => toggle('cam'));
     ui.share.addEventListener('click', () => toggleScreen());
@@ -2578,7 +3068,16 @@
     ui.allCamsOff.addEventListener('click', () => hostAct({ kind: 'camoff', target: '*' }));
     ui.checkBtn.addEventListener('click', () => preCheck());
     ui.checkDone.addEventListener('click', stopPreCheck);
-    win.addEventListener('pagehide', stopPreCheck);
+    win.addEventListener('pagehide', () => {
+        stopPreCheck();
+        if (ui.ask.open) ui.askNo.click();
+        dropPrimed();
+        stopAv(true);
+        clearStaffReport();
+        if (ui.reportDialog.open) ui.reportDialog.close();
+        staffReport.opener = null;
+        if (app.connected) void send({ type: 'av', av: avFlags() });
+    });
     ui.hangup.addEventListener('click', async () => { stopAv(false); await refreshAv(); });
     V.REACTIONS.forEach((r) => { const b = doc.createElement('button'); b.type = 'button'; b.dataset.r = r; b.textContent = r; b.setAttribute('aria-label', `React ${r}`); ui.reacts.append(b); });
     if (app.av.jam) { ui.jamNote.hidden = false; ui.mic.textContent = 'Talk (browser mic)'; }

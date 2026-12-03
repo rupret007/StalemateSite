@@ -129,6 +129,7 @@ async function join(fixture, url, nick) {
     await fixture.page.goto(url);
     await fixture.installWire();
     await fixture.page.fill('[data-name]', nick);
+    await fixture.page.check('[data-room-age13]');
     await fixture.page.click('[data-enter]');
     await expect(fixture.page.locator('[data-room]')).toBeVisible();
     await expect.poll(() => fixture.page.evaluate(() => window.__hangout.connected && window.__hangout.privateReports)).toBe(true);

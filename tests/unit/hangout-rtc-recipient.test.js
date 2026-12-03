@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { cleanRtc } from '../../hangout-worker/src/lobby-act.mjs';
 import { createLobby } from '../../hangout-worker/src/lobby-core.mjs';
 
-const ROOM = '#art-rtc-recipient';
+const ROOM = '#bobross-rtc-recipient';
 const SENDER = 'cabcdef0123456789abcdef0123456789';
 const RECIPIENT = 'c0123456789abcdef0123456789abcdef';
 const PREFIX_DECOY = RECIPIENT.slice(0, 24);

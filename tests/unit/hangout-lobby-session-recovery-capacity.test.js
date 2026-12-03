@@ -77,10 +77,10 @@ beforeAll(async () => {
     // Produce the actual engine's full retained moderation log before fan-out
     // grows. No manually invented log or session records enter the fixture.
     for (let n = 0; n < 2000; n++) await engine.message(issued[0].id, JSON.stringify({ t: 'cmd', ch: '#stalemate', name: 'lobby', args: ['unlock'] }));
-    await engine.message(issued[0].id, JSON.stringify({ t: 'cmd', ch: '#stalemate', name: 'join', args: ['#art-capacity'] }));
-    await engine.message(issued[0].id, JSON.stringify({ t: 'cmd', ch: '#art-capacity', name: 'register', args: [] }));
+    await engine.message(issued[0].id, JSON.stringify({ t: 'cmd', ch: '#stalemate', name: 'join', args: ['#bobross-capacity'] }));
+    await engine.message(issued[0].id, JSON.stringify({ t: 'cmd', ch: '#bobross-capacity', name: 'register', args: [] }));
     const pts = Array.from({ length: 400 }, (_, n) => [(n % 100) / 100, ((n + 1) % 100) / 100]);
-    for (let n = 0; n < 24; n++) await engine.message(issued[0].id, JSON.stringify({ t: 'act', kind: 'stroke', ch: '#art-capacity',
+    for (let n = 0; n < 24; n++) await engine.message(issued[0].id, JSON.stringify({ t: 'act', kind: 'stroke', ch: '#bobross-capacity',
         stroke: { id: `capacity-stroke-${n}`, color: '#009ee8', size: 8, pts } }));
     for (let n = 50; n < 199; n++) await accept(n);
     const persistSnapshot = async (withLogs = false) => {

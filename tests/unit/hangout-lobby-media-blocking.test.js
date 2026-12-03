@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { createLobby } from '../../hangout-worker/src/lobby-core.mjs';
 
-const ROOM = '#art-blocking', START = 1800000000000;
+const ROOM = '#bobross-blocking', START = 1800000000000;
 async function fixture({ fenced = false } = {}) {
     let at = START;
     const frames = [], identities = [], controls = { deny: false }, observedRooms = new Map();
@@ -81,15 +81,15 @@ describe('personal Block covers public-room media', () => {
 
     it('refreshes another shared room containing only a parallel connection of the named target device', async () => {
         const f = await fixture(); await f.connect('parallel', 'OtherBravo', 'device-bravo');
-        f.advance(11 * 60000); await f.cmd('alpha', 'join', ['#art-other']);
-        await f.cmd('parallel', 'join', ['#art-other']);
-        expect(f.engine._debug.channels.get('#art-other').members.has('bravo')).toBe(false); f.reset();
+        f.advance(11 * 60000); await f.cmd('alpha', 'join', ['#bobross-other']);
+        await f.cmd('parallel', 'join', ['#bobross-other']);
+        expect(f.engine._debug.channels.get('#bobross-other').members.has('bravo')).toBe(false); f.reset();
         await f.selectedControl('alpha', 'block', 'bravo');
-        expect(f.policy('alpha', '#art-other')).toEqual([{ id: 'parallel', blocked: true }]);
-        expect(f.policy('parallel', '#art-other')).toEqual([{ id: 'alpha', blocked: true }]);
+        expect(f.policy('alpha', '#bobross-other')).toEqual([{ id: 'parallel', blocked: true }]);
+        expect(f.policy('parallel', '#bobross-other')).toEqual([{ id: 'alpha', blocked: true }]);
         await f.selectedControl('alpha', 'unblock', 'bravo');
-        expect(f.policy('alpha', '#art-other')).toEqual([{ id: 'parallel', blocked: false }]);
-        expect(f.policy('parallel', '#art-other')).toEqual([{ id: 'alpha', blocked: false }]);
+        expect(f.policy('alpha', '#bobross-other')).toEqual([{ id: 'parallel', blocked: false }]);
+        expect(f.policy('parallel', '#bobross-other')).toEqual([{ id: 'alpha', blocked: false }]);
     });
 
     it('unblocks only the caller: the other visitor’s block remains authoritative', async () => {
@@ -115,15 +115,15 @@ describe('personal Block covers public-room media', () => {
     });
 
     it('reveals no policy or membership for a target room the blocker has not joined', async () => {
-        const f = await fixture(); await f.cmd('bravo', 'join', ['#art-hidden', 'privatekey']);
-        await f.cmd('bravo', 'mode', ['+i'], '#art-hidden');
-        expect(f.engine._debug.channels.get('#art-hidden').members.has('alpha')).toBe(false); f.reset();
+        const f = await fixture(); await f.cmd('bravo', 'join', ['#bobross-hidden', 'privatekey']);
+        await f.cmd('bravo', 'mode', ['+i'], '#bobross-hidden');
+        expect(f.engine._debug.channels.get('#bobross-hidden').members.has('alpha')).toBe(false); f.reset();
         await f.selectedControl('alpha', 'block', 'bravo');
         const policies = f.frames.filter(frame => frame.t === 'media-policy');
         expect(policies).toHaveLength(2);
         expect(policies.every(frame => frame.ch === ROOM && ['alpha', 'bravo'].includes(frame.recipient))).toBe(true);
         expect(f.policy('witness')).toBeUndefined();
-        expect(JSON.stringify(f.frames)).not.toContain('#art-hidden');
+        expect(JSON.stringify(f.frames)).not.toContain('#bobross-hidden');
     });
 
     it('retains the media restriction after a same-socket server wake without storing media bodies', async () => {

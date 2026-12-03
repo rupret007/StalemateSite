@@ -83,6 +83,15 @@ describe('sanitized truthful operational status', () => {
         const response = await betaFetch(request({ auth: `bearer ${OPS}` }), env), body = await response.json();
         expect(response.status).toBe(200); expect(body).toMatchObject({ version: 1, service: { state: 'ready', reasons: [] }, storageCheck: 'read-only', providerChecks: 'not-performed',
             admission: { state: 'open', lock: 'off', shield: false }, features: { email: { configured: true, provider: 'not-probed' }, ai: { enabled: false, state: 'disabled' }, turn: { enabled: false, providerUsage: 'unknown' } } });
+        expect(body.features).toMatchObject({
+            email: { purpose: 'sign-in', configured: true },
+            moderationContact: { configured: true },
+            moderationAlerts: { configured: false, transport: 'off' }
+        });
+        const serialized = JSON.stringify(body);
+        for (const address of [env.HANGOUT_OWNER_EMAIL, env.HANGOUT_MODERATOR_EMAILS, env.HANGOUT_MODERATION_CONTACT]) {
+            if (address) expect(serialized).not.toContain(address);
+        }
         expect(body.usage).toEqual([
             { name: 'connections', used: 7, limit: 200, unit: 'connections', scope: 'application', period: 'day' },
             { name: 'lobbyRequests', used: 123, limit: 40000, unit: 'requests', scope: 'application', period: 'day' },
@@ -115,6 +124,70 @@ describe('sanitized truthful operational status', () => {
         const response = await betaFetch(request(), env), body = await response.json();
         expect(body.features.email.configured).toBe(true); expect(body.features.staffAuth.configured).toBe(false);
         expect(body.service.state).toBe('degraded'); expect(body.service.reasons).toContain('staff-unconfigured');
+    });
+    it('allows healthy open demo operations with staff access and no owner email login', async () => {
+        const { env } = config();
+        Object.assign(env, { HANGOUT_OPEN_GUEST_DEMO: '1', HANGOUT_OPEN_DEMO_STAFF: '1', HANGOUT_OWNER_ACCESS_AUD: undefined });
+        const good = await (await betaFetch(request(), env)).json();
+        expect(good).toMatchObject({
+            service: { state: 'ready', reasons: [] }, providerChecks: 'not-performed',
+            features: { email: { configured: false }, staffAuth: { configured: true } }
+        });
+        env.HANGOUT_OPEN_DEMO_STAFF = '0';
+        const disabled = await (await betaFetch(request(), env)).json();
+        expect(disabled).toMatchObject({
+            service: { state: 'degraded', reasons: ['staff-unconfigured'] },
+            features: { email: { configured: false }, staffAuth: { configured: false } }
+        });
+    });
+    it('flags requested moderation alerts with missing delivery wiring without exposing configuration', async () => {
+        const { env } = config();
+        const provider = vi.fn(), send = vi.fn();
+        vi.stubGlobal('fetch', provider);
+        Object.assign(env, {
+            HANGOUT_OPEN_GUEST_DEMO: '1', HANGOUT_OPEN_DEMO_STAFF: '1', HANGOUT_MODERATION_ALERTS: '1',
+            HANGOUT_MODERATOR_EMAILS: 'moderator@example.test', HANGOUT_MODERATION_ALERT_BAND_EMAIL: 'moderator@example.test',
+            HANGOUT_MODERATION_ALERT_FROM: 'sender@example.test', HANGOUT_MODERATION_ALERT_ORIGIN: 'https://private.example.test'
+        });
+        const missing = await betaFetch(request(), env);
+        expect(missing.status).toBe(200);
+        expect(await missing.json()).toMatchObject({
+            service: { state: 'degraded', reasons: ['moderation-alerts-misconfigured'] },
+            features: { moderationAlerts: { configured: false, provider: 'not-probed' } }
+        });
+        env.MODERATION_ALERT_EMAIL = { send };
+        const configured = await betaFetch(request(), env);
+        const body = await configured.text();
+        expect(JSON.parse(body)).toMatchObject({
+            service: { state: 'ready', reasons: [] }, providerChecks: 'not-performed',
+            features: { moderationAlerts: { configured: true, provider: 'not-probed' } }
+        });
+        for (const secret of [env.HANGOUT_OWNER_EMAIL, env.HANGOUT_MODERATION_ALERT_BAND_EMAIL,
+            env.HANGOUT_MODERATION_ALERT_FROM, env.HANGOUT_MODERATION_ALERT_ORIGIN]) expect(body).not.toContain(secret);
+        expect(provider).not.toHaveBeenCalled();
+        expect(send).not.toHaveBeenCalled();
+        env.HANGOUT_MODERATION_ALERTS = '0';
+        const disabled = await (await betaFetch(request(), env)).json();
+        expect(disabled.service).toEqual({ state: 'ready', reasons: [] });
+        expect(disabled.features.moderationAlerts).toEqual({ configured: false, transport: 'off' });
+    });
+    it('describes Discord wiring without probing the webhook or sharing its URL', async () => {
+        const { env } = config();
+        const provider = vi.fn();
+        vi.stubGlobal('fetch', provider);
+        env.HANGOUT_DISCORD_MODERATION_ALERTS = '1';
+        const missing = await (await betaFetch(request(), env)).json();
+        expect(missing.service.reasons).toContain('moderation-alerts-misconfigured');
+        expect(missing.features.moderationAlerts).toEqual({ configured: false, transport: 'discord', provider: 'not-probed' });
+        env.HANGOUT_DISCORD_WEBHOOK_URL = 'https://discord.com/api/webhooks/123456789012345678/' + 'x'.repeat(60);
+        env.HANGOUT_STAFF_QUEUE_URL = 'https://staff.example.test/lobby-admin/login';
+        const body = await (await betaFetch(request(), env)).text();
+        const configured = JSON.parse(body);
+        expect(configured.features.moderationAlerts).toEqual({ configured: true, transport: 'discord', provider: 'not-probed' });
+        expect(configured.service.reasons).not.toContain('moderation-alerts-misconfigured');
+        expect(body).not.toContain(env.HANGOUT_DISCORD_WEBHOOK_URL);
+        expect(body).not.toContain(env.HANGOUT_STAFF_QUEUE_URL);
+        expect(provider).not.toHaveBeenCalled();
     });
     it('does not call an unqualified classifier ready even when stale internal health says ready', async () => {
         const { env, binding } = config(), provider = vi.fn(); vi.stubGlobal('fetch', provider);

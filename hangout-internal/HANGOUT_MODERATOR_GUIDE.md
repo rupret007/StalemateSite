@@ -4,8 +4,8 @@ Use a real staff sign-in assigned by the site owner. A room owner or co-host has
 authority in their own room; creating a room or verifying an email never grants
 site-wide staff powers. Synthetic pilot identities are for testing only.
 
-Jeff confirmed `jeffstory007@gmail.com` as the moderation contact and himself as
-the sole initial reviewer; the hosted house-rules contact link is verified.
+The public moderation contact is listed in House rules. Staff sign-in uses
+each reviewer’s approved account.
 Before inviting visitors, agree review hours and an incident handoff, then
 recheck the displayed contact after deployment. Do not advertise immediate
 response or 24-hour coverage. A saved lobby report tells the reporter it is
@@ -55,7 +55,7 @@ must show an error rather than a successful report acknowledgement.
 The **current hosted beta** has only the older camera-tile **Report to the host**
 notice. It sends an encrypted notice to that room's creator and hides the
 participant locally; it is not durable staff evidence or confirmed host delivery.
-Use `jeffstory007@gmail.com` as the interim contact for private-room abuse,
+Use the moderation contact in House rules for private-room abuse,
 including an abusive or absent host. Do not send invitation links, room keys,
 access codes or passwords.
 

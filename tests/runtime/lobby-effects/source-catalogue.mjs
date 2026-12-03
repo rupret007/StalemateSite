@@ -9,10 +9,11 @@ export const NATIVE_LOBBY_INPUTS = Object.freeze([
         'lobby-core.mjs', 'lobby-effect-records.mjs', 'durable-record-storage.mjs',
         'community-state.mjs', 'filter.mjs', 'lobby-act.mjs', 'message-receipts.mjs',
         'transport-budget.mjs', 'participation-checkpoint.mjs',
-        'lobby-incident-sources.mjs', 'incident-cases.mjs'
+        'lobby-incident-sources.mjs', 'incident-cases.mjs', 'moderation-alert-queue.mjs'
     ].map(name => 'application/hangout-worker/src/' + name),
     'application/r/45662413410ed051/sync-core.js',
     'application/r/45662413410ed051/entry-sites.mjs',
+    'application/r/45662413410ed051/lobby/game-night.mjs',
     ...[
         'index.mjs', 'index.js', 'censor/TextCensor.js', 'matcher/BlacklistedTerm.js',
         'censor/BuiltinStrategies.js', 'matcher/MatchPayload.js', 'matcher/Matcher.js',

@@ -64,7 +64,7 @@ const sources = () => Object.fromEntries([
     ['fixture/runner.mjs', FILE], ['fixture/worker.mjs', join(HERE, 'worker.mjs')], ['fixture/README.md', join(HERE, 'README.md')],
     ['fixture/control-credit-observation.mjs', join(HERE, 'control-credit-observation.mjs')],
     ...readdirSync(join(APP, 'hangout-worker/src')).filter(name => name.endsWith('.mjs')).sort().map(name => [`application/src/${name}`, join(APP, 'hangout-worker/src', name)]),
-    ...['r/45662413410ed051/sync-core.js', 'r/45662413410ed051/entry-sites.mjs', 'package.json', 'package-lock.json', '.github/workflows/durable-record-runtime.yml', 'hangout-worker/wrangler.beta.toml', 'node_modules/rolldown/package.json', 'node_modules/obscenity/package.json'].map(name => [`application/${name}`, join(APP, name)]),
+    ...['r/45662413410ed051/sync-core.js', 'r/45662413410ed051/entry-sites.mjs', 'r/45662413410ed051/lobby/game-night.mjs', 'package.json', 'package-lock.json', '.github/workflows/durable-record-runtime.yml', 'hangout-worker/wrangler.beta.toml', 'node_modules/rolldown/package.json', 'node_modules/obscenity/package.json'].map(name => [`application/${name}`, join(APP, name)]),
     ...['package.json', 'package-lock.json'].map(name => [`tools/${name}`, join(TOOLS, name)])
 ].map(([name, path]) => [name, hash(path)]));
 function bindingPackage() {
@@ -291,7 +291,10 @@ async function runtime(phase, state, nonce) {
         const visitor = new Visitor(response.webSocket, label, transport, acknowledge); visitors.push(visitor);
         const hello = await visitor.wait(f => f.t === 'hello', 'actual hello');
         if (FANOUT_50 && admissionProfile) admissionProfile.serverHello = performance.now();
-        assert.deepEqual(hello.features, { entrySources: 1, privateMessageContext: 1, privateMessagePeers: 1, personTargets: 1, roomKeep: 1, messageResults: 1, jamShareResults: 1 }); assert.equal(hello.role, 'fan');
+        assert.deepEqual(hello.features, { entrySources: 1, roomReportForm: 1, participantReportForm: 2, directoryReportForm: 1, privateMessageContext: 1, privateMessagePeers: 1,
+            personTargets: 1, roomPersonInvite: 1, roomKeep: 1, messageResults: 1, jamShareResults: 1, nativeJamulus: 1, gameNight: 1, gameOpen: 1,
+            discordLinks: !PARTICIPATION, outsideGameLinks: !PARTICIPATION, transportPing: 1 });
+        assert.equal(hello.role, 'fan');
         if (FANOUT_50 && admissionProfile) admissionProfile.clientHello = performance.now();
         visitor.send({ t: 'hello', nick: label, age13: true, entrySource: source, ...(transport ? { transport: 1 } : {}) });
         await visitor.wait(f => f.t === 'join' && f.ch.name === '#stalemate', 'lobby membership');
@@ -987,15 +990,37 @@ async function runtime(phase, state, nonce) {
             assert.equal((await a.wait(f => f.t === 'line' && f.text === 'Native Rad Dad ephemeral greeting', 'Rad Dad badge', aAt)).entrySource, 'rad-dad');
             a.send({ t: 'say', ch: '#stalemate', text: 'Native Stalemate ephemeral greeting' });
             assert.equal((await b.wait(f => f.t === 'line' && f.text === 'Native Stalemate ephemeral greeting', 'Stalemate badge', bAt)).entrySource, 'stalemate');
-            await joinRoom(b, '#art-native-canvas'); await joinRoom(a, '#art-native-canvas');
+            await joinRoom(b, '#bobross-native-canvas'); await joinRoom(a, '#bobross-native-canvas');
             const stroke = { id: 'native-stroke-1', color: '#009ee8', size: 4, pts: [[0.1, 0.2], [0.3, 0.4]] }, paintAt = a.frames.length;
-            b.send({ t: 'act', ch: '#art-native-canvas', kind: 'stroke', stroke });
+            b.send({ t: 'act', ch: '#bobross-native-canvas', kind: 'stroke', stroke });
             assert.deepEqual((await a.wait(f => f.t === 'act' && f.kind === 'stroke' && f.stroke.id === stroke.id, 'cross-site canvas', paintAt)).stroke, stroke);
             const cookieC = await unlock('192.0.2.13'), c = await connect(cookieC, 'NativeCharlie', '', '192.0.2.13', TRAFFIC_ACKS);
             const newcomer = await joinRoom(c, '#native-channel');
             assert.equal(newcomer.ch.names.find(person => person.nick === 'NativeCharlie').entrySource, '');
-            const canvasC = await joinRoom(c, '#art-native-canvas'); assert.deepEqual(canvasC.act.strokes, [stroke]);
+            const canvasC = await joinRoom(c, '#bobross-native-canvas'); assert.deepEqual(canvasC.act.strokes, [stroke]);
             await c.barrier(); assert.ok(c.frames.every(frame => frame.t !== 'line' || !['Native selected report greeting', 'Native Rad Dad ephemeral greeting', 'Native Stalemate ephemeral greeting'].includes(frame.text)), 'new visitor received pre-join chat');
+            if (!PARTICIPATION) {
+                const gameRoom = '#game-2ca9e1x1be34a';
+                const joined = await joinRoom(c, gameRoom);
+                assert.equal(joined.ch.kind, 'game'); assert.equal(joined.ch.modes.i, true);
+                const inviteAt = b.frames.length, hostInviteAt = c.frames.length;
+                const guestId = canvasC.ch.names.find(person => person.nick === b.label)?.id;
+                assert.match(guestId, /^c[a-f0-9]{32}$/);
+                c.send({ t: 'cmd', name: 'invite', args: [b.label, gameRoom], ch: gameRoom,
+                    roomInstance: joined.ch.keepRef, personContext: 1, personPeer: guestId });
+                await Promise.all([
+                    b.wait(f => f.t === 'invite' && f.ch === gameRoom, 'Game Night invitation', inviteAt),
+                    c.wait(f => f.t === 'notice' && f.text === `Invited ${b.label} to ${gameRoom}.`, 'Game Night invite confirmation', hostInviteAt),
+                ]);
+                await joinRoom(b, gameRoom);
+                await a.command('join', [gameRoom], '#stalemate', f => f.t === 'notice' && /invite-only/.test(f.text), 'nonmember game refusal');
+                assert.ok(a.frames.every(f => !(f.t === 'join' && f.ch.name === gameRoom)));
+                await c.command('close', [], gameRoom, f => f.t === 'closed' && f.ch === gameRoom, 'close test Game Night room');
+                // The host spent several additional command tokens. Let the
+                // production one-token-per-second bucket replenish before
+                // the existing camera, block and crash-recovery sequence.
+                await delay(5000);
+            }
             if (TRAFFIC_ACKS) {
                 const peers = [a, b, c], warmupUntil = performance.now() + 3300;
                 while (performance.now() < warmupUntil) await delay(warmupUntil - performance.now());
@@ -1058,7 +1083,7 @@ async function runtime(phase, state, nonce) {
             assert.equal((await b.wait(frame => frame.t === 'line' && frame.text === 'Native remaining visitor greeting', 'remaining visitor chat', continuedAt)).entrySource, '');
             await b.barrier(); await c.barrier();
             assert.equal(a.frames.length, closedFrameCount, 'revoked visitor received later frames');
-            const mediaRoom = '#art-native-canvas', ids = Object.fromEntries(canvasC.ch.names.map(person => [person.nick, person.id]));
+            const mediaRoom = '#bobross-native-canvas', ids = Object.fromEntries(canvasC.ch.names.map(person => [person.nick, person.id]));
             for (const visitor of [b, c]) {
                 const since = visitor.frames.length;
                 visitor.send({ t: 'cam', ch: mediaRoom, on: true, adult18: true });
@@ -1122,15 +1147,15 @@ async function runtime(phase, state, nonce) {
             assert.ok(beforeFault.rawScan.rows > 0 && beforeFault.rawScan.bytes > 0);
             assert.equal(beforeFault.rawScan.perChunkOrdinaryBodiesAbsent['native-media-control-no-body-persistence'], true);
             assert.ok(Object.values(beforeFault.rawScan.perChunkOrdinaryBodiesAbsent).every(Boolean), 'ephemeral sentinel appeared in a physical chunk');
-            await control('fault', { room: '#art-native-canvas' }); const faultAt = b.frames.length, faultAtC = c.frames.length;
-            b.send({ t: 'cmd', ch: '#art-native-canvas', name: 'topic', args: ['Uncommitted native topic'] });
+            await control('fault', { room: '#bobross-native-canvas' }); const faultAt = b.frames.length, faultAtC = c.frames.length;
+            b.send({ t: 'cmd', ch: '#bobross-native-canvas', name: 'topic', args: ['Uncommitted native topic'] });
             await b.wait(frame => frame.t === 'notice' && frame.kind === 'error', 'actual failed-write refusal', faultAt);
             let afterFault = await control('inspect'); assert.deepEqual(afterFault.rooms, beforeFault.rooms); assert.deepEqual(afterFault.reports, beforeFault.reports);
             assert.deepEqual(afterFault.fault, { tripped: true, nativeWriteCompleted: true });
-            assert.deepEqual(afterFault.faultHistory, ['sessions', 'community-room:#art-native-canvas']);
+            assert.deepEqual(afterFault.faultHistory, ['sessions', 'community-room:#bobross-native-canvas']);
             assert.equal(afterFault.nativeRollbackWitnesses.length, 2);
             assert.deepEqual(afterFault.nativeRollbackWitnesses[0], rejectedBlock.nativeRollbackWitnesses[0]);
-            assertNativeRollback(afterFault.nativeRollbackWitnesses[1], 'community-room:#art-native-canvas');
+            assertNativeRollback(afterFault.nativeRollbackWitnesses[1], 'community-room:#bobross-native-canvas');
             for (const [visitor, since] of [[b, faultAt], [c, faultAtC]])
                 assert.ok(visitor.frames.slice(since).every(frame => !(frame.t === 'chan' && frame.ch?.topic === 'Uncommitted native topic') && !(frame.t === 'event' && String(frame.text).includes('Uncommitted native topic'))), 'failed write published success');
             if (PARTICIPATION) {
@@ -1277,6 +1302,7 @@ async function runtime(phase, state, nonce) {
             secrets = { revokedCookie: cookieA, liveCookie: cookieB, ...(PARTICIPATION ? { safetyCookie } : {}) };
             proof = { admissionDenials, missingMarkerRefused: true, cookiePolicyVerified: true, actualGatewayVisitors: 3, originalGatewayVisitors: 3, totalRealAdmittedVisitors: PARTICIPATION ? 5 : 3,
                 checks: ['actual-beta-unlock-and-WebSocket-admission', 'stalemate-rad-dad-shared-chat-and-canvas', 'direct-newcomer-neutral-without-prejoin-chat', 'actual-report-persisted', 'connected-logout-and-cookie-replay-denied', 'ordinary-chat-excluded-from-durable-records', 'actual-device-block-policy-and-RTC-denial-persisted', 'actual-post-native-session-write-rollback-before-block-success', 'actual-post-native-write-rollback-before-success'],
+                ...(!PARTICIPATION ? { gameNightChecks: ['actual-private-room-invitation', 'board-open-join-move-and-end', 'nonmember-denied-without-board-frames'] } : {}),
                 ...(PARTICIPATION ? { participationChecks: ['actual-DO-missing-policy-denies-without-provisioning', 'real-signed-SID-principal-with-explicit-synthetic-C2-grants', 'unfenced-private-room-and-TURN-denied', 'committed-media-reduction-production-alarm-closes-only-affected-visitor'] } : {}),
                 ...(PARTICIPATION ? { sharingChecks: ['actual-caller-only-GET-and-native-self-withdrawal', 'same-WebSocket-old-delivered-report-ACK-with-new-publishing-denied', 'closed-safety-socket-retires-before-original-two-live-bindings-checkpoint'], sharing } : {}),
                 ...(INCIDENT ? { incidentSourceChecks: ['actual-public-report-index-and-I1-copy-share-native-transaction-domain', 'selected-only-encrypted-case-and-metadata-only-index'], incidentSource } : {}),
@@ -1340,7 +1366,7 @@ async function runtime(phase, state, nonce) {
                 for (const field of ['caseRef', 'revision', 'sourceRevision', 'digest', 'provenance', 'exactSelectedBytes', 'metadataOnlyIndex', 'noCasePlaintext', 'nextGeneration', 'sourceCount', 'caseCount'])
                     assert.equal(incidentSource[field], received.incidentSource[field], 'cold incident source/evidence mismatch: ' + field);
             }
-            const canvas = await joinRoom(returning, '#art-native-canvas'); assert.equal(canvas.ch.count, 1); assert.equal(canvas.act.strokes[0].id, 'native-stroke-1');
+            const canvas = await joinRoom(returning, '#bobross-native-canvas'); assert.equal(canvas.ch.count, 1); assert.equal(canvas.act.strokes[0].id, 'native-stroke-1');
             await returning.barrier(); assert.ok(returning.frames.every(frame => frame.t !== 'line'), 'cold newcomer received prior chat');
             proof = { checks: ['cold-process-loss-retires-missing-socket-bindings', 'committed-rooms-canvas-and-report-survive', 'revoked-cookie-stays-denied-active-cookie-reconnects'], recovered,
                 ...(PARTICIPATION ? { participationChecks: ['actual-C3-reloads-partition-grant-after-process-loss', 'new-SID-cannot-inherit-grant-through-same-signed-device-IP-or-old-nickname'] } : {}),

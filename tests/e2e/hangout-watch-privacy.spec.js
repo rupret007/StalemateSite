@@ -57,12 +57,14 @@ test('private watch embeds omit the preview query and encrypted invitation witho
     const host = await visitor(browser);
     await host.goto(ROOT + '?preview=' + KEY + '&relay=' + encodeURIComponent(hangoutRelayWsBase(baseURL)));
     await host.fill('[data-name]', 'PrivateWatchHost');
+    await host.check('[data-room-age13]');
     await host.click('[data-enter]');
     await expect(host.locator('[data-room]')).toBeVisible();
     const invite = host.url();
     const guest = await visitor(browser);
     await guest.goto(invite);
     await guest.fill('[data-name]', 'PrivateWatchGuest');
+    await guest.check('[data-room-age13]');
     await guest.click('[data-enter]');
     await expect(host.locator('[data-peers]')).toContainText('PrivateWatchGuest');
     await host.click('[data-pick-yt="' + VIDEO + '"]');

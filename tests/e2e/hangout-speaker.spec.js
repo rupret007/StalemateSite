@@ -36,6 +36,7 @@ async function join(page, url, name) {
     });
     await page.goto(url);
     await page.fill('[data-name]', name);
+    await page.check('[data-room-age13]');
     await page.click('[data-enter]');
     await expect(page.locator('[data-room]')).toBeVisible();
 }

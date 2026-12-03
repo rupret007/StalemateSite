@@ -74,6 +74,7 @@ async function visitor(browser, baseURL) {
 async function join(page, url, name) {
     await page.goto(url);
     await page.fill('[data-name]', name);
+    await page.check('[data-room-age13]');
     await page.click('[data-enter]');
     await expect.poll(() => page.evaluate(() => window.__hangout.connected)).toBe(true);
 }

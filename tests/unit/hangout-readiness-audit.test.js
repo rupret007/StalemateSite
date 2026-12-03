@@ -76,30 +76,30 @@ describe('identity-wide bans and owner protection', () => {
 describe('aggregate room storage allowance', () => {
     it('refuses excess paint without changing or broadcasting the canvas and permits clearing', () => {
         boot({ roomStateBytes: 32768 });
-        const owner = guest('Painter'); cmd(owner, 'join', ['#art-friends']);
-        const room = engine._debug.channels.get('#art-friends');
+        const owner = guest('Painter'); cmd(owner, 'join', ['#bobross-friends']);
+        const room = engine._debug.channels.get('#bobross-friends');
         let refused = false;
         for (let n = 0; n < 30; n++) {
             now += 1000;
             const before = structuredClone(room.act.strokes); frames.length = 0;
-            engine.message(owner, JSON.stringify({ t: 'act', ch: '#art-friends', kind: 'stroke', stroke: { id: `stroke-${n}`, color: '#009ee8', size: 8, pts: Array.from({ length: 80 }, (_, i) => [i / 100, (i + 1) / 100]) } }));
+            engine.message(owner, JSON.stringify({ t: 'act', ch: '#bobross-friends', kind: 'stroke', stroke: { id: `stroke-${n}`, color: '#009ee8', size: 8, pts: Array.from({ length: 80 }, (_, i) => [i / 100, (i + 1) / 100]) } }));
             if (frames.some((f) => f.t === 'notice' && f.text.includes('Room storage is full'))) {
                 expect(room.act.strokes).toEqual(before); expect(frames.some((f) => f.t === 'act')).toBe(false); refused = true; break;
             }
         }
         expect(refused).toBe(true); expect(new TextEncoder().encode(JSON.stringify(engine.roomSnapshot())).byteLength).toBeLessThan(32768);
-        engine.message(owner, JSON.stringify({ t: 'act', ch: '#art-friends', kind: 'clear' })); expect(room.act.strokes).toEqual([]);
+        engine.message(owner, JSON.stringify({ t: 'act', ch: '#bobross-friends', kind: 'clear' })); expect(room.act.strokes).toEqual([]);
         now += 1000;
-        engine.message(owner, JSON.stringify({ t: 'act', ch: '#art-friends', kind: 'stroke', stroke: { id: 'fresh', color: '#009ee8', size: 8, pts: [[0.2, 0.3], [0.3, 0.4]] } }));
+        engine.message(owner, JSON.stringify({ t: 'act', ch: '#bobross-friends', kind: 'stroke', stroke: { id: 'fresh', color: '#009ee8', size: 8, pts: [[0.2, 0.3], [0.3, 0.4]] } }));
         expect(room.act.strokes).toHaveLength(1);
     });
     it('fails closed on oversized restored state without making registered names available', () => {
-        const owner = guest('Painter', { account: 'account-owner' }); cmd(owner, 'join', ['#art-friends']); cmd(owner, 'register', [], '#art-friends');
+        const owner = guest('Painter', { account: 'account-owner' }); cmd(owner, 'join', ['#bobross-friends']); cmd(owner, 'register', [], '#bobross-friends');
         const saved = engine.roomSnapshot();
         saved.rooms[0].act.strokes = Array.from({ length: 100 }, (_, n) => ({ id: `large-${n}`, color: '#009ee8', size: 8, pts: Array.from({ length: 80 }, (_, i) => [i / 100, (i + 1) / 100]) }));
         boot({ roomStateBytes: 32768 }); engine.restoreRooms(saved);
         expect(engine.adminState().lock).toBe('readonly');
-        const visitor = guest('Visitor'); cmd(visitor, 'join', ['#art-friends']); expect(engine._debug.channels.has('#art-friends')).toBe(false);
+        const visitor = guest('Visitor'); cmd(visitor, 'join', ['#bobross-friends']); expect(engine._debug.channels.has('#bobross-friends')).toBe(false);
     });
 });
 

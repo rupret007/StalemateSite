@@ -49,7 +49,7 @@ test('blank nick by default, dice fills a fun one, StaleBot says hi, rooms start
     await page.click('[data-enter]');
     await expect(page.locator('[data-gate-status]')).toContainText('Type a nick');
     await expect(page.locator('[data-reroll]')).toHaveText('🎲 Make me a name');
-    await expect(page.locator('[data-nick]')).toHaveAttribute('placeholder', 'Type a nickname… or roll one →');
+    await expect(page.locator('[data-nick]')).toHaveAttribute('placeholder', 'Type or roll a nickname');
     expect((await page.locator('[data-reroll]').boundingBox()).height).toBeGreaterThanOrEqual(44);
     await page.click('[data-reroll]');
     await expect(page.locator('[data-reroll]')).toHaveText('🎲 Roll again');
@@ -120,7 +120,11 @@ test('three fans + a band op: chat, /me, slap button, filters, PM accept-first, 
     await expect(c.locator('[data-gate-status]')).toContainText('boot');
     await expect(admin.locator('[data-bans]')).toContainText('GoatLord');
     await admin.click('[data-tab="stats"]');
-    await expect(admin.locator('[data-kpis]')).toContainText('visits');
+    await expect(admin.locator('[data-kpis]')).toContainText('joins today');
+    await expect(admin.locator('[data-kpis]')).toContainText('joins in last 7 full days');
+    await expect(admin.locator('[data-kpis]')).toContainText('joins in prior 7 days');
+    await expect(admin.locator('[data-days] .bar')).toHaveCount(14);
+    await expect(admin.locator('[data-hours] .col')).toHaveCount(24);
     await admin.click('[data-tab="log"]');
     await expect(admin.locator('[data-modlog]')).toContainText('ban GoatLord');
     // A selected-person ban is identity-only. A new device sharing this
@@ -134,7 +138,7 @@ test('three fans + a band op: chat, /me, slap button, filters, PM accept-first, 
     await blockedRetry.goto(lobbyUrl());
     await blockedRetry.fill('[data-nick]', 'OriginalRetry');
     await blockedRetry.click('[data-enter]');
-    await expect(blockedRetry.locator('[data-gate-status]')).toContainText('Couldn’t get in');
+    await expect(blockedRetry.locator('[data-gate-status]')).toContainText('Couldn’t connect');
     // Keep a distinct restriction while removing only the original's stored
     // rule; the panel must neither unban by a reused label nor clear all bans.
     await admin.click('[data-tab="people"]');
@@ -154,7 +158,7 @@ test('three fans + a band op: chat, /me, slap button, filters, PM accept-first, 
     await unrelatedRetry.goto(lobbyUrl());
     await unrelatedRetry.fill('[data-nick]', 'OtherRetry');
     await unrelatedRetry.click('[data-enter]');
-    await expect(unrelatedRetry.locator('[data-gate-status]')).toContainText('Couldn’t get in');
+    await expect(unrelatedRetry.locator('[data-gate-status]')).toContainText('Couldn’t connect');
     for (const p of [a, b]) expect(p.errors).toEqual([]);
 });
 
@@ -162,6 +166,26 @@ test('a wrong dev-admin key is refused; fans cannot reach the admin socket', asy
     await page.goto(adminUrl('wrong-wrong-wrong-key'));
     await page.click('[data-enter]');
     await expect(page.locator('[data-status]')).toContainText('Not signed in as a site moderator');
+});
+
+test('moderators can refresh guest join counts without counting the dashboard', async ({ page, browser }) => {
+    await page.goto(adminUrl());
+    await page.click('[data-enter]');
+    await expect(page.locator('[data-panel]')).toBeVisible();
+    const joinCount = page.locator('[data-kpis] .kpi').filter({ hasText: 'joins today' }).locator('b');
+    await page.locator('[data-tab="stats"]').click();
+    await expect(joinCount).toHaveText('0');
+
+    await fan(browser, 'StatsFirstGuest');
+    await expect(joinCount).toHaveText('1');
+
+    await fan(browser, 'StatsSecondGuest');
+    await page.getByRole('button', { name: 'Refresh stats', exact: true }).click();
+    await expect(joinCount).toHaveText('2');
+
+    await page.evaluate(() => window.__admin.ws.close());
+    await expect(page.locator('[data-panel]')).toBeHidden();
+    await expect(joinCount).toHaveCount(0);
 });
 
 test('open rooms: camera off by default with an 18+ gate; jam hands off to WebJam', async ({ playwright }, testInfo) => {
@@ -175,8 +199,14 @@ test('open rooms: camera off by default with an 18+ gate; jam hands off to WebJa
     try {
         host = await fan(browser, 'ArtHost');
         await host.context().grantPermissions(['camera']);
-        await host.click('[data-start="art"]');
-        await expect(host.locator('[data-cam]')).toHaveText('📷 Camera (18+)');
+        await host.click('[data-start="bobross"]');
+        await host.setViewportSize({ width: 375, height: 667 });
+        const camera = host.getByRole('button', { name: 'Turn on camera', exact: true });
+        await expect(camera).toBeInViewport();
+        const target = await camera.boundingBox();
+        expect(target.height).toBeGreaterThanOrEqual(44);
+        expect(target.width).toBeGreaterThanOrEqual(44);
+        await expect(camera).toHaveAttribute('aria-pressed', 'false');
         await host.click('[data-cam]');
         await host.click('[data-cam-yes]');
         await expect(host.locator('[data-toast]')).toContainText('18+');
@@ -185,7 +215,7 @@ test('open rooms: camera off by default with an 18+ gate; jam hands off to WebJa
         await expect.poll(() => host.evaluate(() => !!window.__lobbyRoom?.state.stream?.getVideoTracks().some(track => track.readyState === 'live'))).toBe(true);
         expect(await host.evaluate(() => window.__lobbyRoom.state.stream.getVideoTracks().every(track => track.readyState === 'live'))).toBe(true);
         await expect(host.locator('[data-act-relay-status]')).not.toContainText('Camera could not start');
-        await expect(host.locator('[data-cam]')).toHaveText('📷 Camera on');
+        await expect(host.getByRole('button', { name: 'Turn off camera', exact: true })).toHaveAttribute('aria-pressed', 'true');
         jammer = await fan(browser, 'JamHost');
         await jammer.click('[data-start="jam"]');
         await expect(jammer.locator('[data-jam]')).toContainText('using Jamulus');
@@ -215,6 +245,7 @@ test('GoatCounter gets fixed event names only: no preview key, nick or room name
     await page.click('[data-start="watch"]');
     await expect.poll(() => hits.filter((u) => /\/count\?/.test(u)).length).toBeGreaterThanOrEqual(2);
     for (const u of hits) {
+        expect(new URL(u).searchParams.has('q')).toBe(false);
         expect(u).not.toContain('preview');
         expect(u).not.toContain(KEY);
         expect(u).not.toContain('CountMePickle');

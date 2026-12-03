@@ -2,23 +2,54 @@
 // so no netsplits and no "first in gets @"). Pure logic, no I/O: the Worker DO and the local dev relay both
 // drive it, and unit tests drive it directly. Every permission is checked here, never in the browser.
 import { ROOM_TTL, LOG_TTL, OWNER_TRANSFER_TTL, roomRecord, validRoom, createRateLimits } from './community-state.mjs';
-import { checkNick, checkText, defaultLists, normalize } from './filter.mjs';
-import { actSnapshot, applyClear, applyStroke, applyVideo, cleanRtc, parseActFrame, PAINT_KINDS, VIDEO_KINDS } from './lobby-act.mjs';
+import { badLink, checkNick, checkText, containsReportCredential, defaultLists, normalize } from './filter.mjs';
+import { actSnapshot, allowedMediaDescription, applyClear, applyStroke, applyVideo, cleanRtc, parseActFrame, PAINT_KINDS, VIDEO_KINDS } from './lobby-act.mjs';
 import { messageReceipt, receiptDigest } from './message-receipts.mjs';
+import { discordCallLink, externalGameLink, gameNightInvite, gameNightLabels, gameNightRoomName, newGameNightRoomName, webJamRoomName } from '../../r/45662413410ed051/lobby/game-night.mjs';
 import { personRoomProjection } from './lobby-effect-records.mjs';
 import { TRANSPORT_CONTROL_BLOCK } from './transport-budget.mjs';
 import { ENTRY_SITES, normalizeEntrySource } from '../../r/45662413410ed051/entry-sites.mjs';
-import { createParticipationCheckpoint } from './participation-checkpoint.mjs';
+import { createParticipationCheckpoint, ParticipationCheckpointLimitError } from './participation-checkpoint.mjs';
 import { validPublicReportOrigin } from './lobby-incident-sources.mjs';
 
 export const BOT = 'StaleBot';
 export const LOBBY = '#stalemate';
 // A stored report is queued evidence. These strings must not say a moderator
 // received it, is present, or is reading it now.
+// Keep the durable row compatible with releases that validate its exact keys.
+// User-written chat context is prefixed with a nickname; only the server can
+// insert this standalone entry.
+export const REPORT_SAFETY_MARKER = 'Reporter selected a safety concern';
 export const REPORT_QUEUED_LABEL = 'Queued for review when a moderator is available';
+const REPORT_REASONS = new Map([
+    ['harassment', 'Harassment or hate'], ['media', 'Camera or audio behavior'], ['threat', 'Threat or safety concern'],
+    ['spam', 'Spam or scam'], ['other', 'Other']
+]);
+// The reserved prefix cannot come from the timestamp and sequence of a chat
+// message. The ID still fits the stored queue format during a rollback.
+// Keep the room instance in the report ID so existing durable report rows
+// remain readable by older releases. A room report has no target device.
+const roomReportId = id => typeof id === 'string' && /^m0room[a-f0-9]{64}$/.test(id);
+const roomReportSubject = 'room-report';
+const personReportId = id => typeof id === 'string' && /^m0person(?:[a-f0-9]{32}){1,2}$/.test(id);
+// Older clients send only a request nonce. Retain their reports without a room shortcut.
+const personReportRoom = id => personReportId(id) && id.length === 72 ? id.slice(8, 40) : '';
+const reportCredentialHint = 'Remove the access code or private invitation link from your note, then send the report again.';
+const reportNoteContainsCredential = note => typeof note === 'string' && note.length <= 200 && containsReportCredential(normalize(note, 200));
+
+function reportDetails(reason, note) {
+    const label = REPORT_REASONS.get(reason);
+    if (!label || typeof note !== 'string' || note.length > 200) return '';
+    const detail = normalize(note, 200);
+    return detail ? `${label} · ${detail}` : label;
+}
+function reportedSafetyConcern(text) {
+    const label = REPORT_REASONS.get('threat');
+    return text === label || text.startsWith(label + ' · ');
+}
 export const REPORT_QUEUED_NOTICE = `${REPORT_QUEUED_LABEL}. This is not a promise that someone is reading it now. Appeals are in House rules.`;
 export const REPORT_ALREADY_QUEUED_NOTICE = 'Already in the report queue. That is not proof a moderator has read it.';
-export const KINDS = Object.freeze({ chat: '💬 Chat', bobross: '🎨 Bob Ross paint-along', watch: '📺 Watch together', art: '🖌️ Draw together', jam: '🎸 Jam' });
+export const KINDS = Object.freeze({ chat: '💬 Chat', bobross: '🎨 Bob Ross paint-along', watch: '📺 Watch together', jam: '🎸 Jam', game: '🎮 Game Night' });
 const MIN = 60 * 1000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
@@ -31,6 +62,7 @@ const AI_REVIEW_MAX = 100;
 const AI_REVIEW_TTL = DAY;
 const MODERATION_QUEUE_MAX = 100;
 const MODERATION_QUEUE_TTL = DAY;
+const REPORT_CAPACITY_REFUSAL_LOG = 'report-intake-full';
 const ROOM_STATE_MAX_BYTES = 8 * 1024 * 1024;
 const ROOM_GROWTH_RESERVE = 16 * 1024;
 const SESSION_STATE_BYTES = 2 * 1024 * 1024;
@@ -47,8 +79,6 @@ export const LOBBY_LIMITS = Object.freeze({
     lobbyMax: 150,
     roomMax: 8,
     roomsListed: 30,
-    roomPerDevice: 10 * MIN,
-    roomsPerIpHour: 3,
     burst: 5,
     perSecond: 1,
     maxChars: 300,
@@ -110,6 +140,19 @@ export function validWebJoin(link, origins = []) {
     if (u.protocol !== 'https:' || !origins.includes(u.origin) || !u.hash || u.search) return '';
     return u.href.length <= 2000 ? u.href : '';
 }
+// Accept a plain Jamulus server address, never a URL, credential or invite.
+export function validJamulusAddress(value) {
+    if (typeof value !== 'string') return '';
+    const address = value.trim();
+    if (address.length > 259) return '';
+    const match = /^(\[[a-f\d:.]+\]|[a-z\d.-]+)(?::(\d{1,5}))?$/i.exec(address);
+    if (!match || match[2] && (+match[2] < 1 || +match[2] > 65535)) return '';
+    const host = match[1];
+    if (host.startsWith('[')) {
+        try { new URL('http://' + host); } catch { return ''; }
+    } else if (!host.split('.').every(label => /^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/i.test(label))) return '';
+    return address;
+}
 const lc = (s) => String(s || '').toLowerCase();
 const parseDuration = (s, fallback) => {
     const m = /^(\d{1,4})(s|m|h|d)?$/.exec(String(s || ''));
@@ -122,9 +165,9 @@ const parseDuration = (s, fallback) => {
 export const COMMANDS = Object.freeze({
     register: 'any', cohost: 'any', transfer: 'any', acceptowner: 'any', unregister: 'any', join: 'any', part: 'any', quit: 'any', nick: 'any', me: 'any', msg: 'any', query: 'any', whois: 'any', away: 'any',
     ignore: 'any', unignore: 'any', list: 'any', names: 'any', topic: 'any', slap: 'any', help: 'any', report: 'any',
-    accept: 'any', decline: 'any', block: 'any', unblock: 'any', pm: 'any', cam: 'any',
+    accept: 'any', decline: 'any', block: 'any', unblock: 'any', pm: 'any', cam: 'any', gameopen: 'any',
     kick: 'chanop', ban: 'chanop', unban: 'chanop', invite: 'chanop', op: 'chanop', deop: 'chanop', voice: 'chanop',
-    devoice: 'chanop', jamlink: 'chanop', mode: 'chanop', close: 'chanop', lock: 'chanop',
+    devoice: 'chanop', jamlink: 'chanop', discord: 'chanop', gameoutside: 'chanop', mode: 'chanop', close: 'chanop', lock: 'chanop',
     mute: 'moderator', gban: 'moderator', purge: 'moderator', shield: 'band', shieldoff: 'band', lobby: 'band', filter: 'band',
     camoff: 'moderator', approve: 'moderator', dismiss: 'moderator', aidismiss: 'moderator', privatereport: 'moderator', log: 'moderator', delete: 'moderator', slow: 'band'
 });
@@ -132,7 +175,7 @@ export const COMMANDS = Object.freeze({
 // effect. Every other command needs a real channel, never an implicit fallback
 // from a private conversation or a channel that has disappeared.
 const CONTEXT_INDEPENDENT_COMMANDS = new Set([
-    'join', 'quit', 'nick', 'msg', 'query', 'whois', 'away', 'ignore', 'unignore', 'list', 'help',
+    'join', 'gameopen', 'quit', 'nick', 'msg', 'query', 'whois', 'away', 'ignore', 'unignore', 'list', 'help',
     'accept', 'decline', 'block', 'unblock', 'pm', 'mute', 'gban', 'purge', 'shield', 'shieldoff',
     'lobby', 'filter', 'slow', 'approve', 'dismiss', 'aidismiss', 'privatereport', 'log', 'delete'
 ]);
@@ -143,16 +186,16 @@ const PERSON_COMMANDS = new Set(['msg', 'query', 'whois', 'ignore', 'unignore', 
 const NAMED_PERSON_COMMANDS = new Set([...PERSON_COMMANDS, 'accept', 'decline', 'report', 'mode']);
 const PERSON_ROOM_COMMANDS = new Set(['slap', 'kick', 'ban', 'invite', 'op', 'deop', 'voice', 'devoice', 'cohost', 'transfer']);
 
-export function createLobby({ now = () => Date.now(), send: sendImpl = () => {}, close: closeImpl = () => {}, persist: persistImpl = () => {}, deferPresence: deferPresenceImpl = null, participation = null, effectCommit = null, incidentSources = false, reviewPublicText = null, aiModerationStatus = () => ({ enabled: false, mode: 'review-only', state: 'disabled' }), limits = LOBBY_LIMITS } = {}) {
+export function createLobby({ now = () => Date.now(), send: sendImpl = () => {}, close: closeImpl = () => {}, persist: persistImpl = () => {}, deferPresence: deferPresenceImpl = null, participation = null, effectCommit = null, incidentSources = false, moderationAlerts = false, moderationAlertStatus = null, openGuestDemo = false, openRooms = openGuestDemo, gameNight = false, webJamChess = false, reviewPublicText = null, aiModerationStatus = () => ({ enabled: false, mode: 'review-only', state: 'disabled' }), limits = LOBBY_LIMITS } = {}) {
     if (typeof incidentSources !== 'boolean') throw Error('incident-source-configuration');
     const L = { ...LOBBY_LIMITS, ...limits };
     const entrySites = L.entrySites || ENTRY_SITES;
     const roomStateLimit = Math.max(32768, Math.min(ROOM_STATE_MAX_BYTES, Number(L.roomStateBytes) || ROOM_STATE_MAX_BYTES));
     const conns = new Map();          // connId -> conn
     const channels = new Map();       // lc(name) -> channel
+    const banReviewRefs = new WeakMap(); // exact stored rule -> review handle, invalidated by restart
     const pm = new Map();             // exact connection pair -> consent; device IDs are rate limits, never consent grants
-    const devStats = new Map();       // dev -> {day, msgs, lastRoom}
-    const ipRooms = new Map();        // iph -> [timestamps]
+    const devStats = new Map();       // dev -> {day, msgs}
     let seq = 0;
     let channelGeneration = 0;
     const rates = createRateLimits(now);
@@ -160,6 +203,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
     let outputBatch = null;
     let closeBatch = null;
     let evidenceWrites = null;
+    let roomBanAlert;
     let pendingCommits = 0;
     let deferredAdmin = false;
     let controlled = null, participationBusy = false, participationBroken = false, safetyDrainScheduled = false;
@@ -177,16 +221,21 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
     };
     const close = (id, code, reason) => controlled ? controlled.closes.push([id, code, reason]) : closeImpl(id, code, reason);
     const deferPresence = typeof deferPresenceImpl === 'function' ? marker => controlled ? controlled.presence.push(marker) : deferPresenceImpl(marker) : null;
-    const persist = (kind, value) => {
+    const alertEvent = (kind, site) => moderationAlerts ? {
+        kind, site: site === 'rad-dad' || site === 'stalemate' ? site : '',
+        id: crypto.randomUUID().replaceAll('-', '')
+    } : undefined;
+    const persist = (kind, value, alerts) => {
         if (controlled) {
             controlled.effectBytes += encoder.encode(JSON.stringify(value)).byteLength;
+            if (alerts?.length) controlled.effectBytes += encoder.encode(JSON.stringify(alerts)).byteLength;
             if (controlled.effects.length >= 128 || controlled.effectBytes > 16 * 1024 * 1024) { controlled.capacity = true; return; }
-            controlled.effects.push([kind, structuredClone(value)]); return;
+            controlled.effects.push(alerts?.length ? [kind, structuredClone(value), alerts] : [kind, structuredClone(value)]); return;
         }
         if (commitConfigured) throw new Error('Controlled effect transaction required');
         const required = kind === 'moderation-queue' || kind === 'net';
         let task;
-        try { task = persistImpl(kind, value); }
+        try { task = alerts?.length ? persistImpl(kind, value, alerts) : persistImpl(kind, value); }
         catch (error) { if (!required) throw error; task = Promise.reject(error); }
         if (required && evidenceWrites) evidenceWrites.push(task);
         // Outside a durable command, keep the original promise available to an
@@ -219,7 +268,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         if (keys.length > 24 * 30) for (const old of keys.sort().slice(0, keys.length - 24 * 30)) delete net.stats.hours[old];
         return h;
     }
-    function statPeak() { const h = statHour(); h.peak = Math.max(h.peak, [...conns.values()].filter((c) => c.nick).length); }
+    function statPeak() { const h = statHour(); h.peak = Math.max(h.peak, [...conns.values()].filter(isNamedParticipant).length); }
     const reports = new Map();        // msgId -> {devs:Set, iphs:Set, ch, from, text, hidden, at}
     const held = new Map();           // msgId -> pending line
     const lines = new Map();          // msgId -> line (recent, for reports/purge)
@@ -230,6 +279,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
     let receiptRevision = 0;
     const heldChannels = new Map();   // original channel object for live held-message approval; never restored
     const aiPending = new Map();      // current message + channel object identities; never persisted
+    const aiRoomEpoch = new WeakMap(); // a fresh token whenever a room becomes restricted
     const aiReviews = new Map();      // bounded admin-only evidence, separate from chat and network snapshots
     const participationMedia = new Map(); // connection -> required active browser media actions; never public
     function noteParticipationMedia(c, ...actions) {
@@ -249,19 +299,52 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
     }
     // Bindings come from trusted admission/live sockets, never saved metadata or
     // browser frames. Existing adapters keep absent optional fields absent.
-    const bindingFields = ['iph', 'expiresAt', 'betaSid', 'betaInviteVersion', 'authorityRef', 'authorityRevision'];
+    const bindingFields = ['iph', 'expiresAt', 'betaSid', 'betaInviteVersion', 'authorityRef', 'authorityRevision', 'gameGuest'];
     const connectionBinding = c => Object.fromEntries(bindingFields.filter(key => c[key] !== undefined).map(key => [key, c[key]]));
     const connectionView = c => ({ id: c.id, dev: c.dev, account: c.account, role: c.role, admin: c.admin, ...connectionBinding(c) });
-    const SAFE_COMMANDS = new Set(['help', 'h', '?', 'list', 'names', 'who', 'whois', 'w', 'part', 'leave', 'quit', 'exit', 'bye',
-        'ignore', 'unignore', 'block', 'unblock', 'decline', 'deny', 'pm', 'admin-refresh', 'dismiss', 'aidismiss', 'privatereport', 'delete', 'purge', 'mute', 'gban', 'shield', 'shieldoff', 'lobby', 'filter', 'slow', 'camoff', 'log']);
-    function safetyMessage(raw) {
-        if (typeof raw !== 'string' || raw.length > L.actFrameBytes || encoder.encode(raw).byteLength > L.actFrameBytes) return true;
+    const SAFE_COMMANDS = new Set(['help', 'h', '?', 'list', 'names', 'who', 'whois', 'w',
+        'ignore', 'unignore', 'unblock', 'decline', 'deny', 'pm', 'admin-refresh', 'dismiss', 'aidismiss', 'privatereport', 'delete', 'purge', 'mute', 'gban', 'shield', 'shieldoff', 'lobby', 'filter', 'slow', 'camoff', 'log']);
+    const CHECKPOINT_FALLBACK_COMMANDS = new Set(['block', 'report', 'part', 'leave', 'quit', 'exit', 'bye']);
+    function safetyMessage(raw, checkpointFallback = false) {
+        const maxBytes = Math.min(L.frameBytes, L.actFrameBytes);
+        if (typeof raw !== 'string' || raw.length > maxBytes || encoder.encode(raw).byteLength > maxBytes) return false;
         try {
             const frame = JSON.parse(raw);
-            if (frame.t === 'report' || frame.t === 'admin-refresh' || frame.t === 'cam' && !frame.on || frame.t === 'entry-source' && !normalizeEntrySource(frame.source, entrySites)) return true;
-            const command = frame.t === 'cmd' ? lc(frame.name) : frame.t === 'say' && /^\//.test(frame.text || '') ? lc(frame.text.slice(1).split(' ')[0]) : '';
+            if (frame?.t === 'report') return true;
+            const command = frame?.t === 'cmd' && typeof frame.name === 'string' ? lc(frame.name)
+                : frame?.t === 'say' && typeof frame.text === 'string' && frame.text.startsWith('/') && !frame.text.startsWith('//')
+                    ? lc(normalize(frame.text, 400).slice(1).split(' ')[0]) : '';
+            if (CHECKPOINT_FALLBACK_COMMANDS.has(command)) return true;
+            if (checkpointFallback) return false;
+            if (frame?.t === 'admin-refresh' || frame?.t === 'cam' && !frame.on
+                || frame?.t === 'entry-source' && !normalizeEntrySource(frame.source, entrySites)) return true;
             return SAFE_COMMANDS.has(command);
-        } catch { return true; } // Malformed frames retain the existing protocol refusal.
+        } catch { return false; }
+    }
+    // Only block, report and leave can reach these undo records. Record shallow
+    // changes at the mutation sites, keeping unrelated graphs out of recovery.
+    function rememberSafetyFields(object, ...keys) {
+        const rollback = controlled?.safetyRollback;
+        if (!rollback) return;
+        for (const key of keys) {
+            const descriptor = Object.getOwnPropertyDescriptor(object, key);
+            rollback.undo.push(() => {
+                if (descriptor) Object.defineProperty(object, key, descriptor);
+                else delete object[key];
+            });
+        }
+    }
+    function rememberSafetyCollection(collection) {
+        const rollback = controlled?.safetyRollback;
+        if (!rollback || rollback.collections.has(collection)) return;
+        const entries = [...collection];
+        rollback.collections.add(collection);
+        rollback.undo.push(() => {
+            if (Array.isArray(collection)) { collection.splice(0, collection.length, ...entries); return; }
+            collection.clear();
+            if (collection instanceof Map) for (const [key, value] of entries) collection.set(key, value);
+            else for (const value of entries) collection.add(value);
+        });
     }
     function participationConnections(fn, args) {
         // A reservation prepays this actor's controls from the shared request
@@ -291,7 +374,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         return [...conns.values()].map(connectionView);
     }
     function effectOperation(fn, args, connections) {
-        const kind = fn === connect ? 'connect' : fn === message ? 'message' : fn === reserveTransportControl ? 'control'
+        const kind = fn === connect ? 'connect' : fn === message || fn === approveArcade || fn === approveGameMedia ? 'message' : fn === reserveTransportControl ? 'control'
             : fn === completePrivateReportAction ? 'private-report-complete' : fn === disconnect ? 'disconnect' : fn === tick ? 'tick'
                 : fn === restoreRooms ? 'restore-rooms' : fn === restoreModerationQueue ? 'restore-moderation' : fn === restoreAiReviews ? 'restore-ai'
                     : fn === applyAiReview ? 'apply-ai' : fn === refreshParticipationState ? 'refresh' : '';
@@ -332,20 +415,29 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             if (args.some(value => typeof value === 'string' && value.length > 65536)) return { ok: false, reason: 'participation-busy' };
             const bytes = encoder.encode(JSON.stringify(args)).byteLength;
             if (!safe || safetyQueue.length >= 16 || bytes > 65536) return { ok: false, reason: 'participation-busy' };
-            return new Promise(resolve => safetyQueue.push({ fn, args, safe, resolve }));
+            return new Promise((resolve, reject) => safetyQueue.push({ fn, args, safe, resolve, reject }));
         }
         participationBusy = true; pendingCommits += 1;
         let checkpoint, stage, result, failure = '', restoreFailed = false;
+        let capturing = true;
         const oldReceiptBytes = receiptBytes;
+        const oldReceiptRevision = receiptRevision;
         const oldLastStatSave = lastStatSave;
         try {
-            checkpoint = createParticipationCheckpoint({ conns, channels, pm, devStats, ipRooms, net, reports, held, lines, lineMeta,
-                receipts, receiptSizes, heldChannels, aiPending, aiReviews, participationMedia }, safe ? { opaque: [...channels.values()].map(room => room.act) } : {});
+            try {
+                checkpoint = createParticipationCheckpoint({ conns, channels, pm, devStats, net, reports, held, lines, lineMeta,
+                    receipts, receiptSizes, heldChannels, aiPending, aiReviews, participationMedia }, safe ? { opaque: [...channels.values()].map(room => room.act) } : {});
+            } catch (error) {
+                if (!(error instanceof ParticipationCheckpointLimitError) ||
+                    !(fn === disconnect || fn === message && safetyMessage(args[1], true))) throw error;
+            }
+            capturing = false;
             if (effectCommitConfigured && !effectCommitReady) throw Error('Effect commit fence unavailable');
             const connections = participationConnections(fn, args);
             const context = participationReady ? await participation.prepare(connections) : null;
             const effectContext = effectCommitReady ? await effectCommit.prepare(effectOperation(fn, args, connections)) : null;
-            stage = controlled = { context, effectContext, effects: [], frames: [], closes: [], presence: [], providers: [], bytes: 0, effectBytes: 0, capacity: false, personPeerIds: new Set() };
+            stage = controlled = { context, effectContext, effects: [], frames: [], closes: [], presence: [], providers: [], bytes: 0, effectBytes: 0,
+                capacity: false, personPeerIds: new Set(), safetyRollback: checkpoint ? null : { undo: [], collections: new Set() } };
             result = await durable(fn, args);
             if (stage.capacity) throw Object.assign(new Error('participation-denied'), { participationDenied: true, reason: 'participation-capacity' });
             // Configured-but-broken adapters refuse grants, including commit;
@@ -353,23 +445,30 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             const committed = await commitEffects(stage, stage.effects);
             if (!committed?.ok) throw Object.assign(new Error('participation-denied'), { participationDenied: true, reason: committed?.reason });
         } catch (error) {
-            failure = error?.participationDenied ? error.reason || 'participation-denied' : 'participation-unavailable';
-            if (checkpoint) {
-                // Spending is conservative even when semantic publication is
-                // rolled back. Do not refund frame/chat/activity/rate budgets.
-                const spent = { budget: structuredClone(net.budget), devices: structuredClone(devStats), ips: structuredClone(ipRooms),
-                    people: [...conns.values()].map(c => [c.id, Object.fromEntries(['frames', 'tokens', 'last', 'lastSaid', 'actTokens', 'actLast', 'rateNotice'].map(key => [key, structuredClone(c[key])]))]) };
-                try {
-                    checkpoint.restore(); net.budget = spent.budget;
+            if (capturing && !(error instanceof ParticipationCheckpointLimitError)) throw error;
+            failure = capturing ? 'participation-capacity'
+                : error?.participationDenied ? error.reason || 'participation-denied' : 'participation-unavailable';
+            try {
+                if (stage?.safetyRollback) {
+                    for (const undo of stage.safetyRollback.undo.reverse()) undo();
+                    receiptBytes = oldReceiptBytes;
+                    receiptRevision = oldReceiptRevision;
+                } else if (checkpoint) {
+                    // Spending is conservative even when semantic publication is
+                    // rolled back. Do not refund frame/chat/activity/rate budgets.
+                    const spent = { budget: structuredClone(net.budget), devices: structuredClone(devStats),
+                        people: [...conns.values()].map(c => [c.id, Object.fromEntries(['frames', 'tokens', 'last', 'lastSaid', 'actTokens', 'actLast', 'rateNotice'].map(key => [key, structuredClone(c[key])]))]) };
+                    if (!checkpoint.restore()) throw new Error('Participation checkpoint already used');
+                    net.budget = spent.budget;
                     receiptBytes = oldReceiptBytes;
                     lastStatSave = oldLastStatSave;
                     devStats.clear(); for (const row of spent.devices) devStats.set(...row);
-                    ipRooms.clear(); for (const row of spent.ips) ipRooms.set(...row);
                     for (const [id, values] of spent.people) if (conns.has(id)) Object.assign(conns.get(id), values);
-                } catch { failure = 'participation-unavailable'; restoreFailed = true; participationBroken = true; roomsBroken = true; }
-            }
-            if (!stage && !checkpoint) failure = 'participation-capacity';
-            if ((participationReady || effectCommitReady) && stage && !restoreFailed) {
+                }
+            } catch { failure = 'participation-unavailable'; restoreFailed = true; participationBroken = true; roomsBroken = true; }
+            // Only the full rollback path can retry its accounting snapshots.
+            // A failed fallback leaves durable state at the last fenced commit.
+            if ((participationReady || effectCommitReady) && stage && checkpoint && !restoreFailed) {
                 const sessions = sessionSnapshot(), effects = [['abuse', abuseSnapshot()], ['net', snapshot()]];
                 if (encoder.encode(JSON.stringify(sessions)).byteLength <= SESSION_STATE_BYTES) effects.push(['sessions', sessions]);
                 const costs = await commitEffects(stage, effects, true);
@@ -377,6 +476,14 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             }
         } finally {
             controlled = null; participationBusy = false; pendingCommits -= 1;
+            if (safetyQueue.length && !safetyDrainScheduled) {
+                safetyDrainScheduled = true;
+                Promise.resolve().then(() => {
+                    safetyDrainScheduled = false;
+                    const next = safetyQueue.shift();
+                    if (next) controlledRun(next.fn, next.args, next.safe).then(next.resolve, next.reject);
+                });
+            }
         }
         if (!failure) {
             for (const [id, frame] of stage.frames) try { sendImpl(id, frame); } catch { /* gone */ }
@@ -401,15 +508,6 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             // A denied lifecycle fence cannot become a private evidence refresh
             // through the deferred notification path after staging is removed.
             if (!failure || !effectCommitConfigured) pushAdmin();
-        }
-        if (safetyQueue.length && !safetyDrainScheduled) {
-            safetyDrainScheduled = true;
-            Promise.resolve().then(() => {
-                safetyDrainScheduled = false;
-                if (participationBusy) return;
-                const next = safetyQueue.shift();
-                if (next) controlledRun(next.fn, next.args, next.safe).then(next.resolve);
-            });
         }
         return result;
     }
@@ -459,7 +557,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
     }
 
     const mkChannel = (name, kind, title, founder) => ({
-        name, kind, title, founder, keepRef: crypto.randomUUID().replace(/-/g, ''), generation: ++channelGeneration, created: now(), topic: kind === 'lobby' ? 'Welcome to #stalemate. Pull up a nick, say hello, make something together. /help for commands.' : '',
+        name, kind, title, founder, keepRef: crypto.randomUUID().replace(/-/g, ''), generation: ++channelGeneration, created: now(), topic: kind === 'lobby' ? 'Say hello here or start a room. Type /help for chat commands.' : '',
         modes: { m: false, i: false, k: '', l: kind === 'lobby' ? L.lobbyMax : L.roomMax, t: true, S: kind === 'lobby' ? L.defaultSlow : 0, C: kind !== 'lobby' && kind !== 'chat', Q: false, locked: false },
         jam: kind === 'jam' ? { desktop: '', web: '' } : null, ops: new Set(founder ? [founder] : []), opAccounts: new Map(), voice: new Set(), bans: [], invites: new Set(), kicks: {},
         owner: '', cohostLabels: {}, cohosts: new Set(), renewed: now(), transfer: null, members: new Set(), moderationContext: [], emptySince: null,
@@ -485,28 +583,50 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
     const hosts = (c, room) => !!room && (owns(c, room) || room.ops.has(c.dev) || !!c.account && room.cohosts.has(c.account));
     const capabilities = (c) => ({ moderate: !c.safetyOnly && isStaff(c), configure: !c.safetyOnly && isBand(c), register: !c.safetyOnly && !!c.account });
     const ch = (name) => channels.get(lc(name));
-    const byNick = (nick) => [...conns.values()].find((c) => c.nick && lc(c.nick) === lc(String(nick || '').replace(/^[@+]/, '')));
+    const isNamedParticipant = (c) => !!c.nick && (!c.dashboardOnly || c.channels.size > 0);
+    const byNick = (nick, { includePanel = false } = {}) => {
+        const wanted = lc(String(nick || '').replace(/^[@+]/, ''));
+        return [...conns.values()].find((c) => c.nick && lc(c.nick) === wanted
+            && (includePanel || isNamedParticipant(c)));
+    };
     const isOp = (c, chan) => isStaff(c) || hosts(c, chan);
     const prefix = (c, chan) => (isOp(c, chan) ? '@' : chan && chan.voice.has(c.dev) ? '+' : '');
-    const bot = (c, text, kind = 'info') => out(c, { t: 'notice', from: BOT, text, kind, ts: now() });
+    const bot = (c, text, kind = 'info', gameOpenRequest, reportId) => out(c, {
+        t: 'notice', from: BOT, text, kind, ts: now(),
+        ...(gameOpenRequest ? { gameOpenRequest } : {}), ...(reportId ? { reportId } : {})
+    });
     const log = (by, action, target = '', reason = '', where = '') => {
         const e = { at: now(), by, action, target, reason, ch: where };
-        bump(net.stats.mod, action === 'filter-block' || action === 'pm-filter' ? `filter:${String(reason).split(':')[0]}` : action);
-        if (action === 'auto-hide') net.stats.reports.autoHidden += 1;
+        const stat = action === 'filter-block' || action === 'pm-filter' ? `filter:${String(reason).split(':')[0]}` : action;
+        rememberSafetyFields(net.stats.mod, stat);
+        bump(net.stats.mod, stat);
+        if (action === 'auto-hide') {
+            rememberSafetyFields(net.stats.reports, 'autoHidden');
+            net.stats.reports.autoHidden += 1;
+        }
         if (action === 'dismiss-report') net.stats.reports.dismissed += 1;
+        rememberSafetyCollection(net.modlog);
         net.modlog.push(e);
         if (net.modlog.length > L.modlogKeep) net.modlog.splice(0, net.modlog.length - L.modlogKeep);
         persist('modlog', e);
-        if (['kick', 'ban', 'mute', 'delete', 'purge'].includes(action)) {
-            let changed = false;
-            const targetDev = action === 'delete' ? null : byNick(target)?.dev;
-            for (const [id, r] of reports) if (!r.done && (action === 'delete' ? id === target : targetDev && r.authorDev === targetDev)) { r.done = true; changed = true; net.stats.reports.actioned += 1; }
-            if (changed) saveModerationQueue();
-        }
         pushAdmin();
         return e;
     };
-    const saveNet = () => persist('net', snapshot());
+    // A room host can remove a participant locally. That action must not
+    // silently close evidence queued for a site moderator.
+    function resolveActionedReports(matches) {
+        let changed = false;
+        for (const [id, report] of reports) {
+            if (report.done || roomReportId(id) || !matches(report, id)) continue;
+            rememberSafetyFields(report, 'done');
+            report.done = true;
+            changed = true;
+            rememberSafetyFields(net.stats.reports, 'actioned');
+            net.stats.reports.actioned += 1;
+        }
+        if (changed) saveModerationQueue();
+    }
+    const saveNet = alert => persist('net', snapshot(), alert ? [alert] : undefined);
     const nickOf = (c) => (c ? c.nick || '(no nick)' : BOT);
     const membersOf = (chan) => [...chan.members].map((id) => conns.get(id)).filter(Boolean);
     const cast = (chan, msg, filterFn) => {
@@ -514,21 +634,103 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
     };
     const event = (chan, text) => {
         const msg = { t: 'event', ch: chan.name, text, ts: now() };
-        chan.moderationContext.push(msg);
-        if (chan.moderationContext.length > L.moderationContext) chan.moderationContext.shift();
         cast(chan, msg);
     };
-    const names = (chan) => membersOf(chan).filter((m) => m.nick).map((m) => ({ id: m.id, nick: m.nick, entrySource: m.entrySource, prefix: prefix(m, chan), band: isBand(m), moderator: m.role === 'moderator', verified: !!m.account, owner: owns(m, chan), away: !!m.away, cam: !!(m.cams && m.cams.has(lc(chan.name))) }))
+    const canReceiveRoomInvite = c => !c.admin;
+    const names = (chan) => membersOf(chan).filter((m) => m.nick).map((m) => ({ id: m.id, nick: m.nick, entrySource: m.entrySource, prefix: prefix(m, chan), band: isBand(m), moderator: m.role === 'moderator', verified: !!m.account, owner: owns(m, chan), away: !!m.away, cam: !!(m.cams && m.cams.has(lc(chan.name))),
+        ...(!canReceiveRoomInvite(m) ? { canReceiveRoomInvite: false } : {}) }))
         .sort((a, b) => (a.prefix === b.prefix ? lc(a.nick).localeCompare(lc(b.nick)) : a.prefix === '@' ? -1 : b.prefix === '@' ? 1 : a.prefix === '+' ? -1 : 1));
     const mediaBlocked = (chan, viewer) => !viewer || ['lobby', 'chat'].includes(chan.kind) ? []
         : membersOf(chan).filter(peer => peer.id !== viewer.id && (viewer.blocks.has(peer.dev) || peer.blocks.has(viewer.dev))).map(peer => peer.id);
     // Only current connection IDs are disclosed to the affected recipient.
     // Device block references remain private session preferences.
-    const chanView = (chan, viewer) => ({ name: chan.name, kind: chan.kind, title: chan.title, topic: chan.topic, modes: { ...chan.modes, k: chan.modes.k ? true : false }, count: chan.members.size, keepRef: chan.keepRef, persistent: !!chan.owner, expiresAt: chan.owner ? chan.renewed + ROOM_TTL : null, names: names(chan), mediaBlocked: mediaBlocked(chan, viewer), jam: chan.jam ? { desktop: chan.jam.desktop, invitation: chan.jam.invitation || chan.jam.desktop, web: chan.jam.web, webReady: !!chan.jam.web } : null });
+    const roomKind = (chan) => gameNight && chan.kind === 'chat' && gameNightRoomName(chan.name) ? 'game' : chan.kind;
+    const privateWebJam = chan => chan?.kind === 'jam' && webJamRoomName(chan.name);
+    function arcadeActor({ actor, room, ref }, allowWebJamChess = false, forMedia = false) {
+        const c = conns.get(actor), chan = ch(room);
+        const game = chan && roomKind(chan) === 'game';
+        const ordinaryCall = forMedia && chan && (['chat', 'watch', 'bobross'].includes(roomKind(chan))
+            || chan.kind === 'jam' && chan.jam?.audioMode !== 'music');
+        if (!c?.nick || c.safetyOnly || !c.betaSid || !chan?.members.has(c.id) || chan.keepRef !== ref ||
+            (!ordinaryCall && (!(game || allowWebJamChess && privateWebJam(chan)) || !chan.modes.i)) || net.shield || net.lock === 'closed' || roomsBroken) return null;
+        const peers = subject => membersOf(chan).filter(peer => peer.betaSid === subject);
+        const canSee = subject => {
+            if (subject === c.betaSid) return true;
+            const matches = peers(subject);
+            return matches.length > 0 && matches.every(peer => !c.blocks.has(peer.dev) && !peer.blocks.has(c.dev));
+        };
+        const canCall = id => {
+            const peer = conns.get(id);
+            return !!(peer?.nick && !peer.safetyOnly && peer.dev !== c.dev && chan.members.has(peer.id) &&
+                !c.blocks.has(peer.dev) && !peer.blocks.has(c.dev));
+        };
+        const hangOut = roomKind(chan) === 'chat';
+        return { canOpen: isOp(c, chan), ...(forMedia ? {
+            audioOnly: !game && !hangOut,
+            ...(hangOut ? { cameraRevision: chan.cameraRevision || 0 } : {})
+        } : {}), canSee, canCall, isPresent: subject => peers(subject).length > 0, nick: c.nick,
+            canJoin: subject => subject !== c.betaSid && canSee(subject) && peers(subject).some(peer => peer.dev !== c.dev),
+            canPlay: budgetLevel() === 'ok' && net.lock !== 'readonly' && !chan.modes.Q
+                && Math.max(net.mutes[c.dev] || 0, net.mutes[c.account] || 0) <= now()
+                && (!chan.modes.m || hosts(c, chan) || chan.voice.has(c.dev)) };
+    }
+    function invitedGameRoom(guest, returningPlayer = false) {
+        const room = ch(guest.room);
+        if (!room || room.keepRef !== guest.ref ||
+            (roomKind(room) !== 'game' && !(webJamChess && guest.game === 'chess' && privateWebJam(room))) ||
+            !room.modes.i || net.shield || roomsBroken) return null;
+        const host = membersOf(room).find(peer => peer.betaSid === guest.host && !peer.safetyOnly && isOp(peer, room));
+        return host || (returningPlayer && roomKind(room) === 'game') ? { room, host } : null;
+    }
+    function invitedGameHostAway(guest) {
+        const game = invitedGameRoom(guest, true);
+        return !!game && !game.host && net.lock === 'off' && !game.room.modes.Q && !game.room.modes.locked &&
+            budgetLevel() === 'ok' && !membersOf(game.room).some(peer => peer.betaSid === guest.host);
+    }
+    function approveArcade(id) {
+        const c = conns.get(id);
+        if (!c || c.safetyOnly) return { ok: false };
+        requireParticipation(c, 'publicArtifact');
+        return { ok: true };
+    }
+    const mediaActor = scope => arcadeActor(scope, false, true);
+    function approveGameMedia(id, scope, tracks, peer, peerTracks) {
+        const actor = mediaActor(scope), c = conns.get(id);
+        const mayParticipate = (connection, member, requested) => !!(connection && member && requested &&
+            (!(requested.audio || requested.video) || member.canPlay) &&
+            (!requested.video || !member.audioOnly && (connection.camReports || 0) < L.reportsCamOff) &&
+            participationAllows(connection, 'receiveMedia') &&
+            (!requested.audio || participationAllows(connection, 'sendAudio')) &&
+            (!requested.video || participationAllows(connection, 'sendCamera')));
+        return { ok: scope.actor === id && mayParticipate(c, actor, tracks) &&
+            (!peer || actor.canCall(peer.actor) && mayParticipate(conns.get(peer.actor), mediaActor(peer), peerTracks)) };
+    }
+    // Room admission is separate from the room's internal game and WebJam grant flags.
+    const openAdmission = chan => openRooms && chan.kind !== 'lobby';
+    const sameOpenGameRoom = (chan, peer) =>
+        !!peer && openGuestDemo && openAdmission(chan) && roomKind(chan) === 'game' && chan.members.has(peer.id);
+    const publiclyListed = room => !!room && (openAdmission(room) || publicChannel(room));
+    const defaultRoomTitle = kind => KINDS[kind].replace(/^\S+\s/, '');
+    // A room can become public after its metadata was accepted under the
+    // restricted-room policy. Screen what is published without altering the
+    // stored room, its identity, or the view of a room that stays restricted.
+    const roomTitle = room => publiclyListed(room) && badLink(room.title, true) ? defaultRoomTitle(roomKind(room)) : room.title;
+    const roomTopic = room => publiclyListed(room) && badLink(room.topic, true) ? '' : room.topic;
+    const chanView = (chan, viewer) => ({ name: chan.name, kind: roomKind(chan), title: roomTitle(chan), topic: roomTopic(chan), modes: { ...chan.modes, k: chan.modes.k ? true : false }, count: chan.members.size, keepRef: chan.keepRef, persistent: !!chan.owner, expiresAt: chan.owner ? chan.renewed + ROOM_TTL : null, names: names(chan), mediaBlocked: mediaBlocked(chan, viewer), jam: chan.jam && !viewer?.gameGuest ? { desktop: chan.jam.desktop, invitation: chan.jam.invitation || chan.jam.desktop, web: chan.jam.web, webReady: !!chan.jam.web, cameras: true, ...(chan.nativeJamulus ? { nativeAddress: chan.nativeJamulus.address } : {}), ...(chan.jam.audioMode === 'music' ? { audioMode: 'music' } : {}) } : null,
+        ...(openAdmission(chan) ? { openAdmission: true } : {}),
+        ...(roomKind(chan) === 'game' ? { gameCall: viewer?.gameGuest ? '' : chan.gameCall?.url || '', gameOutside: viewer?.gameGuest ? '' : chan.gameOutside?.url || '' } : {}) });
     const sendChan = (chan, { presence = false } = {}) => {
+        for (const field of ['gameCall', 'gameOutside', 'nativeJamulus']) {
+            if (!chan[field]) continue;
+            const host = conns.get(chan[field].by);
+            if (!host || !chan.members.has(host.id) || !isOp(host, chan)) {
+                rememberSafetyFields(chan, field);
+                chan[field] = null;
+            }
+        }
         if (presence && typeof deferPresence === 'function') return queuePresence({ channel: chan.name, generation: chan.generation });
         const view = chanView(chan);
-        for (const member of membersOf(chan)) out(member, { t: 'chan', ch: { ...view, mediaBlocked: mediaBlocked(chan, member) } });
+        for (const member of membersOf(chan)) out(member, { t: 'chan', ch: { ...view, jam: member.gameGuest ? null : view.jam, ...(member.gameGuest && roomKind(chan) === 'game' ? { gameCall: '', gameOutside: '' } : {}), mediaBlocked: mediaBlocked(chan, member) } });
         for (const c of membersOf(chan)) if (owns(c, chan)) out(c, { t: 'ownership', ch: chan.name,
             cohosts: [...chan.cohosts].map((id) => ({ id, label: chan.cohostLabels[id] || 'Verified co-host' })) });
     };
@@ -549,9 +751,12 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
                 changes: [{ id: viewer.id, blocked: blocked(peer) }] });
         }
     }
-    const visibleRoom = (viewer, room) => publicChannel(room) || isStaff(viewer) || !!viewer && (hosts(viewer, room) || room.members.has(viewer.id));
-    const directory = (viewer) => [...channels.values()].filter((r) => r.kind !== 'lobby' && visibleRoom(viewer, r))
-        .map((r) => ({ name: r.name, kind: r.kind, title: r.title, count: r.members.size, max: r.modes.l, locked: r.modes.locked || r.modes.i, key: !!r.modes.k, cams: r.modes.C, persistent: !!r.owner, mine: !!viewer && owns(viewer, r), hostPresent: membersOf(r).some((m) => hosts(m, r)) }));
+    const visibleRoom = (viewer, room) => publiclyListed(room) || isStaff(viewer) || !!viewer && (hosts(viewer, room) || room.members.has(viewer.id));
+    const canReportListing = (viewer, room) => !!viewer && !viewer.gameGuest && publiclyListed(room);
+    const directory = (viewer) => [...channels.values()].filter((r) => r.kind !== 'lobby' && visibleRoom(viewer, r)
+        && (!viewer?.gameGuest || r.name === viewer.gameGuest.room && r.keepRef === viewer.gameGuest.ref))
+        .map((r) => ({ name: r.name, kind: roomKind(r), title: roomTitle(r), count: r.members.size, max: r.modes.l, locked: !openAdmission(r) && (r.modes.locked || r.modes.i), key: !openAdmission(r) && !!r.modes.k, cams: r.modes.C, persistent: !!r.owner, mine: !!viewer && owns(viewer, r), hostPresent: membersOf(r).some((m) => hosts(m, r)),
+            ...(canReportListing(viewer, r) ? { reportRef: r.keepRef } : {}) }));
     const pushList = ({ presence = false } = {}) => {
         if (presence && typeof deferPresence === 'function') queuePresence({ directory: true });
         else for (const c of conns.values()) if (c.nick) out(c, { t: 'list', rooms: directory(c) });
@@ -591,7 +796,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
     }
     function selectedPerson(c, frame, allowHidden = false) {
         const peer = conns.get(frame.personPeer);
-        return peer && peer !== c && (peer.nick || allowHidden && peer.safetyOnly) ? peer : null;
+        return peer && peer !== c && (isNamedParticipant(peer) || allowHidden && peer.safetyOnly) ? peer : null;
     }
     function personEnvelope(c, frame, name) {
         const bound = Object.hasOwn(frame, 'personContext') || Object.hasOwn(frame, 'personPeer');
@@ -614,18 +819,56 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         return { bound, named: frame.t === 'say' || named, pmBound, account };
     }
 
+    const activeBanRule = rule => !rule.until || rule.until > now();
+    function banReviewRows(rules) {
+        return rules.filter(activeBanRule).map(rule => {
+            let reviewRef = banReviewRefs.get(rule);
+            if (!reviewRef) {
+                reviewRef = crypto.randomUUID().replaceAll('-', '');
+                banReviewRefs.set(rule, reviewRef);
+            }
+            return { ...rule, reviewRef };
+        });
+    }
+
+    function heldReleaseBlock(message) {
+        const room = ch(message.ch);
+        if (!room || heldChannels.get(message.id) !== room) return 'room-unavailable';
+        if (publiclyListed(room) && badLink(message.text, true)) return 'public-link-policy';
+        return '';
+    }
+
     function adminState() {
+        const { lastReportCapacityRefusalAt } = net;
         return {
             lock: net.lock, shield: net.shield, shieldAuto: net.shieldAuto, lockAuto: net.lockAuto, lastBand: net.lastBand,
             slow: ch(LOBBY).modes.S, lists: net.lists, reportsToHide: net.reportsToHide,
             budget: { ...net.budget, cap: L.requestBudget, level: budgetLevel() },
             users: [...conns.values()].filter((c) => c.nick).map((c) => ({ id: c.id, nick: c.nick, role: c.role, dev: c.dev.slice(0, 6), away: !!c.away, muted: Math.max(net.mutes[c.dev] || 0, net.mutes[c.account] || 0) > now(), channels: [...c.channels] })),
-            rooms: [...channels.values()].map((c) => ({ name: c.name, keepRef: c.keepRef, kind: c.kind, title: c.title, count: c.members.size, modes: { ...c.modes, k: !!c.modes.k } })),
-            reports: [...reports.entries()].filter(([, r]) => !r.done && now() - r.at < MODERATION_QUEUE_TTL).map(([id, r]) => ({ id, ch: r.ch, from: r.from, text: r.text, count: r.devs.size, hidden: r.hidden, context: [...r.context] })),
-            held: [...held.values()].filter((h) => now() - h.ts < MODERATION_QUEUE_TTL).map((h) => ({ id: h.id, ch: h.ch, from: h.from, text: h.text, reason: h.reason })),
+            rooms: [...channels.values()].map((c) => ({ name: c.name, keepRef: c.keepRef, kind: c.kind, title: c.title,
+                count: c.members.size, banCount: c.bans.filter(activeBanRule).length, modes: { ...c.modes, k: !!c.modes.k },
+                ...(openAdmission(c) ? { openAdmission: true } : {}) })),
+            reportQueueCapacity: MODERATION_QUEUE_MAX,
+            heldQueueCapacity: MODERATION_QUEUE_MAX,
+            ...(lastReportCapacityRefusalAt !== undefined && now() - lastReportCapacityRefusalAt < MODERATION_QUEUE_TTL
+                ? { lastReportCapacityRefusalAt } : {}),
+            reports: [...reports.entries()].filter(([, r]) => !r.done && now() - r.at < MODERATION_QUEUE_TTL).map(([id, r]) => ({
+                id, ch: r.ch, from: r.from, text: r.text, count: r.devs.size, hidden: r.hidden, context: [...r.context],
+                ...(r.safetyConcern ? { safetyConcern: true } : {}),
+                queuedAt: r.at, expiresAt: r.at + MODERATION_QUEUE_TTL,
+                ...(personReportId(id) ? { personReport: true } : {}),
+                ...(personReportRoom(id) ? { roomInstance: personReportRoom(id) } : {}),
+                ...(roomReportId(id) ? { roomReport: true, roomInstance: id.slice(6, 38) } : {})
+            })),
+            held: [...held.values()].filter(h => now() - h.ts < MODERATION_QUEUE_TTL).map(h => {
+                const releaseBlock = heldReleaseBlock(h);
+                return { id: h.id, ch: h.ch, from: h.from, text: h.text, reason: h.reason,
+                    ...(releaseBlock ? { releaseBlock } : {}) };
+            }),
             aiReviews: aiReviewList(),
             aiModeration: aiStatus(),
-            bans: net.bans.filter((b) => !b.until || b.until > now()),
+            ...(moderationAlertStatus ? { staffAlerts: moderationAlertStatus() } : {}),
+            bans: banReviewRows(net.bans),
             stats: statsView(),
             modlog: net.modlog.slice(-200)
         };
@@ -649,7 +892,8 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         return {
             reports: [...reports].filter(([, r]) => !r.done && now() - r.at < MODERATION_QUEUE_TTL).map(([id, r]) => ({
                 id, ch: r.ch, from: r.from, text: r.text, at: r.at, hidden: r.hidden,
-                context: [...r.context], devs: [...r.devs], iphs: [...r.iphs], authorDev: r.authorDev,
+                context: r.safetyConcern ? [REPORT_SAFETY_MARKER, ...r.context.slice(0, 10)] : [...r.context],
+                devs: [...r.devs], iphs: [...r.iphs], authorDev: r.authorDev,
                 ...(r.publicOrigin ? { publicOrigin: { ...r.publicOrigin } } : {})
             })),
             held: [...held.values()].filter((h) => now() - h.ts < MODERATION_QUEUE_TTL).map((h) => ({
@@ -658,11 +902,29 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             }))
         };
     }
-    function saveModerationQueue() { const task = persist('moderation-queue', moderationQueue()); pushAdmin(); return task; }
+    function saveModerationQueue() {
+        const alerts = moderationAlerts ? [...reports.values()]
+            .filter(row => !row.done && row.staffAlert && now() - row.at < MODERATION_QUEUE_TTL)
+            .map(row => row.staffAlert) : undefined;
+        const task = persist('moderation-queue', moderationQueue(), alerts);
+        pushAdmin();
+        return task;
+    }
     function pruneModerationQueue() {
         let changed = false;
-        for (const [id, r] of reports) if (now() - r.at >= MODERATION_QUEUE_TTL) { reports.delete(id); changed = true; }
-        for (const [id, h] of held) if (now() - h.ts >= MODERATION_QUEUE_TTL) { held.delete(id); heldChannels.delete(id); if (!lines.has(id)) lineMeta.delete(id); changed = true; }
+        for (const [id, r] of reports) if (now() - r.at >= MODERATION_QUEUE_TTL) {
+            rememberSafetyCollection(reports);
+            reports.delete(id); changed = true;
+        }
+        for (const [id, h] of held) if (now() - h.ts >= MODERATION_QUEUE_TTL) {
+            rememberSafetyCollection(held);
+            rememberSafetyCollection(heldChannels);
+            held.delete(id); heldChannels.delete(id); changed = true;
+            if (!lines.has(id)) {
+                rememberSafetyCollection(lineMeta);
+                lineMeta.delete(id);
+            }
+        }
         if (changed) return saveModerationQueue();
     }
     const moderationId = (id) => typeof id === 'string' && /^[mp][a-z0-9]{1,80}$/i.test(id);
@@ -680,13 +942,20 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             && moderationId(item.id) && moderationNick(item.from) && moderationChannel(item.ch) && moderationText(item.text, L.maxChars);
         const goodReports = (Array.isArray(entries.reports) ? entries.reports : []).filter((r) => common(r) && moderationTime(r.at)
             && typeof r.hidden === 'boolean' && moderationIdentity(r.authorDev)
+            && (!(personReportId(r.id) || roomReportId(r.id)) || r.ch.startsWith('#') && !r.hidden && !Object.hasOwn(r, 'publicOrigin'))
+            && (!roomReportId(r.id) || r.authorDev === roomReportSubject)
             && (!Object.hasOwn(r, 'publicOrigin') || r.id.startsWith('m') && r.ch.startsWith('#') && validPublicReportOrigin(r.publicOrigin, now()) && r.publicOrigin.at <= r.at)
             && Array.isArray(r.context) && r.context.length >= 1 && r.context.length <= 11 && r.context.every((line) => moderationText(line, 400))
             && [r.devs, r.iphs].every((list) => Array.isArray(list) && list.length > 0 && list.length <= L.lobbyMax && list.every(moderationIdentity)))
             .sort((a, b) => a.at - b.at).slice(-MODERATION_QUEUE_MAX);
         for (const r of goodReports) reports.set(r.id, {
-            ch: r.ch, from: r.from, text: r.text, at: r.at, hidden: r.hidden, context: [...r.context],
+            ch: r.ch, from: r.from, text: r.text, at: r.at, hidden: r.hidden,
+            context: r.context.filter(line => line !== REPORT_SAFETY_MARKER),
             devs: new Set(r.devs), iphs: new Set(r.iphs), authorDev: r.authorDev, done: false,
+            ...(r.context.includes(REPORT_SAFETY_MARKER) || ((personReportId(r.id) || roomReportId(r.id))
+                ? reportedSafetyConcern(r.text)
+                : r.context.some(line => line.startsWith('Reporter’s reason · ')
+                    && reportedSafetyConcern(line.slice('Reporter’s reason · '.length)))) ? { safetyConcern: true } : {}),
             ...(r.publicOrigin ? { publicOrigin: { ...r.publicOrigin } } : {})
         });
         const goodHeld = (Array.isArray(entries.held) ? entries.held : []).filter((h) => common(h) && h.id.startsWith('m') && h.ch.startsWith('#')
@@ -713,7 +982,9 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         for (const [id, pending] of aiPending) if (now() - pending.line.ts >= AI_REVIEW_TTL) aiPending.delete(id);
         if (changed) saveAiReviews();
     }
-    const publicChannel = (chan) => !!chan && (chan.kind === 'lobby' || (!chan.modes.i && !chan.modes.k && !chan.modes.locked));
+    const publicChannel = chan => !!chan && (chan.kind === 'lobby' ||
+        (!chan.modes.k && !chan.modes.locked &&
+            (!chan.modes.i || openAdmission(chan) && roomKind(chan) === 'game')));
     const aiCategories = (categories) => Array.isArray(categories) && categories.length <= AI_REVIEW_CATEGORIES.length
         && categories.every((category) => typeof category === 'string' && AI_CATEGORY_SET.has(category));
     const aiModel = (model) => typeof model === 'string' && /^[A-Za-z0-9._:-]{1,100}$/.test(model);
@@ -721,20 +992,24 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         if (typeof reviewPublicText !== 'function' || !publicChannel(chan)) return;
         const actor = byNick(line.from), context = controlled?.context;
         if (participationConfigured && (!actor || !participationAllows(actor, 'aiPublicReview'))) return;
+        const publicEpoch = aiRoomEpoch.get(chan);
+        const stillPublic = () => lines.get(line.id) === line && ch(chan.name) === chan
+            && publicChannel(chan) && aiRoomEpoch.get(chan) === publicEpoch;
         const dispatch = () => {
-        aiPending.set(line.id, { line, chan, ...(participationConfigured ? { actorId: actor.id, participationRevision: participation.revisionFor(context, actor.id) } : {}) });
+        if (!stillPublic()) return;
+        aiPending.set(line.id, { line, chan, publicEpoch, ...(participationConfigured ? { actorId: actor.id, participationRevision: participation.revisionFor(context, actor.id) } : {}) });
         if (aiPending.size > 1000) aiPending.delete(aiPending.keys().next().value);
         try {
             // Only the fresh public text and its opaque id leave this engine. No nicks,
             // room names, device data, history, activity state or PM content are supplied.
             const beforeDispatch = participationConfigured ? async () => {
-                if (conns.get(actor.id) !== actor || lines.get(line.id) !== line || ch(chan.name) !== chan || !publicChannel(chan)) return false;
+                if (conns.get(actor.id) !== actor || !stillPublic()) return false;
                 const allowed = await participation.providerAllowed(context, { actorId: actor.id, action: 'aiPublicReview', providerReady: true, publicTextEligible: true });
-                return allowed && conns.get(actor.id) === actor && lines.get(line.id) === line && ch(chan.name) === chan && publicChannel(chan);
+                return allowed && conns.get(actor.id) === actor && stillPublic();
             } : undefined;
             const startDispatch = participationConfigured ? start => participation.startProvider(context,
                 { actorId: actor.id, action: 'aiPublicReview', providerReady: true, publicTextEligible: true }, () => {
-                    if (conns.get(actor.id) !== actor || lines.get(line.id) !== line || ch(chan.name) !== chan || !publicChannel(chan)) throw Error('participation-denied');
+                    if (conns.get(actor.id) !== actor || !stillPublic()) throw Error('participation-denied');
                     return start();
                 }) : undefined;
             const result = reviewPublicText({ id: line.id, text: line.text, ...(beforeDispatch ? { beforeDispatch, startDispatch } : {}) });
@@ -747,7 +1022,8 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         pruneAiReviews();
         const pending = aiPending.get(id);
         aiPending.delete(id); // A review result is consumed at most once, including unavailable results.
-        if (!pending || lines.get(id) !== pending.line || ch(pending.line.ch) !== pending.chan || !publicChannel(pending.chan)) return false;
+        if (!pending || lines.get(id) !== pending.line || ch(pending.line.ch) !== pending.chan
+            || !publicChannel(pending.chan) || aiRoomEpoch.get(pending.chan) !== pending.publicEpoch) return false;
         if (participationConfigured) {
             const actor = conns.get(pending.actorId);
             if (!actor || !participationAllows(actor, 'aiPublicReview') || participation.revisionFor(controlled.context, actor.id) !== pending.participationRevision) return false;
@@ -785,12 +1061,27 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
 
     function statsView() {
         const hours = Object.entries(net.stats.hours).sort(([a], [b]) => a.localeCompare(b));
+        const todayStart = Math.floor(now() / DAY) * DAY;
+        const todayUTC = new Date(todayStart).toISOString().slice(0, 10);
+        const firstRecentDay = new Date(todayStart - 14 * DAY).toISOString().slice(0, 10);
         const byHourOfDay = Array.from({ length: 24 }, () => 0);
-        for (const [k, h] of hours) byHourOfDay[Number(k.slice(11, 13))] += h.joins;
         const days = {};
-        for (const [k, h] of hours) { const d = days[k.slice(0, 10)] || (days[k.slice(0, 10)] = { joins: 0, peak: 0, lines: 0 }); d.joins += h.joins; d.lines += h.lines; d.peak = Math.max(d.peak, h.peak); }
-        const top = (o, n) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, n);
-        return { days, byHourOfDayUTC: byHourOfDay, last24: hours.slice(-24), kinds: net.stats.kinds, busiestRooms: top(net.stats.rooms, 8), mod: net.stats.mod, reports: net.stats.reports, online: [...conns.values()].filter((c) => c.nick).length };
+        for (const [key, hour] of hours) {
+            const day = key.slice(0, 10);
+            const summary = days[day] ||= { joins: 0, peak: 0, lines: 0 };
+            summary.joins += hour.joins;
+            summary.lines += hour.lines;
+            summary.peak = Math.max(summary.peak, hour.peak);
+            if (day >= firstRecentDay && day < todayUTC) byHourOfDay[Number(key.slice(11, 13))] += hour.joins;
+        }
+        const recentDays = Array.from({ length: 14 }, (_, i) => {
+            const day = new Date(todayStart - (14 - i) * DAY).toISOString().slice(0, 10);
+            return [day, days[day]?.joins || 0];
+        });
+        const modeJoins = Object.entries(net.stats.rooms).sort((a, b) => b[1] - a[1]);
+        return { days, todayUTC, recentDays, byHourOfDayUTC: byHourOfDay, last24: hours.slice(-24), kinds: net.stats.kinds, modeJoins,
+            busiestRooms: modeJoins.map(([kind, count]) => [KINDS[kind], count]), // older moderator clients
+            mod: net.stats.mod, reports: net.stats.reports, online: [...conns.values()].filter(isNamedParticipant).length };
     }
     function budgetLevel() {
         const day = new Date(now()).toISOString().slice(0, 10);
@@ -827,15 +1118,19 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         }
         const c = { id, dev, iph, role, email, account, admin: band && admin, ...connectionBinding(binding), nick: '', entrySource: '', channels: new Set(), away: '', ignores: new Set(), ignoredPeerIds: new Set(), blocks: new Set(), pmOff: false,
             cams: new Set(), since: now(), lastNick: 0, tokens: L.burst, last: now(), frames: 0, lastSaid: {}, actTokens: L.actBurst, actLast: now() };
+        if (c.gameGuest) c.pmOff = true;
         conns.set(id, c);
         if (band) { net.lastBand = now(); if (net.shieldAuto || net.lockAuto) bot(c, 'A saved safety state needs review: fans can read but not talk while the lobby is read-only. Check the band panel; /lobby unlock and /shieldoff when you are ready.'); saveNet(); }
-        out(c, { t: 'hello', role, lock: net.lock, shield: net.shield, budget: lvl, needNick: true, verified: !!account, capabilities: capabilities(c), features: { entrySources: 1, privateMessageContext: 1, privateMessagePeers: 1, personTargets: 1, roomKeep: 1, messageResults: 1, jamShareResults: 1 } });
+        out(c, { t: 'hello', role, lock: net.lock, shield: net.shield, budget: lvl, needNick: true, verified: !!account, capabilities: capabilities(c), features: { entrySources: 1, roomReportForm: 1, ...(!c.gameGuest ? { participantReportForm: 2, directoryReportForm: 1 } : {}), privateMessageContext: 1, privateMessagePeers: 1, personTargets: 1, roomPersonInvite: 1, roomKeep: 1, messageResults: 1, jamShareResults: 1, nativeJamulus: 1, ...(c.admin ? { banReview: 1 } : {}), ...(openRooms ? { openRooms: 1, openRoomInviteResult: 1 } : {}), ...(openGuestDemo ? { guestReportForm: 1 } : {}), ...(gameNight ? { gameNight: 1, gameOpen: 1, ...(openGuestDemo && openRooms ? { sameRoomGameInvites: 1 } : {}), discordLinks: !participationConfigured, outsideGameLinks: !participationConfigured } : {}) } });
         return { ok: true };
     }
 
     function disconnect(id, why = 'Quit') {
         const c = conns.get(id);
         if (!c) return;
+        rememberSafetyCollection(conns);
+        rememberSafetyCollection(participationMedia);
+        rememberSafetyCollection(pm);
         for (const name of [...c.channels]) leave(c, ch(name), why, true);
         for (const [k, v] of pm) if (v.fromId === id || v.toId === id) {
             if (v.state === 'pending') endPendingPm(k, v, 'The other visitor disconnected.');
@@ -846,40 +1141,61 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             }
         }
         conns.delete(id); participationMedia.delete(id);
-        for (const peer of conns.values()) if (peer.ignoredPeerIds.delete(id)) personPreferences(peer);
+        for (const peer of conns.values()) if (peer.ignoredPeerIds.has(id)) {
+            rememberSafetyCollection(peer.ignoredPeerIds);
+            peer.ignoredPeerIds.delete(id);
+            personPreferences(peer);
+        }
         pruneReceipts(); // A later connection must never inherit a departed socket's delivery witness.
-        if (isBand(c)) { net.lastBand = now(); saveNet(); }
+        if (isBand(c)) {
+            rememberSafetyFields(net, 'lastBand');
+            net.lastBand = now(); saveNet();
+        }
         pushAdmin();
     }
 
     function leave(c, chan, why = '', quitting = false) {
         if (!chan || !chan.members.has(c.id)) return;
+        rememberSafetyCollection(chan.members);
+        rememberSafetyCollection(c.channels);
+        rememberSafetyCollection(c.cams);
         chan.members.delete(c.id);
         c.channels.delete(chan.name);
-        if (![...c.channels].some(name => !['lobby', 'chat', 'jam'].includes(ch(name)?.kind))) participationMedia.delete(c.id);
+        if (![...c.channels].some(name => !['lobby', 'chat', 'jam'].includes(ch(name)?.kind))) {
+            rememberSafetyCollection(participationMedia);
+            participationMedia.delete(c.id);
+        }
         c.cams.delete(lc(chan.name));
         event(chan, quitting ? `${nickOf(c)} has quit (${why || 'Quit'})` : `${nickOf(c)} has left ${chan.name}${why ? ` (${why})` : ''}`);
         sendChan(chan, { presence: true });
-        if (chan.kind !== 'lobby' && chan.members.size === 0) chan.emptySince = now();
-        if (!quitting) out(c, { t: 'part', ch: chan.name });
+        if (chan.kind !== 'lobby' && chan.members.size === 0) {
+            rememberSafetyFields(chan, 'emptySince');
+            chan.emptySince = now();
+        }
+        if (!quitting) out(c, { t: 'part', ch: chan.name, ...(!why && roomKind(chan) === 'game' ? { voluntary: true } : {}) });
         pushList({ presence: true });
     }
 
-    function enter(c, chan, { key = '' } = {}) {
+    function enter(c, chan, { key = '', gameInvitation = false, admitted, onFull, created = false, roomLinkRetry } = {}) {
         if (chan.members.has(c.id)) return true;
         if (chan.kind !== 'lobby' && !chan.members.size && [...channels.values()].filter((r) => r.kind !== 'lobby' && r.members.size).length >= L.roomsListed) return bot(c, 'All 30 active room slots are busy. Try again shortly.', 'error');
         if (!isBand(c)) {
             if (!owns(c, chan) && banned(chan.bans, c)) return bot(c, `You're banned from ${chan.name}.`, 'error'), false;
             if (!owns(c, chan) && (chan.kicks[c.dev] || 0) > now()) return bot(c, `Kicked from ${chan.name} recently. Give it a few minutes.`, 'error'), false;
-            if (chan.modes.locked && !hosts(c, chan)) return bot(c, `${chan.name} is locked right now.`, 'error'), false;
-            if (chan.modes.i && !chan.invites.has(c.dev) && !hosts(c, chan)) return bot(c, `${chan.name} is invite-only (+i). Ask an @ to /invite you.`, 'error'), false;
-            if (chan.modes.k && key !== chan.modes.k && !hosts(c, chan)) return bot(c, `${chan.name} needs a key (+k): /join ${chan.name} key`, 'error'), false;
-            if (chan.members.size >= chan.modes.l - (chan.owner && !owns(c, chan) && !membersOf(chan).some((m) => owns(m, chan)) ? 1 : 0)) return bot(c, `${chan.name} is full (+l ${chan.modes.l}).`, 'error'), false;
+            if (!openAdmission(chan) && chan.modes.locked && !hosts(c, chan)) return bot(c, `${chan.name} is locked right now.`, 'error'), false;
+            if (!openAdmission(chan) && chan.modes.i && !gameInvitation && !chan.invites.has(c.dev) && !hosts(c, chan)) return bot(c, `${chan.name} is invite-only (+i). Ask an @ to /invite you.`, 'error'), false;
+            if (!openAdmission(chan) && chan.modes.k && key !== chan.modes.k && !hosts(c, chan)) return bot(c, `${chan.name} needs a key (+k): /join ${chan.name} key`, 'error'), false;
+            if (chan.members.size >= chan.modes.l - (chan.owner && !owns(c, chan) && !membersOf(chan).some((m) => owns(m, chan)) ? 1 : 0)) {
+                onFull?.();
+                bot(c, `${chan.name} is full (+l ${chan.modes.l}).`, 'error');
+                return false;
+            }
         }
+        admitted?.();
         if (owns(c, chan) || c.account && chan.cohosts.has(c.account)) chan.renewed = now();
         chan.members.add(c.id);
         chan.emptySince = null;
-        if (chan.kind !== 'lobby') bump(net.stats.rooms, (KINDS[chan.kind].endsWith(chan.title) ? KINDS[chan.kind] : `${KINDS[chan.kind]} · ${chan.title}`).slice(0, 60));
+        if (chan.kind !== 'lobby') bump(net.stats.rooms, roomKind(chan));
         c.channels.add(chan.name);
         const act = actSnapshot(chan);
         if (act?.video) {
@@ -888,11 +1204,13 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         }
         // Classic IRC: channel metadata/current activity may synchronize, but chat begins now.
         // The bounded moderation context above is not a visitor backlog.
-        out(c, { t: 'join', ch: chanView(chan, c), act });
+        out(c, { t: 'join', ch: chanView(chan, c), act, ...(act?.video ? { ts: now() } : {}),
+            ...(created ? { created: true } : {}), ...(roomLinkRetry ? { roomLinkRetry } : {}) });
         event(chan, `${nickOf(c)} has joined ${chan.name}`);
-        if (chan.kind === 'lobby') bot(c, `welcome to #stalemate, ${c.nick}. One rule: Don’t be a dick. Swear all you want; no hate, threats, creepy stuff or personal info. 🚩 anything gross. /help for commands.`);
+        if (chan.kind === 'lobby') bot(c, `welcome to #stalemate, ${c.nick}. Use the flag beside a message to report it.`);
         else if (chan.kind === 'jam') bot(c, `welcome to ${chan.name}. Music runs in the WebJam desktop app using Jamulus. Ethernet is recommended; actual delay and dropouts depend on the devices and network.`);
-        else if (chan.kind === 'chat') bot(c, `welcome to ${chan.name}. The room host runs this conversation; site moderators handle abuse. Chat starts when you join. Start an activity room to draw, watch or use optional cameras.`);
+        else if (roomKind(chan) === 'game') bot(c, 'Chat starts when you join. Use the flag beside a message to report it.');
+        else if (chan.kind === 'chat') bot(c, `welcome to ${chan.name}. The room host runs this conversation; site moderators handle abuse. Chat starts when you join. If this room has a call, you can choose whether to use audio or a camera.`);
         else bot(c, `welcome to ${chan.name}. The room host runs this activity; site moderators handle abuse. Cameras stay off unless you turn yours on (18+).`);
         sendChan(chan, { presence: true });
         pushList({ presence: true });
@@ -900,7 +1218,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
     }
 
     // ---------- inbound ----------
-    function message(id, raw, charged = false) {
+    function message(id, raw, charged = false, returningPlayer = false) {
         const c = conns.get(id);
         if (!c) return;
         if (!charged) { c.frames += 1; spend(1 / 20); }
@@ -909,8 +1227,8 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         try { f = JSON.parse(raw); } catch (e) { return kill(c, 4400, 'bad frame'); }
         if (!f || typeof f !== 'object' || typeof f.t !== 'string') return kill(c, 4400, 'bad frame');
         const jamEnvelope = f.t === 'cmd' && f.name === 'jamlink' && Array.isArray(f.args) && f.args.length === 2 && f.args[0] === 'invitation';
-        const maxBytes = f.t === 'act' || jamEnvelope ? L.actFrameBytes : L.frameBytes;
-        if (raw.length > maxBytes) return kill(c, 4400, 'bad frame');
+        const maxBytes = f.t === 'act' || jamEnvelope ? L.actFrameBytes : Math.min(L.frameBytes, L.actFrameBytes);
+        if (raw.length > maxBytes || encoder.encode(raw).byteLength > maxBytes) return kill(c, 4400, 'bad frame');
         if (c.frames > L.framesPerConnection) return kill(c, 4429, 'frame cap');
         // Per-request opt-in after the numeric hello capability. This token
         // lives only on the call stack and the caller's staged result, never
@@ -935,6 +1253,9 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         if (f.t !== 'cmd' && ['personContext', 'personPeer', 'personNamed', 'cohostAccount'].some(key => Object.hasOwn(f, key))) return stalePerson(c);
         if (c.safetyOnly) return safetyOnlyMessage(c, f);
         if (!c.nick && f.t !== 'hello') return bot(c, 'Pick a nickname first.', 'error');
+        if (c.gameGuest && !['hello', 'report'].includes(f.t) && (f.ch !== c.gameGuest.room || !['say', 'cmd'].includes(f.t))) {
+            return bot(c, 'This invitation is for your Game Night room.', 'error');
+        }
         if (f.t === 'entry-source') {
             const source = normalizeEntrySource(f.source, entrySites);
             // A privacy withdrawal must not consume command tokens or wait for
@@ -951,7 +1272,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         }
         if (f.t !== 'act' && f.t !== 'say' && f.t !== 'cmd' && !limited(c, 'command', 10, 1, true)) return;
         switch (f.t) {
-        case 'hello': return hello(c, f);
+        case 'hello': return hello(c, f, returningPlayer);
         case 'say': {
             const text = typeof f.text === 'string' ? f.text : '';
             if (text.startsWith('/') && !text.startsWith('//')) return runLine(c, f.ch, text, f);
@@ -966,12 +1287,47 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             const name = lc(f.name);
             const args = jamEnvelope ? ['invitation', typeof f.args[1] === 'string' ? f.args[1] : '']
                 : Array.isArray(f.args) ? f.args.slice(0, 8).map((a) => String(a).slice(0, 300)) : [];
-            return command(c, f.ch, name, args, Object.hasOwn(f, 'roomInstance') ? f.roomInstance : undefined, result, f);
+            const ref = Object.hasOwn(f, 'roomInstance') ? f.roomInstance : undefined;
+            const roomLinkJoin = name === 'join' && openRooms && f.roomInvite === true && validPmRef(ref);
+            const roomLinkPart = name === 'part' && openRooms && validPmRef(ref) && validPmRef(f.roomLinkRetry)
+                && typeof f.ch === 'string' && /^#[a-z0-9-]{2,30}$/.test(f.ch) && args.length === 0;
+            const roomLinkRetry = (roomLinkJoin || roomLinkPart) && validPmRef(f.roomLinkRetry) ? f.roomLinkRetry : undefined;
+            let roomFull = false, retryAfter = 0;
+            const roomLink = roomLinkJoin || roomLinkPart ? {
+                roomLinkRetry, onFull: () => { roomFull = true; }, onRateLimit: seconds => { retryAfter = seconds; }
+            } : null;
+            const outcome = command(c, f.ch, name, args, ref, roomLink || result, f);
+            if (name === 'invite' && validPmRef(f.roomPersonInvite)) {
+                out(c, { t: 'room-person-invite-result', request: f.roomPersonInvite, sent: outcome === true });
+            }
+            const offerRequest = validPmRef(f.roomOfferJoin) ? f.roomOfferJoin : '';
+            if (name === 'join' && (offerRequest || roomLinkJoin) && validPmRef(ref) && /^#[a-z0-9-]{2,30}$/.test(args[0])) {
+                const room = ch(args[0]);
+                const available = room?.keepRef === ref;
+                out(c, { t: 'room-invite-result', room: args[0], ref, accepted: available && room.members.has(c.id),
+                    ...(offerRequest ? { offerRequest, available } : {}), ...(roomFull ? { retry: 'full' } : {}),
+                    ...(available && retryAfter ? { retry: 'rate-limit' } : {}), ...(roomLinkRetry ? { roomLinkRetry } : {}) });
+            }
+            if (roomLinkPart) {
+                const room = ch(f.ch);
+                out(c, { t: 'room-link-part-result', room: f.ch, ref, roomLinkRetry,
+                    retryAfter: room?.keepRef === ref && room.members.has(c.id) ? retryAfter : 0 });
+            }
+            return outcome;
         }
-        case 'report': return report(c, String(f.id || ''), f.text);
-        case 'cam': return cam(c, f.ch, !!f.on, f.adult18 === true);
+        case 'report':
+            if (roomReportId(f.id)) return reportRoom(c, f);
+            return !c.gameGuest && personReportId(f.id)
+                ? reportPerson(c, f) : report(c, String(f.id || ''), f.text, openGuestDemo ? f : null);
+        case 'cam': return cam(c, f.ch, !!f.on, f.adult18 === true, f.roomInstance);
         case 'act': return roomAct(c, f);
-        case 'admin-refresh': if (isStaff(c) && c.admin) out(c, { t: 'admin', state: { ...adminState(), capabilities: capabilities(c) } }); return undefined;
+        case 'admin-refresh': {
+            if (!isStaff(c) || !c.admin) return undefined;
+            if (f.ch === undefined) return out(c, { t: 'admin', state: { ...adminState(), capabilities: capabilities(c) } });
+            const room = typeof f.ch === 'string' && ch(f.ch);
+            if (!room || room.kind === 'lobby' || f.roomInstance !== room.keepRef) return bot(c, 'That room changed. Refresh the panel and choose it again.', 'error');
+            return out(c, { t: 'admin-room-bans', ch: room.name, roomInstance: room.keepRef, bans: banReviewRows(room.bans) });
+        }
         default: return kill(c, 4400, 'bad frame');
         }
         } finally {
@@ -1019,6 +1375,8 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             if (bound) personDependency(person, intent.bound ? ch(frame.ch) : null);
             if ((!c.blocks.has(person.dev) && c.blocks.size >= SESSION_PREFERENCES)
                 || (!bound && person.nick && !c.ignores.has(lc(person.nick)) && c.ignores.size + c.ignoredPeerIds.size >= SESSION_PREFERENCES)) return bot(c, 'Your block or ignore list is full (50 each).', 'error');
+            rememberSafetyCollection(c.blocks);
+            rememberSafetyCollection(c.ignores);
             c.blocks.add(person.dev); if (!bound && person.nick) c.ignores.add(lc(person.nick));
             bot(c, `Blocked ${person.nick || 'this visitor'}. Sharing and private conversations remain off.`);
             return personPreferences(c);
@@ -1028,23 +1386,53 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
 
     function kill(c, code, reason) { if (closeBatch) closeBatch.push([c.id, code, reason]); else close(c.id, code, reason); disconnect(c.id, reason); }
 
-    function hello(c, f) {
+    function gameGuestNick(seed) {
+        for (const prefix of ['Guest', 'Player', 'Arcade']) {
+            for (let offset = 0; offset < 8; offset++) {
+                const suffix = String((seed + offset) % 1_000_000).padStart(6, '0');
+                const candidate = checkNick(`${prefix}-${suffix}`, net.lists);
+                if (candidate.ok && !byNick(candidate.nick, { includePanel: true })) return candidate;
+            }
+        }
+        return { ok: false, reason: 'Couldn’t assign a guest name. Ask your host for a fresh invitation.' };
+    }
+
+    function hello(c, f, returningPlayer) {
         if (c.nick) return bot(c, 'Already here. Use /nick to change.', 'error');
         if (!isStaff(c) && f.age13 !== true) return bot(c, 'Tick "I\'m 13+ and will be cool" to chat.', 'error');
-        const v = checkNick(f.nick, net.lists, { band: isBand(c) });
+        const game = c.gameGuest && invitedGameRoom(c.gameGuest, returningPlayer);
+        if (c.gameGuest && (!game || game.host?.blocks.has(c.dev))) return out(c, { t: 'nick-error', text: 'Your host’s room is unavailable. Ask them to send a fresh invitation.' });
+        const v = c.gameGuest ? gameGuestNick(c.gameGuest.nameSeed) : checkNick(f.nick, net.lists, { band: isBand(c) });
         if (!v.ok) return out(c, { t: 'nick-error', text: v.reason });
-        if (byNick(v.nick)) return out(c, { t: 'nick-error', text: 'That nick is taken right now.' });
+        if (byNick(v.nick, { includePanel: true })) return out(c, { t: 'nick-error', text: 'That nick is taken right now.' });
         if (!isBand(c) && banned(net.bans, { ...c, nick: v.nick })) { kill(c, 4403, 'banned'); return undefined; }
         requireParticipation(c, 'publicArtifact');
         c.nick = v.nick;
-        c.entrySource = normalizeEntrySource(f.entrySource, entrySites);
+        c.dashboardOnly = c.admin && f.dashboardOnly === true;
+        c.entrySource = game ? '' : normalizeEntrySource(f.entrySource, entrySites);
         c.lastNick = now();
-        statHour().joins += 1; statPeak();
-        out(c, { t: 'welcome', id: c.id, nick: c.nick, role: c.role, band: isBand(c), moderator: c.role === 'moderator', verified: !!c.account, capabilities: capabilities(c) });
-        personPreferences(c);
-        out(c, { t: 'list', rooms: directory(c) });
-        enter(c, ch(LOBBY));
-        if (c.admin) out(c, { t: 'admin', state: { ...adminState(), capabilities: capabilities(c) } });
+        const admitted = () => {
+            if (f.sameRoomGameOffers === 1) c.sameRoomGameOffers = 1;
+            if (!c.dashboardOnly) { statHour().joins += 1; statPeak(); }
+            out(c, { t: 'welcome', id: c.id, nick: c.nick, role: c.role, band: isBand(c), moderator: c.role === 'moderator', verified: !!c.account, capabilities: capabilities(c) });
+            personPreferences(c);
+        };
+        if (game) {
+            if (!enter(c, game.room, { gameInvitation: true, admitted })) {
+                c.nick = '';
+                return out(c, { t: 'nick-error', text: 'The Game Night room cannot admit you right now. Ask the host to check room access.' });
+            }
+        } else {
+            admitted();
+            out(c, { t: 'list', rooms: directory(c) });
+            // Opening the staff panel does not join public chat. Staff use the
+            // regular lobby connection when they want to talk to visitors.
+            if (!c.dashboardOnly) enter(c, ch(LOBBY));
+        }
+        if (c.admin) {
+            out(c, { t: 'admin', state: { ...adminState(), capabilities: capabilities(c) } });
+            pushAdmin();
+        }
         return undefined;
     }
 
@@ -1066,7 +1454,10 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
     }
 
     function command(c, where, name, args, roomInstance, messageResult, frame, typedMention) {
-        if (!limited(c, 'command', 10, 1, true)) return;
+        if (c.gameGuest && !['part', 'leave', 'quit', 'exit', 'bye', 'me', 'help', 'h', '?', 'block', 'unblock', 'ignore', 'unignore'].includes(name)) {
+            return bot(c, 'This invitation is for playing and chatting in your Game Night room.', 'error');
+        }
+        if (!limited(c, 'command', 10, 1, true, { onRateLimit: messageResult?.onRateLimit })) return;
         if (roomsBroken && !['help', 'list', 'names', 'whois', 'part', 'quit', 'lobby', 'log'].includes(name)) return bot(c, 'Storage needs administrator recovery before changes can continue.', 'error');
         const alias = { j: 'join', leave: 'part', m: 'msg', q: 'query', w: 'whois', who: 'names', exit: 'quit', bye: 'quit', h: 'help', '?': 'help', deny: 'decline', approveheld: 'approve' };
         name = alias[name] || name;
@@ -1119,15 +1510,19 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         chan ||= ch(LOBBY);
         const exactRule = name === 'unban' && /^(dev|account|iph|nick):/i.test(args[0] || '');
         if (exactRule && (!validPmRef(roomInstance) || chan.keepRef !== roomInstance)) return stalePerson(c);
+        const reviewsRule = Object.hasOwn(frame, 'banReviewRef');
+        if (reviewsRule && (frame.t !== 'cmd' || !exactRule || !isStaff(c) || !c.admin || !validPmRef(frame.banReviewRef))) return stalePerson(c);
         if (!allowed(c, scope, chan)) {
             log(nickOf(c), 'denied', `/${name}`, 'not permitted', chan ? chan.name : '');
             return out(c, { t: 'denied', cmd: name, text: `* /${name}: permission denied. ${scope === 'band' ? 'Band administrators only.' : scope === 'moderator' ? 'Site moderators only.' : `You need @ in ${chan ? chan.name : 'that room'}.`}` });
         }
         if (c.role === 'moderator' && chan.kind === 'lobby' && ['mode', 'lock', 'op', 'deop', 'voice', 'devoice', 'topic'].includes(name)) return bot(c, 'Site configuration is restricted to band administrators.', 'error');
+        const directInvite = name === 'invite' && intent.bound && validPmRef(frame.roomPersonInvite);
         // Leave room for bounded metadata changes and disconnect bookkeeping. Cleanup
         // remains available when storage is full; refuse growth before side effects.
         const growsRoom = chan.kind !== 'lobby' && (
-            ['register', 'transfer', 'acceptowner', 'invite', 'op', 'voice', 'ban'].includes(name)
+            ['register', 'transfer', 'acceptowner', 'op', 'voice', 'ban'].includes(name)
+            || name === 'invite' && !(directInvite && openAdmission(chan)) && !sameOpenGameRoom(chan, boundPeer)
             || name === 'topic' && args.length > 0
             || name === 'lock' && lc(args[0]) !== 'off'
             || name === 'cohost' && args[0] === 'add'
@@ -1137,7 +1532,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         if (intent.account) personDependency(null, chan);
         if (exactRule) personDependency(null, chan);
         const fn = handlers[name];
-        return fn(c, chan, args, roomInstance, messageResult, boundPeer, intent.account);
+        return fn(c, chan, args, roomInstance, messageResult, boundPeer, intent.account, reviewsRule ? frame.banReviewRef : undefined, directInvite);
     }
 
     const target = (c, nick) => {
@@ -1155,14 +1550,17 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         for (const [key, st] of rows) devStats.set(key, { ...st, msgs: (st.msgs || 0) + 1 });
         return true;
     }
-    function limited(c, kind, cap, refill, ip = false) {
+    function limited(c, kind, cap, refill, ip = false, { onRateLimit, reportRejection } = {}) {
         if (isBand(c)) return true;
         const keys = [`dev:${c.dev}`, ...(c.account ? [`account:${c.account}`] : [])];
         let retry = rates.take(keys, kind, cap, refill);
         if (ip) retry = Math.max(retry, rates.take([c.iph], 'ip-command', 120, 2));
         if (!retry) return true;
-        if (!c.rateNotice || now() - c.rateNotice >= 5000) {
-            c.rateNotice = now(); out(c, { t: 'rate-limit', scope: kind, retryAfter: retry, text: `Please wait ${retry}s before trying again.` });
+        const text = `Please wait ${retry}s before trying again.`;
+        onRateLimit?.(retry);
+        if (reportRejection) reportRejection(text);
+        else if (!c.rateNotice || now() - c.rateNotice >= 5000) {
+            c.rateNotice = now(); out(c, { t: 'rate-limit', scope: kind, retryAfter: retry, text });
         }
         return false;
     }
@@ -1200,6 +1598,8 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             cams: [...c.cams], since: c.since, lastNick: c.lastNick, tokens: c.tokens, last: c.last, frames: c.frames,
             lastSaid: Object.fromEntries(Object.entries(c.lastSaid).filter(([name]) => c.channels.has(name))),
             actTokens: c.actTokens, actLast: c.actLast, camReports: c.camReports || 0,
+            ...(c.sameRoomGameOffers === 1 ? { sameRoomGameOffers: 1 } : {}),
+            ...(c.dashboardOnly ? { dashboardOnly: true } : {}),
             ...(c.safetyOnly ? { safetyOnly: true } : {})
         })), pm: [...pm].filter(([, p]) => p.state === 'open' && conns.has(p.fromId) && conns.has(p.toId))
             .map(([key, p]) => ({ key, from: p.from, fromId: p.fromId, toId: p.toId, state: 'open', ...(p.ref ? { ref: p.ref } : {}) })),
@@ -1222,6 +1622,8 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         const valid = (s) => obj(s) && ['id', 'dev', 'iph'].every((k) => moderationIdentity(s[k]))
             && (s.account === '' || moderationIdentity(s.account)) && ['fan', 'moderator', 'band', 'owner'].includes(s.role)
             && typeof s.admin === 'boolean' && (!Object.hasOwn(s, 'safetyOnly') || s.safetyOnly === true)
+            && (!Object.hasOwn(s, 'sameRoomGameOffers') || s.sameRoomGameOffers === 1)
+            && (!Object.hasOwn(s, 'dashboardOnly') || s.dashboardOnly === true && s.admin)
             && (s.safetyOnly ? s.nick === '' : nick(s.nick)) && namesList(s.channels, 31, chanName)
             && typeof s.away === 'string' && s.away.length <= 80
             && namesList(s.ignores, SESSION_PREFERENCES, nick)
@@ -1257,6 +1659,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             if (!s || s.dev !== identity.dev || s.iph !== identity.iph || s.account !== (identity.account || '')
                 || s.role !== (identity.role || 'fan') || s.admin !== !!identity.admin) { deny('session-identity'); continue; }
             if (identity.expiresAt !== undefined && (!Number.isFinite(identity.expiresAt) || identity.expiresAt <= now())) { deny('session-expired'); continue; }
+            if (identity.gameGuest && s.channels.some(name => name !== identity.gameGuest.room || ch(name)?.keepRef !== identity.gameGuest.ref)) { deny('session-room'); continue; }
             if (!s.safetyOnly && !checkNick(s.nick, net.lists, { band: isBand(identity) }).ok) { deny('session-nickname'); continue; }
             if (!isStaff(identity) && (net.lock === 'closed' || budgetLevel() === 'closed' || banned(net.bans, s) || (net.kicks[s.dev] || 0) > now())) { deny('session-admission'); continue; }
             if (s.channels.some((name) => {
@@ -1317,16 +1720,39 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             const room = mkChannel(r.name, r.kind, r.title, r.founder);
             Object.assign(room, r, { ops: new Set(r.ops), opAccounts: new Map(r.opAccounts || []), voice: new Set(r.voice), invites: new Set(r.invites), cohosts: new Set(r.cohosts), emptySince: r.emptySince ?? now(),
                 transfer: r.transfer?.until > now() ? { ...r.transfer } : null });
+            // Older records can keep their room names and access controls in chat.
+            if (room.kind === 'art') {
+                room.kind = 'chat';
+                room.modes = { ...room.modes, C: false };
+                room.act = { strokes: [], video: null };
+                channels.set(room.name, room);
+                continue;
+            }
+            // Game Night persists as a chat room, which older Workers can also read.
+            // Calls and boards are live-only, and Game Night returns as invite-only.
+            room.gameCall = null;
+            room.gameOutside = null;
+            room.nativeJamulus = null;
+            if (roomKind(room) === 'game') { room.modes.i = true; room.modes.C = false; }
             // Decode through the activity validators; malformed media state cannot become a frame.
             room.act = { strokes: [], video: null };
             for (const stroke of r.act.strokes) applyStroke(room, stroke);
-            if (r.act.video) applyVideo(room, { kind: 'video', ...r.act.video }, now());
+            if (r.act.video) {
+                const restoredAt = now();
+                const savedAnchor = r.act.video.t;
+                // The saved position belongs to its original relay time. Using
+                // the restore time here rewinds a playing lesson for late guests.
+                const anchor = Number.isFinite(savedAnchor) && savedAnchor >= 0 && savedAnchor <= restoredAt
+                    ? savedAnchor : restoredAt;
+                applyVideo(room, r.act.video, anchor);
+            }
             channels.set(room.name, room);
         }
         // Record the first observed empty instant so repeated hibernation cannot reset cleanup.
         if (JSON.stringify(saved) !== JSON.stringify(roomSnapshot())) return persist('rooms', roomSnapshot());
     }
-    function abuseSnapshot() { return { version: 1, buckets: rates.snapshot(), devices: [...devStats], ips: [...ipRooms] }; }
+    // Keep the version 1 record readable by workers rolling back to the older schema.
+    function abuseSnapshot() { return { version: 1, buckets: rates.snapshot(), devices: [...devStats], ips: [] }; }
     function restoreAbuse(saved) {
         if (saved === undefined) return;
         try {
@@ -1335,10 +1761,6 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             for (const [k, v] of saved.devices) {
                 if (!moderationIdentity(k) || !v || !Number.isFinite(v.msgs ?? 0) || !Number.isFinite(v.lastRoom ?? 0) || typeof (v.day ?? '') !== 'string') throw new Error('invalid device allowance');
                 devStats.set(k, v);
-            }
-            for (const [k, v] of saved.ips) {
-                if (!moderationIdentity(k) || !Array.isArray(v) || v.length > L.roomsPerIpHour || !v.every(Number.isFinite)) throw new Error('invalid IP allowance');
-                ipRooms.set(k, v);
             }
         } catch { net.lock = 'readonly'; net.lockAuto = true; roomsBroken = true; }
     }
@@ -1350,11 +1772,16 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         const receiptsBefore = receiptRevision;
         outputBatch = []; closeBatch = []; evidenceWrites = [];
         let result;
-        try { result = fn(...args); } catch (error) { outputBatch = null; closeBatch = null; evidenceWrites = null; throw error; }
+        try { result = fn(...args); } catch (error) {
+            outputBatch = null; closeBatch = null; evidenceWrites = null; roomBanAlert = undefined;
+            throw error;
+        }
         const frames = outputBatch; const closing = closeBatch; const writes = evidenceWrites;
         outputBatch = null; closeBatch = null; evidenceWrites = null;
         const after = roomSnapshot();
-        if (!roomsBroken && JSON.stringify(after) !== before) writes.push(persist('rooms', after));
+        const alert = roomBanAlert;
+        roomBanAlert = undefined;
+        if (!roomsBroken && JSON.stringify(after) !== before) writes.push(persist('rooms', after, alert ? [alert] : undefined));
         const abuse = abuseSnapshot();
         if (JSON.stringify(abuse) !== rateBefore) writes.push(persist('abuse', abuse));
         const metadata = sessionMetadata();
@@ -1463,7 +1890,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             return closeRoom(room, c.nick, 'registration removed by owner');
         },
         help(c) { HELP.forEach((h) => bot(c, h)); },
-        join(c, _chan, [rawName, key = '', ...titleWords], roomInstance) {
+        join(c, _chan, [rawName, key = '', ...titleWords], roomInstance, roomLink) {
             let name = String(rawName || '');
             if (!name.startsWith('#')) name = `#${name}`;
             name = name.toLowerCase();
@@ -1472,20 +1899,45 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             const existing = ch(name);
             if (roomInstance !== undefined && (typeof roomInstance !== 'string' || !/^[a-f0-9]{32}$/.test(roomInstance) || !existing || existing.keepRef !== roomInstance))
                 return bot(c, 'That room changed or closed while you signed in. Choose a room to continue.', 'error');
-            if (existing) return enter(c, existing, { key });
-            return create(c, name, key, titleWords.join(' '));
+            if (existing) return enter(c, existing, { key, ...roomLink });
+            const reason = create(c, name, key, titleWords.join(' '));
+            if (reason) return bot(c, reason, 'error');
+        },
+        gameopen(c, _chan, [request]) {
+            if (!gameNight || !gameNightRoomName(request)) return bot(c, 'Open Game Night from the room picker.', 'error');
+            let room = [...channels.values()].find(candidate => roomKind(candidate) === 'game'
+                && candidate.modes.i && candidate.founder === c.dev && hosts(c, candidate));
+            let reason;
+            if (room) enter(c, room);
+            else if (!ch(request)) {
+                // Moderation can reject a generated name. Pick an approved candidate before creating the room once.
+                for (let attempt = 0; attempt < 4; attempt++) {
+                    const name = attempt === 0 ? request : newGameNightRoomName();
+                    if (ch(name) || roomNameFilter(name).verdict !== 'ok') continue;
+                    reason = create(c, name, '', '');
+                    if (reason) bot(c, reason, 'error', request);
+                    room = ch(name);
+                    break;
+                }
+            }
+            const opened = room?.members.has(c.id);
+            return out(c, { t: 'game-room-open', request, ok: !!opened, ...(opened ? { room: room.name, ref: room.keepRef } : reason ? { reason } : {}) });
         },
         part(c, chan, [maybe]) {
             const target_ = maybe && ch(maybe) ? ch(maybe) : chan;
             if (target_.kind === 'lobby' && !isBand(c)) return bot(c, 'You can’t part #stalemate, but you can /quit.', 'error');
             return leave(c, target_);
         },
-        quit(c, _chan, args) { kill(c, 1000, commitConfigured ? 'Quit' : normalize(args.join(' '), 80) || 'Quit'); },
+        quit(c, _chan, args) {
+            const reason = commitConfigured ? 'Quit' : screenPublicNotice(c, args.join(' '), 'Quit', 'quit-note');
+            kill(c, 1000, reason);
+        },
         nick(c, _chan, [n]) {
             if (now() - c.lastNick < L.nickEvery && !isBand(c)) return bot(c, 'One nick change per minute.', 'error');
             const v = checkNick(n, net.lists, { band: isBand(c) });
             if (!v.ok) return bot(c, v.reason, 'error');
-            if (byNick(v.nick) && byNick(v.nick) !== c) return bot(c, 'That nick is taken right now.', 'error');
+            const existing = byNick(v.nick, { includePanel: true });
+            if (existing && existing !== c) return bot(c, 'That nick is taken right now.', 'error');
             if (!isBand(c) && banned(net.bans, { ...c, nick: v.nick })) return bot(c, 'That nick is banned.', 'error');
             requireParticipation(c, 'publicArtifact');
             const old = c.nick;
@@ -1560,6 +2012,9 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             const t = boundPeer || target(c, n); if (!t) return undefined;
             if ((!c.blocks.has(t.dev) && c.blocks.size >= SESSION_PREFERENCES) || (!boundPeer && t.nick && !c.ignores.has(lc(t.nick)) && c.ignores.size + c.ignoredPeerIds.size >= SESSION_PREFERENCES)) return bot(c, 'Your block or ignore list is full (50 each). Remove an entry before adding another.', 'error');
             const mediaChanged = !c.blocks.has(t.dev);
+            rememberSafetyCollection(c.blocks);
+            rememberSafetyCollection(c.ignores);
+            rememberSafetyCollection(pm);
             c.blocks.add(t.dev); if (!boundPeer && t.nick) c.ignores.add(lc(t.nick));
             const closing = pm.get(pairKey(c.id, t.id));
             for (const [key, pending] of pm) if ((pending.fromId === c.id && conns.get(pending.toId)?.dev === t.dev)
@@ -1582,14 +2037,15 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             const t = boundPeer || target(c, n); if (!t) return undefined;
             const mins = Math.round((now() - t.since) / MIN);
             const visible = [...t.channels].filter((name) => { const room = ch(name); return room && visibleRoom(c, room); });
-            return bot(c, `${t.nick}${isBand(t) ? ' ⭐ BAND' : ''} · on ${visible.join(' ')} · here ${mins}m${t.away ? ` · away: ${t.away}` : ''}`);
+            const away = t.away === 'away' || badLink(t.away, true) ? ' · away' : t.away ? ` · away: ${t.away}` : '';
+            return bot(c, `${t.nick}${isBand(t) ? ' ⭐ BAND' : ''} · on ${visible.join(' ')} · here ${mins}m${away}`);
         },
         away(c, _chan, args) {
-            if (args.join(' ').trim()) requireParticipation(c, 'publicArtifact');
-            c.away = normalize(args.join(' '), 80);
-            if (c.away && checkText(c.away, net.lists).verdict !== 'ok') c.away = 'away';
+            const note = args.join(' ');
+            if (note.trim()) requireParticipation(c, 'publicArtifact');
+            c.away = note.trim() ? screenPublicNotice(c, note, 'away', 'away-note', LOBBY, '') : '';
             for (const name of c.channels) sendChan(ch(name));
-            return bot(c, c.away ? `You're marked away: ${c.away}` : 'Welcome back.');
+            return bot(c, !c.away ? 'Welcome back.' : c.away === 'away' ? 'You’re marked away.' : `You're marked away: ${c.away}`);
         },
         ignore(c, _chan, [n], _roomInstance, _messageResult, boundPeer) {
             if (boundPeer) {
@@ -1607,11 +2063,15 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         names(c, chan, [maybe]) { const room = maybe && ch(maybe) ? ch(maybe) : chan; if (!visibleRoom(c, room)) return bot(c, 'That room is unavailable.', 'error'); return bot(c, `${room.name}: ${names(room).map((n) => `${n.prefix}${n.nick}`).join(' ')}`); },
         topic(c, chan, args) {
             if (!visibleRoom(c, chan) || args.length && !chan.members.has(c.id) && !isOp(c, chan)) return bot(c, 'Join the room to view or change its topic.', 'error');
-            if (!args.length) return bot(c, `${chan.name} topic: ${chan.topic || '(none)'}`);
+            if (!args.length) return bot(c, `${chan.name} topic: ${roomTopic(chan) || '(none)'}`);
             if (chan.modes.t && !isOp(c, chan) || (chan.kind === 'lobby' && !isBand(c))) { log(nickOf(c), 'denied', '/topic', 'not op', chan.name); return out(c, { t: 'denied', cmd: 'topic', text: '* /topic: only @ can set the topic (+t).' }); }
             requireParticipation(c, 'publicArtifact');
-            const v = checkText(args.join(' '), net.lists);
-            if (v.verdict !== 'ok') return bot(c, 'Not cool here. Topic not set.', 'error');
+            const listed = publiclyListed(chan);
+            const v = checkText(args.join(' '), net.lists, { rejectForwarding: listed });
+            if (v.verdict !== 'ok') {
+                if (listed) logPublicFieldRejection(c, 'room-topic', v, chan.name);
+                return bot(c, 'Not cool here. Topic not set.', 'error');
+            }
             chan.topic = v.text.slice(0, 160);
             event(chan, `${c.nick} changes topic to '${chan.topic}'`);
             return sendChan(chan);
@@ -1629,11 +2089,15 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             if (isStaff(t) && !isBand(c)) return bot(c, 'Only band administrators can act on site staff.', 'error');
             if (owns(t, chan) && !isStaff(c)) return bot(c, 'Only site moderators can remove a registered room owner.', 'error');
             if (!chan.members.has(t.id)) return bot(c, `${t.nick} isn't in ${chan.name}.`, 'error');
-            const reason = normalize(why.join(' '), 80) || 'kicked';
+            const note = why.join(' ');
+            const reason = publiclyListed(chan) && !isStaff(c)
+                ? screenPublicNotice(c, note, 'kicked', 'room-kick-note', chan.name)
+                : normalize(note, 80) || 'kicked';
             if (chan.kind === 'lobby') {
                 event(chan, `${t.nick} was kicked by ${c.nick} (${reason})`);
                 net.kicks[t.dev] = now() + L.kickCooldown;
                 log(c.nick, 'kick', t.nick, reason, chan.name);
+                if (isStaff(c)) resolveActionedReports(report => report.authorDev === t.dev);
                 out(t, { t: 'kicked', ch: chan.name, by: c.nick, reason });
                 return kill(t, 4001, 'kicked');
             }
@@ -1650,7 +2114,10 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             const t = boundPeer || target(c, n); if (!t) return undefined;
             if (isStaff(t)) return bot(c, 'Site staff access is managed by the owner.', 'error');
             if (owns(t, chan) && !isStaff(c)) return bot(c, 'Only site moderators can act on a registered room owner.', 'error');
-            const reason = normalize(why.join(' '), 80) || 'banned';
+            const note = why.join(' ');
+            const reason = publiclyListed(chan) && !isStaff(c)
+                ? screenPublicNotice(c, note, 'banned', 'room-ban-note', chan.name)
+                : normalize(note, 80) || 'banned';
             chan.bans.push({ mask: `dev:${t.dev}`, ...(boundPeer ? { displayNick: t.nick } : {}), reason, by: c.nick, at: now() });
             if (!boundPeer) chan.bans.push({ mask: `nick:${lc(t.nick)}`, reason, by: c.nick, at: now() },
                 { mask: `iph:${t.iph}`, nick: t.nick, reason, by: c.nick, at: now(), until: now() + L.ipBan });
@@ -1658,31 +2125,54 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             if (chan.bans.length > L.roomBanMax) chan.bans = chan.bans.slice(-L.roomBanMax); // keep the newest
             event(chan, `${c.nick} sets mode +b ${t.nick}`);
             log(c.nick, 'ban', t.nick, reason, chan.name);
+            roomBanAlert = alertEvent('ban-issued', t.entrySource || c.entrySource);
             for (const person of membersOf(chan)) if (!isStaff(person) && !owns(person, chan) && banned(chan.bans, person)) {
                 if (boundPeer) personDependency(person, chan);
                 out(person, { t: 'kicked', ch: chan.name, by: c.nick, reason }); leave(person, chan, 'banned');
             }
             return undefined;
         },
-        unban(c, chan, [mask]) {
+        unban(c, chan, [mask], _roomInstance, _messageResult, _boundPeer, _account, reviewRef) {
             const exactRule = /^(dev|account|iph|nick):/i.test(String(mask || ''));
             const m = exactRule ? String(mask) : lc(mask);
             const list = chan.kind === 'lobby' ? net.bans : chan.bans;
             const before = list.length;
-            const keep = list.filter((b) => exactRule ? b.mask !== m : !(b.mask === m || b.mask === `nick:${m}` || b.nick && lc(b.nick) === m));
+            let keep;
+            if (reviewRef) {
+                const selected = list.find(rule => activeBanRule(rule) && rule.mask === m && banReviewRefs.get(rule) === reviewRef);
+                if (!selected) return bot(c, 'That stored rule has changed. Refresh bans and choose it again.', 'error');
+                keep = list.filter(rule => rule !== selected);
+            } else {
+                keep = list.filter((b) => exactRule ? b.mask !== m : !(b.mask === m || b.mask === `nick:${m}` || b.nick && lc(b.nick) === m));
+            }
             if (keep.length === before) return bot(c, `No ban matching ${String(mask || '').slice(0, 30)}.`, 'error');
             if (chan.kind === 'lobby') { net.bans = keep; saveNet(); } else { chan.bans = keep; }
             event(chan, exactRule ? `${c.nick} removes a ban rule` : `${c.nick} sets mode -b ${mask}`);
             log(c.nick, 'unban', mask, '', chan.name);
             return undefined;
         },
-        invite(c, chan, [n], _roomInstance, _messageResult, boundPeer) {
+        invite(c, chan, [n, , game, match], roomInstance, _messageResult, boundPeer, _account, _review, directInvite) {
             const t = boundPeer || target(c, n); if (!t) return undefined;
             if (chan.kind === 'lobby') return bot(c, '/invite nick #room', 'error');
-            if (chan.invites.size >= 150 && !chan.invites.has(t.dev)) return bot(c, 'Room invitation list is full.', 'error');
-            chan.invites.add(t.dev);
-            out(t, { t: 'invite', ch: chan.name, by: c.nick });
-            return bot(c, `Invited ${t.nick} to ${chan.name}.`);
+            if (!canReceiveRoomInvite(t)) return directInvite ? false : bot(c, 'That connection cannot receive room invitations.', 'error');
+            const blocked = c.blocks.has(t.dev) || t.blocks.has(c.dev) || ignoredBy(t, c);
+            if (directInvite && (!t.channels.has(LOBBY) || t.channels.has(chan.name) || blocked)) return false;
+            const gameRoom = roomKind(chan) === 'game';
+            const jamChess = webJamChess && privateWebJam(chan) && chan.modes.i && !!boundPeer && game === 'chess';
+            const arcade = (gameRoom || jamChess) && roomInstance === chan.keepRef ? gameNightInvite(game, match) : null;
+            if (sameOpenGameRoom(chan, t)) {
+                if (!boundPeer || !arcade || !chan.members.has(c.id) || blocked || t.sameRoomGameOffers !== 1)
+                    return bot(c, 'That person cannot receive this table invitation.', 'error');
+            } else if (!directInvite || !openAdmission(chan)) {
+                // The direct prompt in an open room needs no stored admission grant.
+                if (chan.invites.size >= 150 && !chan.invites.has(t.dev)) return bot(c, 'Room invitation list is full.', 'error');
+                chan.invites.add(t.dev);
+            }
+            out(t, { t: 'invite', ch: chan.name, by: c.nick, ...(directInvite || gameRoom || jamChess && arcade ? { roomInstance: chan.keepRef } : {}),
+                ...(directInvite ? { roomKind: roomKind(chan), joinResult: true } : {}), ...(arcade ? { arcade } : {}) });
+            if (directInvite) return true;
+            return arcade ? bot(c, `Invitation sent to ${t.nick} for ${gameNightLabels[arcade.game]}.`, 'game-invite-sent')
+                : bot(c, `Invited ${t.nick} to ${chan.name}.`);
         },
         op(c, chan, [n], _r, _m, peer) { return setRank(c, chan, n, 'ops', true, '+o', peer); },
         deop(c, chan, [n], _r, _m, peer) { return setRank(c, chan, n, 'ops', false, '-o', peer); },
@@ -1693,12 +2183,15 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             if (!m) return bot(c, `${chan.name} modes: ${modeString(chan)}. Usage: /mode +m|+i|+k key|+l N|+S secs|+C|+Q`);
             const on = m[1] === '+';
             const k = m[2];
+            if (openAdmission(chan) && (k === 'i' || k === 'k')) return bot(c, 'Demo rooms are open to guests.', 'error');
             if (chan.kind === 'lobby' && ['k', 'i'].includes(k)) return bot(c, 'Use /lobby lock|readonly for #stalemate.', 'error');
+            if (roomKind(chan) === 'game' && k === 'i' && !on) return bot(c, 'Game Night stays invite-only. Use Invite players to bring someone in.', 'error');
             if (k === 'k') { if (on && !/^[A-Za-z0-9]{3,20}$/.test(arg || '')) return bot(c, '+k needs a 3-20 letter key.', 'error'); chan.modes.k = on ? arg : ''; }
             else if (k === 'l') { const n = Number(arg); const cap = chan.kind === 'lobby' ? L.lobbyMax : L.roomMax; chan.modes.l = on && Number.isInteger(n) && n > 0 ? Math.min(n, cap) : cap; }
             else if (k === 'S') { const n = Number(arg); chan.modes.S = on ? (Number.isInteger(n) && n >= 0 ? Math.min(n, 300) : 5) : 0; }
             else if (k === 'C') { if (on && (chan.kind === 'chat' || chan.kind === 'lobby')) return bot(c, 'Cameras belong in activity rooms.', 'error'); if (on && net.shield) return bot(c, 'Shield is on: cameras stay off.', 'error'); chan.modes.C = on; if (!on) camsOff(chan, c.nick); }
             else chan.modes[k] = on;
+            if (on && (k === 'i' || k === 'k')) aiRoomEpoch.set(chan, {});
             event(chan, `${c.nick} sets mode ${flag}${k === 'k' && on ? ' ****' : arg && k !== 'k' ? ` ${arg}` : ''}`);
             log(c.nick, 'mode', `${chan.name} ${flag}${arg && k !== 'k' ? ` ${arg}` : ''}`, '', chan.name);
             sendChan(chan);
@@ -1707,9 +2200,31 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         // Hand-off to WebJam: the host pastes the invite WebJam's desktop app made. We store and relay it, nothing more;
         // WebJam owns signaling, the mailbox, TURN and Jamulus. `web` is the Web Join (#388) hook, off until an
         // allowed origin is configured.
-        jamlink(c, chan, [which, link], _instance, result) {
+        jamlink(c, chan, [which, link], instance, result) {
             if (!chan.jam) return bot(c, '/jamlink only works in a #jam room.', 'error');
+            if (which === 'jamulus') {
+                if (instance !== chan.keepRef || !chan.members.has(c.id) || !isOp(c, chan))
+                    return bot(c, 'Choose your current Jam room to share a server.', 'error');
+                const reply = status => out(c, { t: 'jamulus-result', ch: chan.name, ref: chan.keepRef, status });
+                if (link !== '') {
+                    if (net.shield || !participationAllows(c, 'publicArtifact')) return reply('unavailable');
+                    const address = validJamulusAddress(link);
+                    if (!address) return reply('invalid');
+                    chan.nativeJamulus = { address, by: c.id };
+                } else chan.nativeJamulus = null;
+                sendChan(chan);
+                return reply(link === '' ? 'removed' : 'shared');
+            }
+            if (which === 'audio') {
+                if (instance !== chan.keepRef || !chan.members.has(c.id) || !isOp(c, chan) ||
+                    !['talk', 'music'].includes(link) || link === 'music' && !openGuestDemo && !(chan.jam.web || chan.jam.invitation || chan.jam.desktop || chan.nativeJamulus)) {
+                    return bot(c, chan.nativeJamulus ? 'Only the current Jam host can switch room talk.' : 'Share a music connection before switching to music.', 'error');
+                }
+                chan.jam.audioMode = link;
+                return sendChan(chan);
+            }
             if (lc(which) === 'clear') { chan.jam = { desktop: '', web: '' }; event(chan, `${c.nick} cleared the jam links`); return sendChan(chan); }
+            if (net.shield) return bot(c, 'WebJam invitation sharing is paused while the shield is on.', 'error');
             requireParticipation(c, 'publicArtifact');
             const v = which === 'web' ? validWebJoin(link, L.webJoinOrigins) : which === 'invitation' ? validWebjamInvitation(link) : validWebjamInvite(which === 'desktop' ? link : which);
             if (!v) return bot(c, which === 'web' ? 'Browser joining is not configured for this beta.' : 'Paste the complete message from WebJam’s Copy Invite into the room’s invitation box (maximum 8 KB).', 'error');
@@ -1722,9 +2237,41 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             sendChan(chan);
             result?.('published');
         },
+        discord(c, chan, [value], instance) {
+            if (roomKind(chan) !== 'game' || !chan.members.has(c.id) || instance !== chan.keepRef)
+                return bot(c, 'Choose your current Game Night room to manage the call link.', 'error');
+            if (value === 'clear') {
+                chan.gameCall = null;
+                return sendChan(chan);
+            }
+            // Outbound Discord links have their own preview scope. Leave the
+            // participation authority's provider qualification closed.
+            if (participationConfigured || net.shield)
+                return bot(c, 'Discord sharing is unavailable in this session.', 'error');
+            const url = discordCallLink(value);
+            if (!url) return bot(c, 'Use a Discord server invite or a server channel link.', 'error');
+            chan.gameCall = { url, by: c.id };
+            return sendChan(chan);
+        },
+        gameoutside(c, chan, [value], instance) {
+            if (roomKind(chan) !== 'game' || !chan.members.has(c.id) || instance !== chan.keepRef)
+                return bot(c, 'Choose your current Game Night room to manage the game link.', 'error');
+            if (value === 'clear') {
+                chan.gameOutside = null;
+                return sendChan(chan);
+            }
+            if (participationConfigured || net.shield)
+                return bot(c, 'External game links are unavailable in this session.', 'error');
+            const destination = externalGameLink(value);
+            if (!destination) return bot(c, 'Use a Chess.com challenge or a Board Game Arena table link.', 'error');
+            chan.gameOutside = { url: destination.url, by: c.id };
+            return sendChan(chan);
+        },
         lock(c, chan, [v]) {
             if (chan.kind === 'lobby') return handlers.lobby(c, chan, [v === 'off' ? 'unlock' : 'readonly']);
+            if (openAdmission(chan)) return bot(c, 'Demo rooms are open to guests.', 'error');
             chan.modes.locked = lc(v) !== 'off';
+            if (chan.modes.locked) aiRoomEpoch.set(chan, {});
             event(chan, `${c.nick} ${chan.modes.locked ? 'locked' : 'unlocked'} ${chan.name}`);
             log(c.nick, chan.modes.locked ? 'lock-room' : 'unlock-room', chan.name, '', chan.name);
             sendChan(chan);
@@ -1748,7 +2295,8 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             if (net.bans.length > L.banMax) net.bans = net.bans.slice(-L.banMax); // keep the newest
             for (const name of t.channels) event(ch(name), `${t.nick} was banned by ${c.nick} (${reason})`);
             log(c.nick, 'ban', t.nick, reason, 'network');
-            saveNet();
+            resolveActionedReports(report => report.authorDev === t.dev);
+            saveNet(alertEvent('ban-issued', t.entrySource || c.entrySource));
             for (const person of [...conns.values()]) if (!isStaff(person) && banned(net.bans, person)) {
                 if (boundPeer) personDependency(person);
                 out(person, { t: 'kicked', ch: LOBBY, by: c.nick, reason, banned: true });
@@ -1764,6 +2312,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             if (t.account) net.mutes[t.account] = now() + ms;
             bot(t, `You're muted for ${Math.round(ms / MIN)} min. You can still read.`, 'error');
             log(c.nick, 'mute', t.nick, `${Math.round(ms / MIN)}m`, chan.name);
+            resolveActionedReports(report => report.authorDev === t.dev);
             return saveNet();
         },
         purge(c, chan, [what], _roomInstance, _messageResult, boundPeer) {
@@ -1777,12 +2326,15 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             });
             if (!ids.length) return bot(c, 'Nothing to purge.', 'error');
             deleteIds(ids);
+            if (t) resolveActionedReports(report => report.authorDev === t.dev);
             return log(c.nick, 'purge', t ? t.nick : what, `${ids.length} lines`, chan.name);
         },
         delete(c, chan, [id]) {
+            if (personReportId(id) || roomReportId(id)) return bot(c, 'This report does not include a message to delete.', 'error');
             if (!lines.has(id) && !receipts.has(id) && !held.has(id) && !aiReviews.has(id) && !reports.has(id)) return bot(c, 'No such message.', 'error');
             if (held.delete(id)) { heldChannels.delete(id); saveModerationQueue(); }
             deleteIds([id]);
+            resolveActionedReports((_report, reportId) => reportId === id);
             return log(c.nick, 'delete', id, '', chan.name);
         },
         shield(c) { return shield(true, c.nick); },
@@ -1821,10 +2373,12 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             const h = held.get(id);
             if (!h) return bot(c, 'Nothing held with that id.', 'error');
             const room = ch(h.ch);
-            if (!room || heldChannels.get(id) !== room) return bot(c, 'The original room is no longer available. Dismiss or delete this held message.', 'error');
+            const releaseBlock = heldReleaseBlock(h);
+            if (releaseBlock === 'room-unavailable') return bot(c, 'The original room is no longer available. Dismiss or delete this held message.', 'error');
+            if (releaseBlock === 'public-link-policy') return bot(c, 'This message contains a link that is blocked in public rooms. Dismiss or delete it.', 'error');
             held.delete(id); heldChannels.delete(id); saveModerationQueue();
             const { reason: _r, dev, ...clean } = h;
-            if (room) publish(room, clean, dev);
+            publish(room, clean, dev);
             return log(c.nick, 'approve', h.from, h.reason, h.ch);
         },
         dismiss(c, _chan, [id]) {
@@ -1889,40 +2443,63 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         return `+t${m.m ? 'm' : ''}${m.i ? 'i' : ''}${m.k ? 'k' : ''}${m.C ? 'C' : ''}${m.Q ? 'Q' : ''} l=${m.l}${m.S ? ` S=${m.S}s` : ''}${m.locked ? ' (locked)' : ''}`;
     }
 
+    function roomNameFilter(name) {
+        return checkText(name.slice(1).replace(/-/g, ' '), net.lists, { handles: false });
+    }
+
+    function logPublicFieldRejection(person, field, check, channel = LOBBY) {
+        if (check.reason === 'empty') return;
+        // Staff get a reason code without retaining the rejected content.
+        // A room that never opened has no channel reference.
+        const category = check.reason.split(':', 1)[0];
+        log(BOT, 'filter-block', person.nick, `${category}:${field}`, channel);
+    }
+
+    function screenPublicNotice(person, raw, fallback, field, channel = LOBBY, empty = fallback) {
+        const note = normalize(raw, 80);
+        if (!note) return empty;
+        const checked = checkText(note, net.lists, { rejectForwarding: true });
+        if (checked.verdict === 'ok') return checked.text;
+        logPublicFieldRejection(person, field, checked, channel);
+        return fallback;
+    }
+
     function create(c, name, key, titleText) {
-        const kind = Object.keys(KINDS).find((k) => name === `#${k}` || name.startsWith(`#${k}-`)) || 'chat';
-        if (net.shield && !isBand(c)) return bot(c, 'Shield is on, so new rooms are paused. Try again later.', 'error');
-        if (roomsBroken) return bot(c, 'Room storage needs administrator recovery.', 'error');
+        const kind = gameNight && gameNightRoomName(name) ? 'game'
+            : Object.keys(KINDS).find((k) => k !== 'game' && (name === `#${k}` || name.startsWith(`#${k}-`))) || 'chat';
+        if (net.shield && !isBand(c)) return 'Shield is on, so new rooms are paused. Try again later.';
+        if (roomsBroken) return 'Room storage needs administrator recovery.';
         const listed = [...channels.values()].filter((x) => x.kind !== 'lobby' && !x.owner).length;
-        if (listed >= L.roomsListed) return bot(c, 'All 30 room slots are busy. Join one from the list.', 'error');
-        let allowance;
-        if (!isBand(c)) {
-            if (devStats.size >= 5000 && !devStats.has(c.dev) || ipRooms.size >= 5000 && !ipRooms.has(c.iph)) return bot(c, 'Room creation is temporarily busy.', 'error');
-            const st = devStats.get(c.dev) || {};
-            if (st.lastRoom && now() - st.lastRoom < L.roomPerDevice) return bot(c, 'One new room per 10 minutes.', 'error');
-            const hits = (ipRooms.get(c.iph) || []).filter((t) => t > now() - HOUR);
-            if (hits.length >= L.roomsPerIpHour) return bot(c, 'Too many new rooms from your connection this hour.', 'error');
-            hits.push(now()); allowance = { hits, device: { ...st, lastRoom: now() } };
+        if (listed >= L.roomsListed) return 'All 30 room slots are busy. Join one from the list.';
+        const keyed = !openRooms && /^[A-Za-z0-9]{3,20}$/.test(key);
+        const inviteOnly = !openGuestDemo && (kind === 'jam' || kind === 'game');
+        const listedToGuests = openRooms || !keyed && !inviteOnly;
+        const title = titleText ? checkText(titleText, net.lists, { rejectForwarding: listedToGuests })
+            : { verdict: 'ok', text: defaultRoomTitle(kind) };
+        if (title.verdict !== 'ok') {
+            if (listedToGuests) logPublicFieldRejection(c, 'room-title', title);
+            return 'Not cool here. Pick another title.';
         }
-        const title = titleText ? checkText(titleText, net.lists) : { verdict: 'ok', text: KINDS[kind].replace(/^\S+\s/, '') };
-        if (title.verdict !== 'ok') return bot(c, 'Not cool here. Pick another title.', 'error');
-        const nameCheck = checkText(name.slice(1).replace(/-/g, ' '), net.lists, { handles: false });
-        if (nameCheck.verdict !== 'ok') return bot(c, 'Not cool here. Pick another room name.', 'error');
+        const nameCheck = roomNameFilter(name);
+        if (nameCheck.verdict !== 'ok') {
+            if (listedToGuests) logPublicFieldRejection(c, 'room-name', nameCheck);
+            return 'Not cool here. Pick another room name.';
+        }
         requireParticipation(c, 'createRoom');
-        const room = mkChannel(name, kind, title.text.slice(0, 40), c.dev);
+        const room = mkChannel(name, kind === 'game' ? 'chat' : kind, title.text.slice(0, 40), c.dev);
         if (c.account) room.opAccounts.set(c.dev, c.account);
-        if (key && /^[A-Za-z0-9]{3,20}$/.test(key)) room.modes.k = key;
+        if (keyed) room.modes.k = key;
         if (net.shield) room.modes.C = false;
-        if (kind === 'jam') room.modes.i = true; // a WebJam invite carries the host's address: members only, founder invites
-        if (!roomCapacity(room)) return bot(c, 'Room storage is full. Join an existing room or try again after an idle activity is cleared.', 'error');
-        if (allowance) { ipRooms.set(c.iph, allowance.hits); devStats.set(c.dev, allowance.device); }
+        // Game Night uses internal invitations even when admission is open.
+        if (kind === 'game' || inviteOnly) room.modes.i = true;
+        if (!roomCapacity(room)) return 'Room storage is full. Join an existing room or try again after an idle activity is cleared.';
         bump(net.stats.kinds, kind);
         channels.set(name, room);
         log(c.nick, 'room-open', name, title.text.slice(0, 40), name);
-        enter(c, room, { key });
+        enter(c, room, { key, created: true });
         event(room, `${BOT} sets mode +o ${c.nick} (founder)`);
         sendChan(room);
-        return pushList();
+        pushList();
     }
 
     function closeRoom(chan, by, why) {
@@ -1934,20 +2511,22 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
     }
 
     function camsOff(chan, by) {
+        if (roomKind(chan) === 'chat') chan.cameraRevision = (chan.cameraRevision || 0) + 1;
         let any = false;
         for (const m of membersOf(chan)) if (m.cams.delete(lc(chan.name))) { any = true; out(m, { t: 'cam', ch: chan.name, on: false, by }); }
         if (any || !chan.modes.C) sendChan(chan);
     }
 
-    function cam(c, where, on, adult18) {
+    function cam(c, where, on, adult18, roomInstance) {
         const chan = ch(where);
         if (!chan || !chan.members.has(c.id)) return bot(c, 'Join the room first.', 'error');
+        if (on && roomInstance !== undefined && chan.keepRef !== roomInstance) return bot(c, 'The camera room changed. Choose the current room again.', 'error');
         if (!on) { c.cams.delete(lc(chan.name)); out(c, { t: 'cam', ch: chan.name, on: false }); return sendChan(chan); }
         if (chan.kind === 'lobby') return bot(c, 'No cameras in #stalemate. Start or join an activity room.', 'error');
         if (chan.kind === 'chat') return bot(c, 'Cameras belong in activity rooms. Start or join one to turn yours on.', 'error');
         if (net.shield) return bot(c, 'Shield is on: cameras are off everywhere for now.', 'error');
         if (!chan.modes.C) return bot(c, `Cameras are off in ${chan.name} (-C).`, 'error');
-        if (!adult18) return out(c, { t: 'cam-gate', ch: chan.name, text: 'Cameras in open rooms are 18+. Tick the box to turn yours on.' });
+        if (!adult18) return out(c, { t: 'cam-gate', ch: chan.name, roomInstance: chan.keepRef, text: 'Cameras in open rooms are 18+. Tick the box to turn yours on.' });
         if ((c.camReports || 0) >= L.reportsCamOff) return bot(c, 'Your camera is off pending moderator review.', 'error');
         requireParticipation(c, 'sendCamera');
         c.cams.add(lc(chan.name));
@@ -1984,7 +2563,8 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         if (!f) return kill(c, 4400, 'bad frame');
         const chan = ch(f.ch);
         if (!chan || !chan.members.has(c.id)) return bot(c, 'Join the room first.', 'error');
-        if (chan.kind === 'lobby' || chan.kind === 'chat' || chan.kind === 'jam') return bot(c, 'Not in that kind of room.', 'error');
+        const jamCamera = chan.kind === 'jam';
+        if (chan.kind === 'lobby' || chan.kind === 'chat' || jamCamera && f.kind !== 'rtc') return bot(c, 'Not in that kind of room.', 'error');
         if (!actAllowed(c)) return bot(c, 'The lobby is read-only right now.', 'error');
         if (!takeActToken(c)) return bot(c, 'Easy on the paint brush.', 'error');
         const relayT = now();
@@ -2022,10 +2602,14 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             const target = conns.get(rtc.to);
             if (!target || !chan.members.has(target.id)) return undefined;
             if (c.blocks.has(target.dev) || target.blocks.has(c.dev)) return undefined;
-            if (!c.cams.has(lc(chan.name)) && !(target.cams && target.cams.has(lc(chan.name)))) return undefined;
-            for (const person of [c, target]) if (participationMedia.get(person.id)?.has('sendAudio')) requireParticipation(person, 'sendAudio');
-            if (c.cams.has(lc(chan.name))) { requireParticipation(c, 'sendCamera'); requireParticipation(target, 'receiveMedia'); noteParticipationMedia(c, 'sendCamera'); noteParticipationMedia(target, 'receiveMedia'); }
-            if (target.cams.has(lc(chan.name))) { requireParticipation(target, 'sendCamera'); requireParticipation(c, 'receiveMedia'); noteParticipationMedia(target, 'sendCamera'); noteParticipationMedia(c, 'receiveMedia'); }
+            const sending = c.cams.has(lc(chan.name)), receiving = target.cams.has(lc(chan.name));
+            if (!sending && !receiving) return undefined;
+            // Jam cameras have their own connection. The room call owns speech,
+            // including when the host pauses it to move everyone to WebJam.
+            if (jamCamera && rtc.sdp && !allowedMediaDescription(rtc.sdp.sdp, { video: sending }, ['video'])) return undefined;
+            if (!jamCamera) for (const person of [c, target]) if (participationMedia.get(person.id)?.has('sendAudio')) requireParticipation(person, 'sendAudio');
+            if (sending) { requireParticipation(c, 'sendCamera'); requireParticipation(target, 'receiveMedia'); noteParticipationMedia(c, 'sendCamera'); noteParticipationMedia(target, 'receiveMedia'); }
+            if (receiving) { requireParticipation(target, 'sendCamera'); requireParticipation(c, 'receiveMedia'); noteParticipationMedia(target, 'sendCamera'); noteParticipationMedia(c, 'receiveMedia'); }
             if (rtc.sdp && /^m=audio\s/m.test(rtc.sdp.sdp)) { requireParticipation(c, 'sendAudio'); requireParticipation(target, 'sendAudio'); noteParticipationMedia(c, 'sendAudio'); noteParticipationMedia(target, 'sendAudio'); }
             return out(target, { t: 'act', ch: chan.name, kind: 'rtc', from: c.id, sdp: rtc.sdp, ice: rtc.ice });
         }
@@ -2055,10 +2639,11 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         const norm = lc(normalize(rawText));
         if (!isBand(c) && c.lastText === norm && now() - (c.lastTextAt || 0) < 30000) { log(BOT, 'filter-block', c.nick, 'spam:repeat', chan.name); return bot(c, 'Heard you the first time. 🦜', 'error'); }
         c.lastText = norm; c.lastTextAt = now();
-        const v = checkText(rawText, net.lists);
+        const publicRoom = publiclyListed(chan);
+        const v = checkText(rawText, net.lists, { rejectForwarding: publicRoom });
         const line = { t: 'line', id: `m${now().toString(36)}${(seq += 1).toString(36)}`, ch: chan.name, from: c.nick, entrySource: c.entrySource, prefix: prefix(c, chan), band: isBand(c), moderator: c.role === 'moderator', me: !!action, text: v.text, ts: now() };
         if (v.verdict === 'block' && !(isBand(c) && v.reason.startsWith('link'))) {
-            if (v.reason !== 'empty') { bot(c, v.reason.startsWith('personal-info') ? 'Not cool here: no phone numbers, emails, addresses or socials in public chat.' : v.reason === 'link' ? 'Only YouTube links are allowed.' : v.reason === 'threat' ? 'Nope. No threats. Don’t be a dick.' : v.reason === 'spam' ? 'Easy on the keyboard mash.' : 'Don’t be a dick. Message not sent.', 'error'); log(BOT, 'filter-block', c.nick, v.reason, chan.name); }
+            if (v.reason !== 'empty') { bot(c, v.reason.startsWith('personal-info') ? 'Not cool here: no phone numbers, emails, addresses or socials in public chat.' : v.reason === 'link' ? (publicRoom ? 'Only direct YouTube links are allowed.' : 'Only YouTube links are allowed.') : v.reason === 'threat' ? 'Nope. No threats. Don’t be a dick.' : v.reason === 'spam' ? 'Easy on the keyboard mash.' : 'Don’t be a dick. Message not sent.', 'error'); log(BOT, 'filter-block', c.nick, v.reason, chan.name); }
             return undefined;
         }
         requireParticipation(c, 'publicText');
@@ -2118,12 +2703,16 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
 
     function setReceipt(id, value) {
         const size = encoder.encode(JSON.stringify(value)).byteLength;
+        rememberSafetyCollection(receipts);
+        rememberSafetyCollection(receiptSizes);
         if (receipts.has(id)) receiptBytes += size - receiptSizes.get(id);
         else receiptBytes += size + (receipts.size ? 1 : 0);
         receipts.set(id, value); receiptSizes.set(id, size); receiptRevision += 1;
     }
     function deleteReceipt(id) {
         if (!receipts.has(id)) return;
+        rememberSafetyCollection(receipts);
+        rememberSafetyCollection(receiptSizes);
         receiptBytes -= receiptSizes.get(id) + (receipts.size > 1 ? 1 : 0);
         receipts.delete(id); receiptSizes.delete(id); receiptRevision += 1;
     }
@@ -2168,7 +2757,14 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
 
     function deleteIds(ids) {
         const set = new Set(ids);
-        for (const chan of channels.values()) chan.moderationContext = chan.moderationContext.filter((h) => !set.has(h.id));
+        for (const chan of channels.values()) {
+            rememberSafetyFields(chan, 'moderationContext');
+            chan.moderationContext = chan.moderationContext.filter((h) => !set.has(h.id));
+        }
+        rememberSafetyCollection(lines);
+        rememberSafetyCollection(lineMeta);
+        rememberSafetyCollection(aiPending);
+        rememberSafetyCollection(aiReviews);
         let aiChanged = false;
         for (const id of ids) { lines.delete(id); lineMeta.delete(id); deleteReceipt(id); aiPending.delete(id); if (aiReviews.delete(id)) aiChanged = true; }
         if (aiChanged) saveAiReviews();
@@ -2279,8 +2875,123 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         return undefined;
     }
 
-    function report(c, id, text) {
-        if (!limited(c, 'report', 5, 5 / 60)) return;
+    function reportSpace() {
+        rememberSafetyCollection(reports);
+        pruneModerationQueue();
+        // Completed entries need no active-queue capacity. Keep pending evidence.
+        for (const [id, row] of reports) {
+            if (reports.size < MODERATION_QUEUE_MAX) break;
+            if (row.done) reports.delete(id);
+        }
+        if (reports.size < MODERATION_QUEUE_MAX) return true;
+        // Record a staff-only clock value, with no report content or identity.
+        // Coalesce repeated refusals to bound writes and staff updates.
+        const at = now();
+        if (net.lastReportCapacityRefusalAt === undefined || at - net.lastReportCapacityRefusalAt >= MIN) {
+            rememberSafetyFields(net, 'lastReportCapacityRefusalAt');
+            net.lastReportCapacityRefusalAt = at;
+            log(BOT, REPORT_CAPACITY_REFUSAL_LOG);
+        }
+        return false;
+    }
+
+    function addSafetyFollowUp(row, reporter, reason, details) {
+        if (reason !== 'threat' || row.safetyConcern || !row.devs.has(reporter.dev)) return false;
+        rememberSafetyFields(row, 'context', 'safetyConcern', 'staffAlert');
+        row.safetyConcern = true;
+        row.staffAlert = alertEvent('safety-report', reporter.entrySource);
+        row.context = [`Reporter’s follow-up · ${details}`, ...row.context.slice(0, 10)];
+        return true;
+    }
+
+    function reportRoom(c, { id, ch: channel, roomInstance, reason, note, listingTitle }) {
+        const reject = text => out(c, { t: 'report-status', id, submitted: false, text });
+        if (!limited(c, 'report', 5, 5 / 60, true, { reportRejection: reject })) return;
+        if (reportNoteContainsCredential(note)) return reject(reportCredentialHint);
+        const details = reportDetails(reason, note);
+        if (!details) return reject('Choose a reason and keep the note within 200 characters.');
+        const room = typeof channel === 'string' && ch(channel);
+        const listing = listingTitle !== undefined;
+        const permitted = listing ? canReportListing(c, room) && roomTitle(room) === listingTitle : room?.members.has(c.id);
+        if (!room || room.kind === 'lobby' || room.keepRef !== roomInstance || id.slice(6, 38) !== roomInstance || !permitted) {
+            return reject(listing ? 'That listing changed or is no longer public. Use House rules to contact moderators.'
+                : 'That room changed. Open the current room or use the moderation contact in House rules.');
+        }
+        const confirm = (duplicate = false) => {
+            saveModerationQueue();
+            return out(c, { t: 'report-status', id, submitted: true, ...(duplicate ? { text: REPORT_ALREADY_QUEUED_NOTICE } : {}) });
+        };
+        const existing = reports.get(id);
+        if (existing && now() - existing.at < MODERATION_QUEUE_TTL) {
+            return existing.devs.has(c.dev) ? confirm(true) : reject('Try again from the room’s Report room button.');
+        }
+        for (const [otherId, row] of reports) {
+            if (roomReportId(otherId) && otherId.slice(6, 38) === roomInstance && row.ch === room.name && !row.done
+                && now() - row.at < 10 * MIN && (row.devs.has(c.dev) || row.iphs.has(c.iph))) {
+                const followedUp = addSafetyFollowUp(row, c, reason, details);
+                if (followedUp) personDependency(null, room);
+                return confirm(!followedUp);
+            }
+        }
+        if (!reportSpace()) return reject('The report queue is full. Try again later or use the moderation contact in House rules.');
+        personDependency(null, room);
+        rememberSafetyFields(net.stats.reports, 'made');
+        net.stats.reports.made += 1;
+        reports.set(id, { ch: room.name, from: 'Room', text: details, at: now(), hidden: false,
+            context: [listing ? `Public room listing: ${roomTitle(room)}` : 'Room report. No chat, audio or video was attached.'],
+            authorDev: roomReportSubject, devs: new Set([c.dev]), iphs: new Set([c.iph]),
+            ...(reason === 'threat' ? { safetyConcern: true, staffAlert: alertEvent('safety-report', c.entrySource) } : {}) });
+        return confirm();
+    }
+
+    function reportPerson(c, { id, ch: channel, roomInstance, peer, reason, note }) {
+        const reject = (text, roomFallback = false) => out(c, { t: 'report-status', id, submitted: false, text, ...(roomFallback ? { roomFallback: true } : {}) });
+        if (!limited(c, 'report', 5, 5 / 60, true, { reportRejection: reject })) return;
+        const saved = (duplicate = false) => {
+            saveModerationQueue();
+            return out(c, { t: 'report-status', id, submitted: true, ...(duplicate ? { text: REPORT_ALREADY_QUEUED_NOTICE } : {}) });
+        };
+        if (reportNoteContainsCredential(note)) return reject(reportCredentialHint);
+        const details = reportDetails(reason, note);
+        if (!details) return reject('Choose a reason and keep the note within 200 characters.');
+        const boundRoom = personReportRoom(id);
+        if (boundRoom && boundRoom !== roomInstance) return reject('Try again from the person’s menu.');
+        const previous = reports.get(id);
+        if (previous && now() - previous.at < MODERATION_QUEUE_TTL)
+            return previous.devs.has(c.dev) ? saved(true) : reject('Try again from the person’s menu.');
+        const room = typeof channel === 'string' && ch(channel), subject = moderationIdentity(peer) && conns.get(peer);
+        if (!subject?.nick || subject.dev === c.dev || !room || room.keepRef !== roomInstance
+            || !room.members.has(c.id) || !room.members.has(subject.id)) {
+            const canReportRoom = room && room.kind !== 'lobby' && room.keepRef === roomInstance && room.members.has(c.id);
+            return reject('That person or room changed. Use the moderation contact in House rules if they left.', canReportRoom);
+        }
+        for (const [otherId, row] of reports) {
+            if (personReportId(otherId) && personReportRoom(otherId) === boundRoom && !row.done && now() - row.at < 10 * MIN && row.ch === room.name && row.authorDev === subject.dev
+                && (row.devs.has(c.dev) || row.iphs.has(c.iph))) {
+                const followedUp = boundRoom && addSafetyFollowUp(row, c, reason, details);
+                if (followedUp) personDependency(subject, room);
+                return saved(!followedUp);
+            }
+        }
+        if (!reportSpace()) return reject('The report queue is full. Try again later or use the moderation contact in House rules.');
+        personDependency(subject, room);
+        rememberSafetyFields(net.stats.reports, 'made');
+        net.stats.reports.made += 1;
+        reports.set(id, { ch: room.name, from: subject.nick, text: details, at: now(), hidden: false,
+            context: ['Participant report. No chat, audio or video was attached.'],
+            authorDev: subject.dev, devs: new Set([c.dev]), iphs: new Set([c.iph]),
+            ...(reason === 'threat' ? { safetyConcern: true, staffAlert: alertEvent('safety-report', c.entrySource) } : {}) });
+        return saved();
+    }
+
+    function report(c, id, text, form) {
+        const reportId = moderationId(id) ? id : undefined;
+        const reject = (text, notifyLegacy = false) => {
+            if (reportId) out(c, { t: 'report-status', id: reportId, submitted: false, text });
+            if (notifyLegacy) return bot(c, text, 'error', undefined, reportId);
+        };
+        if (!limited(c, 'report', 5, 5 / 60, false, { reportRejection: reject })) return;
+        if (reportNoteContainsCredential(form?.note)) return reject(reportCredentialHint, true);
         let l = lines.get(id);
         let meta = lineMeta.get(id);
         if (!l) {
@@ -2292,24 +3003,23 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
                     ...(receipt.publicOrigin ? { publicOrigin: { ...receipt.publicOrigin } } : {}) };
             }
         }
+        // Preserve notice-only rejection for missing or unverified evidence.
         if (!l) return bot(c, 'That message is gone already.', 'error');
         if (!meta || !meta.recipients.has(c.id)) return bot(c, 'You can only report a message delivered to this connection.', 'error');
         if (meta.authorDev === c.dev) return bot(c, 'You can’t report yourself.', 'error');
         let r = reports.get(id);
         if (!r) {
-            pruneModerationQueue();
-            // Accepted pending evidence must never be displaced by a later
-            // report. Completed tombstones need no active-queue capacity.
-            for (const [doneId, done] of reports) {
-                if (reports.size < MODERATION_QUEUE_MAX) break;
-                if (done.done) reports.delete(doneId);
-            }
-            if (reports.size >= MODERATION_QUEUE_MAX)
-                return bot(c, 'The report queue is full. Try again later or use the moderation contact in House rules.', 'error');
+            if (!reportSpace())
+                return reject('The report queue is full. Try again later or use the moderation contact in House rules.', true);
             const chan = ch(l.ch);
-            const hist = chan ? chan.moderationContext : [];
-            const at = hist.findIndex((h) => h.id === id);
-            const context = at >= 0 ? hist.slice(Math.max(0, at - 5), at + 6).map((h) => `${h.from ? `<${h.from}> ` : '* '}${h.text}`) : [`<${l.from}> ${l.text}`];
+            const history = chan?.moderationContext || [];
+            const index = history.findIndex(line => line.id === id);
+            // A report can include a small amount of nearby delivered chat.
+            // Exclude messages sent before joining and messages this connection
+            // did not receive because of an ignore or block.
+            const nearby = index < 0 ? [l] : history.slice(Math.max(0, index - 5), index + 6)
+                .filter(line => line.id === id || lineMeta.get(line.id)?.recipients?.has(c.id));
+            const context = nearby.map(line => `<${line.from}> ${line.text}`);
             r = { devs: new Set(), iphs: new Set(), ch: l.ch, from: l.from, text: l.text, hidden: false, context, at: now(), authorDev: meta.authorDev,
                 ...(meta.publicOrigin ? { publicOrigin: { ...meta.publicOrigin } } : {}) };
             reports.set(id, r);
@@ -2322,16 +3032,31 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             out(c, { t: 'report-status', id, submitted: true });
             return bot(c, REPORT_ALREADY_QUEUED_NOTICE);
         }
+        rememberSafetyCollection(r.devs);
+        rememberSafetyCollection(r.iphs);
+        const details = reportDetails(form?.reason, form?.note);
+        if (details) {
+            rememberSafetyFields(r, 'context', 'safetyConcern', 'staffAlert');
+            if (form.reason === 'threat' && !r.safetyConcern) {
+                r.safetyConcern = true;
+                r.staffAlert = alertEvent('safety-report', c.entrySource);
+            }
+            r.context = [`Reporter’s reason · ${details}`, ...r.context.slice(0, 10)];
+        }
+        rememberSafetyFields(net.stats.reports, 'made');
         r.devs.add(c.dev); r.iphs.add(c.iph);
         net.stats.reports.made += 1;
         const offenders = [...conns.values()].filter((person) => person.dev === r.authorDev);
         if (r.devs.size >= net.reportsToHide && !r.hidden) {
+            rememberSafetyFields(r, 'hidden');
             r.hidden = true;
             deleteIds([id]);
             log(BOT, 'auto-hide', l.from, `${r.devs.size} reports`, l.ch);
         }
         if (r.devs.size >= L.reportsCamOff) {
             for (const offender of offenders) {
+                rememberSafetyFields(offender, 'camReports');
+                rememberSafetyCollection(offender.cams);
                 offender.camReports = Math.max(offender.camReports || 0, r.devs.size);
                 for (const name of [...offender.cams]) { offender.cams.delete(name); out(offender, { t: 'cam', ch: name, on: false, by: BOT }); const room = ch(name); if (room) sendChan(room); }
             }
@@ -2345,7 +3070,13 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
     function shield(on, by) {
         net.shield = on;
         net.shieldAuto = false;
-        if (on) for (const room of channels.values()) { if (room.kind !== 'lobby') { room.modes.C = false; camsOff(room, by); } }
+        if (on) for (const room of channels.values()) {
+            room.gameCall = null;
+            room.gameOutside = null;
+            room.nativeJamulus = null;
+            if (room.jam) room.jam = { desktop: '', web: '' };
+            if (room.kind !== 'lobby') { room.modes.C = false; camsOff(room, by); }
+        }
         else for (const room of channels.values()) if (room.kind !== 'lobby' && room.kind !== 'chat') room.modes.C = true;
         event(ch(LOBBY), on ? `${by} raised the shield: slow mode 30s, cameras off, new rooms and PM requests paused` : `${by} lowered the shield`);
         for (const x of conns.values()) out(x, { t: 'net', lock: net.lock, shield: net.shield });
@@ -2361,8 +3092,8 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         const t = now();
         rates.prune();
         if (hourKey() !== lastStatSave) { lastStatSave = hourKey(); saveNet(); } // stats: ~24 row writes/day
-        for (const [key, v] of devStats) if ((!v.lastRoom || now() - v.lastRoom > HOUR) && v.day !== new Date(now()).toISOString().slice(0, 10)) devStats.delete(key);
-        for (const [key, v] of ipRooms) { const fresh = v.filter((at) => now() - at < HOUR); if (fresh.length) ipRooms.set(key, fresh); else ipRooms.delete(key); }
+        const allowanceDay = new Date(now()).toISOString().slice(0, 10);
+        for (const [key, v] of devStats) if (v.day !== allowanceDay) devStats.delete(key);
         for (const [d, until] of Object.entries(net.kicks)) if (until <= t) delete net.kicks[d];
         for (const [d, until] of Object.entries(net.mutes)) if (until <= t) delete net.mutes[d];
         net.bans = net.bans.filter((b) => !b.until || b.until > t);
@@ -2452,6 +3183,10 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
                 && nums(st.kinds) && nums(st.rooms) && nums(st.mod)
                 && isObj(st.reports) && ['made', 'autoHidden', 'dismissed', 'actioned'].every((k) => Number.isFinite(st.reports[k]));
             if (!ok) { s.stats = { hours: {}, kinds: {}, rooms: {}, mod: {}, reports: { made: 0, autoHidden: 0, dismissed: 0, actioned: 0 } }; failClosed(); }
+            else {
+                // Older snapshots stored user-selected titles in this map. Keep only fixed activity keys.
+                s.stats = { ...st, rooms: Object.fromEntries(Object.entries(st.rooms).filter(([kind]) => Object.hasOwn(KINDS, kind))) };
+            }
         }
         // Budget: malformed counts as spent for today (fans read-only/closed) rather than a fresh free day.
         if (s.budget !== undefined) {
@@ -2461,17 +3196,25 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         }
         for (const k of ['bans', 'kicks', 'mutes', 'lock', 'shield', 'shieldAuto', 'lockAuto', 'lists', 'lastBand', 'budget', 'reportsToHide', 'stats']) if (s[k] !== undefined) net[k] = s[k];
     }
-    function restoreLog(entries = []) { net.modlog = entries.filter((e) => Number.isFinite(e.at) && now() - e.at < LOG_TTL).slice(-L.modlogKeep); }
+    function restoreLog(entries = []) {
+        net.modlog = entries.filter(e => Number.isFinite(e.at) && now() - e.at < LOG_TTL).slice(-L.modlogKeep);
+        net.lastReportCapacityRefusalAt = net.modlog.findLast(e => e.action === REPORT_CAPACITY_REFUSAL_LOG && e.by === BOT && e.at <= now())?.at;
+    }
 
     const execute = (fn, args, safe = false) => commitConfigured ? controlledRun(fn, args, safe) : durable(fn, args);
     return { connect: (...args) => commitConfigured ? controlledRun(connect, args) : connect(...args),
-        disconnect: (...args) => execute(disconnect, args, true), message: (...args) => {
-            if (!commitConfigured) return durable(message, args);
-            const c = conns.get(args[0]);
+        disconnect: (...args) => execute(disconnect, args, true), message: (id, raw, { returningPlayer = false } = {}) => {
+            if (!commitConfigured) return durable(message, [id, raw, false, returningPlayer]);
+            const c = conns.get(id);
             if (c) { c.frames += 1; spend(1 / 20); if (c.frames > L.framesPerConnection) { closeImpl(c.id, 4429, 'frame cap'); return Promise.resolve({ ok: false, reason: 'frame-cap' }); } }
-            return controlledRun(message, [...args, true], safetyMessage(args[1]));
+            return controlledRun(message, [id, raw, true, returningPlayer], safetyMessage(raw));
         }, flushPresence,
         transportControlReady, reserveTransportControl: (...args) => execute(reserveTransportControl, args, true),
+        arcadeActor, mediaActor, invitedGameHost: guest => invitedGameRoom(guest)?.host?.id, invitedGameHostAway, arcadeRoomRef: (name, allowWebJamChess = false) => {
+            const room = ch(name);
+            return room && (roomKind(room) === 'game' || (allowWebJamChess && privateWebJam(room))) ? room.keepRef : null;
+        }, approveArcade: id => execute(approveArcade, [id]),
+        approveGameMedia: (scope, ...args) => execute(approveGameMedia, [scope.actor, scope, ...args]),
         completePrivateReportAction: (...args) => execute(completePrivateReportAction, args, true), tick: (...args) => execute(tick, args, false),
         roomSnapshot, restoreRooms: (...args) => commitConfigured ? controlledRun(restoreRooms, args) : restoreRooms(...args),
         sessionSnapshot, restoreSessions, abuseSnapshot, restoreAbuse, snapshot, restore, restoreLog,

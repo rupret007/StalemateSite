@@ -853,8 +853,6 @@ test('a held room-host person action stays on its original endpoint and refuses 
         // while the old selected-person sheet is held; they do not fake roles.
         await host.evaluate(name => window.__lobby.cmd('close', [], name), room);
         await expect(replacement.locator('[data-chat-context]')).toHaveText('#stalemate');
-        const { LOBBY_LIMITS } = await import('../../hangout-worker/src/lobby-core.mjs');
-        fixture.advance(LOBBY_LIMITS.roomPerDevice); // Honor the real ordinary room-creation interval.
         await host.evaluate(name => window.__lobby.cmd('join', [name]), room);
         await expect(host.locator('[data-chat-context]')).toHaveText(room);
         expect(await host.evaluate(name => window.__lobby.chans.get(name).keepRef, room)).not.toBe(kick.roomInstance);

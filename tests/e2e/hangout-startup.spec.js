@@ -23,7 +23,9 @@ async function open(browser) {
 }
 const url = () => `/r/${SLUG}/?preview=local-preview-key-0001&relay=${encodeURIComponent(hangoutRelayWsBase(origin))}`;
 async function join(page, target, name) {
-    await page.goto(target); await page.fill('[data-name]', name); await page.click('[data-enter]');
+    await page.goto(target); await page.fill('[data-name]', name);
+    await page.check('[data-room-age13]');
+    await page.click('[data-enter]');
     await expect(page.locator('[data-room]')).toBeVisible();
 }
 async function turnOn(page, kind) {

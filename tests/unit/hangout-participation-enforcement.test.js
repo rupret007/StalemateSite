@@ -103,8 +103,8 @@ describe('controlled C3 engine integration', () => {
         const f = await setup(); await f.connect('alice'); await f.connect('bravo');
         await f.message('alice', { t: 'say', ch: '#stalemate', text: 'Benign synthetic shared chat' });
         expect(f.frames.filter(frame => frame.t === 'line' && frame.text === 'Benign synthetic shared chat')).toHaveLength(2);
-        await f.cmd('alice', 'join', ['#art-qualified']); await f.cmd('alice', 'register', [], '#art-qualified');
-        await f.message('alice', { t: 'act', kind: 'stroke', ch: '#art-qualified', stroke: { id: 's1', color: '#009ee8', size: 8, pts: [[0.1, 0.2], [0.2, 0.3]] } });
+        await f.cmd('alice', 'join', ['#bobross-qualified']); await f.cmd('alice', 'register', [], '#bobross-qualified');
+        await f.message('alice', { t: 'act', kind: 'stroke', ch: '#bobross-qualified', stroke: { id: 's1', color: '#009ee8', size: 8, pts: [[0.1, 0.2], [0.2, 0.3]] } });
         expect(f.engine.roomSnapshot().rooms[0].act.strokes).toHaveLength(1); expect(f.engine.roomSnapshot().rooms[0].owner).toBe('a'.repeat(64));
         expect(f.storage.snapshot().get('lobby:rooms').rooms[0].act.strokes).toHaveLength(1);
         expect(f.legacyPersist).not.toHaveBeenCalled();
@@ -142,8 +142,8 @@ describe('controlled C3 engine integration', () => {
         const f = await setup(); await f.connect('alice'); await f.connect('bravo');
         await f.message('alice', { t: 'cmd', ch: '#stalemate', name: 'msg', args: ['Bravo', 'Synthetic first message'], personNamed: true }); await f.message('bravo', { t: 'cmd', ch: '#stalemate', name: 'accept', args: ['Alice'], personNamed: true });
         expect(f.frames.some(frame => frame.t === 'pm' && frame.text === 'Synthetic first message')).toBe(true);
-        await f.cmd('alice', 'join', ['#art-camera']); await f.cmd('bravo', 'join', ['#art-camera']);
-        await f.message('alice', { t: 'cam', ch: '#art-camera', on: true, adult18: true }); expect(f.engine._debug.conns.get('alice').cams.size).toBe(1);
+        await f.cmd('alice', 'join', ['#bobross-camera']); await f.cmd('bravo', 'join', ['#bobross-camera']);
+        await f.message('alice', { t: 'cam', ch: '#bobross-camera', on: true, adult18: true }); expect(f.engine._debug.conns.get('alice').cams.size).toBe(1);
         await f.withdraw('bravo'); f.frames.length = 0;
         expect((await f.message('alice', { t: 'cmd', ch: '#stalemate', name: 'msg', args: ['Bravo', 'Must not reach a withdrawn peer'], personNamed: true })).ok).toBe(false);
         await f.engine.refreshParticipation();
@@ -213,8 +213,8 @@ describe('controlled C3 engine integration', () => {
         const f = await setup(); await f.connect('alice'); await f.connect('bravo');
         await f.message('bravo', { t: 'say', ch: '#stalemate', text: 'Benign safety pressure target' });
         const line = f.frames.find(frame => frame.recipient === 'alice' && frame.t === 'line');
-        for (let room = 0; room < 2; room++) await f.cmd(room ? 'bravo' : 'alice', 'join', [`#art-pressure-${room}`]);
-        for (const room of f.engine._debug.channels.values()) if (room.kind === 'art') room.act.strokes = Array.from({ length: 180 }, (_, n) => ({ id: `load-${n}`, color: '#009ee8', size: 8,
+        for (let room = 0; room < 2; room++) await f.cmd(room ? 'bravo' : 'alice', 'join', [`#bobross-pressure-${room}`]);
+        for (const room of f.engine._debug.channels.values()) if (room.kind === 'bobross') room.act.strokes = Array.from({ length: 180 }, (_, n) => ({ id: `load-${n}`, color: '#009ee8', size: 8,
             pts: Array.from({ length: 80 }, (_, i) => [i / 100, (i + 1) / 100]) }));
         const rooms = f.engine.roomSnapshot().rooms;
         expect(rooms).toHaveLength(2); expect(rooms.every(room => validRoom(room, f.now()))).toBe(true);
@@ -273,9 +273,9 @@ describe('controlled C3 engine integration', () => {
     it('checks camera/audio peers and filters watch snapshots/updates for unqualified recipients', async () => {
         const peerPurposes = PARTICIPATION_PURPOSES.filter(purpose => !['audio', 'media-reception', 'external-provider'].includes(purpose));
         const f = await setup({ peerPurposes, provider: true }); await f.connect('alice'); await f.connect('bravo');
-        await f.cmd('alice', 'join', ['#art-media']); await f.cmd('bravo', 'join', ['#art-media']);
-        await f.message('alice', { t: 'cam', ch: '#art-media', on: true, adult18: true }); f.frames.length = 0;
-        expect((await f.message('alice', { t: 'act', kind: 'rtc', ch: '#art-media', to: 'bravo', sdp: { type: 'offer', sdp: 'v=0\r\nm=video 9 RTP/AVP 96\r\n' } })).ok).toBe(false);
+        await f.cmd('alice', 'join', ['#bobross-media']); await f.cmd('bravo', 'join', ['#bobross-media']);
+        await f.message('alice', { t: 'cam', ch: '#bobross-media', on: true, adult18: true }); f.frames.length = 0;
+        expect((await f.message('alice', { t: 'act', kind: 'rtc', ch: '#bobross-media', to: 'bravo', sdp: { type: 'offer', sdp: 'v=0\r\nm=video 9 RTP/AVP 96\r\n' } })).ok).toBe(false);
         expect(f.frames.some(frame => frame.kind === 'rtc')).toBe(false);
         const watch = await setup({ peerPurposes, provider: true }); await watch.connect('alice'); await watch.connect('bravo');
         await watch.cmd('alice', 'join', ['#watch-qualified']); await watch.cmd('bravo', 'join', ['#watch-qualified']); watch.frames.length = 0;

@@ -1,6 +1,7 @@
 // Inactive application adapter: use ONLY the supplied C3 transaction handle.
 // This is not session/guardian authority, automatic provisioning or a migration.
 import { validRoom, LOG_TTL } from './community-state.mjs';
+import { appendModerationAlerts, validModerationAlert } from './moderation-alert-queue.mjs';
 import H from '../../r/45662413410ed051/sync-core.js';
 import { LOBBY_INCIDENT_SOURCE_KEY, validPublicReportOrigin, initializeLobbyIncidentSources,
     validateLobbyIncidentSources, reconcileLobbyIncidentSources, loadLobbyIncidentSource } from './lobby-incident-sources.mjs';
@@ -284,7 +285,11 @@ export async function writeLobbyEffects({ tx, effects, costsOnly = false, now = 
     ensure(Array.isArray(snapshot.value) && snapshot.value.length <= 128); await requireMarker(tx);
     const logs = [];
     for (const effect of snapshot.value) {
-        ensure(pair(effect)); const [kind, value] = effect;
+        ensure(Array.isArray(effect) && (effect.length === 2 || effect.length === 3));
+        const [kind, value, alerts] = effect;
+        if (effect.length === 3) ensure(!costsOnly && Array.isArray(alerts) && alerts.length > 0
+            && alerts.every(alert => validModerationAlert(alert) && (kind === 'moderation-queue' ? alert.kind === 'safety-report'
+                : (kind === 'net' || kind === 'rooms') && alert.kind === 'ban-issued')));
         ensure(typeof kind === 'string' && (kind === 'rooms' || kind === 'modlog' || Object.hasOwn(validators, kind)));
         ensure(!costsOnly || ['abuse', 'net', 'sessions'].includes(kind));
         if (kind === 'rooms') await writeRooms(tx, value, now);
@@ -298,6 +303,7 @@ export async function writeLobbyEffects({ tx, effects, costsOnly = false, now = 
                 else ensure(await tx.get(LOBBY_INCIDENT_SOURCE_KEY) === undefined);
             }
         }
+        if (alerts) await appendModerationAlerts(tx, alerts, now);
     }
     if (logs.length) await saveLogs(tx, await readLogs(tx, now), logs, now);
 }

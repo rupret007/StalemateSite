@@ -2,14 +2,14 @@
 // Real engine admission/actions and its existing controlled-output ceiling.
 // Synthetic trusted identities are explicit; this is not hosted capacity or
 // actual Access/profile issuance qualification. No engine limit is increased.
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createLobby, LOBBY_LIMITS } from '../../hangout-worker/src/lobby-core.mjs';
 import { createEntrySiteRegistry } from '../../r/45662413410ed051/entry-sites.mjs';
 import { accountId } from '../../hangout-worker/src/auth.mjs';
 
 const SOURCE = 'capacity-community-entry-fixture'.padEnd(32, 'x');
-const ROOMS = Array.from({ length: LOBBY_LIMITS.roomsListed }, (_, n) => `#art-capacity-${String(n).padStart(2, '0')}`);
+const ROOMS = Array.from({ length: LOBBY_LIMITS.roomsListed }, (_, n) => `#bobross-capacity-${String(n).padStart(2, '0')}`);
 let f;
 beforeAll(async () => {
     let at = 1800000000000;
@@ -125,4 +125,121 @@ describe('Block remains available at accepted shared-room membership', () => {
             expect(JSON.stringify(frame)).not.toContain(target.dev);
         }
     });
+
+    it('still commits a block when the rollback checkpoint exceeds its 50ms capture budget', async () => {
+        const blocker = f.guests[0], target = f.staff[1];
+        const before = { ...f.commits };
+        const origin = performance.now();
+        const spy = vi.spyOn(performance, 'now').mockReturnValue(origin + 51).mockReturnValueOnce(origin);
+        let result;
+        try {
+            const selectedRoom = f.views.get(ROOMS[0]);
+            result = await f.engine.message(blocker.id, JSON.stringify({ t: 'cmd', ch: selectedRoom.name, name: 'block', args: [target.nick],
+                personContext: 1, personPeer: target.id, roomInstance: selectedRoom.keepRef }));
+            expect(spy.mock.results.map(call => call.value)).toEqual([origin, origin + 51]);
+        } finally {
+            spy.mockRestore();
+        }
+        expect(result?.ok, JSON.stringify(result ?? null)).not.toBe(false);
+        expect(f.engine._debug.conns.get(blocker.id).blocks.has(target.dev)).toBe(true);
+        expect(f.commits).toEqual({ prepared: before.prepared + 1, semantic: before.semantic + 1, costs: before.costs });
+    });
+
+    it('fails closed for oversized UTF-8 activity when the checkpoint budget is exceeded', async () => {
+        const actor = f.guests[0], room = f.engine._debug.channels.get(ROOMS[0]);
+        const raw = JSON.stringify({ t: 'act', kind: 'stroke', ch: room.name,
+            stroke: { id: 'oversized', color: '#009ee8', size: 8, pts: [[0, 0], [1, 1]] }, padding: '界'.repeat(6000) });
+        expect(raw.length).toBeLessThan(LOBBY_LIMITS.actFrameBytes);
+        expect(Buffer.byteLength(raw)).toBeGreaterThan(LOBBY_LIMITS.actFrameBytes);
+        const before = { ...f.commits }, strokes = structuredClone(room.act.strokes);
+        const origin = performance.now();
+        const spy = vi.spyOn(performance, 'now').mockReturnValue(origin + 51).mockReturnValueOnce(origin);
+        try {
+            await expect(f.engine.message(actor.id, raw)).resolves.toEqual({ ok: false, reason: 'participation-capacity' });
+        } finally {
+            spy.mockRestore();
+        }
+        expect(f.commits).toEqual(before);
+        expect(room.act.strokes).toEqual(strokes);
+    });
+
+    it('propagates an unsupported checkpoint graph before preparing a safety action', async () => {
+        const blocker = f.guests[0], target = f.staff[2], conn = f.engine._debug.conns.get(blocker.id);
+        const before = { ...f.commits };
+        conn.unsupportedCheckpointValue = new Date();
+        const origin = performance.now();
+        const clock = vi.spyOn(performance, 'now').mockReturnValue(origin);
+        try {
+            await expect(f.engine.message(blocker.id, JSON.stringify({ t: 'cmd', ch: '#stalemate', name: 'block',
+                args: [target.nick], personNamed: true }))).rejects.toThrow('Unsupported participation checkpoint graph');
+        } finally {
+            clock.mockRestore();
+            delete conn.unsupportedCheckpointValue;
+        }
+        expect(f.commits).toEqual(before);
+        expect(conn.blocks.has(target.dev)).toBe(false);
+    });
+});
+
+it('restores receipts, report votes and room membership when fallback report and quit commits are denied', async () => {
+    let at = 1800000000000, deny = false;
+    const frames = [], attempts = [], close = vi.fn();
+    const engine = createLobby({ now: () => at, close, send: (_id, frame) => frames.push(frame),
+        effectCommit: { prepare: operation => operation, async commit(_context, effects, { costsOnly }) {
+            if (!deny) return { ok: true };
+            attempts.push({ costsOnly, effects });
+            return costsOnly ? { ok: true } : { ok: false, reason: 'session-denied' };
+        } } });
+    const message = (id, frame) => engine.message(id, JSON.stringify({ ch: '#stalemate', ...frame }));
+    for (const nick of ['Alice', 'Bravo', 'Charlie', 'Delta']) {
+        expect(await engine.connect({ id: nick, dev: `dev-${nick}`, iph: `ip-${nick}`, role: nick === 'Bravo' ? 'owner' : 'fan' }))
+            .toEqual({ ok: true });
+        await message(nick, { t: 'hello', nick, age13: true });
+    }
+    await message('Bravo', { t: 'say', text: '/join #art-report' });
+    await message('Bravo', { t: 'say', text: 'A line with delivery receipts' });
+    const id = frames.find(frame => frame.t === 'line').id;
+    for (const reporter of ['Charlie', 'Delta']) await message(reporter, { t: 'report', id });
+    expect(engine.adminState().reports).toMatchObject([{ id, count: 2, hidden: false }]);
+    const room = engine._debug.channels.get('#art-report');
+    expect([...room.members]).toEqual(['Bravo']);
+    expect(engine.sessionSnapshot().receipts.map(receipt => receipt.id)).toEqual([id]);
+    deny = true;
+
+    const denyAfterCaptureMiss = async (actor, frame) => {
+        const sessions = structuredClone(engine.sessionSnapshot());
+        const net = structuredClone(engine.snapshot());
+        const roomContext = structuredClone(room.moderationContext);
+        const attemptIndex = attempts.length;
+        frames.length = 0;
+        const origin = performance.now();
+        const clock = vi.spyOn(performance, 'now').mockReturnValue(origin + 51).mockReturnValueOnce(origin);
+        try {
+            await expect(message(actor, frame)).resolves.toEqual({ ok: false, reason: 'session-denied' });
+        } finally {
+            clock.mockRestore();
+        }
+        sessions.connections.find(person => person.id === actor).frames += 1;
+        net.budget.requests += 1 / 20;
+        expect(engine.sessionSnapshot()).toEqual(sessions);
+        expect(engine.snapshot()).toEqual(net);
+        expect(room.moderationContext).toEqual(roomContext);
+        expect(attempts.slice(attemptIndex).map(attempt => attempt.costsOnly)).toEqual([false]);
+        return new Map(attempts[attemptIndex].effects);
+    };
+    const report = await denyAfterCaptureMiss('Alice', { t: 'report', id });
+    expect(report.get('moderation-queue').reports).toMatchObject([{ id, hidden: true }]);
+    expect(report.get('sessions').receipts).toEqual([]);
+    expect(engine.adminState().reports).toMatchObject([{ id, count: 2, hidden: false }]);
+    expect(engine._debug.lines.has(id)).toBe(true);
+    expect(engine.modlog.some(entry => entry.action === 'auto-hide')).toBe(false);
+    expect(frames.some(frame => frame.t === 'delete' || frame.t === 'report-status')).toBe(false);
+
+    at += 1000;
+    const quit = await denyAfterCaptureMiss('Bravo', { t: 'say', text: '/quit' });
+    expect(quit.get('net').lastBand).toBe(at);
+    expect(quit.get('sessions').connections.some(person => person.id === 'Bravo')).toBe(false);
+    expect([...room.members]).toEqual(['Bravo']);
+    expect(room.emptySince).toBeNull();
+    expect(close).not.toHaveBeenCalled();
 });

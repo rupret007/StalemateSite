@@ -4,6 +4,7 @@ const http = require('node:http');
 const { randomUUID } = require('node:crypto');
 const { test, expect } = require('@playwright/test');
 const { hangoutRelayWsBase } = require('../../scripts/lib/e2e-test-server.cjs');
+const { mountLobbyCanvas } = require('../support/lobby-canvas-fixture.cjs');
 
 async function entrySite(href, label) {
     const server = http.createServer((req, res) => {
@@ -31,7 +32,7 @@ for (const width of [375, 390]) test(`three website entrances share chat, source
             const website = await entrySite(target.href, site.label); websites.push(website);
             const context = await browser.newContext({ viewport: { width, height: 844 }, reducedMotion: 'reduce' }); contexts.push(context);
             await context.addInitScript(() => { window.HangoutEntrySites = [{ id: 'makers', label: 'Makers & Friends' }]; });
-            const page = await context.newPage(); pages.push(page);
+            const page = await context.newPage(); await mountLobbyCanvas(page); pages.push(page);
             page.on('pageerror', (error) => errors.push(error.message));
             await page.route(/youtube\.com|ytimg|googlevideo|goatcounter/, (route) => route.abort());
             await page.goto(website.url);
@@ -77,7 +78,7 @@ for (const width of [375, 390]) test(`three website entrances share chat, source
         await pages[0].click('nav [data-show="chat"]');
         await expect(pages[0].locator('[data-buffer]')).toHaveAttribute('aria-live', 'off');
         await pages[0].click('[data-show="rooms"].startroom');
-        await pages[0].click('[data-start="art"]');
+        await pages[0].click('[data-start="bobross"]');
         await expect(pages[0].locator('[data-act-canvas]')).toBeVisible();
         const room = await pages[0].evaluate(() => __lobby.active);
         for (const page of pages.slice(1)) {
@@ -87,13 +88,14 @@ for (const width of [375, 390]) test(`three website entrances share chat, source
         }
         const renderedBefore = await pages[2].locator('[data-act-canvas]').evaluate((canvas) => canvas.toDataURL());
         const canvas = await pages[1].locator('[data-act-canvas]').boundingBox();
-        await pages[1].click('nav [data-show="chat"]');
         await pages[1].mouse.move(canvas.x + canvas.width / 3, canvas.y + canvas.height / 3);
         await pages[1].mouse.down();
         await pages[1].mouse.move(canvas.x + canvas.width * 2 / 3, canvas.y + canvas.height * 2 / 3, { steps: 5 });
         await pages[1].mouse.up();
         await expect.poll(() => pages[2].evaluate(() => __lobbyRoom.state.room.strokes.length)).toBeGreaterThan(0);
         await expect.poll(() => pages[2].locator('[data-act-canvas]').evaluate((canvas) => canvas.toDataURL())).not.toBe(renderedBefore);
+        await pages[1].getByRole('button', { name: 'Show room chat', exact: true }).click();
+        await expect(pages[1].locator('[data-text]')).toBeInViewport();
         const geometry = await pages[1].evaluate(() => {
             const input = document.querySelector('[data-text]'); const send = document.querySelector('[data-say] button[type="submit"]');
             return { page: document.documentElement.scrollWidth, viewport: innerWidth, input: input.getBoundingClientRect().right, send: send.getBoundingClientRect().right,

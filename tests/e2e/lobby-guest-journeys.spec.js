@@ -66,6 +66,7 @@ for (const width of [375, 390]) {
             await say(outsider, '/invite JourneyGuest ' + roomName);
             await expect(outsider.locator('[data-buffer]')).toContainText('/invite: permission denied');
             await expect(guest.locator('[data-toast] button')).toHaveCount(0);
+            await expect(guest.locator('[data-game-offer]')).toBeHidden();
             await host.click('[data-roomtools]');
             await expect(host.getByRole('button', { name: 'Invite guest', exact: true })).toBeVisible();
             await host.getByRole('button', { name: 'Invite guest', exact: true }).click();
@@ -78,8 +79,8 @@ for (const width of [375, 390]) {
             await host.screenshot({ path: testInfo.outputPath(`invite-guest-${width}.png`) });
             await dialog.getByRole('button', { name: 'Send invitation', exact: true }).click();
             await expect(dialog).toBeHidden();
-            await expect(guest.locator('[data-toast]')).toContainText('JourneyHost invited you to ' + roomName);
-            await guest.locator('[data-toast]').getByRole('button', { name: 'Join', exact: true }).click();
+            await expect(guest.locator('[data-game-offer]')).toContainText('JourneyHost invited you to ' + roomName);
+            await guest.locator('[data-game-offer]').getByRole('button', { name: 'Join room', exact: true }).click();
             await expect(guest.locator('[data-chat-context]')).toHaveText(roomName);
             await expect(guest.locator('[data-roomtools]')).toBeHidden();
             await host.fill('[data-jam-link]', INVITE); await host.locator('[data-jam-form] button[type=submit]').click();
@@ -109,6 +110,7 @@ for (const viewport of [{ width: 320, height: 256 }, { width: 640, height: 512 }
                 const box = await locator.boundingBox(); expect(box.y).toBeGreaterThanOrEqual(0);
                 expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
             };
+            await inView(page.getByRole('link', { name: 'Moderation contact', exact: true }));
             await inView(link); await page.screenshot({ path: testInfo.outputPath(`session-ended-${viewport.width}-invitation.png`) });
             await inView(input); await expect(input).toHaveValue('Copy this unsent message before returning');
             expect(await input.evaluate(node => node.readOnly)).toBe(true);
@@ -123,7 +125,7 @@ for (const viewport of [{ width: 320, height: 256 }, { width: 640, height: 512 }
 async function closingFixture({ verifiedOwners = [] } = {}) {
     const { createLobby } = await import('../../hangout-worker/src/lobby-core.mjs');
     const sockets = new Map(), identities = new Map(), admissions = new Map(), inbound = []; let now = 1800000000000;
-    const engine = createLobby({ now: () => now, limits: { defaultSlow: 0, pmMinLobbyMs: 0, roomPerDevice: 1 },
+    const engine = createLobby({ now: () => now, limits: { defaultSlow: 0, pmMinLobbyMs: 0 },
         send: (id, frame) => sockets.get(id)?.send(JSON.stringify(frame)), close: (id, code, reason) => sockets.get(id)?.close({ code, reason }) });
     const ownerNicks = new Set(verifiedOwners), rejected = new Set();
     return {
@@ -208,13 +210,14 @@ for (const betaShell of [true, false]) {
             await expect(page.locator('[data-self-role]')).toHaveText('Room owner account');
             await page.click('.phonetabs [data-show="rooms"]'); await page.click('[data-start="jam"]');
             await page.fill('[data-jam-link]', INVITE); await page.locator('[data-jam-form] button[type=submit]').click();
-            await page.click('.phonetabs [data-show="rooms"]'); await page.click('[data-start="art"]');
-            await expect(page.locator('[data-act-canvas]')).toBeVisible();
+            await page.click('.phonetabs [data-show="rooms"]'); await page.click('[data-start="bobross"]');
             const registeredRoom = await page.locator('[data-chat-context]').textContent();
             await page.click('[data-roomtools]'); await page.getByRole('button', { name: 'Keep this room', exact: true }).click();
             await expect(page.locator('[data-host-status]')).toContainText('Registered');
             await page.click('[data-cam]'); await page.check('[data-adult]'); await page.click('[data-cam-yes]');
             await expect.poll(() => page.evaluate(() => capturedTracks.some(track => track.readyState === 'live'))).toBe(true);
+            const roomChat = page.getByRole('button', { name: 'Show room chat', exact: true });
+            if (await roomChat.isVisible()) await roomChat.click();
             await page.fill('[data-text]', 'An unsent owner draft');
             await page.click('[data-roomtools]'); await page.getByRole('button', { name: 'Invite guest', exact: true }).click();
             await page.getByLabel('Guest nickname', { exact: true }).fill('SomeoneElse');
@@ -242,6 +245,7 @@ for (const betaShell of [true, false]) {
                 await expect(page.locator('[data-self-role]')).toHaveText('Guest access');
                 await say(page, '/join ' + registeredRoom); await expect(page.locator('[data-chat-context]')).toHaveText(registeredRoom);
                 await expect(page.locator('[data-roomtools]')).toBeHidden();
+                await page.getByRole('button', { name: 'Show room chat', exact: true }).click();
                 await say(page, '/topic Cannot reclaim verified ownership');
                 await expect(page.locator('[data-buffer]')).toContainText('only @');
                 expect(fixture.inbound.some(frame => frame.text === 'An unsent owner draft')).toBe(false);
@@ -261,7 +265,7 @@ test('a host losing room controls cannot submit an invitation from an already op
         await host.click('[data-roomtools]'); await host.getByRole('button', { name: 'Invite guest', exact: true }).click();
         await host.getByLabel('Guest nickname', { exact: true }).fill('CurrentHost');
         await host.getByRole('button', { name: 'Send invitation', exact: true }).click();
-        await cohost.locator('[data-toast]').getByRole('button', { name: 'Join', exact: true }).click();
+        await cohost.locator('[data-game-offer]').getByRole('button', { name: 'Join room', exact: true }).click();
         await expect(cohost.locator('[data-jam]')).toBeVisible();
         await say(host, '/op CurrentHost'); await expect(cohost.locator('[data-roomtools]')).toBeVisible();
         await host.click('[data-roomtools]'); await host.getByRole('button', { name: 'Invite guest', exact: true }).click();
@@ -277,6 +281,7 @@ test('a host losing room controls cannot submit an invitation from an already op
         await host.locator('[data-invite-form]').evaluate(form => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
         expect(fixture.inbound.filter(frame => frame.nick === 'FormerHost' && frame.name === 'invite')).toHaveLength(before);
         await expect(target.locator('[data-toast] button')).toHaveCount(0);
+        await expect(target.locator('[data-game-offer]')).toBeHidden();
     } finally { await Promise.all(pages.map(page => page.context().close())); }
 });
 
@@ -289,13 +294,15 @@ for (const width of [375, 390]) {
             const reader = await visitor(browser, baseURL, relay, 'ContinuingReader', width, fixture); pages.push(reader);
             await ended.click('.phonetabs [data-show="rooms"]'); await ended.click('[data-start="jam"]');
             await ended.fill('[data-jam-link]', INVITE); await ended.locator('[data-jam-form] button[type=submit]').click();
-            await ended.click('.phonetabs [data-show="rooms"]'); await ended.click('[data-start="art"]');
+            await ended.click('.phonetabs [data-show="rooms"]'); await ended.click('[data-start="bobross"]');
             await ended.click('[data-cam]'); await ended.check('[data-adult]'); await ended.click('[data-cam-yes]');
             await expect.poll(() => ended.evaluate(() => capturedTracks.some(track => track.readyState === 'live'))).toBe(true);
             await say(peer, '/msg EndingGuest A private request awaiting a decision');
             await expect(ended.locator('[data-pmreqs]')).toContainText('ContinuingPeer');
             await channel(peer, 'guest-later'); await say(peer, '/invite EndingGuest');
             await expect(ended.locator('[data-toast]')).toContainText('invited you');
+            const roomChat = ended.getByRole('button', { name: 'Show room chat', exact: true });
+            if (await roomChat.isVisible()) await roomChat.click();
             await ended.fill('[data-text]', 'Unsent drawing idea — never move this into lobby chat');
             await ended.click('[data-roomtools]'); await expect(ended.locator('[data-palette]')).toBeVisible();
             fixture.end('EndingGuest');
@@ -326,3 +333,46 @@ for (const width of [375, 390]) {
         } finally { await Promise.all(pages.map(page => page.context().close())); }
     });
 }
+
+test('a Jam invitation sheet closes on disconnection and gives focus to reconnect', async ({ browser, baseURL }) => {
+    const relay = hangoutRelayWsBase(baseURL, 'invite-offline-' + randomUUID());
+    const host = await visitor(browser, baseURL, relay, 'OfflineJamHost', 390);
+    try {
+        await host.locator('.phonetabs [data-show="rooms"]').click();
+        await host.locator('[data-start="jam"]').click();
+        await expect(host.locator('[data-chat-context]')).toHaveText(/^#jam-/);
+        await host.locator('[data-roomtools]').click();
+        await host.getByRole('button', { name: 'Invite guest', exact: true }).click();
+        const dialog = host.getByRole('dialog', { name: 'Invite a guest' });
+        await expect(dialog).toBeVisible();
+        await host.getByLabel('Guest nickname', { exact: true }).fill('Bandmate');
+        await host.evaluate(() => window.__lobby.ws.close(1000));
+        await expect(host.locator('[data-connection]')).toHaveText('Offline');
+        await expect(dialog).toBeHidden();
+        await expect(host.getByRole('button', { name: 'Try again', exact: true })).toBeFocused();
+        await expect(host.getByLabel('Guest nickname', { exact: true, includeHidden: true })).toHaveValue('');
+    } finally {
+        await host.context().close();
+    }
+});
+
+test('host tools retire on disconnection and stay unavailable while offline', async ({ browser, baseURL }) => {
+    const relay = hangoutRelayWsBase(baseURL, 'host-tools-offline-' + randomUUID());
+    const host = await visitor(browser, baseURL, relay, 'OfflineRoomHost', 390);
+    try {
+        await host.locator('.phonetabs [data-show="rooms"]').click();
+        await host.locator('[data-start="jam"]').click();
+        await expect(host.locator('[data-chat-context]')).toHaveText(/^#jam-/);
+        const tools = host.locator('[data-roomtools]');
+        const palette = host.locator('[data-palette]');
+        await tools.click();
+        await expect(palette).toBeVisible();
+        await host.evaluate(() => window.__lobby.ws.close(1000));
+        await expect(host.locator('[data-connection]')).toHaveText('Offline');
+        await expect(palette).toBeHidden();
+        await expect(host.getByRole('button', { name: 'Try again', exact: true })).toBeFocused();
+        await expect(tools).toBeDisabled();
+    } finally {
+        await host.context().close();
+    }
+});

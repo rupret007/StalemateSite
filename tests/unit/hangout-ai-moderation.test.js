@@ -35,6 +35,35 @@ describe('server-only AI moderation adapter', () => {
         expect(JSON.stringify(moderator.status())).not.toContain('test-only-secret');
     });
 
+    it.each([
+        'Watch https://youtu.be/painting-demo?si=invite-fixture with us',
+        'Watch youtube.com/watch?v=painting-demo',
+        'Join through invite.example.dev/friends',
+        'Connect via jamulus://studio.example:22124',
+        'Try //invite.example/join',
+        'Contact @fixturevisitor',
+        'Open mailto:someone@example.test',
+        'Call (202) 555-0144',
+        'Two zero two, five five five, oh one four four',
+        'someone (at) example (dot) test',
+        'Meet at 42 Sample Street',
+        'Add me on my other account',
+        `Invite ${'a_B'.repeat(8)}.${'7'.repeat(43)}`,
+        `Try #room=%23paint-together&ref=${'a'.repeat(32)}`,
+        `Try #game=game-ae03d2x0f38fb&instance=${'b'.repeat(32)}`,
+        `Try #grants=${'c'.repeat(64)}`,
+        'Open /beta/?game-night=1',
+        'Open /r/45662413410ed051/lobby/'
+    ])('keeps public text with a reference local (%s)', async text => {
+        const fetchImpl = vi.fn(async () => response());
+        const saveUsage = vi.fn();
+        const moderator = createAiModerator({ enabled: true, apiKey: 'test-only-secret', fetchImpl, saveUsage });
+        expect(await moderator.review({ text })).toEqual({ status: 'unavailable', reason: 'contains-reference' });
+        expect(fetchImpl).not.toHaveBeenCalled();
+        expect(saveUsage).not.toHaveBeenCalled();
+        expect(moderator.status()).toMatchObject({ used: 0, pending: 0 });
+    });
+
     it('refuses provider redirects without forwarding the API key or treating them as reviewed', async () => {
         const fetchImpl = vi.fn(async (_url, options) => {
             // Match Workers, where redirect:error throws before a network call.

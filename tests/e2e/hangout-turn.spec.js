@@ -7,7 +7,9 @@ let testOrigin;
 test.beforeAll(async ({ baseURL }) => { testOrigin = baseURL; });
 const roomUrl = (extra = '') => `/r/45662413410ed051/?preview=${KEY}&relay=${encodeURIComponent(hangoutRelayWsBase(testOrigin))}${extra}`;
 async function enter(page) {
-    await page.fill('[data-name]', 'Media tester'); await page.click('[data-enter]');
+    await page.fill('[data-name]', 'Media tester');
+    await page.check('[data-room-age13]');
+    await page.click('[data-enter]');
     await expect(page.locator('[data-room]')).toBeVisible();
 }
 
@@ -96,7 +98,9 @@ test('camera negotiation retains ICE candidates arriving before the encrypted of
         const join = async (url, name) => {
             const context = await browser.newContext({ permissions: ['camera'] }); contexts.push(context);
             const page = await context.newPage(); await page.goto(url);
-            await page.fill('[data-name]', name); await page.click('[data-enter]');
+            await page.fill('[data-name]', name);
+            await page.check('[data-room-age13]');
+            await page.click('[data-enter]');
             await expect(page.locator('[data-room]')).toBeVisible();
             return page;
         };

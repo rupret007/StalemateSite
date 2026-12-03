@@ -14,6 +14,16 @@ export function accessConfigured(env = {}) {
     return /^[a-z0-9-]+\.cloudflareaccess\.com$/.test(String(env.HANGOUT_ACCESS_TEAM || '')) && /^[a-f0-9]{32,128}$/.test(String(env.HANGOUT_ACCESS_AUD || ''));
 }
 
+export function staffAllowlistConfigured(env) {
+    return [env.HANGOUT_OWNER_EMAIL, env.HANGOUT_BAND_EMAILS, env.HANGOUT_MODERATOR_EMAILS].some(list =>
+        String(list || '').split(',').some(email => /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,63}$/i.test(email.trim())));
+}
+
+export function openDemoStaffConfigured(env) {
+    return env.HANGOUT_OPEN_DEMO_STAFF === '1' && accessConfigured(env)
+        && env.HANGOUT_ACCESS_AUD !== env.HANGOUT_OWNER_ACCESS_AUD && staffAllowlistConfigured(env);
+}
+
 // Returns {email} or throws. fetchJwks(url) -> {keys:[JWK]}; injected so tests never hit the network.
 export async function verifyAccessJwt(token, { team, aud, now = Date.now(), fetchJwks }) {
     if (!token || typeof token !== 'string') throw new Error('missing');

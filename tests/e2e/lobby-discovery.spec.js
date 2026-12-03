@@ -14,9 +14,10 @@ let relayNamespace;
 test.beforeEach(async ({ baseURL }) => { origin = baseURL; relayNamespace = `discovery-${randomUUID()}`; });
 const url = () => `${ROOT}?preview=${KEY}&relay=${encodeURIComponent(hangoutRelayWsBase(origin, relayNamespace))}`;
 
-async function guest(browser, nick, viewport) {
+async function guest(browser, nick, viewport, preparePage) {
     const context = await browser.newContext(viewport ? { viewport, isMobile: true, hasTouch: true } : {});
     const page = await context.newPage();
+    if (preparePage) await preparePage(page);
     await page.goto(url());
     await page.fill('[data-nick]', nick);
     await page.click('[data-enter]');
@@ -25,6 +26,40 @@ async function guest(browser, nick, viewport) {
     return page;
 }
 const lobbyTab = (page) => page.locator('[data-tabs] [data-channel-key="#stalemate"]');
+
+test('a phone sends one channel request while waiting and keeps the name visible', async ({ browser }) => {
+    const sent = [];
+    let release;
+    const page = await guest(browser, 'PendingHost', { width: 375, height: 667 }, page =>
+        page.routeWebSocket(url => url.pathname.endsWith('/lobby'), socket => {
+            const server = socket.connectToServer();
+            socket.onMessage(raw => {
+                const frame = JSON.parse(String(raw));
+                if (frame.t === 'cmd' && frame.name === 'join' && frame.args?.[0] === '#slow-channel') {
+                    sent.push(frame);
+                    release = () => server.send(raw);
+                } else server.send(raw);
+            });
+        }));
+    try {
+        await page.locator('.phonetabs [data-show="rooms"]').tap();
+        await page.getByRole('button', { name: 'Choose an activity', exact: true }).tap();
+        await page.getByRole('button', { name: /^Hang Out$/ }).tap();
+        const input = page.getByRole('textbox', { name: 'Room name' });
+        const submit = page.getByRole('button', { name: 'Open room', exact: true });
+        await input.fill('Slow-Channel');
+        await submit.tap();
+        await expect(submit).toBeDisabled();
+        await expect(input).toHaveValue('Slow-Channel');
+        await expect(page.locator('[data-channel-error]')).toHaveText('Joining…');
+        await page.locator('[data-channel-form]').evaluate(form => form.requestSubmit());
+        await expect.poll(() => sent.length).toBe(1);
+        release();
+        await expect(page.locator('[data-chat-context]')).toHaveText('#slow-channel');
+        expect(sent).toHaveLength(1);
+        await expect(page.getByRole('dialog', { name: 'Start a Hang Out room' })).toBeHidden();
+    } finally { await page.context().close(); }
+});
 
 test('guests host named chat channels with live-only history and can hand off room controls', async ({ browser }) => {
     const host = await guest(browser, 'NightHost');
@@ -37,7 +72,7 @@ test('guests host named chat channels with live-only history and can hand off ro
         await expect(visitor.locator('[data-buffer]')).not.toContainText('predates the next visitor');
 
         await host.click('[data-start="chat"]');
-        await host.fill('[data-channel-name]', '#art-night-owls');
+        await host.fill('[data-channel-name]', '#bobross-night-owls');
         await host.locator('[data-channel-form] button[type="submit"]').click();
         await expect(host.locator('[data-channel-error]')).toContainText('starts an activity room');
         await host.fill('[data-channel-name]', '#night-owls');
@@ -79,7 +114,7 @@ test('guests host named chat channels with live-only history and can hand off ro
         await host.press('[data-text]', 'Enter');
         await expect(visitor.locator('[data-roomtools]')).toBeVisible();
         await host.click('[data-leave]');
-        await expect(visitor.locator('[data-host-status]')).toContainText('You have @ host controls');
+        await expect(visitor.locator('[data-host-status]')).toContainText('Use Host tools to manage this room.');
         await visitor.fill('[data-text]', '/topic A hangout for night owls');
         await visitor.press('[data-text]', 'Enter');
         await expect(visitor.locator('[data-topic]')).toHaveText('A hangout for night owls');
@@ -96,30 +131,81 @@ test('guests host named chat channels with live-only history and can hand off ro
     } finally { await host.context().close(); if (visitor) await visitor.context().close(); }
 });
 
+test('a phone guest can clear a room search and join a new named chat', async ({ browser }) => {
+    const host = await guest(browser, 'SearchHost');
+    const visitor = await guest(browser, 'SearchGuest', { width: 375, height: 667 });
+    try {
+        await host.click('[data-start="chat"]');
+        const name = host.getByLabel('Room name');
+        await name.fill('#n');
+        await name.press('Enter');
+        await expect(host.locator('[data-channel-error]')).toContainText('Use 2–30 letters');
+        await expect(name).toHaveAttribute('aria-invalid', 'true');
+        await name.fill('#night-owls');
+        await expect(host.locator('[data-channel-error]')).toBeEmpty();
+        await expect(name).not.toHaveAttribute('aria-invalid');
+        await name.press('Enter');
+        await expect(host.locator('[data-chat-context]')).toHaveText('#night-owls');
+
+        await visitor.locator('.phonetabs [data-show="rooms"]').click();
+        const search = visitor.getByRole('searchbox', { name: 'Find a room' });
+        const card = visitor.locator('[data-roomlist] [data-room="#night-owls"]');
+        await expect(card).toBeVisible();
+        const clear = visitor.getByRole('button', { name: 'Clear search', exact: true });
+        await search.fill('night-owls');
+        await expect(card).toBeVisible();
+        await expect(clear).toBeVisible();
+        await clear.click();
+        await expect(search).toHaveValue('');
+        await expect(search).toBeFocused();
+
+        await search.fill('night-owks');
+        await expect(visitor.locator('[data-room-empty-message]')).toHaveText('No rooms match your search.');
+        await clear.click();
+        await expect(search).toHaveValue('');
+        await expect(search).toBeFocused();
+        await expect(clear).toBeHidden();
+        await card.focus();
+        await card.press('Enter');
+        await expect(visitor.locator('[data-chat-context]')).toHaveText('#night-owls');
+        const roomTab = visitor.getByRole('tab', { name: '#night-owls', exact: true });
+        await expect(roomTab).toBeFocused();
+        await visitor.locator('.phonetabs [data-show="rooms"]').click();
+        await card.focus();
+        await card.press('Enter');
+        await expect(roomTab).toBeFocused();
+        await visitor.getByRole('textbox', { name: 'Message', exact: true }).fill('Found you!');
+        await visitor.getByRole('button', { name: 'Send', exact: true }).click();
+        await expect(host.getByRole('log', { name: 'Conversation' })).toContainText('Found you!');
+    } finally {
+        await Promise.all([host.context().close(), visitor.context().close()]);
+    }
+});
+
 test('IRC conversation leads into an existing room; drafts and mentions survive channel switches', async ({ browser }) => {
     const host = await guest(browser, 'DoodleHost');
     const visitor = await guest(browser, 'RiffGuest');
     try {
         await expect(visitor.locator('[data-presence-title]')).toContainText('other visitor');
-        await expect(visitor.locator('[data-quiet-prompt]')).toBeHidden();
+        await expect(visitor.locator('[data-quiet-prompt]')).toHaveCount(0);
         await expect(visitor.locator('[data-creation]')).toBeHidden();
-        await expect(visitor.locator('[data-gathering-activity]')).toContainText('No confirmed gathering was supplied');
-        await visitor.click('[data-prompt="Hey everyone, I’m new here. "]');
+        await expect(visitor.locator('[data-gathering-activity]')).toContainText('Nothing scheduled yet');
+        await visitor.fill('[data-text]', 'Hey everyone, I’m new here. ');
         await expect(visitor.locator('[data-text]')).toHaveValue('Hey everyone, I’m new here. ');
         await expect(host.locator('[data-buffer]')).not.toContainText('Hey everyone, I’m new here.');
-        await host.click('[data-start="art"]');
-        await expect(host.locator('[data-act-canvas]')).toBeVisible();
+        await host.click('[data-start="bobross"]');
+        await expect(host.locator('[data-act-video]')).toBeVisible();
         const roomName = await host.evaluate(() => window.__lobby.active);
         const card = visitor.locator('[data-roomlist] button').filter({ hasText: roomName });
         await expect(card).toContainText('1/8 here');
         await expect(card).toContainText('Join room');
         await card.click();
-        await expect(visitor.locator('[data-act-canvas]')).toBeVisible();
+        await expect(visitor.locator('[data-act-video]')).toBeVisible();
         await expect(visitor.locator('[data-text]')).toHaveValue('');
         await visitor.fill('[data-text]', 'A drawing idea I haven’t sent yet');
         await lobbyTab(visitor).click();
         await expect(visitor.locator('[data-text]')).toHaveValue('Hey everyone, I’m new here. ');
-        await expect(visitor.locator('[data-lobby-welcome]')).toBeVisible();
+        await expect(visitor.locator('[data-lobby-welcome]')).toHaveCount(0);
         await lobbyTab(visitor).focus();
         await host.fill('[data-text]', 'RiffGuest, let’s draw a tiny monster');
         await host.press('[data-text]', 'Enter');
@@ -132,7 +218,7 @@ test('IRC conversation leads into an existing room; drafts and mentions survive 
         await expect(visitor.locator('[data-buffer] .mention')).toContainText('tiny monster');
         await expect(visitor).toHaveTitle('#stalemate · Hang Out');
         await expect(visitor.locator('[data-cam]')).toHaveAttribute('aria-pressed', 'false');
-        await expect(visitor.locator('[data-lobby-welcome]')).toBeHidden();
+        await expect(visitor.locator('[data-lobby-welcome]')).toHaveCount(0);
     } finally { await host.context().close(); await visitor.context().close(); }
 });
 
@@ -141,8 +227,8 @@ test('offline sends keep the draft; reconnect clears stale membership and preser
     try {
         await page.check('[data-pm-off]');
         await expect(page.locator('[data-toast]')).toContainText('off');
-        await page.click('[data-start="art"]');
-        await expect(page.locator('[data-act-canvas]')).toBeVisible();
+        await page.click('[data-start="bobross"]');
+        await expect(page.locator('[data-act-video]')).toBeVisible();
         const oldRoom = await page.evaluate(() => window.__lobby.active);
         await page.fill('[data-text]', 'This idea must not disappear');
         await page.evaluate(() => window.__lobby.ws.close(1000));
@@ -152,8 +238,8 @@ test('offline sends keep the draft; reconnect clears stale membership and preser
         await expect(page.locator('[data-presence-detail]')).toContainText('not an empty room');
         await expect(page.locator('[data-presence-title]')).not.toContainText('quiet');
         await expect(page.locator('[data-gathering]')).toBeHidden();
-        await expect(page.locator('[data-quiet-prompt]')).toBeHidden();
-        await expect(page.locator('[data-welcome-title]')).toHaveText('Hang Out is not connected.');
+        await expect(page.locator('[data-quiet-prompt]')).toHaveCount(0);
+        await expect(page.locator('[data-network-note]')).toContainText('Your draft stays here until you reconnect');
         await expect(page.locator('[data-send]')).toBeDisabled();
         await page.locator('[data-say]').evaluate((form) => form.requestSubmit());
         await expect(page.locator('[data-text]')).toHaveValue('This idea must not disappear');
@@ -172,19 +258,20 @@ test('offline sends keep the draft; reconnect clears stale membership and preser
     } finally { await page.context().close(); }
 });
 
-test('a quiet visit shows no invented gathering and drafts a prompt without sending', async ({ browser }) => {
+test('a quiet visit shows no invented gathering and leaves the chat ready to type', async ({ browser }) => {
     const page = await guest(browser, 'QuietGuest');
     try {
         await expect(page.locator('[data-presence-title]')).toHaveText('It is quiet in #stalemate');
         await expect(page.locator('[data-lobby-count]')).toHaveText('1 here · chat');
-        await expect(page.locator('[data-welcome-title]')).toHaveText('First one here? Make yourself at home.');
-        await expect(page.locator('[data-presence-detail]')).toContainText('No confirmed gathering was supplied');
+        await expect(page.locator('[data-lobby-welcome]')).toHaveCount(0);
+        await expect(page.locator('[data-gathering-activity]')).toContainText('Nothing scheduled yet');
         await expect(page.locator('[data-presence-detail]')).not.toContainText('band is here');
-        await expect(page.locator('[data-gathering-activity]')).toContainText('does not invent a time');
+        await expect(page.locator('[data-gathering-activity]')).toContainText('Anyone can host; no band member needs to be here');
+        await expect(page.locator('[data-gathering-when]')).toBeEmpty();
         await expect(page.locator('[data-gathering-save]')).toBeHidden();
-        await expect(page.locator('[data-creation-detail]')).toContainText('No approved past creation was supplied');
-        await expect(page.locator('[data-quiet-prompt]')).toBeVisible();
-        await page.click('[data-quiet-prompt]');
+        await expect(page.locator('[data-creation-detail]')).toContainText('No past creations shared yet');
+        await expect(page.locator('[data-text]')).toBeEmpty();
+        await page.fill('[data-text]', 'One line is enough, and no gear is needed: what should we make together? ');
         await expect(page.locator('[data-text]')).toHaveValue('One line is enough, and no gear is needed: what should we make together? ');
         await expect(page.locator('[data-buffer]')).not.toContainText('no gear is needed');
     } finally { await page.context().close(); }
@@ -193,16 +280,21 @@ test('a quiet visit shows no invented gathering and drafts a prompt without send
 test('phone chat, room discovery and composer fit without horizontal scrolling', async ({ browser }) => {
     const page = await guest(browser, 'PocketGuest', { width: 375, height: 667 });
     try {
+        await expect(page.getByRole('region', { name: 'Conversation starters' })).toHaveCount(0);
         await expect(page.locator('[data-text]')).toBeInViewport();
         await expect(page.locator('[data-send]')).toBeInViewport();
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
         await page.click('[data-show="rooms"]');
         await expect(page.locator('[data-lobby-home]')).toBeVisible();
-        await expect(page.locator('[data-start="art"]')).toBeVisible();
+        await expect(page.locator('[data-start="bobross"]')).toBeVisible();
+        await expect(page.locator('[data-start="art"]')).toHaveCount(0);
         await page.click('[data-lobby-home]');
         await expect(page.locator('[data-text]')).toBeInViewport();
-        await page.click('[data-prompt="What’s everyone making or working on? "]');
+        await page.fill('[data-text]', 'What’s everyone making or working on? ');
         await expect(page.locator('[data-text]')).toHaveValue('What’s everyone making or working on? ');
+        await page.locator('[data-send]').tap();
+        await expect(page.locator('[data-buffer]')).toContainText('What’s everyone making or working on?');
+        await expect(page.locator('[data-text]')).toBeEmpty();
     } finally { await page.context().close(); }
 });
 
@@ -217,11 +309,11 @@ test('phone room creation keeps the name and shows a server rejection inside the
         await expect(page.locator('[data-channel-dialog]')).toBeHidden();
         await page.click('[data-show="rooms"]');
         await page.click('[data-start="chat"]');
-        await page.fill('[data-channel-name]', '#another-chat');
+        await page.fill('[data-channel-name]', '#f468abxc9a4f0');
         await page.locator('[data-channel-form] button[type="submit"]').click();
         await expect(page.locator('[data-channel-dialog]')).toBeVisible();
-        await expect(page.locator('[data-channel-error]')).toContainText('One new room per 10 minutes');
-        await expect(page.locator('[data-channel-name]')).toHaveValue('#another-chat');
+        await expect(page.locator('[data-channel-error]')).toContainText('Pick another room name.');
+        await expect(page.locator('[data-channel-name]')).toHaveValue('#f468abxc9a4f0');
         await expect(page.locator('[data-channel-error]')).toBeInViewport();
         await expect(page.locator('[data-channel-cancel]')).toBeInViewport();
         await page.click('[data-channel-cancel]');
@@ -232,6 +324,82 @@ test('phone room creation keeps the name and shows a server rejection inside the
         await expect(page.locator('[data-channel-dialog]')).toBeHidden();
         await expect(page.locator('[data-chat-context]')).toHaveText('#first-chat');
         await expect(page.locator('[data-text]')).toBeInViewport();
+    } finally { await page.context().close(); }
+});
+
+test('a rate-limited channel opens on retry without asking for its name again', async ({ browser }) => {
+    const room = '#quick-retry';
+    let requests = 0;
+    const page = await guest(browser, 'RetryHost', { width: 375, height: 667 }, page =>
+        page.routeWebSocket(url => url.pathname.endsWith('/lobby'), socket => {
+            const server = socket.connectToServer();
+            socket.onMessage(raw => {
+                const frame = JSON.parse(String(raw));
+                if (frame.t === 'cmd' && frame.name === 'join' && frame.args?.[0] === room && ++requests === 1) {
+                    socket.send(JSON.stringify({ t: 'rate-limit', scope: 'command', retryAfter: 1,
+                        text: 'Please wait 1s before trying again.' }));
+                } else server.send(raw);
+            });
+        }));
+    try {
+        await page.getByRole('button', { name: /Activities/ }).tap();
+        await page.getByRole('button', { name: /^Hang Out$/ }).tap();
+        const input = page.getByRole('textbox', { name: 'Room name' });
+        const open = page.getByRole('button', { name: 'Open room', exact: true });
+        await input.fill(room);
+        await open.tap();
+        await expect(page.locator('[data-channel-error]')).toHaveText('Please wait 1s before trying again.');
+        await expect(input).toHaveValue(room);
+        await expect(input).not.toHaveAttribute('aria-invalid', 'true');
+        await expect(input).toBeFocused();
+        await expect(open).toBeEnabled();
+        await open.tap();
+        await expect(page.locator('[data-chat-context]')).toHaveText(room);
+        expect(requests).toBe(2);
+    } finally { await page.context().close(); }
+});
+
+test('phone activity setup moves focus to the room and explains a refused Game Night', async ({ browser }) => {
+    let deliverResult;
+    const page = await guest(browser, 'ActivityGuest', { width: 375, height: 667 }, page =>
+        page.routeWebSocket(url => url.pathname.endsWith('/lobby'), socket => {
+            const server = socket.connectToServer();
+            socket.onMessage(raw => {
+                const frame = JSON.parse(String(raw));
+                if (frame.t !== 'cmd' || frame.name !== 'gameopen') return server.send(raw);
+                deliverResult = () => socket.send(JSON.stringify({
+                    t: 'game-room-open', request: frame.args[0], ok: false,
+                    reason: 'Shield is on, so new rooms are paused. Try again later.'
+                }));
+            });
+        }));
+    try {
+        const rooms = page.locator('.phonetabs [data-show="rooms"]');
+        const paint = page.getByRole('button', { name: /^Paint along/ });
+        await rooms.tap();
+        await paint.focus();
+        await paint.press('Enter');
+        await expect(page.locator('[data-act-video]')).toBeVisible();
+        await expect(page.getByRole('tab', { selected: true })).toBeFocused();
+
+        await rooms.tap();
+        const games = page.getByRole('region', { name: 'Games', exact: true });
+        const solo = games.getByRole('link', { name: 'Single player', exact: true });
+        const playTogether = games.getByRole('button', { name: 'Multiplayer', exact: true });
+        await expect(solo).toBeInViewport({ ratio: 1 });
+        await expect(playTogether).toBeInViewport({ ratio: 1 });
+        await expect(solo).toHaveAttribute('target', '_blank');
+        await playTogether.tap();
+        const status = page.locator('[data-game-start-status]');
+        await expect(status).toHaveText('Opening Game Night…');
+        await expect(playTogether).toBeDisabled();
+        await expect.poll(() => typeof deliverResult).toBe('function');
+        deliverResult();
+        await expect(status).toHaveText('Shield is on, so new rooms are paused. Try again later.');
+        await expect(status).toBeInViewport();
+        await expect(page.locator('[data-toast]')).toBeHidden();
+        await expect(playTogether).toBeEnabled();
+        await expect(page.locator('[data-game-night]')).toBeHidden();
     } finally { await page.context().close(); }
 });
 
@@ -300,5 +468,12 @@ test('reading older chat stays put until the guest chooses to jump to new messag
         await reader.click('[data-new-messages]');
         await expect(reader.locator('[data-new-messages]')).toBeHidden();
         expect(await buffer.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThan(3);
+
+        await buffer.evaluate((el) => { el.scrollTop = 0; });
+        const ownMessage = 'I can help name the garden.';
+        await reader.fill('[data-text]', ownMessage);
+        await reader.press('[data-text]', 'Enter');
+        await expect(buffer.getByText(ownMessage)).toBeInViewport();
+        await expect(reader.locator('[data-new-messages]')).toBeHidden();
     } finally { await writer.context().close(); await reader.context().close(); }
 });

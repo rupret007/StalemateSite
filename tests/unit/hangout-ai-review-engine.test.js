@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createLobby, LOBBY } from '../../hangout-worker/src/lobby-core.mjs';
+import { createAiModerator } from '../../hangout-worker/src/ai-moderation.mjs';
 
 const DAY = 86400000;
 const flagged = { status: 'reviewed', flagged: true, model: 'test-moderation', categories: ['harassment'], scores: { harassment: 0.8 } };
@@ -30,21 +31,58 @@ describe('public text AI review boundary', () => {
         const host = guest('Host', 'band'); const pal = guest('Pal');
         say(host, 'public lobby words');
         expect(requests).toEqual([{ id: expect.any(String), text: 'public lobby words' }]);
-        cmd(host, 'join', ['#art-open']); cmd(pal, 'join', ['#art-open']);
-        say(host, 'public room words', '#art-open');
+        cmd(host, 'join', ['#bobross-open']); cmd(pal, 'join', ['#bobross-open']);
+        say(host, 'public room words', '#bobross-open');
         expect(requests).toHaveLength(2);
         const expected = [...requests];
-        cmd(host, 'mode', ['+i'], '#art-open'); say(host, 'invited members only', '#art-open');
-        cmd(host, 'mode', ['-i'], '#art-open'); cmd(host, 'mode', ['+k', 'secret'], '#art-open'); say(host, 'keyed room only', '#art-open');
-        cmd(host, 'mode', ['-k'], '#art-open'); cmd(host, 'lock', [], '#art-open'); say(host, 'locked room only', '#art-open');
-        cmd(host, 'lock', ['off'], '#art-open');
-        engine.message(host.id, JSON.stringify({ t: 'act', ch: '#art-open', kind: 'clear' }));
-        cmd(host, 'topic', ['A public topic'], '#art-open');
+        cmd(host, 'mode', ['+i'], '#bobross-open'); say(host, 'invited members only', '#bobross-open');
+        cmd(host, 'mode', ['-i'], '#bobross-open'); cmd(host, 'mode', ['+k', 'secret'], '#bobross-open'); say(host, 'keyed room only', '#bobross-open');
+        cmd(host, 'mode', ['-k'], '#bobross-open'); cmd(host, 'lock', [], '#bobross-open'); say(host, 'locked room only', '#bobross-open');
+        cmd(host, 'lock', ['off'], '#bobross-open');
+        engine.message(host.id, JSON.stringify({ t: 'act', ch: '#bobross-open', kind: 'clear' }));
+        cmd(host, 'topic', ['A public topic'], '#bobross-open');
         namedCmd(host, 'msg', ['Pal', 'private words']); namedCmd(pal, 'accept', ['Host']);
         expect(got(pal).some((frame) => frame.t === 'act' && frame.kind === 'clear')).toBe(true);
         expect(got(pal).some((frame) => frame.t === 'pm' && frame.text === 'private words')).toBe(true);
         guest('Late');
         expect(requests).toEqual(expected);
+    });
+
+    it.each([
+        ['lobby', LOBBY], ['chat', '#friends-review'], ['watch', '#watch-review'],
+        ['bobross', '#bobross-review'], ['jam', '#jam-review'], ['game', '#game-ae03d2x0f38fb']
+    ])('reviews fresh public text in %s rooms', (kind, room) => {
+        boot({ openGuestDemo: true, gameNight: true });
+        const host = guest('Host', 'band');
+        if (kind !== 'lobby') cmd(host, kind === 'game' ? 'gameopen' : 'join', [room]);
+        expect(got(host).find(frame => frame.t === 'join' && frame.ch.name === room)?.ch.kind).toBe(kind);
+        say(host, 'Public words for advisory review', room);
+        expect(requests).toEqual([{ id: expect.any(String), text: 'Public words for advisory review' }]);
+    });
+
+    it('keeps a shared YouTube link in chat and the staff report queue without sending it to AI', async () => {
+        const pending = [], fetched = [], quotas = [];
+        const moderator = createAiModerator({ enabled: true, apiKey: 'fixture',
+            fetchImpl: async (...args) => { fetched.push(args); return new Response(null, { status: 503 }); },
+            saveUsage: entry => quotas.push(entry) });
+        boot({ reviewPublicText: request => {
+            const review = moderator.review(request).then(result => engine.applyAiReview(request.id, result));
+            pending.push(review);
+            return review;
+        } });
+        const host = guest('Host', 'band'), witness = guest('Witness');
+        const room = '#watch-share';
+        cmd(host, 'join', [room]); cmd(witness, 'join', [room]);
+        const text = 'Watch https://youtu.be/paint-along?si=share-fixture';
+        say(host, text, room);
+        await Promise.all(pending);
+        const line = got(witness).find(frame => frame.t === 'line' && frame.text === text);
+        expect(line).toBeDefined();
+        expect(fetched).toEqual([]);
+        expect(quotas).toEqual([]);
+        engine.message(witness.id, JSON.stringify({ t: 'report', id: line.id, text }));
+        expect(engine.adminState().reports).toEqual([expect.objectContaining({ id: line.id, text })]);
+        expect(engine.adminState().aiReviews).toEqual([]);
     });
 
     it('does not resubmit held approvals and tolerates review failure without suppressing chat', () => {
@@ -60,6 +98,37 @@ describe('public text AI review boundary', () => {
         expect(() => say(sender, 'chat continues')).not.toThrow();
         expect(got(receiver).some((frame) => frame.t === 'line' && frame.text === 'chat continues')).toBe(true);
         expect(engine.adminState().aiReviews).toEqual([]);
+    });
+
+    it.each(['disabled', 'capped', 'degraded'])('keeps human reporting and removal working when the classifier is %s', async state => {
+        const pending = [];
+        const providerCalls = [];
+        const moderator = createAiModerator({
+            enabled: state !== 'disabled', apiKey: 'fixture', now: () => clock,
+            ...(state === 'capped' ? { dailyLimit: 1, usage: { day: new Date(clock).toISOString().slice(0, 10), used: 1 } } : {}),
+            fetchImpl: async () => { providerCalls.push(true); return new Response(null, { status: 503 }); }
+        });
+        boot({
+            aiModerationStatus: moderator.status,
+            reviewPublicText: request => {
+                const check = moderator.review(request).then(result => engine.applyAiReview(request.id, result));
+                pending.push(check);
+                return check;
+            }
+        });
+        const sender = guest('Sender'), witness = guest('Witness'), staff = guest('Reviewer', 'band');
+        say(sender, 'Please review this public line');
+        await Promise.all(pending);
+        expect(engine.adminState().aiModeration.state).toBe(state);
+        expect(providerCalls).toHaveLength(state === 'degraded' ? 1 : 0);
+        expect(engine.adminState().aiReviews).toEqual([]);
+        const line = got(witness).find(frame => frame.t === 'line');
+        engine.message(witness.id, JSON.stringify({ t: 'report', id: line.id, text: line.text }));
+        expect(got(witness)).toContainEqual({ t: 'report-status', id: line.id, submitted: true });
+        expect(engine.adminState().reports).toEqual([expect.objectContaining({ id: line.id, text: line.text })]);
+        cmd(staff, 'delete', [line.id]);
+        expect(engine._debug.lines.has(line.id)).toBe(false);
+        expect(engine.adminState().reports).toEqual([]);
     });
 
     it('keeps AI flags admin-only and review-only; only a band member can resolve them', async () => {
@@ -93,6 +162,27 @@ describe('public text AI review boundary', () => {
         if (change === 'evict') for (let i = 0; i < 1001; i += 1) say(host, `new words ${i}`);
         expect(engine.applyAiReview(request.id, flagged)).toBe(false);
         expect(engine.adminState().aiReviews).toEqual([]);
+    });
+
+    it.each([
+        ['invite-only', 'mode', ['+i'], ['-i']],
+        ['keyed', 'mode', ['+k', 'privatekey'], ['-k']],
+        ['locked', 'lock', [], ['off']],
+    ])('discards requests from before a temporary %s interval', (_mode, command, restrict, reopen) => {
+        const host = guest('Host', 'band');
+        const room = '#room-visibility';
+        cmd(host, 'join', [room]);
+        say(host, 'Public before restriction', room);
+        const old = latest();
+        cmd(host, command, restrict, room);
+        say(host, 'Private during restriction', room);
+        expect(requests).toEqual([old]);
+        cmd(host, command, reopen, room);
+        say(host, 'Public after reopening', room);
+        expect(requests).toHaveLength(2);
+        expect(engine.applyAiReview(old.id, flagged)).toBe(false);
+        expect(engine.applyAiReview(latest().id, flagged)).toBe(true);
+        expect(engine.adminState().aiReviews.map(entry => entry.text)).toEqual(['Public after reopening']);
     });
 
     it('retains at most 100 flags, expires them, and lets humans delete evidence after live line eviction', () => {

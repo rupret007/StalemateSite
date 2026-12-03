@@ -26,7 +26,7 @@ async function enter(page) {
 test('local visitors can replace the suggested nickname and keep their chosen nickname after reloading', async ({ page }) => {
     await page.goto(preview.url);
     const guest = await openProfile(page, 'Open a guest');
-    const nickname = guest.getByRole('textbox', { name: 'Your nick', exact: true });
+    const nickname = guest.getByRole('textbox', { name: 'Your nickname', exact: true });
     await expect(nickname).toHaveValue(/^Guest[a-f0-9]{5}$/);
     await nickname.fill('MyChosenNickname');
     await enter(guest);

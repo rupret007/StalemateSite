@@ -13,7 +13,7 @@ const snapshot = (changes = {}) => ({
     aiModeration: aiStatus(), aiReviews: [], ...changes
 });
 
-async function openFixture(page, baseURL, initial, { personTargetFeature = 1 } = {}) {
+async function openFixture(page, baseURL, initial, { personTargetFeature = 1, banReviewFeature } = {}) {
     let socket;
     const commands = [];
     const providerRequests = [];
@@ -27,7 +27,10 @@ async function openFixture(page, baseURL, initial, { personTargetFeature = 1 } =
                 ws.send(JSON.stringify({ t: 'admin', state: initial }));
             } else commands.push(frame);
         });
-        ws.send(JSON.stringify({ t: 'hello', role: 'band', features: personTargetFeature === null ? {} : { personTargets: personTargetFeature } }));
+        ws.send(JSON.stringify({ t: 'hello', role: 'band', features: {
+            ...(personTargetFeature === null ? {} : { personTargets: personTargetFeature }),
+            ...(banReviewFeature === undefined ? {} : { banReview: banReviewFeature })
+        } }));
     });
     const relay = hangoutRelayWsBase(baseURL, 'ai-admin-fixture');
     await page.goto(`${ROOT}admin/?preview=local-preview-key-0001&relay=${encodeURIComponent(relay)}`);
@@ -35,8 +38,37 @@ async function openFixture(page, baseURL, initial, { personTargetFeature = 1 } =
     await expect(page.locator('[data-panel]')).toBeVisible();
     return {
         commands, providerRequests,
-        publish: (state) => socket.send(JSON.stringify({ t: 'admin', state }))
+        publish: (state) => socket.send(JSON.stringify({ t: 'admin', state })),
+        reply: (frame) => socket.send(JSON.stringify(frame)),
+        close: () => socket.close({ code: 4401, reason: 'staff session ended' })
     };
+}
+
+for (const kind of ['room', 'participant']) {
+    test(`${kind} reports lead staff to the exact current room and never follow a reused name`, async ({ page, baseURL }) => {
+        const instance = 'a'.repeat(32);
+        const room = { name: '#night-owls', title: 'Night Owls', kind: 'chat', keepRef: instance,
+            count: 1, modes: { l: 8, C: true, locked: false } };
+        const reportKind = kind === 'room' ? { roomReport: true } : { personReport: true, from: 'RoomGuest' };
+        const report = { id: 'm0' + (kind === 'room' ? 'room' : 'person') + instance + 'b'.repeat(32), ch: room.name,
+            ...reportKind, roomInstance: instance, text: 'A concern about the room.', context: [] };
+        const fixture = await openFixture(page, baseURL, snapshot({ rooms: [room], reports: [report] }));
+        const queue = page.locator('[data-reports]');
+        await expect(queue).toContainText(kind === 'room' ? 'Room report · #night-owls' : 'Participant report about RoomGuest in #night-owls');
+        await expect(queue.getByRole('button', { name: 'Delete' })).toHaveCount(0);
+        await queue.getByRole('button', { name: 'Review room' }).click();
+        const exactRoom = page.locator('[data-room-ref="' + instance + '"]');
+        await expect(exactRoom).toBeFocused();
+        await expect(exactRoom.getByRole('button', { name: 'Close' })).toBeVisible();
+        expect(fixture.commands).toEqual([]);
+
+        await page.locator('[data-tab="queue"]').click();
+        fixture.publish(snapshot({ rooms: [{ ...room, keepRef: 'c'.repeat(32) }], reports: [report] }));
+        await expect(queue).toContainText('Room closed or changed.');
+        await expect(queue.getByRole('button', { name: 'Review room' })).toHaveCount(0);
+        await expect(queue.getByRole('button', { name: 'Dismiss' })).toBeVisible();
+        expect(fixture.commands).toEqual([]);
+    });
 }
 
 test('AI signals render as evidence and only submit message-id review actions', async ({ page, baseURL }) => {
@@ -74,7 +106,37 @@ test('AI signals render as evidence and only submit message-id review actions', 
     await expect(page.locator('[data-ai-state]')).toBeFocused();
     await expect(page.locator('[data-qcount]')).toHaveText('(2)');
     await expect(page.locator('[data-ai-empty]')).toContainText('does not mean every message was checked');
+
+    const report = page.locator('[data-reports] li');
+    const dismiss = report.getByRole('button', { name: 'Dismiss', exact: true });
+    await dismiss.focus();
+    fixture.publish({ ...state, aiReviews: [], reports: [{ ...state.reports[0], count: 2 }] });
+    await expect(report).toContainText('2 reports');
+    await expect(dismiss).toBeFocused();
+
+    const held = page.locator('[data-held] li').getByRole('button', { name: 'Reject', exact: true });
+    await held.focus();
+    fixture.publish({ ...state, aiReviews: [], reports: [] });
+    await expect(report).toHaveCount(0);
+    await expect(held).toBeFocused();
+    fixture.publish({ ...state, aiReviews: [], reports: [], held: [] });
+    await expect(page.getByRole('heading', { name: 'Held by StaleBot' })).toBeFocused();
     expect(fixture.providerRequests).toEqual([]);
+});
+
+test('held messages that cannot be published leave staff a focused reject action', async ({ page, baseURL }) => {
+    const held = { id: 'held-one', from: 'HeldGuest', ch: '#night-owls', reason: 'filter', text: 'A held message.' };
+    const fixture = await openFixture(page, baseURL, snapshot({ held: [held] }));
+    const row = page.locator('[data-held] > li');
+    await row.getByRole('button', { name: 'OK it', exact: true }).focus();
+    fixture.publish(snapshot({ held: [{ ...held, releaseBlock: 'public-link-policy' }] }));
+    await expect(row).toContainText('This link is blocked in public rooms');
+    await expect(row.getByRole('button', { name: 'OK it', exact: true })).toHaveCount(0);
+    await expect(row.getByRole('button', { name: 'Reject', exact: true })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => fixture.commands).toEqual([
+        { t: 'cmd', name: 'dismiss', args: ['held-one'], ch: '#stalemate' }
+    ]);
 });
 
 test('AI status explains outages and limits, and old snapshots never imply that AI is active', async ({ page, baseURL }) => {
@@ -134,7 +196,9 @@ test('guests see the conditional AI disclosure and its exclusions before enterin
     await page.goto(`${ROOT}lobby/?preview=local-preview-key-0001`);
     const disclosure = page.locator('[data-ai-disclosure]');
     await expect(disclosure).toBeVisible();
-    for (const text of ['When AI review is enabled', 'OpenAI', 'PMs', 'invite links', 'invite-only/key-protected/locked rooms', 'cameras', 'encrypted private rooms', '24 hours']) await expect(disclosure).toContainText(text);
+    for (const text of ['When AI review is enabled', 'OpenAI', 'after posting', 'moderator review', '24 hours']) await expect(disclosure).toContainText(text);
+    await expect(disclosure).toContainText('Private messages, invite links, text from invite-only, key-protected, or locked rooms, live audio and video, and encrypted private rooms stay outside AI review.');
+    await expect(disclosure).toContainText('Flagged, reported, or held evidence may stay in active review for up to 24 hours.');
     await page.goto(`${ROOT}terms/`);
     await expect(page.getByRole('heading', { name: 'How AI review works' })).toBeVisible();
     await expect(page.locator('.terms')).toContainText('not a public chat archive');
@@ -143,7 +207,13 @@ test('guests see the conditional AI disclosure and its exclusions before enterin
 });
 
 test('community moderators see review actions without band configuration controls', async ({ page, baseURL }) => {
-    await openFixture(page, baseURL, snapshot({ capabilities: { moderate: true, configure: false }, users: [{ nick: 'Helper', role: 'moderator', channels: ['#stalemate'] }] }));
+    await page.setViewportSize({ width: 375, height: 700 });
+    const state = snapshot({ capabilities: { moderate: true, configure: false }, users: [{ nick: 'Helper', role: 'moderator', channels: ['#stalemate'] }] });
+    const fixture = await openFixture(page, baseURL, state);
+    const controls = page.getByRole('region', { name: 'Quick controls' });
+    await expect(controls.getByText('Lobby:', { exact: true })).toBeHidden();
+    await expect(controls.getByText('Slow mode:', { exact: true })).toBeHidden();
+    await expect(controls.getByRole('button', { name: /All cameras off/ })).toBeVisible();
     await expect(page.locator('[data-panic]')).toBeHidden();
     await expect(page.locator('[data-tab="filter"]')).toBeHidden();
     await expect(page.locator('[data-lobby="unlock"]')).toBeHidden();
@@ -152,6 +222,10 @@ test('community moderators see review actions without band configuration control
     await expect(page.locator('[data-users]')).not.toContainText('⭐ Helper');
     await page.click('[data-tab="queue"]');
     await expect(page.locator('[data-ai-state]')).toBeVisible();
+    fixture.publish({ ...state, capabilities: { moderate: true, configure: true } });
+    await expect(controls.getByText('Lobby:', { exact: true })).toBeVisible();
+    await expect(controls.getByText('Slow mode:', { exact: true })).toBeVisible();
+    await expect(controls.getByRole('button', { name: 'Open', exact: true })).toBeVisible();
 });
 
 
@@ -206,4 +280,131 @@ test('older admin capabilities disable ambiguous person controls while exact evi
     await page.click('[data-tab="queue"]');
     await page.locator('[data-reports]').getByRole('button', { name: 'Delete', exact: true }).click();
     await expect.poll(() => fixture.commands).toEqual([{ t: 'cmd', name: 'delete', args: ['exact-message'], ch: '#stalemate' }]);
+});
+
+test('mobile staff review distinguishes room and sitewide bans and waits for the matching room instance', async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 375, height: 700 });
+    const lobby = { name: '#stalemate', kind: 'lobby', keepRef: 'a'.repeat(32), modes: {} };
+    const room = { name: '#jam-room', kind: 'jam', keepRef: 'b'.repeat(32), banCount: 1, title: 'Jam practice', modes: {} };
+    const sitewide = { mask: 'dev:PrivateSiteRule', displayNick: 'SiteRule', reviewRef: 'c'.repeat(32), by: 'Reviewer', at: 1800000000000, reason: 'Sitewide rule' };
+    const scoped = { ...sitewide, mask: 'dev:PrivateRoomRule', displayNick: 'RoomRule', reviewRef: 'd'.repeat(32), reason: 'Room-only rule' };
+    const state = snapshot({ rooms: [lobby, room], bans: [sitewide] });
+    const fixture = await openFixture(page, baseURL, state, { banReviewFeature: 1 });
+    await page.click('[data-tab="people"]');
+    await expect(page.getByRole('heading', { name: 'Sitewide bans', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Room bans', exact: true })).toBeVisible();
+    const picker = page.getByLabel('Room', { exact: true });
+    const roomList = page.locator('[data-room-bans]');
+    await picker.selectOption(room.keepRef);
+    const request = { t: 'admin-refresh', ch: room.name, roomInstance: room.keepRef };
+    await expect.poll(() => fixture.commands).toEqual([request]);
+    fixture.reply({ t: 'admin-room-bans', ch: room.name, roomInstance: lobby.keepRef, bans: [scoped] });
+    await expect(roomList.locator('li')).toHaveCount(0);
+    fixture.reply({ t: 'admin-room-bans', ch: room.name, roomInstance: room.keepRef, bans: [scoped] });
+    await expect(roomList).toContainText(scoped.reason);
+    await expect(roomList).not.toContainText(scoped.mask);
+    await expect(page.locator('[data-bans]')).not.toContainText(scoped.reason);
+    const withinViewport = () => document.documentElement.scrollWidth <= window.innerWidth;
+    expect(await page.evaluate(withinViewport)).toBe(true);
+    await roomList.getByRole('button', { name: 'Unban this rule', exact: true }).click();
+    const lift = { t: 'cmd', name: 'unban', args: [scoped.mask], ch: room.name, roomInstance: room.keepRef, banReviewRef: scoped.reviewRef };
+    await expect.poll(() => fixture.commands).toEqual([request, lift]);
+    // Leave the row available until the authoritative state changes.
+    await expect(roomList.locator('li')).toHaveCount(1);
+    fixture.publish({ ...state, rooms: [lobby, { ...room, banCount: 0 }] });
+    await expect.poll(() => fixture.commands).toEqual([request, lift, request]);
+    fixture.reply({ t: 'admin-room-bans', ch: room.name, roomInstance: room.keepRef, bans: [] });
+    await expect(page.locator('[data-room-ban-status]')).toHaveText('No active bans in this room.');
+    await expect(page.locator('[data-bans]')).toContainText(sitewide.reason);
+
+    fixture.publish({ ...state, rooms: [lobby, { ...room, keepRef: 'e'.repeat(32) }] });
+    await expect(picker).toHaveValue('');
+    fixture.reply({ t: 'admin-room-bans', ch: room.name, roomInstance: room.keepRef, bans: [scoped] });
+    await expect(roomList.locator('li')).toHaveCount(0);
+    await page.locator('[data-bans]').getByRole('button', { name: 'Unban this rule', exact: true }).click();
+    await expect.poll(() => fixture.commands).toEqual([request, lift, request, {
+        t: 'cmd', name: 'unban', args: [sitewide.mask], ch: lobby.name, roomInstance: lobby.keepRef, banReviewRef: sitewide.reviewRef
+    }]);
+    fixture.close();
+    await expect(page.locator('[data-panel]')).toBeHidden();
+    await expect(page.locator('[data-room-ban-status]')).toBeEmpty();
+    await expect(picker.locator('option')).toHaveCount(1);
+    await expect(page.locator('[data-bans] li')).toHaveCount(0);
+});
+
+test('reporter-selected safety concerns lead the queue and retain the same report actions', async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    const older = { id: 'mordinary', ch: '#stalemate', from: 'Visitor', text: 'Synthetic first report', count: 1, context: [] };
+    const priority = { ...older, id: 'mpriority', text: 'Synthetic safety report', safetyConcern: true };
+    const fixture = await openFixture(page, baseURL, snapshot({ reports: [older, priority] }));
+    const reports = page.locator('[data-reports] > li');
+    await expect(reports.first()).toContainText('Safety concern flagged by a reporter');
+    await expect(reports.first()).toContainText(priority.text);
+    await expect(reports.last()).toContainText(older.text);
+    await reports.first().getByRole('button', { name: 'Dismiss', exact: true }).click();
+    await expect.poll(() => fixture.commands).toEqual([{ t: 'cmd', name: 'dismiss', args: ['mpriority'], ch: '#stalemate' }]);
+    expect(fixture.providerRequests).toEqual([]);
+});
+
+for (const width of [320, 375]) {
+    test(`long evidence keeps report and held actions inside a ${width}px panel`, async ({ page, baseURL }) => {
+        await page.setViewportSize({ width, height: 700 });
+        const continuous = 'a'.repeat(195);
+        await openFixture(page, baseURL, snapshot({
+            reports: [{ id: 'mreport', from: 'Reporter', ch: '#stalemate', text: continuous,
+                context: ['Context · ' + continuous], safetyConcern: true }],
+            held: [{ id: 'mheld', from: 'Speaker', ch: '#stalemate', text: continuous, reason: 'filter' }]
+        }));
+        const report = page.locator('[data-reports] > li');
+        const held = page.locator('[data-held] > li');
+        await expect(report).toBeVisible();
+        await expect(held).toBeVisible();
+        const fits = () => page.evaluate(() => [
+            document.body.scrollWidth, document.documentElement.scrollWidth,
+            ...Array.from(document.querySelectorAll('[data-reports] li, [data-held] li, [data-queue-action]'),
+                item => Math.ceil(item.getBoundingClientRect().right))
+        ].every(right => right <= window.innerWidth));
+        await expect.poll(fits).toBe(true);
+        const dismiss = report.getByRole('button', { name: 'Dismiss', exact: true });
+        await dismiss.focus();
+        await expect(dismiss).toBeFocused();
+        await expect(dismiss).toBeInViewport();
+    });
+}
+
+test('staff see early capacity, a real refusal, and storage failure with AI disabled', async ({ page, baseURL }) => {
+    const report = { id: 'mops', ch: '#stalemate', from: 'Visitor', text: 'Synthetic report', count: 1, context: [] };
+    const reports = Array.from({ length: 9 }, (_, index) => ({ ...report, id: 'mops' + index }));
+    const state = { reportQueueCapacity: 10, heldQueueCapacity: 1, reports,
+        held: [{ id: 'mheldfixture', ch: '#stalemate', from: 'Visitor', text: 'Synthetic hold', reason: 'filter' }],
+        aiModeration: { enabled: false, state: 'disabled', evidenceStorage: 'degraded' },
+        lastReportCapacityRefusalAt: 1800000000000 };
+    const fixture = await openFixture(page, baseURL, snapshot(state));
+    await expect(page.locator('[data-report-capacity]')).toContainText('9 of 10 report slots are filled');
+    await expect(page.locator('[data-report-refusal] time')).toHaveAttribute('datetime', '2027-01-15T08:00:00.000Z');
+    await expect(page.locator('[data-moderation-storage]')).toBeVisible();
+    await expect(page.locator('[data-held-capacity]')).toContainText('New holds can replace its oldest entries.');
+    await expect(page.locator('[data-ai-state]')).toHaveText('AI review is off');
+
+    fixture.publish(snapshot({ ...state, reports: [report], held: [], aiModeration: { evidenceStorage: 'ready' } }));
+    await expect(page.locator('[data-report-capacity]')).toBeHidden();
+    await expect(page.locator('[data-held-capacity]')).toBeHidden();
+    await expect(page.locator('[data-moderation-storage]')).toBeHidden();
+    await expect(page.locator('[data-report-refusal]')).toContainText('A report was refused because the queue was full');
+    fixture.close();
+    await expect(page.locator('[data-report-refusal]')).toBeEmpty();
+    expect(fixture.commands).toEqual([]);
+});
+
+test('Stats identify deterministic filter activity using the saved reason counts', async ({ page, baseURL }) => {
+    const state = snapshot();
+    state.stats.mod = { 'filter:threat': 3, 'filter:link': 2, 'filter:personal-info': 1 };
+    const fixture = await openFixture(page, baseURL, state);
+    await page.locator('[data-tab="stats"]').click();
+    const totals = page.locator('[data-modsum]');
+    await expect(totals.locator('.kpi').filter({ hasText: 'filter blocks' }).locator('b')).toHaveText('6');
+    await expect(totals.locator('.kpi').filter({ hasText: 'threat patterns blocked' }).locator('b')).toHaveText('3');
+    await expect(totals.locator('.kpi').filter({ hasText: 'link rule blocks' }).locator('b')).toHaveText('2');
+    await expect(totals).not.toContainText('spam patterns blocked');
+    expect(fixture.providerRequests).toEqual([]);
 });

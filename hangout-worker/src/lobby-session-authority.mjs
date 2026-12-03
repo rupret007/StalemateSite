@@ -3,6 +3,7 @@
 // policy/guardian qualification. Deployment/drain remains the release owner's job.
 import { accountId, roleForEmail } from './auth.mjs';
 import { validRoomId } from './core.mjs';
+import { GAME_NIGHT_IDLE, GAME_NIGHT_LENGTH, nextGameNightIdle, nightIdleExpired, validNightSession } from './game-night-lifetime.mjs';
 import { BETA_TTL, betaVersion } from './beta-session-client.mjs';
 import { validBetaRecord } from './beta-session-state.mjs';
 import { createDurableRecordStorage } from './durable-record-storage.mjs';
@@ -22,6 +23,52 @@ const SESSION = 'authority-session:', CONNECTION = 'authority-connection:', RATE
 const SID = /^[a-z0-9-]{16,64}$/, REF = /^[A-Za-z0-9_-]{1,128}$/, ACCOUNT = /^a_[A-Za-z0-9_-]{43}$/;
 const LIMIT = 1000, CONNECTION_LIMIT = 200, ROOM_LIMIT = 16, BATCH = 16, INTERVAL = 60000;
 const clone = value => structuredClone(value);
+// Repeated helper reads inside one resolve otherwise re-hash and re-encode the
+// whole session and connection indexes. The snapshot dies with the transaction.
+// Frozen plain JSON keeps one descriptor from mutating the row the next one reads.
+function cachedTx(tx) {
+    // Same-transaction memo only. Writes update the memo so a later get sees
+    // the committed descriptor, without re-reading or re-hashing the row.
+    // Unlike readSnapshot, values are not frozen: mutators still update then put.
+    const rows = new Map();
+    return {
+        get: async key => {
+            if (!rows.has(key)) rows.set(key, await tx.get(key));
+            return rows.get(key);
+        },
+        list: options => tx.list(options),
+        put: async (key, value) => {
+            const result = await tx.put(key, value);
+            rows.set(key, value);
+            return result;
+        },
+        delete: async key => {
+            const result = await tx.delete(key);
+            rows.set(key, undefined);
+            return result;
+        },
+        getAlarm: (...args) => tx.getAlarm(...args),
+        setAlarm: (...args) => tx.setAlarm(...args),
+        deleteAlarm: (...args) => tx.deleteAlarm(...args)
+    };
+}
+function readSnapshot(tx) {
+    const rows = new Map();
+    const freeze = value => {
+        if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
+        const prototype = Object.getPrototypeOf(value);
+        if (prototype !== Object.prototype && prototype !== Array.prototype) return value;
+        for (const child of Object.values(value)) freeze(child);
+        return Object.freeze(value);
+    };
+    return Object.freeze({
+        get: async key => {
+            if (!rows.has(key)) rows.set(key, freeze(await tx.get(key)));
+            return rows.get(key);
+        },
+        list: options => tx.list(options)
+    });
+}
 const fail = () => { throw Error('lobby-authority-unavailable'); };
 const ensure = value => { if (!value) fail(); };
 const exact = (value, keys) => value && Object.getPrototypeOf(value) === Object.prototype
@@ -34,9 +81,10 @@ export const lobbyAuthorityMode = env => env?.HANGOUT_SESSION_AUTHORITY === LOBB
 const profileValid = value => value === null || exact(value, ['kind', 'account', 'role', 'admin', 'expiresAt'])
     && ['owner', 'staff'].includes(value.kind) && ACCOUNT.test(value.account) && integer(value.expiresAt)
     && (value.kind === 'owner' ? value.role === 'fan' && value.admin === false : ['owner', 'band', 'moderator'].includes(value.role) && value.admin === true);
-const recordValid = value => exact(value, ['v', 'sid', 'version', 'generation', 'createdAt', 'exp', 'revoked', 'pending', 'attempt', 'retryAt', 'rooms', 'profile', 'closureRevision'])
+const recordValid = value => exact(value, ['v', 'sid', 'version', 'generation', 'createdAt', 'exp', 'revoked', 'pending', 'attempt', 'retryAt', 'rooms', 'profile', 'closureRevision',
+    ...(value?.idleUntil === undefined ? [] : ['idleUntil'])])
     && value.v === 2 && SID.test(value.sid) && version(value.version) && integer(value.createdAt) && integer(value.exp)
-    && value.exp > value.createdAt && value.exp <= value.createdAt + BETA_TTL && typeof value.revoked === 'boolean' && typeof value.pending === 'boolean'
+    && value.exp > value.createdAt && (value.idleUntil === undefined ? value.exp <= value.createdAt + BETA_TTL : validNightSession(value)) && typeof value.revoked === 'boolean' && typeof value.pending === 'boolean'
     && (!value.pending || value.revoked) && integer(value.attempt) && value.attempt <= 20 && integer(value.retryAt) && value.retryAt <= value.exp
     && Array.isArray(value.rooms) && value.rooms.length <= ROOM_LIMIT && value.rooms.every(validRoomId) && new Set(value.rooms).size === value.rooms.length
     && Number.isSafeInteger(value.generation) && value.generation > 0 && integer(value.closureRevision) && profileValid(value.profile)
@@ -181,7 +229,7 @@ export function createLobbySessionAuthority({ storage, env, now = () => Date.now
         }
         return roleMap;
     }
-    const active = record => !!record && record.exp > now() && record.version === betaVersion(env) && !record.revoked;
+    const active = (record, at = now()) => !!record && record.exp > at && record.version === betaVersion(env) && !record.revoked && !nightIdleExpired(record, at);
     async function configuredMarker(tx) {
         const current = await marker(tx), mode = env.HANGOUT_PARTICIPATION_AUTHORITY;
         ensure(mode === undefined || mode === 'c3-v1');
@@ -228,21 +276,28 @@ export function createLobbySessionAuthority({ storage, env, now = () => Date.now
         if (Object.keys(kept).length !== Object.keys(oldRates).length) await tx.put(RATES, kept);
         return rows;
     }
-    async function schedule(tx, raw, at) {
+    async function schedule(tx, raw, at, afterAlarm = false) {
         const rows = await index(tx), budgets = await rates(tx);
         // Lobby tick/log/private-report maintenance always requires a future
         // alarm, even when the SID registry and mint rates are empty.
-        await raw.setAlarm(Math.min(at + INTERVAL, ...rows.entries.map(row => Math.max(at + 1, row.exp)), ...Object.values(budgets).map(row => Math.max(at + 1, row.until))));
+        const currentAlarm = await raw.getAlarm();
+        const existing = Number.isFinite(currentAlarm) && (!afterAlarm || currentAlarm > at) ? currentAlarm : Infinity;
+        await raw.setAlarm(Math.min(existing, at + INTERVAL, ...rows.entries.map(row => Math.max(at + 1, row.exp)), ...Object.values(budgets).map(row => Math.max(at + 1, row.until))));
     }
     const transact = operation => records.transaction(async (tx, raw) => {
-        await initialized(tx); ensure((await configuredMarker(tx)).inviteVersion === betaVersion(env));
-        const result = await operation(tx, raw); await configuredMarker(tx); return result;
+        const current = cachedTx(tx);
+        await initialized(current); ensure((await configuredMarker(current)).inviteVersion === betaVersion(env));
+        const result = await operation(current, raw); await configuredMarker(current); return result;
     });
     return Object.freeze({
         records,
-        resolveParticipationConnection: value => transact(async tx => {
+        resolveParticipationConnection: value => records.transaction(async tx => {
+            const current = readSnapshot(tx);
+            await initialized(current); ensure((await configuredMarker(current)).inviteVersion === betaVersion(env));
             const binding = bindingFrom(value);
-            return await validateBinding(tx, binding) ? participationIdentity(tx, binding.betaSid, binding.expiresAt) : null;
+            const result = await validateBinding(current, binding) ? await participationIdentity(current, binding.betaSid, binding.expiresAt) : null;
+            await configuredMarker(current);
+            return result;
         }),
         async resolveParticipationConnections(values) {
             ensure(Array.isArray(values) && values.length <= CONNECTION_LIMIT);
@@ -250,13 +305,9 @@ export function createLobbySessionAuthority({ storage, env, now = () => Date.now
             return records.transaction(async tx => {
                 // Preparation only: native reads are shared inside this one
                 // read-only transaction, never across actions or commit fences.
-                // Each validator still sees an independent row and checks its
-                // own descriptor, current role and live clock on every call.
-                const rows = new Map();
-                const current = Object.freeze({ get: async key => {
-                    if (!rows.has(key)) rows.set(key, await tx.get(key));
-                    return clone(rows.get(key));
-                } });
+                // Each descriptor still rechecks its own claims, current role
+                // and live clock. The shared rows are frozen for this transaction.
+                const current = readSnapshot(tx);
                 await initialized(current); ensure((await configuredMarker(current)).inviteVersion === betaVersion(env));
                 const identities = [];
                 for (const value of descriptors) {
@@ -326,8 +377,11 @@ export function createLobbySessionAuthority({ storage, env, now = () => Date.now
                 while (!ended) {
                     const batch = await records.transaction(async tx => {
                         const rows = []; let next = cursor, done = false;
-                        // Four pages of four logical items per native tx.
-                        for (let pageNumber = 0; pageNumber < 4; pageNumber++) {
+                        // Each list is still limited to four logical items.
+                        // Use more pages per read-only transaction so a 1000-session
+                        // recovery does not open a transaction every 16 rows. 256
+                        // pages stay under the 4096-call and 32 MiB ceilings.
+                        for (let pageNumber = 0; pageNumber < 256; pageNumber++) {
                             const page = await tx.list({ prefix, limit: 4, ...(next ? { startAfter: next } : {}) });
                             for (const [key, value] of page) { ensure(key > (next || '')); rows.push([key, value]); next = key; }
                             if (page.size < 4) { done = true; break; }
@@ -347,21 +401,32 @@ export function createLobbySessionAuthority({ storage, env, now = () => Date.now
                 const row = issued.get(item.sid); ensure(row.exp === item.exp && row.generation === before.marker.generation && row.version === before.marker.inviteVersion);
             }
             const savedBindings = await scan(CONNECTION, before.connections.ids, bindingValid, row => row.id);
-            // Domain validation is read-only and can traverse the full bounded
-            // room/log layout without packing every room into one native tx.
-            const reader = Object.freeze({
-                get: key => records.transaction(tx => tx.get(key)),
-                list: options => records.transaction(tx => tx.list(options)),
-                put: () => { throw Error('read-only-recovery'); }, delete: () => { throw Error('read-only-recovery'); }
+            // Domain validation stays read-only. One native transaction can
+            // traverse the bounded room/log layout, sharing already-verified
+            // records instead of opening a transaction for every get/list.
+            // List pages stay limited to four items; the 4096-call and 32 MiB
+            // ceilings still apply.
+            const state = await records.transaction(async tx => {
+                const reader = Object.freeze({
+                    get: key => tx.get(key),
+                    list: options => tx.list(options),
+                    put: () => { throw Error('read-only-recovery'); },
+                    delete: () => { throw Error('read-only-recovery'); }
+                });
+                ensure(await validPrivateReportState(await reader.get('private-reports-v1'), at));
+                return readLobbyState({ tx: reader, now: at, incidentSources });
             });
-            ensure(await validPrivateReportState(await reader.get('private-reports-v1'), at));
-            const state = await readLobbyState({ tx: reader, now: at, incidentSources }), bindings = [];
+            const bindings = [];
             const ids = [...savedBindings.keys()];
             for (let offset = 0; offset < ids.length; offset += BATCH) {
                 const batch = await records.transaction(async tx => {
+                    // Same shared frozen snapshot as the 200-binding preparation
+                    // path, so the session and connection indexes are not
+                    // re-hashed for every descriptor in the batch.
+                    const current = readSnapshot(tx);
                     const result = [];
                     for (const id of ids.slice(offset, offset + BATCH)) {
-                        const binding = savedBindings.get(id); result.push({ binding, active: await validateBinding(tx, binding) });
+                        const binding = savedBindings.get(id); result.push({ binding, active: await validateBinding(current, binding) });
                     }
                     return result;
                 });
@@ -374,24 +439,34 @@ export function createLobbySessionAuthority({ storage, env, now = () => Date.now
         check: value => transact(async tx => {
             const record = await session(tx, value.sid);
             return record && record.exp > now() && record.generation === (await marker(tx)).generation && record.version === value.version && value.version === betaVersion(env) && value.exp <= record.exp
-                && (!record.revoked || value.allowRevoked === true) ? { reason: record.revoked ? 'revoked' : 'active', profile: clone(record.profile) } : null;
+                && ((!record.revoked && !nightIdleExpired(record, now())) || value.allowRevoked === true) ? { reason: record.revoked ? 'revoked' : 'active', profile: clone(record.profile) } : null;
         }),
         async register(body) {
             return transact(async (tx, raw) => {
                 const at = now(); ensure(SID.test(body.sid || '') && version(body.version) && integer(body.exp));
-                if (body.version !== betaVersion(env) || body.exp <= at || body.exp > at + BETA_TTL) return { status: 403, reason: 'expired or revoked' };
+                if (body.version !== betaVersion(env) || body.exp <= at || body.exp > at + (body.gameNight === true ? GAME_NIGHT_LENGTH : BETA_TTL)) return { status: 403, reason: 'expired or revoked' };
                 if (await session(tx, body.sid)) return { status: 409, reason: 'session already exists' };
                 ensure(/^[A-Za-z0-9_-]{22}$/.test(body.iph || '') && profileValid(body.profile ?? null));
                 const profile = body.profile ?? null;
+                if (body.gameNight === true && profile) return { status: 403, reason: 'identity denied' };
                 if (profile && (profile.expiresAt > body.exp || profile.expiresAt <= at || profile.admin && (await currentRoles()).get(profile.account) !== profile.role)) return { status: 403, reason: 'identity denied' };
                 const rows = await prune(tx, at), budgets = await rates(tx), rate = budgets[body.iph] || { until: at + 3600000, count: 0 };
                 if (rows.entries.length >= LIMIT || rate.count >= 20 || !budgets[body.iph] && Object.keys(budgets).length >= LIMIT) return { status: 429, reason: 'beta session allowance reached' };
                 budgets[body.iph] = { ...rate, count: rate.count + 1 }; await tx.put(RATES, budgets);
-                const record = { v: 2, sid: body.sid, version: body.version, generation: (await marker(tx)).generation, createdAt: at, exp: body.exp, revoked: false, pending: false, attempt: 0, retryAt: 0, rooms: [], profile: clone(profile), closureRevision: 0 };
+                const record = { v: 2, sid: body.sid, version: body.version, generation: (await marker(tx)).generation, createdAt: at, exp: body.exp, revoked: false, pending: false, attempt: 0, retryAt: 0, rooms: [], profile: clone(profile), closureRevision: 0,
+                    ...(body.gameNight === true ? { idleUntil: Math.min(body.exp, at + GAME_NIGHT_IDLE) } : {}) };
                 await tx.put(SESSION + body.sid, record); rows.entries.push({ sid: body.sid, exp: body.exp }); await tx.put(SESSION_INDEX, rows); await schedule(tx, raw, at);
                 return { status: 200, reason: 'registered' };
             });
         },
+        gameNightActivity: value => transact(async tx => {
+            const at = now(), record = await session(tx, value.sid);
+            if (!active(record, at) || record.generation !== (await marker(tx)).generation
+                || value.version !== record.version || record.idleUntil === undefined) return false;
+            const idleUntil = nextGameNightIdle(record, at);
+            if (idleUntil !== null) await tx.put(SESSION + value.sid, { ...record, idleUntil });
+            return true;
+        }),
         bind: value => transact(async tx => {
             const binding = bindingFrom(value); ensure(bindingValid(binding)); const ids = await connections(tx);
             ensure(!ids.ids.includes(binding.id) && ids.ids.length < CONNECTION_LIMIT && await tx.get(CONNECTION + binding.id) === undefined);
@@ -403,7 +478,7 @@ export function createLobbySessionAuthority({ storage, env, now = () => Date.now
             await tx.delete(CONNECTION + id); ids.ids = ids.ids.filter(value => value !== id); await tx.put(CONNECTION_INDEX, ids);
         }),
         room: body => transact(async tx => {
-            const record = await session(tx, body.sid); if (!active(record) || record.version !== body.version || body.exp > record.exp) return { status: 403, reason: 'revoked' };
+            const record = await session(tx, body.sid); if (!active(record) || record.idleUntil !== undefined || record.version !== body.version || body.exp > record.exp) return { status: 403, reason: 'revoked' };
             if (!validRoomId(body.room)) return { status: 400, reason: 'room' };
             if (!record.rooms.includes(body.room)) {
                 if (record.rooms.length >= ROOM_LIMIT) return { status: 429, reason: 'private room allowance reached' };
@@ -423,7 +498,7 @@ export function createLobbySessionAuthority({ storage, env, now = () => Date.now
             const record = await session(tx, attempt.sid);
             if (record?.revoked && record.closureRevision === attempt.closureRevision) await tx.put(SESSION + record.sid, { ...record, pending: false });
         }),
-        schedule: () => transact((tx, raw) => schedule(tx, raw, now())),
+        schedule: ({ afterAlarm = false } = {}) => transact((tx, raw) => schedule(tx, raw, now(), afterAlarm)),
         due: () => transact(async tx => {
             const rows = await prune(tx, now()), due = [];
             for (const item of rows.entries) {

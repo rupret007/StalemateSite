@@ -21,11 +21,14 @@ window.YT = {
         node.replaceWith(box);
         let base = 0;
         let started = null;
+        let hasPlayed = false;
         let playerState = 2;
         // Opt-in policy fixture only. Real playVideo() returns void, including
         // when browser policy blocks playback; the API reports that separately.
         // Existing suites keep their original immediate-play behavior.
         const policy = window.__ytAutoplayControl || null;
+        let muted = Boolean(policy?.muted);
+        let volume = policy?.volume ?? 100;
         let policyPlayer;
         const now = () => performance.now() / 1000;
         const time = () => (started === null ? base : base + (now() - started));
@@ -41,11 +44,27 @@ window.YT = {
             box.textContent = `YT ${videoId}`;
         };
         this.getCurrentTime = () => time();
-        this.getPlayerState = () => playerState;
+        this.getPlayerState = () => {
+            if (policy) policy.playerStateReads = (policy.playerStateReads || 0) + 1;
+            return playerState;
+        };
+        this.getDuration = () => policy?.duration || 0;
+        this.mute = () => { muted = true; };
+        this.unMute = () => { muted = false; };
+        this.isMuted = () => muted;
+        this.getVolume = () => volume;
+        this.setVolume = nextVolume => { volume = nextVolume; };
         const startPlaying = () => {
+            if (playerState === 0) base = 0;
+            hasPlayed = true;
             if (started === null) started = now();
             emit(1);
             render();
+        };
+        const startBuffering = () => {
+            if (started !== null) { base = time(); started = null; }
+            emit(3);
+            box.dataset.state = 'buffering';
         };
         const autoplayBlocked = () => {
             policy.blockedEvents = (policy.blockedEvents || 0) + 1;
@@ -55,18 +74,28 @@ window.YT = {
             policy.players = policy.players || [];
             // Stored callbacks let focused tests deliver a provider event after
             // a source change or room teardown without changing application state.
-            policyPlayer = { emitAutoplayBlocked: autoplayBlocked, finishPlayback: startPlaying };
+            const finishAtEnd = () => {
+                base = this.getDuration();
+                started = null;
+                emit(0);
+                box.dataset.state = 'ended';
+            };
+            policyPlayer = { emitAutoplayBlocked: autoplayBlocked, startBuffering, finishPlayback: startPlaying, finishAtEnd };
             policy.players.push(policyPlayer);
         }
         this.playVideo = () => {
             if (policy) {
                 policy.playCalls = (policy.playCalls || 0) + 1;
-                if (policy.blocked) {
+                if (window.__autoplayInTap) policy.playCallsInTap = (policy.playCallsInTap || 0) + 1;
+                if (policy.blocked || (policy.requiresTap && !window.__autoplayInTap)) {
                     if (policy.emitPausedOnBlocked) emit(2);
                     setTimeout(autoplayBlocked, policy.blockedDelayMs || 0);
                     return;
                 }
-                if (policy.deferPlaying) return;
+                if (policy.deferPlaying) {
+                    if (policy.bufferDeferredPlay) startBuffering();
+                    return;
+                }
             }
             startPlaying();
         };
@@ -79,6 +108,16 @@ window.YT = {
             render();
         };
         this.seekTo = (s) => {
+            if (policy) {
+                policy.seekCalls = (policy.seekCalls || 0) + 1;
+                if (policy.ignoreSeekBeforePlaying && !hasPlayed) return;
+                if (policy.bufferNextSeek && playerState === 1) {
+                    policy.bufferNextSeek = false;
+                    base = s; started = null;
+                    startBuffering();
+                    return;
+                }
+            }
             base = s;
             if (started !== null) started = now();
             render();

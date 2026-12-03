@@ -83,7 +83,7 @@ function request(path, { cookie, body, upgrade = false, method = body === undefi
         if (preview) {
             parsed.searchParams.delete('preview');
             url = parsed.toString();
-            hdrs['Sec-WebSocket-Protocol'] = preview;
+            hdrs['Sec-WebSocket-Protocol'] = `${preview}, hangout-age13`;
         }
     }
     return new Request(url, { method, headers: hdrs, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });

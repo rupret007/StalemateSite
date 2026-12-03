@@ -4,17 +4,20 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { JSDOM } from 'jsdom';
 import { readFileSync } from 'node:fs';
 import { createLobby } from '../../hangout-worker/src/lobby-core.mjs';
+import { mountCanvasInHtml } from '../support/lobby-canvas-fixture.cjs';
 
 const root = '../../r/45662413410ed051/';
 const html = readFileSync(new URL(`${root}lobby/index.html`, import.meta.url), 'utf8');
 const core = readFileSync(new URL(`${root}sync-core.js`, import.meta.url), 'utf8');
+const lessons = readFileSync(new URL(`${root}bob-ross.js`, import.meta.url), 'utf8');
 const client = readFileSync(new URL(`${root}lobby/lobby-room.js`, import.meta.url), 'utf8');
+const youtube = readFileSync(new URL(`${root}youtube-player.js`, import.meta.url), 'utf8');
 const windows = [];
 afterEach(() => { for (const dom of windows.splice(0)) dom.window.close(); });
 const deferred = () => { let resolve, reject; return { promise: new Promise((done, fail) => { resolve = done; reject = fail; }), resolve: value => resolve(value), reject: error => reject(error) }; };
 
 async function fixture({ inboundBeforeCapture = false, holdCapture = false, receiveOnly = false, clock = null, onSend = null, onCreate = null, holdFirstCaptureOnly = false, captureUnavailable = null, holdIce = false, onCameraFailure = null } = {}) {
-    const dom = new JSDOM(html, { url: 'http://127.0.0.1:4320/', runScripts: 'outside-only' }); windows.push(dom);
+    const dom = new JSDOM(mountCanvasInHtml(html), { url: 'http://127.0.0.1:4320/', runScripts: 'outside-only' }); windows.push(dom);
     const { window } = dom, peers = [], sent = [];
     const timers = new Map(); let timerId = 0;
     if (clock) {
@@ -22,14 +25,27 @@ async function fixture({ inboundBeforeCapture = false, holdCapture = false, rece
         window.setTimeout = (fn, delay) => { timers.set(++timerId, { fn, at: clock.at + delay }); return timerId; };
         window.clearTimeout = id => timers.delete(id);
     }
-    window.HTMLCanvasElement.prototype.getContext = () => ({ clearRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {} });
+    window.HTMLCanvasElement.prototype.getContext = () => ({ clearRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, drawImage() {} });
     window.HTMLCanvasElement.prototype.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1200, height: 720 });
     window.HangoutVideo = { isPhoneDevice: () => false };
     const selectVideo = vi.fn(async () => ({ getCurrentTime: () => 0, getPlayerState: () => 2, seekTo() {}, playVideo() {}, pauseVideo() {} }));
-    window.HangoutYouTube = { create: () => ({ cancel() {}, select: selectVideo }) };
-    window.BobRoss = { EPISODES: [], label: () => '' };
-    window.MediaStream = class { tracks = []; addTrack(track) { this.tracks.push(track); } getTracks() { return this.tracks; } getVideoTracks() { return this.tracks; } };
-    const localTrack = { stop: vi.fn(), kind: 'video' }, stream = new window.MediaStream(); stream.addTrack(localTrack);
+    window.eval(youtube);
+    window.HangoutYouTube.create = () => ({ cancel() {}, select: selectVideo });
+    window.eval(lessons);
+    window.MediaStream = class {
+        tracks = [];
+        addTrack(track) { this.tracks.push(track); }
+        getTracks() { return [...this.tracks]; }
+        getVideoTracks() { return this.tracks.filter(track => track.kind === 'video'); }
+    };
+    const localTrack = new class extends window.EventTarget {
+        kind = 'video';
+        readyState = 'live';
+        // Native stop() ends the track without dispatching an ended event.
+        stop = vi.fn(() => { this.readyState = 'ended'; });
+    }();
+    const stream = new window.MediaStream();
+    stream.addTrack(localTrack);
     const heldCapture = deferred(), heldIce = deferred(); let captureAttempts = 0, iceAttempts = 0;
     const capture = vi.fn(async () => { captureAttempts++; if ((inboundBeforeCapture || holdCapture) && (!holdFirstCaptureOnly || captureAttempts === 1)) await heldCapture.promise; return stream; });
     Object.defineProperty(window.navigator, 'mediaDevices', { value: captureUnavailable === 'devices' ? undefined : captureUnavailable === 'method' ? {} : { getUserMedia: capture } });
@@ -61,7 +77,7 @@ async function fixture({ inboundBeforeCapture = false, holdCapture = false, rece
         close = vi.fn(() => { this.signalingState = 'closed'; });
     };
     window.eval(core); window.eval(client);
-    const channel = { name: '#art-safety', kind: 'art', myCam: true, mediaBlocked: [], names: [
+    const channel = { name: '#bobross-safety', kind: 'bobross', myCam: true, mediaBlocked: [], names: [
         { id: 'self', nick: 'Alpha', prefix: '@', cam: true }, { id: 'peer', nick: 'Bravo', cam: !receiveOnly }, { id: 'third', nick: 'Witness', cam: true }
     ] };
     const app = { me: 'Alpha', active: channel.name, band: false, chans: new Map([[channel.name, channel]]) };
@@ -124,11 +140,27 @@ function actualEngine(clock) {
     const engine = createLobby({ now: () => clock.at, limits: { defaultSlow: 0 }, send: (recipient, frame) => received.push({ recipient, ...frame }) });
     for (const [id, nick] of [['self', 'Alpha'], ['peer', 'Bravo'], ['third', 'Witness']]) {
         engine.connect({ id, dev: `device-${id}`, iph: `ip-${id}` }); engine.message(id, JSON.stringify({ t: 'hello', nick, age13: true }));
-        engine.message(id, JSON.stringify({ t: 'cmd', name: 'join', args: ['#art-safety'], ch: '#stalemate' }));
-        engine.message(id, JSON.stringify({ t: 'cam', ch: '#art-safety', on: true, adult18: true }));
+        engine.message(id, JSON.stringify({ t: 'cmd', name: 'join', args: ['#bobross-safety'], ch: '#stalemate' }));
+        engine.message(id, JSON.stringify({ t: 'cam', ch: '#bobross-safety', on: true, adult18: true }));
     }
     return { engine, received };
 }
+
+it('rejects camera confirmation for a room instance other than the current membership', () => {
+    const { engine, received } = actualEngine({ at: 1800000000000 });
+    const room = '#bobross-safety';
+    const send = (frame) => engine.message('self', JSON.stringify({ t: 'cam', ch: room, ...frame }));
+    const ref = received.find(frame => frame.recipient === 'self' && frame.t === 'join' && frame.ch.name === room).ch.keepRef;
+    send({ on: false });
+    send({ on: true, roomInstance: ref });
+    expect(received.findLast(frame => frame.t === 'cam-gate')).toMatchObject({ ch: room, roomInstance: ref });
+    const start = received.length;
+    send({ on: true, adult18: true, roomInstance: '0'.repeat(32) });
+    expect(received.slice(start)).toContainEqual(expect.objectContaining({ recipient: 'self', t: 'notice', text: 'The camera room changed. Choose the current room again.' }));
+    expect(received.slice(start).some(frame => frame.recipient === 'self' && frame.t === 'cam' && frame.on)).toBe(false);
+    send({ on: true, adult18: true, roomInstance: ref });
+    expect(received.slice(start)).toContainEqual(expect.objectContaining({ recipient: 'self', t: 'cam', ch: room, on: true }));
+});
 
 describe('public-room Block retires only the affected pair', () => {
     it('answers initial polite glare on one fresh passive pair, preserving bounded remote ICE and global pacing', async () => {
@@ -273,7 +305,7 @@ describe('public-room Block retires only the affected pair', () => {
         expect(f.sent).toHaveLength(8);
         for (let i = 0; i < 150; i++) f.advance(125);
         expect(f.sent).toHaveLength(136);
-        const remote = engine.roomSnapshot().rooms.find(room => room.name === '#art-safety').act.strokes;
+        const remote = engine.roomSnapshot().rooms.find(room => room.name === '#bobross-safety').act.strokes;
         expect(remote).toEqual(f.state.room.strokes);
         expect(received.filter(frame => frame.recipient === 'peer' && frame.kind === 'clear')).toHaveLength(136);
         expect(received.some(frame => frame.text === 'Easy on the paint brush.')).toBe(false);
@@ -293,7 +325,7 @@ describe('public-room Block retires only the affected pair', () => {
         const strokes = f.sent.filter(frame => frame.kind === 'stroke');
         expect(strokes.length).toBeLessThan(80);
         expect(strokes.reduce((total, frame) => total + frame.stroke.pts.length, 0)).toBe(81);
-        const remote = engine.roomSnapshot().rooms.find(room => room.name === '#art-safety').act.strokes;
+        const remote = engine.roomSnapshot().rooms.find(room => room.name === '#bobross-safety').act.strokes;
         expect(remote).toEqual(f.state.room.strokes); expect(remote[0].pts).toHaveLength(81);
         expect(received.some(frame => frame.text === 'Easy on the paint brush.')).toBe(false);
     });
@@ -879,7 +911,7 @@ const nextCameraTick = () => new Promise(resolve => setTimeout(resolve, 0));
 
 describe('current camera failure retires locally without retrying stale capture', () => {
     it.each(['NotAllowedError', 'NotFoundError', 'NotReadableError'])('turns a current %s rejection off with one non-sensitive notification', async name => {
-        const f = await fixture({ holdCapture: true });
+        const f = await fixture({ holdCapture: true, receiveOnly: true });
         f.incoming({ ice: { candidate: 'genuine-early-remote-ice-before-current-denial' } });
         const pairs = [...f.state.pcs.values()], receivedTrack = { kind: 'video', stop: vi.fn() };
         expect(pairs).toHaveLength(1); pairs[0].pc.ontrack({ track: receivedTrack });
@@ -892,6 +924,31 @@ describe('current camera failure retires locally without retrying stale capture'
         expect(f.window.document.querySelector('[data-act-relay-status]').textContent).toBe(CAMERA_START_FAILURE);
         await nextCameraTick(); expect(f.capture).toHaveBeenCalledOnce(); expect(cameraOffFrames(f)).toHaveLength(1);
         expect(f.localTrack.stop).not.toHaveBeenCalled(); // Rejected capture supplied no track.
+    });
+    it.each(['connecting', 'connected'])('keeps an allowed remote camera while its receive-only connection is %s after local denial', async connectionState => {
+        const f = await fixture({ holdCapture: true });
+        f.incoming({ sdp: { type: 'offer', sdp: 'remote-camera-offer' } });
+        const pair = f.state.pcs.get('peer');
+        await vi.waitFor(() => expect(pair.pc.localDescription.type).toBe('answer'));
+        pair.pc.connectionState = connectionState;
+        const receivedTrack = { kind: 'video', stop: vi.fn() };
+        pair.pc.ontrack({ track: receivedTrack });
+
+        f.rejectCapture(new f.window.DOMException('Camera permission denied', 'NotAllowedError'));
+        await vi.waitFor(() => expect(f.state.camOn).toBe(false));
+        f.room.onCam(f.channel.name, false); // Later relay confirmation is harmless.
+        expect(f.channel.myCam).toBe(false);
+        expect(f.state.stream).toBeNull();
+        expect(cameraOffFrames(f)).toEqual([{ t: 'cam', ch: f.channel.name, on: false }]);
+        expect(f.state.pcs.get('peer')).toBe(pair);
+        expect(pair.pc.close).not.toHaveBeenCalled();
+        expect(pair.pc.getSenders()).toHaveLength(0);
+        expect(receivedTrack.stop).not.toHaveBeenCalled();
+
+        f.policy(['peer']);
+        expect(f.state.pcs.has('peer')).toBe(false);
+        expect(pair.pc.close).toHaveBeenCalledOnce();
+        expect(receivedTrack.stop).toHaveBeenCalledOnce();
     });
     it.each(['devices', 'method'])('handles an unavailable capture %s API without leaving Camera on', async captureUnavailable => {
         const f = await fixture({ captureUnavailable });

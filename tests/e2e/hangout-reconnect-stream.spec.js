@@ -95,6 +95,7 @@ async function visitor(browser, baseURL) {
 async function join(page, url, name) {
     await page.goto(url);
     await page.fill('[data-name]', name);
+    await page.check('[data-room-age13]');
     await page.click('[data-enter]');
     await expect.poll(() => page.evaluate(() => window.__hangout.connected)).toBe(true);
 }
@@ -243,6 +244,7 @@ test('signed clear during multipart intake keeps the new epoch and its drawing w
     await guest.goto(host.url());
     await guest.evaluate(() => window.__streamWire.arm('verify', 1));
     await guest.fill('[data-name]', 'ClearDuringIntake');
+    await guest.check('[data-room-age13]');
     await guest.click('[data-enter]');
     await expect.poll(() => guest.evaluate(() => window.__streamWire.hold.held)).toBe(true);
     const held = await guest.evaluate(() => ({ body: window.__streamWire.hold.body, valid: window.__streamWire.hold.valid }));

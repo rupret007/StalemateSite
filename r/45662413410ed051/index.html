@@ -44,6 +44,7 @@
             <h2 data-gate-title>Start a room</h2>
             <p data-gate-copy>Make a private room, copy the invite, text it to your people. No accounts, no app.</p>
             <label>Your name <span class="namebox"><input data-name maxlength="24" placeholder="Type a nickname… or roll one →" autocomplete="nickname"><button class="btn btn--ghost dice" type="button" data-dice aria-label="Make me a random fun nickname">🎲 Make me a name</button></span></label>
+            <label class="gate-age"><input type="checkbox" data-room-age13 autocomplete="off"> I’m 13 or older</label>
             <button class="btn btn--big" data-enter type="button">Start a room</button>
             <button class="btn btn--ghost" data-check-btn type="button">Test my camera (optional)</button>
             <div class="check" data-check hidden>
@@ -53,6 +54,7 @@
                 <button class="btn btn--ghost" data-check-done type="button">Looks good</button>
             </div>
             <p class="status" data-gate-status role="status"></p>
+            <a class="small" href="terms/">House rules &amp; privacy</a>
         </div>
     </section>
 
@@ -116,6 +118,7 @@
             <p class="small jam-note" data-jam-note hidden>🎸 Jam room: your music goes through the WebJam app (plug in Ethernet). The browser mic is just for talking between songs, so it starts off and nobody hears you twice.</p>
             <p class="hands" data-hands hidden></p>
             <div class="tiles" data-tiles data-view="grid"></div>
+            <button class="btn faces-play" type="button" data-faces-play hidden>Tap to play and unmute</button>
             <div class="react-float" data-react-float aria-live="polite"></div>
             <div class="tools callbar" role="toolbar" aria-label="Call controls">
                 <button class="btn" type="button" data-mic>Turn on my mic</button>

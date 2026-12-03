@@ -28,6 +28,22 @@ function fixture(configured = true, contact = 'moderator@example.test') {
 }
 
 describe('public read-only rules, privacy and safety contact', () => {
+    it.each(['beta', 'demo'])('shows only the band inbox in public rules with the %s config', async profile => {
+        const config = readFileSync(new URL(`../../hangout-worker/wrangler.${profile}.toml`, import.meta.url), 'utf8');
+        const contact = config.match(/^HANGOUT_MODERATION_CONTACT\s*=\s*"([^"]+)"/m)?.[1] ?? '';
+        const owner = config.match(/^HANGOUT_OWNER_EMAIL\s*=\s*"([^"]+)"/m)?.[1] ?? 'private-owner@example.test';
+        const f = fixture(true, contact);
+        f.env.HANGOUT_OWNER_EMAIL = owner;
+        if (profile === 'demo') f.env.HANGOUT_OPEN_GUEST_DEMO = '1';
+
+        const response = await f.call(`${root}terms/`);
+        expect(response.status).toBe(200);
+        const html = await response.text();
+        expect([...html.matchAll(/href="mailto:([^"]+)"/g)].map(match => match[1])).toEqual(['rad.dad.band@gmail.com']);
+        expect(html.includes(owner)).toBe(false);
+        expect(f.unavailable).not.toHaveBeenCalled();
+    });
+
     it('lets an uninvited or logged-out visitor follow privacy to the existing policy without a session lookup', async () => {
         const f = fixture();
         const redirect = await f.call('/beta/privacy');
@@ -40,6 +56,13 @@ describe('public read-only rules, privacy and safety contact', () => {
         expect(html).toContain('You do not need a chat account to email us.');
         expect(html).toContain('13+ only.');
         expect(html).toContain('Draft v0.1, October 2026.');
+        expect(html).toContain('Report listing</b> in the public directory to report a listing without joining');
+        expect(html).toContain('live camera and microphone streams');
+        expect(html).toContain('Legal review is pending.');
+        expect(html).toContain('Hang Out does not record in-room audio or video.');
+        expect(html).toContain('takes you to a separate app or service');
+        expect(html).toContain('can outlast its entry in the action log');
+        expect(html).toContain('href="https://www.missingkids.org/gethelpnow/cybertipline" rel="noreferrer"');
         expect(html).not.toMatch(/bootstrap|<script\b|goatcounter|invalid-or-expired|untrusted/);
         expect(response.headers.get('Set-Cookie')).toBeNull();
         expect(response.headers.get('Cache-Control')).toBe('no-store');

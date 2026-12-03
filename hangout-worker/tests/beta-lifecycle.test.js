@@ -63,10 +63,11 @@ function harness() {
     env.BETA_SESSIONS = { idFromName: (n) => n, get: () => registry };
     return { env, registry, registryState, roomStates, rooms, lobbyState, room,
         lobby: () => { lobby ||= new HangoutLobby(lobbyState, env); return lobby; },
+        async wakeLobby() { lobby = new HangoutLobby(lobbyState, env); await lobby.ready; return lobby; },
         async wake(id) { const next = new HangoutRoom(roomStates.get(id), env); rooms.set(id, next); await next.ready; return next; }
     };
 }
-function request(path, { cookie, body, upgrade = false, method = body === undefined ? 'GET' : 'POST', headers = {} } = {}) {
+function request(path, { cookie, body, upgrade = false, confirmAge = true, method = body === undefined ? 'GET' : 'POST', headers = {} } = {}) {
     let url = ORIGIN + path;
     const hdrs = { Origin: ORIGIN, ...(cookie ? { Cookie: cookie } : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(upgrade ? { Upgrade: 'websocket' } : {}), ...headers };
     if (upgrade && path.startsWith('/room?')) {
@@ -75,7 +76,7 @@ function request(path, { cookie, body, upgrade = false, method = body === undefi
         if (preview) {
             parsed.searchParams.delete('preview');
             url = parsed.toString();
-            hdrs['Sec-WebSocket-Protocol'] = preview;
+            hdrs['Sec-WebSocket-Protocol'] = confirmAge ? `${preview}, hangout-age13` : preview;
         }
     }
     return new Request(url, { method, headers: hdrs, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
@@ -98,7 +99,178 @@ const record = (who, rooms = []) => ({ v: 1, sid: who.access.sid, version: '1', 
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-10-19T03:00:00Z')); runtime(); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
+describe('open demo public report review', () => {
+    it.each([false, true])('restores guest reports, restricts staff access, and handles configured alerts (enabled: %s)', async alerts => {
+        const h = harness();
+        const send = vi.fn(async () => ({ messageId: 'synthetic receipt' }));
+        const ownerEmail = 'owner@example.test', bandEmail = 'band@example.test';
+        const team = 'operator-fixture.cloudflareaccess.com';
+        const aud = 'a'.repeat(64);
+        const email = 'moderator@example.test';
+        Object.assign(h.env, {
+            HANGOUT_OPEN_GUEST_DEMO: '1', HANGOUT_OPEN_DEMO_STAFF: '1', HANGOUT_BETA_INVITE_KEY: undefined,
+            HANGOUT_ACCESS_TEAM: team, HANGOUT_ACCESS_AUD: aud, HANGOUT_MODERATOR_EMAILS: email,
+            HANGOUT_MODERATION_ALERTS: alerts ? '1' : '0', MODERATION_ALERT_EMAIL: { send },
+            HANGOUT_OWNER_EMAIL: ownerEmail, HANGOUT_BAND_EMAILS: bandEmail,
+            HANGOUT_MODERATION_ALERT_BAND_EMAIL: bandEmail, HANGOUT_MODERATION_ALERT_FROM: 'sender@example.test',
+            HANGOUT_MODERATION_ALERT_ORIGIN: ORIGIN
+        });
+        const { privateKey, publicKey } = await crypto.subtle.generateKey({
+            name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256'
+        }, true, ['sign', 'verify']);
+        const jwk = { ...await crypto.subtle.exportKey('jwk', publicKey), kid: 'operator-fixture' };
+        const b64 = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+        async function accessHeaders(staffEmail) {
+            const claims = { iss: `https://${team}`, aud: [aud], email: staffEmail, exp: Date.now() / 1000 + 600 };
+            const input = `${b64({ alg: 'RS256', kid: jwk.kid })}.${b64(claims)}`;
+            const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', privateKey, new TextEncoder().encode(input));
+            return { 'Cf-Access-Jwt-Assertion': `${input}.${Buffer.from(signature).toString('base64url')}` };
+        }
+        const headers = await accessHeaders(email);
+        const deps = { fetchJwks: async () => ({ keys: [jwk] }) };
+        const cookies = response => response.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+        const message = (socket, frame) => h.lobby().webSocketMessage(socket, JSON.stringify(frame));
+        async function settleLobby() {
+            while (h.lobbyState.background.length) await Promise.all(h.lobbyState.background.splice(0));
+        }
+        async function connect(endpoint, cookie, nick, requestHeaders = {}) {
+            const upgraded = await betaFetch(request(`${endpoint}?preview=${PREVIEW}`, { cookie, headers: requestHeaders, upgrade: true }), h.env, deps);
+            expect(upgraded.status).toBe(101);
+            const socket = h.lobbyState.getWebSockets().at(-1);
+            await message(socket, { t: 'hello', nick, age13: true });
+            expect(socket.frames.some(frame => frame.t === 'welcome' && frame.nick === nick)).toBe(true);
+            return socket;
+        }
+        async function visitor(nick) {
+            const response = await betaFetch(request('/beta/demo/enter', { body: {} }), h.env, deps);
+            expect(response.status).toBe(200);
+            return connect('/lobby', cookies(response), nick);
+        }
+
+        const author = await visitor('ReportAuthor'), witness = await visitor('ReportWitness');
+        const reportedText = 'Public demo moderation fixture';
+        await message(author, { t: 'say', ch: '#stalemate', text: reportedText });
+        const line = witness.frames.find(frame => frame.t === 'line' && frame.text === reportedText);
+        expect(line).toBeTruthy();
+        await message(witness, { t: 'report', id: line.id, text: line.text });
+        expect(witness.frames).toContainEqual({ t: 'report-status', id: line.id, submitted: true });
+        const room = '#bobross-report-review';
+        for (const guest of [author, witness]) await message(guest, { t: 'cmd', name: 'join', ch: '#stalemate', args: [room] });
+        const roomInstance = witness.frames.find(frame => frame.t === 'join' && frame.ch.name === room)?.ch.keepRef;
+        const peer = author.frames.find(frame => frame.t === 'welcome')?.id;
+        const personReportId = `m0person${'b'.repeat(32)}`;
+        await message(author, { t: 'cam', ch: room, on: true, adult18: true });
+        expect(h.lobby().engine._debug.conns.get(peer).cams.has(room)).toBe(true);
+        await message(witness, { t: 'report', id: personReportId, ch: room, peer, roomInstance, reason: 'media', note: '' });
+        expect(witness.frames).toContainEqual({ t: 'report-status', id: personReportId, submitted: true });
+        await message(witness, { t: 'admin-refresh' });
+        expect(witness.frames.some(frame => frame.t === 'admin')).toBe(false);
+
+        expect(send).not.toHaveBeenCalled();
+        await h.wakeLobby();
+        await h.lobby().alarm();
+        if (alerts) {
+            expect(send.mock.calls.map(([email]) => email.to)).toEqual([ownerEmail, bandEmail, ownerEmail, bandEmail]);
+            for (const [email] of send.mock.calls) {
+                expect(email.text).toContain('/lobby-admin/login');
+                expect(email.text).not.toContain(reportedText);
+                expect(email.text).not.toContain('ReportAuthor');
+            }
+        } else expect(send).not.toHaveBeenCalled();
+        h.env.HANGOUT_OPEN = '0';
+        const login = await betaFetch(request('/lobby-admin/login', { headers }), h.env, deps);
+        expect(login.status).toBe(303);
+        const staff = await connect('/lobby-admin', cookies(login), 'ReportOperator', headers);
+        await settleLobby();
+        const reports = () => staff.frames.filter(frame => frame.t === 'admin').at(-1)?.state.reports;
+        expect(reports()).toEqual([
+            expect.objectContaining({ id: line.id, text: reportedText }),
+            expect.objectContaining({ id: personReportId, personReport: true, text: 'Camera or audio behavior' })
+        ]);
+        if (!alerts) {
+            const secondOwnerEmail = 'second-owner@example.test';
+            h.env.HANGOUT_OWNER_EMAIL = `${ownerEmail}, ${secondOwnerEmail}`;
+            for (const [address, nick] of [[ownerEmail, 'FirstOwner'], [secondOwnerEmail, 'SecondOwner']]) {
+                const ownerHeaders = await accessHeaders(address);
+                const ownerLogin = await betaFetch(request('/lobby-admin/login', { headers: ownerHeaders }), h.env, deps);
+                expect(ownerLogin.status).toBe(303);
+                const owner = await connect('/lobby-admin', cookies(ownerLogin), nick, ownerHeaders);
+                await settleLobby();
+                expect(owner.frames.find(frame => frame.t === 'hello')).toMatchObject({
+                    role: 'owner', capabilities: { moderate: true, configure: true }
+                });
+                expect(owner.frames.filter(frame => frame.t === 'admin').at(-1)?.state.reports).toEqual(reports());
+            }
+            const outsideHeaders = await accessHeaders('unlisted@example.test');
+            const denied = await betaFetch(request('/lobby-admin/login', { headers: outsideHeaders }), h.env, deps);
+            expect(denied.status).toBe(403);
+        }
+        await message(staff, { t: 'cmd', ch: '#stalemate', name: 'dismiss', args: [line.id] });
+        await message(staff, { t: 'cmd', ch: '#stalemate', name: 'dismiss', args: [personReportId] });
+        await settleLobby();
+        expect(reports()).toEqual([]);
+        await h.wakeLobby();
+        expect(h.lobby().engine.adminState().reports).toEqual([]);
+
+        if (alerts) {
+            send.mockClear();
+            const witnessId = witness.frames.find(frame => frame.t === 'welcome')?.id;
+            await message(author, { t: 'cmd', name: 'ban', ch: room, roomInstance,
+                args: ['ReportWitness', 'Synthetic room ban'], personContext: 1, personPeer: witnessId });
+            expect(h.lobby().engine.adminState().rooms.find(entry => entry.name === room)?.banCount).toBe(1);
+            const lobbyInstance = h.lobby().engine.adminState().rooms.find(entry => entry.name === '#stalemate')?.keepRef;
+            await message(staff, { t: 'cmd', name: 'gban', ch: '#stalemate', roomInstance: lobbyInstance,
+                args: ['ReportAuthor', 'Synthetic site ban'], personContext: 1, personPeer: peer });
+            expect(author.closed?.code).toBe(4003);
+            expect(send).not.toHaveBeenCalled();
+
+            await h.wakeLobby();
+            await h.lobby().alarm();
+            expect(send.mock.calls.map(([email]) => [email.to, email.text.split('\n')[0]])).toEqual([
+                [ownerEmail, 'A room ban was applied.'], [bandEmail, 'A room ban was applied.'],
+                [ownerEmail, 'A site ban was applied.'], [bandEmail, 'A site ban was applied.']
+            ]);
+            expect(JSON.stringify(send.mock.calls)).not.toContain('Synthetic site ban');
+            expect(await h.lobbyState.storage.getAlarm()).toBeGreaterThan(Date.now());
+        }
+
+        h.env.HANGOUT_OPEN_DEMO_STAFF = '0';
+        await message(staff, { t: 'admin-refresh' });
+        expect(staff.closed?.code).toBe(4401);
+        expect(witness.frames.some(frame => frame.t === 'admin')).toBe(false);
+    });
+});
+
 describe('beta session revocation across private rooms and lobby', () => {
+    it.each([false, true])('delivers a fresh device token and preserves its identity on reconnect (inline: %s)', async (inline) => {
+        const h = harness(), visitor = await guest(h);
+        const path = `/lobby?preview=${PREVIEW}${inline ? '&device-in-hello=1' : ''}`;
+        const connect = async (url) => {
+            const response = await betaFetch(request(url, { cookie: visitor.cookie, upgrade: true }), h.env);
+            expect(response.status).toBe(101);
+            return h.lobbyState.getWebSockets().at(-1);
+        };
+        const fresh = await connect(path);
+        expect(fresh.frames.map(({ t }) => t)).toEqual(inline ? ['hello'] : ['device', 'hello']);
+        const token = inline ? fresh.frames[0].deviceToken : fresh.frames[0].token;
+        expect(typeof token).toBe('string');
+        const remembered = await connect(`${path}&dev=${encodeURIComponent(token)}`);
+        expect(remembered.frames.map(({ t }) => t)).toEqual(['hello']);
+        expect(remembered.frames[0]).not.toHaveProperty('deviceToken');
+        expect(remembered.deserializeAttachment().dev).toBe(fresh.deserializeAttachment().dev);
+    });
+    it('refuses an invited visitor who omits the private room age confirmation', async () => {
+        const h = harness();
+        const visitor = await guest(h);
+        const response = await betaFetch(request(`/room?room=${ROOM}&preview=${PREVIEW}`, {
+            cookie: visitor.cookie, upgrade: true, confirmAge: false
+        }), h.env);
+        expect(response.status).toBe(403);
+        expect(await response.text()).toBe('age-confirmation');
+        expect(h.roomStates.has(ROOM)).toBe(false);
+        expect(await join(h, visitor)).toBeTruthy();
+    });
+
     it('closes every registered room and lobby socket, preserves another visitor, and rejects copied cookies', async () => {
         const h = harness(), a = await guest(h), b = await guest(h);
         const lobby = await betaFetch(request(`/lobby?preview=${PREVIEW}`, { cookie: a.cookie, upgrade: true }), h.env);
@@ -247,6 +419,61 @@ describe('beta session revocation across private rooms and lobby', () => {
 });
 
 describe('private socket expiry, hibernation and cost caps', () => {
+    it('schedules idle lobby maintenance no later than the existing guest deadline', async () => {
+        const h = harness(), a = await guest(h);
+        expect((await betaFetch(request(`/lobby?preview=${PREVIEW}`, { cookie: a.cookie, upgrade: true }), h.env)).status).toBe(101);
+        vi.setSystemTime(a.access.exp - 10000);
+        await h.lobby().alarm();
+        expect(await h.lobbyState.storage.getAlarm()).toBeLessThanOrEqual(a.access.exp);
+    });
+    it('brings a late lobby alarm forward when the same guest reconnects near expiry', async () => {
+        const h = harness(), a = await guest(h);
+        const connect = () => betaFetch(request(`/lobby?preview=${PREVIEW}`, { cookie: a.cookie, upgrade: true }), h.env);
+        expect((await connect()).status).toBe(101);
+        await h.lobby().webSocketClose(h.lobbyState.getWebSockets()[0], 1000);
+        vi.setSystemTime(a.access.exp - 10000);
+        await h.lobbyState.storage.setAlarm(a.access.exp + 50000);
+        expect((await connect()).status).toBe(101);
+        expect(h.lobbyState.getWebSockets()[0].deserializeAttachment().expiresAt).toBe(a.access.exp);
+        expect(await h.lobbyState.storage.getAlarm()).toBeLessThanOrEqual(a.access.exp);
+    });
+    it('brings a late lobby alarm forward when a live binding is restored near expiry', async () => {
+        const h = harness(), a = await guest(h);
+        expect((await betaFetch(request(`/lobby?preview=${PREVIEW}`, { cookie: a.cookie, upgrade: true }), h.env)).status).toBe(101);
+        await h.lobby().webSocketMessage(h.lobbyState.getWebSockets()[0], JSON.stringify({ t: 'hello', nick: 'AlarmRestore', age13: true, transport: 1 }));
+        expect(h.lobbyState.values.get('sessions').connections).toEqual(expect.arrayContaining([expect.objectContaining({ nick: 'AlarmRestore' })]));
+        vi.setSystemTime(a.access.exp - 10000);
+        await h.lobbyState.storage.setAlarm(a.access.exp + 50000);
+        const reopened = new HangoutLobby(h.lobbyState, h.env);
+        await reopened.ready;
+        expect(h.lobbyState.getWebSockets()[0].readyState).toBe(1);
+        expect(await h.lobbyState.storage.getAlarm()).toBeLessThanOrEqual(a.access.exp);
+    });
+    it('keeps an earlier lobby alarm and schedules future maintenance after expiry', async () => {
+        const h = harness(), a = await guest(h);
+        expect((await betaFetch(request(`/lobby?preview=${PREVIEW}`, { cookie: a.cookie, upgrade: true }), h.env)).status).toBe(101);
+        const first = h.lobbyState.getWebSockets()[0];
+        vi.setSystemTime(a.access.exp - 10000);
+        const earlier = Date.now() + 1000;
+        await h.lobbyState.storage.setAlarm(earlier);
+        expect((await betaFetch(request(`/lobby?preview=${PREVIEW}`, { cookie: a.cookie, upgrade: true }), h.env)).status).toBe(101);
+        expect(await h.lobbyState.storage.getAlarm()).toBe(earlier);
+        vi.setSystemTime(a.access.exp + 1);
+        await h.lobby().alarm();
+        expect(first.closed.code).toBe(4401);
+        expect(h.lobbyState.getWebSockets()).toHaveLength(0);
+        expect(await h.lobbyState.storage.getAlarm()).toBeGreaterThan(Date.now());
+    });
+    it('does not complete lobby admission if recording its earlier expiry alarm fails', async () => {
+        const h = harness(), a = await guest(h);
+        await h.lobby().ready;
+        vi.setSystemTime(a.access.exp - 10000);
+        await h.lobbyState.storage.setAlarm(a.access.exp + 50000);
+        vi.spyOn(h.lobbyState.storage, 'setAlarm').mockRejectedValueOnce(Error('alarm unavailable'));
+        const response = await betaFetch(request(`/lobby?preview=${PREVIEW}`, { cookie: a.cookie, upgrade: true }), h.env);
+        expect(response.status).toBe(503);
+        expect(h.lobbyState.sockets.size).toBe(0);
+    });
     it('expires an idle socket by alarm and refuses old cookie admission', async () => {
         const h = harness(), a = await guest(h), ws = await join(h, a);
         vi.setSystemTime(a.access.exp + 1);

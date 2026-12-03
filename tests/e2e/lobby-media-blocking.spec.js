@@ -216,11 +216,11 @@ for (const width of [375, 390]) test(`pending capture waits for an incoming offe
     const app = await scenario(browser, baseURL, width, { heldCaptureFor: '*' });
     try {
         const alpha = await app.guest('stalemate', 'CaptureAlpha'), bravo = await app.guest('rad-dad', 'CaptureBravo');
-        await alpha.click('nav [data-show="rooms"]'); await alpha.click('[data-start="art"]');
-        await expect(alpha.locator('[data-act-canvas]')).toBeVisible();
+        await alpha.click('nav [data-show="rooms"]'); await alpha.click('[data-start="watch"]');
+        await expect(alpha.locator('[data-act-video]')).toBeVisible();
         const room = await alpha.locator('[data-chat-context]').innerText();
         await command(bravo, `/join ${room}`); await expect(bravo.locator('[data-chat-context]')).toHaveText(room);
-        await expect(bravo.locator('[data-act-canvas]')).toBeVisible();
+        await expect(bravo.locator('[data-act-video]')).toBeVisible();
         const ids = await Promise.all([alpha, bravo].map(page => page.evaluate(() => window.__lobbyRoom.state.myId)));
         for (const id of ids) expect(id).toMatch(/^c[a-f0-9]{32}$/);
         // Exercise the real perfect-negotiation polite/rollback role, without
@@ -269,10 +269,10 @@ for (const width of [375, 390]) test(`pending incoming offer fences native negot
     let receiver;
     try {
         const alpha = await app.guest('stalemate', 'OfferAlpha'), bravo = await app.guest('rad-dad', 'OfferBravo');
-        await alpha.click('nav [data-show="rooms"]'); await alpha.click('[data-start="art"]');
-        await expect(alpha.locator('[data-act-canvas]')).toBeVisible();
+        await alpha.click('nav [data-show="rooms"]'); await alpha.click('[data-start="watch"]');
+        await expect(alpha.locator('[data-act-video]')).toBeVisible();
         const room = await alpha.locator('[data-chat-context]').innerText();
-        await command(bravo, `/join ${room}`); await expect(bravo.locator('[data-act-canvas]')).toBeVisible();
+        await command(bravo, `/join ${room}`); await expect(bravo.locator('[data-act-video]')).toBeVisible();
         const ids = await Promise.all([alpha, bravo].map(page => page.evaluate(() => window.__lobbyRoom.state.myId)));
         for (const id of ids) expect(id).toMatch(/^c[a-f0-9]{32}$/);
         const sender = ids[0] < ids[1] ? alpha : bravo; receiver = sender === alpha ? bravo : alpha;
@@ -335,9 +335,9 @@ for (const width of [375, 390]) test(`an already-invoked native offer survives p
     let receiver, alpha, bravo, decoded = false, later = false, establishedGlare = false, initialProof = null, establishedProof = null;
     try {
         alpha = await app.guest('stalemate', 'GlareAlpha'); bravo = await app.guest('rad-dad', 'GlareBravo');
-        await alpha.click('nav [data-show="rooms"]'); await alpha.click('[data-start="art"]');
-        await expect(alpha.locator('[data-act-canvas]')).toBeVisible(); const room = await alpha.locator('[data-chat-context]').innerText();
-        await command(bravo, `/join ${room}`); await expect(bravo.locator('[data-act-canvas]')).toBeVisible();
+        await alpha.click('nav [data-show="rooms"]'); await alpha.click('[data-start="watch"]');
+        await expect(alpha.locator('[data-act-video]')).toBeVisible(); const room = await alpha.locator('[data-chat-context]').innerText();
+        await command(bravo, `/join ${room}`); await expect(bravo.locator('[data-act-video]')).toBeVisible();
         const ids = await Promise.all([alpha, bravo].map(page => page.evaluate(() => window.__lobbyRoom.state.myId)));
         for (const id of ids) expect(id).toMatch(/^c[a-f0-9]{32}$/);
         const sender = ids[0] < ids[1] ? alpha : bravo; receiver = sender === alpha ? bravo : alpha;
@@ -442,8 +442,8 @@ for (const width of [375, 390]) test(`Block retires live camera pairs across ent
     const app = await scenario(browser, baseURL, width);
     try {
         const alpha = await app.guest('stalemate', 'MediaAlpha'), bravo = await app.guest('rad-dad', 'MediaBravo'), witness = await app.guest('stalemate', 'MediaWitness');
-        await alpha.click('nav [data-show="rooms"]'); await alpha.click('[data-start="art"]');
-        await expect(alpha.locator('[data-act-canvas]')).toBeVisible(); const room = await alpha.locator('[data-chat-context]').innerText();
+        await alpha.click('nav [data-show="rooms"]'); await alpha.click('[data-start="watch"]');
+        await expect(alpha.locator('[data-act-video]')).toBeVisible(); const room = await alpha.locator('[data-chat-context]').innerText();
         for (const page of [bravo, witness]) { await command(page, `/join ${room}`); await expect(page.locator('[data-chat-context]')).toHaveText(room); }
         const connectionIds = await Promise.all([alpha, bravo, witness].map(page => page.evaluate(() => window.__lobbyRoom.state.myId)));
         expect(new Set(connectionIds).size).toBe(3);
@@ -556,10 +556,10 @@ for (const [width, height] of [[375, 667], [390, 667], [375, 812], [390, 812]]) 
                 await page.setViewportSize({ width, height }); pages.push(page);
             }
             const [owner, bravo] = pages;
-            await owner.click('nav [data-show="rooms"]'); await owner.click('[data-start="art"]');
-            await expect(owner.locator('[data-act-canvas]')).toBeVisible();
+            await owner.click('nav [data-show="rooms"]'); await owner.click('[data-start="watch"]');
+            await expect(owner.locator('[data-act-video]')).toBeVisible();
             const room = await owner.locator('[data-chat-context]').innerText();
-            for (const page of pages.slice(1)) { await command(page, `/join ${room}`); await expect(page.locator('[data-act-canvas]')).toBeVisible(); }
+            for (const page of pages.slice(1)) { await command(page, `/join ${room}`); await expect(page.locator('[data-act-video]')).toBeVisible(); }
             await expect(owner.locator('[data-act-camera-strip]')).toBeHidden();
             await expect(owner.locator('[data-act-camera-summary]')).toBeHidden();
             for (const page of pages) await camera(page);
@@ -581,7 +581,7 @@ for (const [width, height] of [[375, 667], [390, 667], [375, 812], [390, 812]]) 
                 const activity = document.querySelector('[data-activity]'), a = box(activity);
                 const videos = [...document.querySelectorAll('[data-act-tiles] video')].map(video => ({ ...box(video), pixels: [video.videoWidth, video.videoHeight], time: video.currentTime }));
                 return { viewport: { width: innerWidth, height: innerHeight }, activity: a, activityScroll: activity.scrollTop,
-                    canvas: box(document.querySelector('[data-act-canvas]')), cameraContainer: box(document.querySelector('[data-act-tiles]')), videos,
+                    activityContent: box(document.querySelector('[data-act-video]')), cameraContainer: box(document.querySelector('[data-act-tiles]')), videos,
                     completeCameras: videos.filter(v => v.height >= 40 && v.left >= a.left - 1 && v.right <= a.right + 1 && v.top >= a.top && v.bottom <= a.bottom + 1 && v.bottom <= innerHeight).length,
                     pageWidth: document.documentElement.scrollWidth, captureCalls: window.__captureCalls };
             });
@@ -608,13 +608,19 @@ for (const [width, height] of [[375, 667], [390, 667], [375, 812], [390, 812]]) 
             const beforeTimes = await region.locator('video').evaluateAll(videos => videos.map(video => video.currentTime));
             await expect.poll(() => region.locator('video').evaluateAll((videos, times) => videos.every((video, index) =>
                 video.videoWidth > 0 && video.videoHeight > 0 && video.currentTime > times[index]), beforeTimes)).toBe(true);
+            const chatButton = owner.getByRole('button', { name: 'Show room chat', exact: true });
+            await expect(chatButton).toHaveAttribute('aria-expanded', 'false');
+            await expect(owner.locator('[data-say]')).toBeHidden();
+            expect(await cameras.nth(1).evaluate(video => video.getBoundingClientRect().height)).toBeGreaterThanOrEqual(122);
+            await chatButton.click();
+            await expect(owner.getByRole('button', { name: 'Hide room chat', exact: true })).toHaveAttribute('aria-expanded', 'true');
             await owner.locator('[data-text]').focus();
             const geometry = await owner.evaluate(() => {
                 const rect = element => { const r = element.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
                 const $ = selector => document.querySelector(selector), activity = $('[data-activity]'), row = $('[data-act-tiles]');
                 return {
                     viewport: { width: innerWidth, height: innerHeight }, pageWidth: document.documentElement.scrollWidth,
-                    activity: rect(activity), strip: rect($('[data-act-camera-strip]')), row: rect(row), canvas: rect($('[data-act-canvas]')),
+                    activity: rect(activity), strip: rect($('[data-act-camera-strip]')), row: rect(row), activityContent: rect($('[data-act-video]')),
                     figures: [...row.querySelectorAll('figure')].map(figure => ({ box: rect(figure), label: figure.querySelector('figcaption').textContent })),
                     input: rect($('[data-text]')), send: rect($('[data-send]')), navigation: rect($('nav.phonetabs')), conversation: rect($('[data-buffer]')),
                     inputFont: parseFloat(getComputedStyle($('[data-text]')).fontSize), horizontal: { client: row.clientWidth, scroll: row.scrollWidth },
@@ -628,7 +634,7 @@ for (const [width, height] of [[375, 667], [390, 667], [375, 812], [390, 812]]) 
             expect(geometry.strip.height).toBeLessThanOrEqual(height === 667 ? 112 : 128);
             expect(geometry.conversation.height).toBeGreaterThanOrEqual(height === 667 ? 96 : 144);
             expect(geometry.strip.left).toBeGreaterThanOrEqual(0); expect(geometry.strip.right).toBeLessThanOrEqual(width + 1);
-            expect(geometry.strip.top).toBeLessThan(geometry.canvas.top);
+            expect(geometry.strip.top).toBeLessThan(geometry.activityContent.top);
             for (const tile of geometry.figures.slice(0, 2)) {
                 expect(tile.box.left).toBeGreaterThanOrEqual(geometry.row.left - 1); expect(tile.box.right).toBeLessThanOrEqual(geometry.row.right + 1);
                 expect(tile.box.top).toBeGreaterThanOrEqual(geometry.activity.top); expect(tile.box.bottom).toBeLessThanOrEqual(geometry.activity.bottom + 1);
@@ -709,8 +715,8 @@ test('camera presentation resets last-tile focus and self-only leave without rec
     const app = await scenario(browser, baseURL, 390);
     try {
         const owner = await app.guest('stalemate', 'SelfCameraReset'); await owner.setViewportSize({ width: 390, height: 667 });
-        await owner.click('nav [data-show="rooms"]'); await owner.click('[data-start="art"]');
-        await expect(owner.locator('[data-act-canvas]')).toBeVisible();
+        await owner.click('nav [data-show="rooms"]'); await owner.click('[data-start="watch"]');
+        await expect(owner.locator('[data-act-video]')).toBeVisible();
         const room = await owner.locator('[data-chat-context]').innerText();
         const strip = owner.locator('[data-act-camera-strip]'), region = owner.getByRole('region', { name: 'Room cameras', exact: true });
         const save = async () => owner.evaluate(() => {
@@ -731,6 +737,21 @@ test('camera presentation resets last-tile focus and self-only leave without rec
             expect(await owner.evaluate(() => window.__captureCalls)).toBe(calls);
         };
         await camera(owner); await expect(region.locator('figure')).toHaveCount(1);
+        await expect(owner.locator('[data-buffer]')).toBeHidden();
+        const preview = region.locator('video');
+        await expect(preview).toBeInViewport({ ratio: 1 });
+        expect(await preview.evaluate(video => video.getBoundingClientRect().height)).toBeGreaterThanOrEqual(200);
+        await owner.getByRole('button', { name: 'Go to shared video' }).click();
+        await expect(owner.locator('[data-act-video]')).toBeInViewport();
+        await expect(owner.locator('[data-act-video]')).toBeFocused();
+        await owner.getByRole('button', { name: 'Show room chat' }).click();
+        const composer = owner.getByRole('textbox', { name: 'Message' });
+        await expect(composer).toBeInViewport();
+        await composer.fill('Keep this room draft');
+        await owner.getByRole('button', { name: 'Hide room chat' }).click();
+        await expect(composer).toBeHidden();
+        await owner.locator('.phonetabs [data-show="chat"]').click();
+        await expect(composer).toHaveValue('Keep this room draft');
         await expect(region).toHaveAttribute('tabindex', '-1'); await expect(region).toHaveAttribute('aria-describedby', 'lobby-camera-count');
         await expect(owner.locator('#lobby-camera-scroll-help')).toBeHidden();
         await expect.poll(() => region.locator('video').evaluate(video => video.videoWidth > 0 && video.currentTime > 0)).toBe(true);
@@ -741,7 +762,7 @@ test('camera presentation resets last-tile focus and self-only leave without rec
         await expect.poll(() => region.locator('video').evaluate(video => video.videoWidth > 0 && video.currentTime > 0)).toBe(true);
         await region.focus(); await save(); await owner.evaluate(() => document.querySelector('[data-leave]').click());
         await expect(owner.locator('[data-chat-context]')).toHaveText('#stalemate'); await reset(2); // Second deliberate enable only.
-        await command(owner, `/join ${room}`); await expect(owner.locator('[data-act-canvas]')).toBeVisible();
+        await command(owner, `/join ${room}`); await expect(owner.locator('[data-act-video]')).toBeVisible();
         await expect(strip).toBeHidden(); await expect(region.locator('figure')).toHaveCount(0);
         await expect(strip.locator('[data-act-camera-count]')).toHaveText('Cameras (0)');
         expect(await owner.evaluate(() => window.__captureCalls)).toBe(2);
@@ -757,11 +778,11 @@ test('camera off removes its tile while the receive-only pair and third camera r
         const third = await app.guest('stalemate', 'CameraOffThird');
         const pages = [observer, retiring, third];
         for (const page of pages) await page.setViewportSize({ width: 390, height: 667 });
-        await observer.click('nav [data-show="rooms"]'); await observer.click('[data-start="art"]');
-        await expect(observer.locator('[data-act-canvas]')).toBeVisible();
+        await observer.click('nav [data-show="rooms"]'); await observer.click('[data-start="watch"]');
+        await expect(observer.locator('[data-act-video]')).toBeVisible();
         const room = await observer.locator('[data-chat-context]').innerText();
         for (const page of pages.slice(1)) {
-            await command(page, `/join ${room}`); await expect(page.locator('[data-act-canvas]')).toBeVisible();
+            await command(page, `/join ${room}`); await expect(page.locator('[data-act-video]')).toBeVisible();
         }
         for (const page of pages) await camera(page);
         for (const page of pages) await expect.poll(async () => {
@@ -782,7 +803,7 @@ test('camera off removes its tile while the receive-only pair and third camera r
             };
         }, { retiringId, thirdId });
         const beforeThird = (await peerState(observer)).find(peer => peer.id === thirdId).decoded;
-        await retiring.getByRole('button', { name: 'Camera on', exact: false }).click();
+        await retiring.getByRole('button', { name: 'Turn off camera', exact: true }).click();
         await expect(retiring.locator('[data-cam]')).toHaveAttribute('aria-pressed', 'false');
         await expect.poll(() => observer.evaluate(id => !window.__lobbyRoom.state.peers.has(id), retiringId)).toBe(true);
         const presentation = await observer.evaluate(() => {
@@ -894,10 +915,13 @@ for (const width of [375, 390]) test(`camera rejection needs explicit retry and 
     const app = await scenario(browser, baseURL, width);
     try {
         const owner = await app.guest('stalemate', 'CameraRecovery'), witness = await app.guest('rad-dad', 'CameraWitness');
-        await owner.click('nav [data-show="rooms"]'); await owner.click('[data-start="art"]');
-        await expect(owner.locator('[data-act-canvas]')).toBeVisible();
+        await owner.click('nav [data-show="rooms"]'); await owner.click('[data-start="watch"]');
+        await expect(owner.locator('[data-act-video]')).toBeVisible();
         const room = await owner.locator('[data-chat-context]').innerText(); await command(witness, `/join ${room}`);
-        await expect(witness.locator('[data-act-canvas]')).toBeVisible();
+        await expect(witness.locator('[data-act-video]')).toBeVisible();
+        await camera(witness);
+        const incomingVideo = owner.getByLabel('Camera from CameraWitness', { exact: true });
+        await expect.poll(() => incomingVideo.evaluate(video => video.videoWidth > 0 && video.currentTime > 0)).toBe(true);
         await owner.evaluate(() => {
             const capture = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
             window.__cameraRecoveryAttempts = 0; window.__cameraOffAttempts = 0; window.__cameraOffSendRejected = 0; window.__throwCameraOff = false;
@@ -922,8 +946,10 @@ for (const width of [375, 390]) test(`camera rejection needs explicit retry and 
         const denied = await owner.evaluate(() => ({ attempts: window.__cameraRecoveryAttempts, nativeCaptures: window.__captureCalls, off: window.__cameraOffAttempts,
             camOn: window.__lobbyRoom.state.camOn, stream: !!window.__lobbyRoom.state.stream, myCam: window.__lobby.chans.get(window.__lobby.active).myCam }));
         expect(denied).toEqual({ attempts: 1, nativeCaptures: 0, off: 1, camOn: false, stream: false, myCam: false });
+        const timeAfterDenial = await incomingVideo.evaluate(video => video.currentTime);
+        await expect.poll(() => incomingVideo.evaluate(video => video.currentTime)).toBeGreaterThan(timeAfterDenial);
         const openStatus = await cameraRecoveryGeometry(owner); completeCameraRecoveryText(openStatus, true);
-        const activity = owner.locator('[data-activity]'), summary = activity.locator('summary');
+        const activity = owner.locator('[data-activity]'), summary = activity.locator(':scope > summary');
         await summary.click(); await expect(activity).toHaveJSProperty('open', false);
         const collapsedStatus = await cameraRecoveryGeometry(owner); completeCameraRecoveryText(collapsedStatus, false);
         await summary.click(); await expect(activity).toHaveJSProperty('open', true);
@@ -959,5 +985,32 @@ for (const width of [375, 390]) test(`camera rejection needs explicit retry and 
         expect(await owner.evaluate(() => window.__cameraRecoveryAttempts)).toBe(2); expect(await owner.evaluate(() => window.__captureCalls)).toBe(1);
         await owner.screenshot({ path: testInfo.outputPath(`camera-local-off-send-rejected-${width}.png`), fullPage: true });
         expect(app.errors).toEqual([]);
+    } finally { await app.close(); }
+});
+
+test('switching between room tabs retires the camera locally and for other guests', async ({ browser, baseURL }) => {
+    const app = await scenario(browser, baseURL, 390);
+    try {
+        const owner = await app.guest('stalemate', 'CameraTabOwner');
+        const guest = await app.guest('rad-dad', 'CameraTabGuest');
+        await owner.click('nav [data-show="rooms"]');
+        await owner.click('[data-start="watch"]');
+        await expect(owner.locator('[data-chat-context]')).toHaveText(/^#watch-/);
+        const ch = await owner.locator('[data-chat-context]').innerText();
+        await command(guest, '/join ' + ch);
+        await expect(guest.locator('[data-chat-context]')).toHaveText(ch);
+        await camera(owner);
+        const remoteVideo = guest.getByLabel('Camera from CameraTabOwner', { exact: true });
+        await expect.poll(() => remoteVideo.evaluate(video => video.videoWidth > 0 && video.currentTime > 0)).toBe(true);
+        await owner.locator('[data-channel-key="#stalemate"]').click();
+        await expect(owner.locator('[data-chat-context]')).toHaveText('#stalemate');
+        expect(await owner.evaluate(() => __lobbyRoom.state.stream)).toBeNull();
+        await owner.locator('[data-channel-key="' + ch + '"]').click();
+        await expect(owner.locator('[data-cam]')).toHaveText('Turn on camera');
+        await expect(remoteVideo).toHaveCount(0);
+        expect(await owner.evaluate(() => __captureCalls)).toBe(1);
+        await camera(owner);
+        await expect.poll(() => remoteVideo.evaluate(video => video.videoWidth > 0 && video.currentTime > 0)).toBe(true);
+        expect(await owner.evaluate(() => __captureCalls)).toBe(2);
     } finally { await app.close(); }
 });

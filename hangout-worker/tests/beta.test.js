@@ -3,9 +3,10 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { betaFetch, betaAccessConfigured } from '../src/beta-entry.mjs';
-import { BETA_COOKIE, BETA_IDENTITY_COOKIE, BETA_TTL, betaSession, readBeta, signBeta } from '../src/beta-auth.mjs';
+import { BETA_COOKIE, BETA_IDENTITY_COOKIE, BETA_TTL, betaSession, makeDemoInvite, readBeta, signBeta } from '../src/beta-auth.mjs';
 import { accountId } from '../src/auth.mjs';
 import { BetaSessions } from '../src/beta-sessions.mjs';
+import { createEntrySiteRegistry, entrySourceFromParams, openRoomFragment, openRoomTarget, requestsGameNight } from '../../r/45662413410ed051/entry-sites.mjs';
 
 const origin = 'https://beta.example';
 const invite = 'private-beta-test-invitation-'.repeat(2);
@@ -58,7 +59,346 @@ async function unlock(config = env()) {
     return cookieOf(response);
 }
 
+describe('isolated open guest demo', () => {
+    it('enters the branded solo preview only for an explicit supported demo link', async () => {
+        const config = { ...env(), HANGOUT_OPEN_GUEST_DEMO: '1', HANGOUT_OPEN_DEMO_SOLO_PREVIEW: '1' };
+        const lobby = origin + '/r/45662413410ed051/lobby/';
+        for (const [search, target, enabled = '1'] of [
+            ['?via=stalemate&solo-preview=1', '/StalemateSite/play/'],
+            ['?via=rad-dad&solo-preview=1', '/RadDadSite/play/'],
+            ['?via=unknown&solo-preview=1', lobby],
+            ['?via=rad-dad', lobby + '?via=rad-dad'],
+            ['?via=rad-dad&game-night=1', lobby + '?via=rad-dad&game-night=1'],
+            ['?via=rad-dad&solo-preview=1&game-night=1', '/RadDadSite/play/'],
+            ['?via=rad-dad&solo-preview=1&solo-preview=1', lobby + '?via=rad-dad'],
+            ['?via=rad-dad&solo-preview=1', lobby + '?via=rad-dad', '0']
+        ]) {
+            const response = await betaFetch(request('/beta/demo.js'), { ...config, HANGOUT_OPEN_DEMO_SOLO_PREVIEW: enabled }, deps);
+            const client = (await response.text()).replace(/^import .*\n/, '');
+            const replace = vi.fn(target => String(target));
+            const fetch = vi.fn(async () => ({ ok: true }));
+            await runInNewContext(client, {
+                URL, URLSearchParams, createEntrySiteRegistry, entrySourceFromParams, openRoomFragment, openRoomTarget, requestsGameNight,
+                location: { origin, search, hash: '', replace }, fetch,
+                document: { querySelector: (selector) => selector === '[data-solo-preview-entry]' ? null : { addEventListener() {} } }
+            });
+            expect(fetch.mock.calls).toEqual([
+                ['/beta/demo/enter', expect.objectContaining({ method: 'POST' })],
+                ['/beta/state']
+            ]);
+            expect(replace.mock.results.map(result => result.value)).toEqual([target]);
+        }
+    });
+
+    it('admits a fresh recipient of a branded solo result link, preserving the selected game and mode', async () => {
+        const routes = [
+            '/StalemateSite/play/chess?mode=computer&level=club',
+            '/RadDadSite/play/turdtris.html?mode=ultra'
+        ];
+        for (const path of routes) {
+            const config = { ...env(), HANGOUT_OPEN_GUEST_DEMO: '1', HANGOUT_OPEN_DEMO_SOLO_PREVIEW: '1' };
+            const destination = new URL(path, origin);
+            const navigation = (cookie) => new Request(destination, {
+                headers: { 'Sec-Fetch-Dest': 'document', ...(cookie ? { Cookie: cookie } : {}) }
+            });
+            const entry = await betaFetch(navigation(), config, deps);
+            expect(entry.status).toBe(200);
+            expect(entry.headers.get('Set-Cookie')).toBeNull();
+            const markup = await entry.text();
+            expect(markup).toContain('<main data-solo-preview-entry>');
+            expect(markup).toContain('src="/beta/demo.js"');
+            expect(config.ASSETS.fetch).not.toHaveBeenCalled();
+
+            const response = await betaFetch(request('/beta/demo.js'), config, deps);
+            const client = (await response.text()).replace(/^import .*\n/, '');
+            const reload = vi.fn();
+            const replace = vi.fn();
+            const status = { textContent: '' };
+            const retry = { hidden: true, addEventListener: vi.fn() };
+            const elements = { '[data-solo-preview-entry]': {}, '#status': status, '#retry': retry };
+            let cookie;
+            let keepCookies = !path.includes('/RadDadSite/');
+            const fetch = async (endpoint, options = {}) => {
+                const response = await betaFetch(request(endpoint, {
+                    method: options.method, body: options.body && JSON.parse(options.body), cookie
+                }), config, deps);
+                if (keepCookies) cookie = cookieOf(response) || cookie;
+                return response;
+            };
+            await runInNewContext(client, {
+                URL, URLSearchParams, createEntrySiteRegistry, entrySourceFromParams, openRoomFragment, openRoomTarget,
+                location: { origin, search: destination.search, hash: '', reload, replace }, fetch,
+                document: { querySelector: (selector) => elements[selector] }
+            });
+            if (!keepCookies) {
+                expect(reload).not.toHaveBeenCalled();
+                expect(status.textContent).toContain('Allow cookies');
+                expect(retry.hidden).toBe(false);
+                keepCookies = true;
+                await retry.addEventListener.mock.calls[0][1]();
+            }
+            expect(reload).toHaveBeenCalledOnce();
+            expect(replace).not.toHaveBeenCalled();
+            expect((await betaFetch(navigation(cookie), config, deps)).status).toBe(200);
+            expect(config.ASSETS.fetch.mock.calls[0][0].url).toBe(destination.href);
+        }
+    });
+
+    it('offers solo admission only to known open demo document routes', async () => {
+        const config = { ...env(), HANGOUT_OPEN_GUEST_DEMO: '1', HANGOUT_OPEN_DEMO_SOLO_PREVIEW: '1' };
+        const path = '/StalemateSite/play/chess.html';
+        expect((await betaFetch(request(path), { ...config, HANGOUT_OPEN: '0' }, deps)).status).toBe(503);
+        expect((await betaFetch(request(path), { ...config, HANGOUT_OPEN_GUEST_DEMO: '0' }, deps)).status).toBe(404);
+        expect((await betaFetch(request(path), { ...config, HANGOUT_OPEN_DEMO_SOLO_PREVIEW: '0' }, deps)).status).toBe(404);
+        expect((await betaFetch(request(path + '?game-guest=1'), config, deps)).status).toBe(404);
+        for (const target of [
+            '/StalemateSite/play/unknown.html', '/StalemateSite/play/chess.html/',
+            '/RadDadSite/play/index.html', '/RadDadSite/play/assets/chess.html',
+            '/StalemateSite/play/assets/chess/stockfish-loader.js', '/RadDadSite/RadDad_Logo.jpg'
+        ]) {
+            const navigation = new Request(origin + target, { headers: { 'Sec-Fetch-Dest': 'document' } });
+            expect((await betaFetch(navigation, config, deps)).status).toBe(401);
+        }
+        for (const destination of ['iframe', 'empty']) {
+            const subresource = new Request(origin + path, { headers: { 'Sec-Fetch-Dest': destination } });
+            expect((await betaFetch(subresource, config, deps)).status).toBe(401);
+        }
+        expect(config.ASSETS.fetch).not.toHaveBeenCalled();
+    });
+
+    it('admits only an ordinary demo session for solo HTML and supports ranged audio', async () => {
+        const config = { ...env(), HANGOUT_OPEN_GUEST_DEMO: '1', HANGOUT_OPEN_DEMO_SOLO_PREVIEW: '1' };
+        const active = await betaFetch(request('/beta/demo/enter', { method: 'POST', body: {} }), config, deps);
+        expect(active.status).toBe(200);
+        const cookie = cookieOf(active);
+        const solo = '/StalemateSite/play/';
+        config.ASSETS.fetch.mockImplementation(async assetRequest => new URL(assetRequest.url).pathname.endsWith('.m4a')
+            ? new Response(Uint8Array.from([1, 2, 3, 4]), { headers: { 'Content-Type': 'audio/mp4' } })
+            : new Response('<meta http-equiv="Content-Security-Policy" content="default-src \'self\'"><script data-goatcounter="counter"></script><script src="../js/track.js"></script><script src="stalemate/play-track.js"></script><script src="assets/game.js"></script>', { headers: { 'Content-Type': 'text/html' } }));
+        expect((await betaFetch(request(solo), config, deps)).status).toBe(401);
+        expect((await betaFetch(request(solo, { cookie }), { ...config, HANGOUT_OPEN_GUEST_DEMO: '0' }, deps)).status).toBe(404);
+        expect((await betaFetch(request(solo, { cookie }), { ...config, HANGOUT_OPEN_DEMO_SOLO_PREVIEW: '0' }, deps)).status).toBe(404);
+        expect((await betaFetch(request(solo, { cookie, method: 'POST' }), config, deps)).status).toBe(405);
+        expect(config.ASSETS.fetch).not.toHaveBeenCalled();
+        for (const mount of [solo, '/RadDadSite/play/']) {
+            const page = await betaFetch(request(mount, { cookie }), config, deps);
+            expect(page.status).toBe(200);
+            expect(page.headers.get('Cache-Control')).toBe('no-store');
+            expect(page.headers.get('Permissions-Policy')).toContain('camera=()');
+            const html = await page.text();
+            expect(html).toContain('Content-Security-Policy');
+            expect(html).toContain('assets/game.js');
+            expect(html).not.toMatch(/goatcounter|track\.js|bootstrap\.js/);
+            const head = await betaFetch(request(mount, { cookie, method: 'HEAD' }), config, deps);
+            expect(head.status).toBe(200);
+            expect(await head.text()).toBe('');
+        }
+        for (const [range, status, contentRange, bytes] of [
+            ['bytes=0-1', 206, 'bytes 0-1/4', [1, 2]], ['bytes=-2', 206, 'bytes 2-3/4', [3, 4]],
+            ['bytes=99-', 416, 'bytes */4', []]
+        ]) {
+            const audioRequest = new Request(origin + solo + 'manic.m4a', { headers: { Cookie: cookie, Range: range } });
+            const audio = await betaFetch(audioRequest, config, deps);
+            expect(audio.status).toBe(status);
+            expect(audio.headers.get('Content-Range')).toBe(contentRange);
+            expect([...new Uint8Array(await audio.arrayBuffer())]).toEqual(bytes);
+        }
+    });
+
+    it('shows the configured public contact to guests before admission and keeps staff addresses private', async () => {
+        const configText = readFileSync(new URL('../wrangler.demo.toml', import.meta.url), 'utf8');
+        const contact = /^HANGOUT_MODERATION_CONTACT = "([^"]+)"$/m.exec(configText)?.[1];
+        expect(contact).toBe('rad.dad.band@gmail.com');
+        const terms = readFileSync(new URL('../../r/45662413410ed051/terms/index.html', import.meta.url), 'utf8');
+        const config = { ...env(), HANGOUT_OPEN_GUEST_DEMO: '1', HANGOUT_BETA_INVITE_KEY: undefined,
+            HANGOUT_MODERATION_CONTACT: contact, HANGOUT_OWNER_EMAIL: 'staff-owner@example.test',
+            HANGOUT_MODERATOR_EMAILS: 'staff-reviewer@example.test',
+            ASSETS: { fetch: async () => new Response(terms, { headers: { 'Content-Type': 'text/html' } }) } };
+        const response = await betaFetch(request('/r/45662413410ed051/terms/'), config, deps);
+        expect(response.status).toBe(200);
+        expect(response.headers.get('Set-Cookie')).toBeNull();
+        const html = await response.text();
+        expect(html).toContain('href="mailto:rad.dad.band@gmail.com"');
+        expect(html).not.toContain('staff-owner@example.test');
+        expect(html).not.toContain('staff-reviewer@example.test');
+    });
+
+    it('admits an ordinary guest without a code, and leaves the private beta contract intact', async () => {
+        const config = { ...env(), HANGOUT_OPEN_GUEST_DEMO: '1', HANGOUT_BETA_INVITE_KEY: undefined };
+        const shell = await betaFetch(request('/'), config, deps);
+        expect(shell.status).toBe(200);
+        expect(await shell.text()).toContain('/beta/demo.js');
+        expect((await betaFetch(request('/beta/unlock', { method: 'POST', body: { key: invite } }), config, deps)).status).toBe(404);
+        const enter = options => request('/beta/demo/enter', { method: 'POST', body: {}, ...options });
+        expect((await betaFetch(enter({ from: 'https://cross-origin.test' }), config, deps)).status).toBe(403);
+        expect((await betaFetch(enter({}), { ...config, HANGOUT_OPEN: '0' }, deps)).status).toBe(503);
+        expect((await betaFetch(enter({}), env(), deps)).status).toBe(401);
+        const active = await betaFetch(enter({}), config, deps);
+        expect(active.status).toBe(200);
+        const cookie = cookieOf(active);
+        expect(await betaSession(request('/', { cookie }), config)).toMatchObject({ access: { scope: 'guest' } });
+        const lobbyPath = '/r/45662413410ed051/lobby/';
+        const direct = await betaFetch(request(lobbyPath), config, deps);
+        expect(direct.status).toBe(303);
+        expect(direct.headers.get('Location')).toBe('/');
+        expect((await betaFetch(request(lobbyPath, { cookie }), config, deps)).status).toBe(200);
+        expect((await betaFetch(request('/r/45662413410ed051/', { cookie }), config, deps)).status).toBe(404);
+        expect((await betaFetch(request('/lobby-admin/login', { cookie }), config, deps)).status).toBe(404);
+        expect((await betaFetch(request('/turn', { cookie }), config, deps)).status).toBe(404);
+    });
+
+    it('admits a fresh demo guest when the session registry clock is behind', async () => {
+        const config = { ...env(), HANGOUT_OPEN_GUEST_DEMO: '1', HANGOUT_BETA_INVITE_KEY: undefined };
+        const registry = config.BETA_SESSIONS.get();
+        const ingressTime = Date.now();
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(ingressTime);
+        config.BETA_SESSIONS.get = () => ({
+            async fetch(registryRequest) {
+                clock.mockReturnValue(ingressTime - 500);
+                try { return await registry.fetch(registryRequest); }
+                finally { clock.mockReturnValue(ingressTime); }
+            }
+        });
+        try {
+            const response = await betaFetch(request('/beta/demo/enter', { method: 'POST', body: {} }), config, deps);
+            expect(response.status).toBe(200);
+            const cookie = cookieOf(response);
+            const session = await betaSession(request('/', { cookie }), config);
+            expect(session).toMatchObject({ access: { scope: 'guest', exp: ingressTime + BETA_TTL - 5000 } });
+        } finally { clock.mockRestore(); }
+    });
+
+    it('preserves the recognized band on a fresh direct lobby link', async () => {
+        const config = { ...env(), HANGOUT_OPEN_GUEST_DEMO: '1', HANGOUT_BETA_INVITE_KEY: undefined };
+        const lobby = '/r/45662413410ed051/lobby/';
+        for (const [query, location] of [
+            ['via=rad-dad', '/?via=rad-dad'],
+            ['via=stalemate', '/?via=stalemate'],
+            ['via=rad-dad&unrelated=1', '/?via=rad-dad'],
+            ['via=stalemate&game-night=1', '/?via=stalemate&game-night=1'],
+            ['via=stalemate&game-night=1&game-night=1', '/?via=stalemate'],
+        ]) {
+            const response = await betaFetch(request(lobby + '?' + query), config, deps);
+            expect(response.status).toBe(303);
+            expect(response.headers.get('Location')).toBe(location);
+        }
+        for (const query of ['via=unknown', 'via=rad-dad&via=stalemate']) {
+            const response = await betaFetch(request(lobby + '?' + query, { method: 'HEAD' }), config, deps);
+            expect(response.status).toBe(303);
+            expect(response.headers.get('Location')).toBe('/');
+        }
+    });
+});
+
+describe('open demo staff-only moderation access', () => {
+    const adminPath = '/r/45662413410ed051/admin';
+    const loginPath = '/lobby-admin/login';
+    const socketPath = `/lobby-admin?preview=${preview}`;
+    const openConfig = (changes = {}) => ({
+        ...env(), HANGOUT_OPEN_GUEST_DEMO: '1', HANGOUT_OPEN_DEMO_STAFF: '1',
+        HANGOUT_BETA_INVITE_KEY: undefined, HANGOUT_OWNER_ACCESS_AUD: undefined, ...changes
+    });
+    async function enterOpenDemo(config, options = {}) {
+        const result = await betaFetch(request('/beta/demo/enter', { method: 'POST', body: {}, ...options }), config, deps);
+        expect(result.status).toBe(200);
+        return cookieOf(result);
+    }
+
+    it.each([
+        { HANGOUT_OPEN_DEMO_STAFF: '0' }, { HANGOUT_OPEN_DEMO_STAFF: 'true' },
+        { HANGOUT_ACCESS_TEAM: '' }, { HANGOUT_ACCESS_AUD: '' },
+        { HANGOUT_OWNER_ACCESS_AUD: staffAudience },
+        { HANGOUT_OWNER_EMAIL: '', HANGOUT_MODERATOR_EMAILS: 'invalid' }
+    ])('keeps the staff routes unavailable with an inactive or incomplete configuration %j', async changes => {
+        const config = openConfig(changes), token = await jwt('mod@example.test', staffAudience);
+        const cookie = await enterOpenDemo(config, { token });
+        expect(await (await betaFetch(request('/beta/state', { cookie }), config, deps)).json()).toMatchObject({
+            kind: 'guest', role: 'fan', emailConfigured: false, staffConfigured: false
+        });
+        for (const path of [loginPath, socketPath, adminPath, `${adminPath}/admin.js`]) {
+            const response = await betaFetch(request(path, { token, cookie, upgrade: path === socketPath }), config, deps);
+            expect(response.status).toBe(404);
+            expect(response.headers.has('Set-Cookie')).toBe(false);
+        }
+        expect(config.ASSETS.fetch).not.toHaveBeenCalled();
+    });
+
+    it('starts a direct short-lived staff session during a guest pause with a verified dedicated staff assertion', async () => {
+        const config = openConfig({ HANGOUT_OPEN: '0' });
+        const exp = Math.floor(Date.now() / 1000) + 600;
+        const token = await jwt('mod@example.test', staffAudience, { exp });
+        const login = await betaFetch(request(loginPath, { token }), config, deps);
+        expect(login.status).toBe(303);
+        expect(login.headers.get('Location')).toBe(`${adminPath}/?signed-in=1`);
+        expect(login.headers.get('Cache-Control')).toBe('no-store');
+        expect(login.headers.getSetCookie()).toHaveLength(2);
+        login.headers.getSetCookie().forEach(header => expect(header).toContain('Path=/; HttpOnly; Secure; SameSite=Lax'));
+        const cookie = cookieOf(login);
+        expect(await betaSession(request('/beta/state', { cookie }), config)).toMatchObject({
+            access: { exp: exp * 1000 }, identity: { kind: 'staff', role: 'moderator', exp: exp * 1000 }
+        });
+        expect(await (await betaFetch(request('/beta/state', { cookie }), config, deps)).json()).toMatchObject({
+            kind: 'staff', role: 'moderator', emailConfigured: false, staffConfigured: true
+        });
+        expect((await betaFetch(request('/beta/demo/enter', { method: 'POST', body: {} }), config, deps)).status).toBe(503);
+        for (const path of [adminPath, `${adminPath}/?signed-in=1`, `${adminPath}/index.html`, `${adminPath}/admin.js`, `${adminPath}/admin.css`]) {
+            expect((await betaFetch(request(path, { cookie, token }), config, deps)).status).toBe(200);
+        }
+        const socket = await betaFetch(request(socketPath, { cookie, token, upgrade: true }), config, deps);
+        expect(socket.status).toBe(200);
+        expect(await socket.json()).toMatchObject({ role: 'moderator', admin: true, expiresAt: exp * 1000 });
+    });
+
+    it('never promotes a guest or serves admin data without a matching unexpired staff session and assertion', async () => {
+        const config = openConfig();
+        const valid = await jwt('mod@example.test', staffAudience);
+        const wrongAccount = await jwt('admin@example.test', staffAudience);
+        const invalid = ['', 'forged.payload.signature', await jwt('mod@example.test'),
+            await jwt('mod@example.test', staffAudience, { exp: Date.now() / 1000 - 1 }), await jwt('guest@example.test', staffAudience)];
+        for (const token of invalid) {
+            const response = await betaFetch(request(loginPath, { token }), config, deps);
+            expect(response.status).toBe(403);
+            expect(response.headers.has('Set-Cookie')).toBe(false);
+        }
+        const guestCookie = await enterOpenDemo(config, { token: valid });
+        expect(await (await betaFetch(request(`/lobby?preview=${preview}`, { cookie: guestCookie, token: valid, upgrade: true }), config, deps)).json()).toMatchObject({
+            role: 'fan', admin: false
+        });
+        const signedIn = cookieOf(await betaFetch(request(loginPath, { cookie: guestCookie, token: valid }), config, deps));
+        expect(await betaSession(request('/beta/state', { cookie: guestCookie }), config)).toBeNull();
+        const visitor = await enterOpenDemo(config);
+        const revoked = { ...config, HANGOUT_MODERATOR_EMAILS: '' };
+        for (const [cookie, token, currentEnv] of [[visitor, valid, config], [signedIn, '', config], [signedIn, wrongAccount, config], [signedIn, valid, revoked]]) {
+            expect((await betaFetch(request(socketPath, { cookie, token, upgrade: true }), currentEnv, deps)).status).toBe(403);
+            expect((await betaFetch(request(`${adminPath}/admin.js`, { cookie, token, method: 'HEAD' }), currentEnv, deps)).status).toBe(403);
+        }
+        for (const path of [`${adminPath}/unknown.js`, adminPath.replace('/admin', '/%61dmin') + '/admin.js', '/lobby-admin/extra', '/lobby-owner/login']) {
+            expect((await betaFetch(request(path, { cookie: signedIn, token: valid }), config, deps)).status).toBe(404);
+        }
+        expect(config.ASSETS.fetch).not.toHaveBeenCalled();
+    });
+});
+
 describe('real invitation-only beta boundary', () => {
+
+    it('automatically expires signed demo admission at 72 hours and caps a late session', async () => {
+        const config = env();
+        const now = Date.now();
+        const send = key => betaFetch(request('/beta/unlock', { method: 'POST', body: { key } }), config, deps);
+        const ttl = 72 * 60 * 60_000;
+        const active = await send(await makeDemoInvite(secret, '1', now - ttl + 60_000));
+        expect(active.status).toBe(200);
+        const access = await readBeta('access', cookieOf(active).split('=')[1], secret);
+        expect(access.exp).toBe(now + 60_000);
+        const expired = await send(await makeDemoInvite(secret, '1', now - ttl));
+        expect(expired.status).toBe(410);
+        expect(expired.headers.has('Set-Cookie')).toBe(false);
+        expect((await send(await makeDemoInvite(secret, '2', now))).status).toBe(410);
+        expect((await send(await makeDemoInvite(invite, '1', now))).status).toBe(410);
+        expect((await send(await makeDemoInvite(secret, '1', now + 60_000))).status).toBe(410);
+        await unlock(config);
+    });
+
     it('protects every product page, static asset, room, TURN and socket before lookup, including HEAD', async () => {
         const config = env();
         for (const path of ['/r/45662413410ed051/lobby/', '/r/45662413410ed051/lobby/lobby.js', '/assets/favicon.svg', '/lobby', '/lobby-owner', '/lobby-admin', '/room', '/turn', '/beta/state', '/beta/bootstrap.js']) {
@@ -66,6 +406,57 @@ describe('real invitation-only beta boundary', () => {
         }
         expect((await betaFetch(request('/assets/favicon.svg', { method: 'HEAD' }), config, deps)).status).toBe(401);
         expect(config.ASSETS.fetch).not.toHaveBeenCalled();
+    });
+    it.each(['/r/45662413410ed051/lobby', '/r/45662413410ed051/lobby/', '/r/45662413410ed051/lobby/index.html', '/r/45662413410ed051/%6cobby/%69ndex.html'])(
+        'offers a same-origin invitation path for a logged-out lobby bookmark: %s', async (path) => {
+            const config = env();
+            const response = await betaFetch(request(path + '?next=https://attacker.example/&via=untrusted'), config, deps);
+            expect(response.status).toBe(401);
+            expect(response.headers.get('Content-Type')).toContain('text/html');
+            expect(response.headers.get('Cache-Control')).toBe('no-store');
+            expect(response.headers.get('X-Robots-Tag')).toContain('noindex');
+            expect(response.headers.get('Referrer-Policy')).toBe('no-referrer');
+            expect(response.headers.get('Content-Security-Policy')).toBe("default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+            expect(response.headers.get('Permissions-Policy')).toBe('camera=(), geolocation=(), microphone=()');
+            expect(response.headers.has('Set-Cookie')).toBe(false);
+            expect(response.headers.has('Location')).toBe(false);
+            const body = await response.text();
+            expect(body).toContain('<h1>Enter Hang Out</h1>');
+            expect(body).toContain('<a class="button" href="/beta/">Enter invitation</a>');
+            expect(body).not.toMatch(/<script|attacker\.example|via=untrusted/);
+            for (const value of [invite, secret, preview]) expect(body).not.toContain(value);
+            expect(config.ASSETS.fetch).not.toHaveBeenCalled();
+            const head = await betaFetch(request(path, { method: 'HEAD' }), config, deps);
+            expect(head.status).toBe(401);
+            expect(head.headers.get('Content-Type')).toContain('text/html');
+            expect(await head.text()).toBe('');
+        });
+    it('does not replace protected code, API, websocket or write denials with a lobby page', async () => {
+        const config = env();
+        for (const path of ['/r/45662413410ed051/lobby/lobby.js', '/r/45662413410ed051/lobby/lobby.css', '/beta/state', '/beta/bootstrap.js', '/lobby', '/room', '/turn', '/join/app.js']) {
+            const response = await betaFetch(request(path), config, deps);
+            expect(response.status).toBe(401);
+            expect(response.headers.get('Content-Type')).toContain('text/plain');
+            expect(await response.text()).not.toContain('Enter invitation');
+        }
+        for (const options of [{ upgrade: 'websocket' }, { method: 'POST' }]) {
+            const response = await betaFetch(request('/r/45662413410ed051/lobby/', options), config, deps);
+            expect(response.status).toBe(401);
+            expect(response.headers.get('Content-Type')).toContain('text/plain');
+        }
+        expect(config.ASSETS.fetch).not.toHaveBeenCalled();
+    });
+    it('serves the actual lobby after invitation admission and keeps registry outages as failures', async () => {
+        const config = env(), cookie = await unlock(config);
+        const response = await betaFetch(request('/r/45662413410ed051/lobby/', { cookie }), config, deps);
+        expect(response.status).toBe(200);
+        expect(await response.text()).toContain('Product');
+        expect(config.ASSETS.fetch).toHaveBeenCalledTimes(1);
+        config.BETA_SESSIONS.get = () => ({ fetch: async () => new Response('unavailable', { status: 503 }) });
+        const outage = await betaFetch(request('/r/45662413410ed051/lobby/', { cookie }), config, deps);
+        expect(outage.status).toBe(503);
+        expect(await outage.text()).not.toContain('Enter invitation');
+        expect(config.ASSETS.fetch).toHaveBeenCalledTimes(1);
     });
     it('fails closed for missing mode, secrets and bindings', async () => {
         for (const name of ['HANGOUT_BETA_MODE', 'HANGOUT_BETA_INVITE_KEY', 'HANGOUT_HMAC_KEY', 'HANGOUT_PREVIEW_KEY', 'ASSETS', 'LOBBY', 'QUOTA', 'ROOMS', 'BETA_SESSIONS']) {
@@ -78,6 +469,13 @@ describe('real invitation-only beta boundary', () => {
         for (const path of ['/join/', '/join/app.js', '/%6aoin/index.html']) {
             for (const method of ['GET', 'HEAD']) expect((await betaFetch(request(path, { method }), config, deps)).status).toBe(401);
         }
+        expect(config.ASSETS.fetch).not.toHaveBeenCalled();
+        const entrance = await betaFetch(request('/join/'), config, deps);
+        expect(entrance.headers.get('Content-Type')).toContain('text/html');
+        expect(entrance.headers.get('Permissions-Policy')).toContain('microphone=()');
+        expect(await entrance.text()).toContain('href="/beta/" target="_blank" rel="noopener noreferrer"');
+        expect(await (await betaFetch(request('/join/', { method: 'HEAD' }), config, deps)).text()).toBe('');
+        expect((await betaFetch(request('/join/app.js'), config, deps)).headers.get('Content-Type')).toContain('text/plain');
         expect(config.ASSETS.fetch).not.toHaveBeenCalled();
         const cookie = await unlock(config);
         for (const path of ['/join/', '/join/app.js', '/%6aoin/index.html']) {
@@ -279,10 +677,11 @@ describe('beta product bootstrapping', () => {
         expect((await betaFetch(request('/beta/privacy'), config, deps)).status).toBe(303);
         const redirect = await betaFetch(request('/beta/privacy', { cookie }), config, deps);
         expect(redirect.status).toBe(303); expect(redirect.headers.get('Location')).toContain('/terms/');
-        const page = await betaFetch(request('/r/45662413410ed051/terms/', { cookie }), { ...config, HANGOUT_MODERATION_CONTACT: 'moderation@example.test' }, deps);
+        const page = await betaFetch(request('/r/45662413410ed051/terms/', { cookie }), { ...config, HANGOUT_MODERATION_CONTACT: 'moderation@example.test', HANGOUT_OWNER_EMAIL: 'staff-only@example.test' }, deps);
         const publicHtml = await page.text();
         expect(publicHtml).toContain('href="mailto:moderation@example.test"');
         expect(publicHtml).not.toContain('/beta/bootstrap.js');
+        expect(publicHtml).not.toContain('staff-only@example.test');
         expect(page.headers.get('Set-Cookie')).toBeNull();
         const invalid = await betaFetch(request('/r/45662413410ed051/terms/', { cookie }), { ...config, HANGOUT_MODERATION_CONTACT: 'bad" onclick="alert(1)' }, deps);
         const html = await invalid.text(); expect(html).toContain('Moderation contact is not configured.'); expect(html).not.toContain('onclick=');
@@ -292,6 +691,8 @@ describe('beta product bootstrapping', () => {
         expect(config).toContain('name = "stalemate-hangout-beta"'); expect(config).toContain('main = "src/beta-entry.mjs"');
         expect(config).toContain('run_worker_first = true'); expect(config).toContain('HANGOUT_BETA_MODE = "protected"');
         expect(config).toContain('HANGOUT_TURN_ENABLED = "0"'); expect(config).toContain('HANGOUT_AI_MODERATION = "off"');
+        expect(config).toMatch(/^HANGOUT_MODERATION_CONTACT = "rad[.]dad[.]band@gmail[.]com"$/m);
+        expect(config).toMatch(/^HANGOUT_MODERATOR_EMAILS = "rad[.]dad[.]band@gmail[.]com"$/m);
         expect(config).not.toMatch(/^PILOT_MODE\s*=/m);
         expect(config).not.toMatch(/^\s*(PILOT_OPERATOR_KEY|HANGOUT_BETA_INVITE_KEY|HANGOUT_HMAC_KEY|HANGOUT_PREVIEW_KEY|OPENAI_API_KEY)\s*=/m);
     });

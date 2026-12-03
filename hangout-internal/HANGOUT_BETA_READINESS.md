@@ -8,7 +8,7 @@ pending/running and StoryPool/Karen statements below retain their dated scope.
 Updated October 19, 2026 UTC. **The guest technical beta works; it is not yet
 ready for general visitor invitations.** Real email owner login and separate
 staff access now work; Jeff confirmed the test-report dismissal. Second-device ownership recovery
-and live TURN acceptance remain outstanding. Jeff confirmed `jeffstory007@gmail.com` as the
+and live TURN acceptance remain outstanding. Jeff confirmed `the configured owner mailbox` as the
 moderation contact and sole initial owner/reviewer; the contact is now visible
 inside the hosted beta.
 
@@ -523,7 +523,7 @@ changing source while a provider is loading cannot start an obsolete player.
    Access Free has a shared 50-user limit; guest nickname chat/temporary
    hosting does not require Access. Do not enable Worker-level Access:
    Cloudflare documents that its WebSocket upgrades fail.
-2. **Staffing:** Jeff confirmed `jeffstory007@gmail.com` for contact and as the
+2. **Staffing:** Jeff confirmed `the configured owner mailbox` for contact and as the
    sole initial owner/reviewer. Its hosted display and real staff sign-in are
    verified. Jeff confirmed dismissing the exact synthetic report and observing
    removal. Review coverage/handoff and independent reload persistence remain.

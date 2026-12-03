@@ -23,7 +23,7 @@ not promises that coverage already exists.
 | Session host and release decision | Jeff | Sole initial owner confirmed; actual OTP owner callback verified |
 | Report reviewer during the session | Jeff | Confirmed; separate actual staff callback and panel connection verified; Jeff confirmed test-report dismissal/removal; independent reload pending |
 | Session helper and incident handoff | Unassigned | Pending; no staff privilege implied |
-| Monitored moderation contact | jeffstory007@gmail.com | Confirmed by Jeff; hosted mail link verified at 04:10 UTC in the [ops receipt](../pr-assets/beta-collaboration/hosted-ops.json) |
+| Monitored moderation contact | the configured owner mailbox | Confirmed by Jeff; hosted mail link verified at 04:10 UTC in the [ops receipt](../pr-assets/beta-collaboration/hosted-ops.json) |
 | Report review hours and expected response | Unagreed | Pending |
 | Session date, time and time zone | Unscheduled | Pending |
 | Follow-up check-in | Choose before invitations | Pending |

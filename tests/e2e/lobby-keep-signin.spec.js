@@ -74,7 +74,7 @@ async function scenario(browser, baseURL, width, { expired = false } = {}) {
         return page;
     }
     const host = await guest(`KeepHost${width}`, source), witness = await guest(`StayGuest${width}`, source === 'stalemate' ? 'rad-dad' : 'stalemate');
-    const room = `#art-keep-${width}`;
+    const room = `#bobross-keep-${width}`;
     await command(host, `/join ${room}`); await expect(host.locator('[data-chat-context]')).toHaveText(room);
     await command(witness, `/join ${room}`); await expect(witness.locator('[data-chat-context]')).toHaveText(room);
     const ref = await host.evaluate(room => window.__lobby.chans.get(room).keepRef, room); expect(ref).toMatch(/^[a-f0-9]{32}$/);
@@ -115,8 +115,16 @@ async function enter(page, nickname) {
     await page.fill('[data-nick]', nickname); await page.click('[data-enter]');
     await expect(page.locator('[data-connection]')).toHaveText('Connected');
 }
+async function showRoomChat(page) {
+    await page.click('nav [data-show="chat"]');
+    const showChat = page.getByRole('button', { name: 'Show room chat', exact: true });
+    if (await showChat.isVisible()) await showChat.click();
+    await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toBeVisible();
+}
 async function command(page, text) {
-    await page.click('nav [data-show="chat"]'); await page.fill('[data-text]', text); await page.press('[data-text]', 'Enter');
+    await showRoomChat(page);
+    await page.fill('[data-text]', text);
+    await page.press('[data-text]', 'Enter');
 }
 const kept = (page, room) => page.evaluate(room => window.__lobby.chans.get(room)?.persistent === true, room);
 
@@ -136,7 +144,7 @@ for (const width of [375, 390]) test(`verified Keep return preserves the hidden 
         await expect(app.host.locator('[data-buffer]')).not.toContainText('This earlier connected-session line must not replay');
         await expect.poll(() => app.witness.evaluate(nickname => window.__lobby.chans.get(window.__lobby.active).names.find(person => person.nick === nickname)?.entrySource, `KeepHost${width}`)).toBe('');
         await app.host.click('nav [data-show="people"]'); await expect(app.host.locator('[data-entry-share]:visible')).not.toBeChecked();
-        await app.host.click('nav [data-show="chat"]');
+        await showRoomChat(app.host);
         const geometry = await app.host.evaluate(() => {
             const box = selector => { const r = document.querySelector(selector).getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; };
             return { width: innerWidth, height: innerHeight, pageWidth: document.documentElement.scrollWidth, prompt: box('[data-keep-prompt]'),

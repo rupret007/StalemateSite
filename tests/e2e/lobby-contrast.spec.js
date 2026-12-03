@@ -98,8 +98,13 @@ for (const width of [375, 390, 1280]) test(`active lobby text and authored field
             fields: ['[data-say]'], placeholders: ['[data-text]']
         });
         await page.screenshot({ path: testInfo.outputPath(`chat-${width}.png`), fullPage: true });
+        if (width < 1024) await page.click('nav [data-show="people"]');
+        const ownNick = page.locator('[data-nicks] [data-self=true]');
+        await expect(ownNick).toBeVisible();
+        await expect(ownNick).toBeDisabled();
+        await expect(ownNick).toHaveCSS('opacity', '1');
         if (width < 1024) await page.click('nav [data-show="rooms"]');
-        await check(page, testInfo, 'discovery', { text: ['.channel-home b', '.channel-home span', '.creation-hint'], fields: ['[data-room-filter]', '[data-room-search]'], placeholders: ['[data-room-search]'] });
+        await check(page, testInfo, 'discovery', { text: ['.channel-home b', '.channel-home span', '[data-room-start-shortcut]', '[data-start="chat"] span'], fields: ['[data-room-filter]', '[data-room-search]'], placeholders: ['[data-room-search]'] });
         await page.click('[data-start="chat"]'); await expect(page.locator('[data-channel-dialog]')).toBeVisible();
         await page.locator('[data-channel-name]').blur();
         await check(page, testInfo, 'room-dialog', { text: ['#channel-dialog-title', '[data-channel-dialog] .small'], fields: ['[data-channel-name]'], placeholders: ['[data-channel-name]'] });
@@ -108,12 +113,15 @@ for (const width of [375, 390, 1280]) test(`active lobby text and authored field
         await page.click('[data-start="jam"]');
         await expect(page.locator('[data-jam-link]')).toBeVisible();
         await page.locator('[data-jam-link]').blur();
-        await check(page, testInfo, 'webjam-invitation', { text: ['[data-jam] p', '[data-jam] p.small', '[data-jam-form] button'], fields: ['[data-jam-link]'], placeholders: ['[data-jam-link]'] });
+        await check(page, testInfo, 'webjam-invitation', { text: ['#jam-share-help', '[data-jam-form] button'], fields: ['[data-jam-link]'], placeholders: ['[data-jam-link]'] });
         await page.locator('[data-jam-link]').focus();
         await expect(page.locator('[data-jam-link]')).toHaveCSS('outline-color', 'rgb(209, 250, 120)');
         await expect(page.locator('[data-jam-link]')).toHaveCSS('outline-width', '2px');
         await expect(page.locator('[data-jam-link]')).toHaveCSS('font-size', '16px');
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        await expect(page.locator('.jam-platform')).toBeHidden();
+        await page.locator('[data-jam-help] > summary').click();
+        await check(page, testInfo, 'webjam-platform-help', { text: ['.jam-platform'] });
         const successScreenshot = testInfo.outputPath(`webjam-${width}.png`);
         await page.screenshot({ path: successScreenshot, fullPage: true });
         if (width === 375 || width === 390) await testInfo.attach(`contrast-success-${width}`, { path: successScreenshot, contentType: 'image/png' });

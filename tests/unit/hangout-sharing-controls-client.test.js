@@ -2,9 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { JSDOM } from 'jsdom';
 import { readFileSync } from 'node:fs';
-import * as entryFunctions from '../../r/45662413410ed051/entry-sites.mjs';
-import { createEntrySharing } from '../../r/45662413410ed051/lobby/entry-sharing.mjs';
-import { createChatAnnouncements } from '../../r/45662413410ed051/lobby/chat-announcements.mjs';
+import { createHangoutClientTestModules } from './hangout-lobby-client-stub.mjs';
 
 const html = readFileSync(new URL('../../r/45662413410ed051/lobby/index.html', import.meta.url), 'utf8');
 const client = readFileSync(new URL('../../r/45662413410ed051/lobby/lobby.js', import.meta.url), 'utf8');
@@ -31,14 +29,13 @@ async function visitor(via = 'stalemate', features = { entrySources: 1 }, { shar
         receive(frame) { this.onmessage?.({ data: JSON.stringify(frame) }); }
         close(code = 1000) { this.readyState = 3; this.onclose?.({ code }); }
     };
-    window.HangoutClientTestModules = { ...entryFunctions, createEntrySharing,
-        createChatAnnouncements: (log) => createChatAnnouncements(log, { frame: (fn) => window.setTimeout(fn, 16), cancel: (id) => window.clearTimeout(id) }) };
+    window.HangoutClientTestModules = createHangoutClientTestModules(window);
     window.eval(discovery);
     window.eval(activity);
     // Execute the actual browser client, replacing only module loading, which
     // jsdom cannot perform. Real Chromium journeys cover native ESM loading.
     const imports = [...client.matchAll(/^import \{([^}]+)\} from '[^']+';/gm)].map((match) => match[1]).join(',');
-    window.eval(`const {${imports}} = window.HangoutClientTestModules;\n${client.replace(/^import .*$/gm, '')}`);
+    window.eval(`const entrance = window.HangoutClientTestModules; const {${imports}} = entrance;\n${client.replace(/^import .*$/gm, '')}`);
     window.document.querySelector('[data-nick]').value = 'Viewer';
     window.document.querySelector('[data-enter]').click();
     await vi.waitFor(() => expect(sockets.length).toBe(1));
@@ -174,7 +171,7 @@ describe('private caller sharing controls in the actual browser client', () => {
         const { window, ws, welcome, join } = await visitor('stalemate', { entrySources: 1 }, { sharing: true, fetcher: async url => url.endsWith('/stop') ? pending
             : Response.json({ ok: true, state: 'authorized', available: true, purposes: ['camera', 'public-text'], revision: 2, canStop: true }) }); welcome(); join();
         window.LobbyRoom = { attach: () => ({ onJoin: () => calls.join++, onChan: () => calls.chan++, onAct: () => calls.act++, onCam: () => calls.cam++, onLeave: () => calls.leave++ }) };
-        const channel = { name: '#art-paused', kind: 'art', title: 'Art', topic: '', count: 1, modes: { C: true }, names: [{ nick: 'Viewer', prefix: '@' }] };
+        const channel = { name: '#bobross-paused', kind: 'bobross', title: 'Art', topic: '', count: 1, modes: { C: true }, names: [{ nick: 'Viewer', prefix: '@' }] };
         ws.receive({ t: 'join', ch: channel }); ws.receive({ t: 'line', id: 'mpaused', ch: channel.name, from: 'Friend', text: 'Still reportable while Stop is pending', ts: 1 });
         expect(calls.join).toBe(1);
         const beforeActivity = structuredClone(window.__lobby.chans.get(channel.name).actSnap);
@@ -201,7 +198,7 @@ describe('private caller sharing controls in the actual browser client', () => {
         const close = ws.close.bind(ws), closes = []; ws.close = (...args) => { closes.push(args); close(...args); };
         const get = selector => window.document.querySelector(selector);
         await vi.waitFor(() => expect(get('[data-sharing-stop]').disabled).toBe(false)); get('[data-sharing-stop]').click(); get('[data-sharing-accept]').click();
-        expect(get('[data-sharing-leave]').disabled).toBe(false); expect(get('[data-quick]').hidden).toBe(true); expect(get('[data-lobby-welcome]').hidden).toBe(true);
+        expect(get('[data-sharing-leave]').disabled).toBe(false); expect(get('[data-quick]').hidden).toBe(true); expect(get('[data-lobby-welcome]')).toBeNull();
         expect([...window.document.querySelectorAll('[data-start]')].every(button => button.disabled)).toBe(true);
         expect(get('[data-text]').disabled).toBe(true); expect(get('[data-send]').disabled).toBe(true);
         get('[data-buffer] .flag').click(); expect(ws.sent.some(frame => frame.t === 'report' && frame.id === 'mleave')).toBe(true);
@@ -210,7 +207,7 @@ describe('private caller sharing controls in the actual browser client', () => {
         expect(ws.sent.filter(frame => frame.t === 'cmd' && frame.name === 'block')).toEqual([{ t: 'cmd', name: 'block', args: ['Friend'], ch: '#stalemate', roomInstance: 'a'.repeat(32), personContext: 1, personPeer: 'friend-socket' }]);
         get('[data-sharing-leave]').click(); get('[data-sharing-leave]').click();
         expect(closes).toEqual([[1000, 'Left chat']]); expect(ws.onclose).toBeNull(); expect(ws.onmessage).toBeNull();
-        expect(window.__lobby.chans.size).toBe(0); expect(window.__lobby.pms.size).toBe(0); expect(get('[data-buffer]').children).toHaveLength(0);
+        expect(window.__lobby.chans.size).toBe(0); expect(window.__lobby.pms.size).toBe(0); expect(get('[data-chat-lines]').children).toHaveLength(0);
         expect(get('[data-session-reason]').textContent).toContain('You left this chat'); expect(get('[data-session-reason]').textContent).not.toContain('expired');
         release(Response.json({ error: 'Synthetic pending request ended' }, { status: 503 }));
         await vi.waitFor(() => expect(get('[data-sharing-check]').disabled).toBe(false)); flush(1000);

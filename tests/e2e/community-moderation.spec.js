@@ -80,7 +80,7 @@ async function scenario(browser, baseURL) {
         expect(await page.evaluate(() => window.__lobby.verified)).toBe(!!account);
         return page;
     }
-    async function moderator(nickname = 'FixtureMod') {
+    async function moderator(nickname = 'FixtureMod', beforeOpen) {
         const profile = await context();
         await profile.addInitScript(() => {
             const NativeSocket = window.WebSocket;
@@ -94,12 +94,13 @@ async function scenario(browser, baseURL) {
             };
         });
         const page = await profile.newPage();
+        await beforeOpen?.(page);
         await page.goto(adminUrl(LOCAL_STAFF)); await page.fill('[data-nick]', nickname); await page.click('[data-enter]');
         await expect(page.locator('[data-panel]')).toBeVisible();
         expect(await page.evaluate(() => window.__admin.state.capabilities)).toMatchObject({ moderate: true, configure: false });
         return page;
     }
-    return { guest, moderator, adminUrl, websiteOrigins: () => websites.map(server => `http://127.0.0.1:${server.address().port}`),
+    return { guest, moderator, context, adminUrl, websiteOrigins: () => websites.map(server => `http://127.0.0.1:${server.address().port}`),
         close: async () => {
             await Promise.all(contexts.map(value => value.close()));
             await Promise.all(websites.map(server => new Promise(resolve => { server.closeIdleConnections(); server.close(resolve); })));
@@ -109,10 +110,270 @@ async function scenario(browser, baseURL) {
 }
 
 async function say(page, text) {
+    const showChat = page.getByRole('button', { name: 'Show room chat', exact: true });
+    if (await showChat.isVisible()) await showChat.click();
     await page.fill('[data-text]', text); await page.press('[data-text]', 'Enter');
 }
 const received = (page, text) => page.locator('[data-buffer] li[data-id]').filter({ hasText: text });
 const reportRow = (page, text) => page.locator('[data-reports] > li').filter({ hasText: text });
+
+test('staff open concurrent panels with distinct default nicknames and can retry a custom name', async ({ browser, baseURL }) => {
+    const app = await scenario(browser, baseURL);
+    try {
+        await app.guest('', 'Helper');
+        const profile = await app.context();
+        const autoUrl = new URL(app.adminUrl(LOCAL_STAFF));
+        autoUrl.searchParams.set('signed-in', '1');
+        const first = await profile.newPage();
+        await first.addInitScript(() => {
+            const getRandomValues = crypto.getRandomValues.bind(crypto);
+            crypto.getRandomValues = values => {
+                if (!(values instanceof Uint32Array) || values.length !== 1) return getRandomValues(values);
+                values[0] = 59618872;
+                return values;
+            };
+        });
+        await first.goto(autoUrl.href);
+        await expect(first.locator('[data-panel]')).toBeVisible();
+        const firstNick = await first.locator('[data-nick]').inputValue();
+        expect(firstNick).toBe('Helper-5961q8872');
+
+        const second = await profile.newPage();
+        await second.goto(autoUrl.href);
+        await expect(second.locator('[data-panel]')).toBeVisible();
+        const secondNick = await second.locator('[data-nick]').inputValue();
+        expect(secondNick).toMatch(/^Helper-\d{4}q\d{4}$/);
+        expect(secondNick).not.toBe(firstNick);
+        expect(await second.evaluate(([first, second]) => {
+            const users = window.__admin.state.users;
+            const firstTab = users.find(user => user.nick === first);
+            return !!firstTab && users.some(user => user.nick === second && user.dev === firstTab.dev);
+        }, [firstNick, secondNick])).toBe(true);
+        await expect(first.locator('[data-panel]')).toBeVisible();
+
+        const manual = await profile.newPage();
+        const preAdmissionState = await second.evaluate(() => window.__admin.state);
+        let releaseWelcome;
+        await manual.routeWebSocket(/\/lobby-admin(?:\?|$)/, route => {
+            const server = route.connectToServer();
+            let heldFrames;
+            const earlySnapshot = stage => {
+                route.send(JSON.stringify({ t: 'admin', state: preAdmissionState }));
+                route.send(JSON.stringify({ t: 'notice', kind: 'error', text: 'Fixture delivered early snapshot during ' + stage }));
+            };
+            server.onMessage(message => {
+                const frame = JSON.parse(String(message));
+                if (heldFrames) heldFrames.push(message);
+                else if (frame.t === 'welcome') {
+                    heldFrames = [message];
+                    earlySnapshot('retry');
+                    releaseWelcome = () => {
+                        const frames = heldFrames;
+                        heldFrames = null;
+                        for (const frame of frames) route.send(frame);
+                    };
+                } else {
+                    if (frame.t === 'nick-error') earlySnapshot('rejection');
+                    route.send(message);
+                }
+            });
+        });
+        await manual.goto(app.adminUrl(LOCAL_STAFF));
+        const panel = manual.locator('[data-panel]');
+        const delivery = manual.locator('[data-toast]');
+        const nick = manual.getByRole('textbox', { name: 'Moderation name' });
+        const openPanel = manual.getByRole('button', { name: 'Open the panel' });
+        await nick.fill(firstNick);
+        await openPanel.click();
+        await expect(delivery).toHaveText('Fixture delivered early snapshot during rejection');
+        await expect(manual.locator('[data-status]')).toHaveText('That nick is taken right now.');
+        await expect(panel).toBeHidden();
+        expect(await manual.evaluate(() => window.__admin.state)).toBeNull();
+        await nick.fill('FixtureManual');
+        await openPanel.click();
+        await expect(delivery).toHaveText('Fixture delivered early snapshot during retry');
+        await expect(panel).toBeHidden();
+        expect(await manual.evaluate(() => window.__admin.state)).toBeNull();
+        releaseWelcome();
+        await expect(panel).toBeVisible();
+        expect(await manual.evaluate(() => window.__admin.state.users.some(user => user.nick === 'FixtureManual'))).toBe(true);
+    } finally {
+        await app.close();
+    }
+});
+
+test('moderators can lock protected rooms and only see available actions for open rooms', async ({ browser, baseURL }) => {
+    const app = await scenario(browser, baseURL);
+    try {
+        const host = await app.guest('', 'RoomHost');
+        await host.click('[data-start="jam"]');
+        await expect(host.locator('[data-chat-context]')).toHaveText(/^#jam-/);
+        const name = await host.locator('[data-chat-context]').textContent();
+        let openAdmission = false;
+        const moderator = await app.moderator('RoomReview', page => page.routeWebSocket(/\/lobby-admin(?:\?|$)/, route => {
+            const relay = route.connectToServer();
+            relay.onMessage(raw => {
+                if (!openAdmission) return route.send(raw);
+                const frame = JSON.parse(raw.toString());
+                if (frame.t === 'admin') frame.state.rooms = frame.state.rooms.map(room => room.name === name
+                    ? { ...room, openAdmission: true, modes: { ...room.modes, locked: true } } : room);
+                return route.send(JSON.stringify(frame));
+            });
+        }));
+        await moderator.getByRole('button', { name: 'Rooms', exact: true }).click();
+        const row = moderator.locator('[data-rooms] > li').filter({ hasText: name });
+        await expect(row).toContainText(' · invite only · ');
+        await row.getByRole('button', { name: 'Lock', exact: true }).click();
+        await expect(row).toContainText(' · locked · ');
+        await row.getByRole('button', { name: 'Unlock', exact: true }).click();
+        await expect(row).toContainText(' · invite only · ');
+        await host.evaluate(room => window.__lobby.cmd('mode', ['+k', 'FixtureKey'], room), name);
+        await expect(row).toContainText(' · invite only, room key required · ');
+
+        // Exercise the standalone profile's authoritative room flag on the staff UI.
+        openAdmission = true;
+        await moderator.evaluate(() => window.__admin.ws.send(JSON.stringify({ t: 'admin-refresh' })));
+        await expect(row.getByRole('button', { name: /^(?:Lock|Unlock)$/ })).toHaveCount(0);
+        await expect(row).toContainText(' · open · ');
+        await expect(row.getByRole('button', { name: 'Cams off', exact: true })).toBeEnabled();
+        await expect(row.getByRole('button', { name: 'Close', exact: true })).toBeEnabled();
+    } finally {
+        await app.close();
+    }
+});
+
+test('Stalemate and Rad Dad guests can report a shared room and staff can close that exact room', async ({ browser, baseURL }) => {
+    const app = await scenario(browser, baseURL);
+    try {
+        const host = await app.guest('rad-dad', 'RadRoomHost');
+        const guest = await app.guest('stalemate', 'StaleReporter', null, { viewport: { width: 390, height: 844 } });
+        expect(new Set(app.websiteOrigins()).size).toBe(2);
+        await host.click('[data-start="bobross"]');
+        await expect(host.locator('[data-act-video]')).toBeVisible();
+        const room = await host.evaluate(() => window.__lobby.active);
+        await guest.evaluate(name => window.__lobby.cmd('join', [name]), room);
+        await expect(guest.locator('[data-chat-context]')).toHaveText(room);
+        const moderator = await app.moderator();
+        await guest.getByRole('button', { name: 'Report room', exact: true }).click();
+        const report = guest.getByRole('dialog', { name: 'Report', exact: true });
+        await report.getByLabel('Reason', { exact: true }).selectOption('spam');
+        await report.getByLabel(/What happened/).fill('Synthetic room report across both brands');
+        await report.getByRole('button', { name: 'Send report' }).click();
+        await expect(report).toBeHidden();
+        const row = reportRow(moderator, 'Synthetic room report across both brands');
+        await expect(row).toContainText('Room report · ' + room);
+        await expect(row.getByRole('button', { name: 'Delete' })).toHaveCount(0);
+        await row.getByRole('button', { name: 'Review room' }).click();
+        const current = moderator.locator('[data-rooms] li').filter({ hasText: room });
+        await expect(current).toBeFocused();
+        await current.getByRole('button', { name: 'Close', exact: true }).click();
+        await expect(guest.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(host.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await moderator.locator('[data-tab="queue"]').click();
+        await expect(row).toContainText('Room closed or changed.');
+        await row.getByRole('button', { name: 'Dismiss' }).click();
+        await expect(row).toHaveCount(0);
+    } finally { await app.close(); }
+});
+
+test('a mobile guest can report a public listing without entering the room', async ({ browser, baseURL }) => {
+    const app = await scenario(browser, baseURL);
+    try {
+        const host = await app.guest('rad-dad', 'ListingHost');
+        const witness = await app.guest('stalemate', 'ListingWitness', null, { viewport: { width: 390, height: 844 } });
+        const room = '#watch-public-listing';
+        await host.evaluate(name => window.__lobby.cmd('join', [name]), room);
+        await expect(host.locator('[data-chat-context]')).toHaveText(room);
+        await witness.locator('.phonetabs [data-show="rooms"]').click();
+        const reportButton = witness.getByRole('button', { name: /Report listing for .*#watch-public-listing/ });
+        await reportButton.click();
+        const dialog = witness.getByRole('dialog', { name: 'Report', exact: true });
+        await expect(dialog).toContainText('Site moderators will see this listing');
+        await dialog.getByLabel('Reason', { exact: true }).selectOption('spam');
+        const note = 'Suspicious listing seen in the directory';
+        const content = dialog.getByLabel(/What happened/);
+        const submit = dialog.getByRole('button', { name: 'Send report' });
+        const syntheticInvite = 'https://example.test/#invite=fixture';
+        await content.fill(syntheticInvite);
+        await submit.click();
+        await expect(dialog.getByRole('status')).toContainText('Remove the access code or private invitation link');
+        await expect(content).toHaveValue(syntheticInvite);
+        await expect(submit).toBeEnabled();
+        await content.fill(note);
+        await submit.click();
+        await expect(dialog).toBeHidden();
+        expect(await witness.evaluate(name => window.__lobby.chans.has(name), room)).toBe(false);
+        const staff = await app.moderator();
+        const row = reportRow(staff, note);
+        await expect(row).toContainText('Public room listing');
+        await row.getByRole('button', { name: 'Review room' }).click();
+        await expect(staff.locator('[data-rooms] li').filter({ hasText: room })).toBeFocused();
+    } finally { await app.close(); }
+});
+
+test('signed-in guests can report a participant from a restricted room across both entrances', async ({ browser, baseURL }) => {
+    const app = await scenario(browser, baseURL);
+    try {
+        const host = await app.guest('rad-dad', 'RestrictedHost');
+        const witness = await app.guest('stalemate', 'SignedWitness', null, { account: 'reporting-witness', viewport: { width: 390, height: 844 } });
+        const room = '#watch-restricted-report';
+        for (const page of [host, witness]) {
+            await page.evaluate(name => window.__lobby.cmd('join', [name]), room);
+            await expect(page.locator('[data-chat-context]')).toHaveText(room);
+        }
+        await host.evaluate(name => window.__lobby.cmd('mode', ['+i'], name), room);
+        await expect.poll(() => witness.evaluate(name => window.__lobby.chans.get(name).modes.i, room)).toBe(true);
+        await witness.click('nav [data-show="people"]');
+        await witness.locator('[data-nicks] button').filter({ hasText: /RestrictedHost$/ }).click();
+        await witness.locator('[data-sheet-buttons]').getByRole('button', { name: /Report/ }).click();
+        const report = witness.getByRole('dialog', { name: 'Report', exact: true });
+        await expect(report).toContainText('RestrictedHost');
+        await report.getByLabel('Reason', { exact: true }).selectOption('media');
+        const detail = 'Synthetic report from a signed-in room member';
+        await report.getByLabel(/What happened/).fill(detail);
+        await report.getByRole('button', { name: 'Send report' }).click();
+        await expect(report).toBeHidden();
+        const staff = await app.moderator();
+        const row = reportRow(staff, detail);
+        await expect(row).toContainText('Participant report about RestrictedHost in ' + room);
+        await expect(row).toContainText('No chat, audio or video was attached.');
+        await row.getByRole('button', { name: 'Review room' }).click();
+        const current = staff.locator('[data-rooms] li').filter({ hasText: room });
+        await expect(current).toBeFocused();
+        await current.getByRole('button', { name: 'Close', exact: true }).click();
+        await expect(witness.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await staff.locator('[data-tab="queue"]').click();
+        await expect(row).toContainText('Room closed or changed.');
+    } finally { await app.close(); }
+});
+
+test('a report limit explains the retry and restores only the rejected message button', async ({ browser, baseURL }) => {
+    const app = await scenario(browser, baseURL);
+    try {
+        const witness = await app.guest('stalemate', 'LimitWitness');
+        const author = await app.guest('rad-dad', 'LimitAuthor');
+        const third = await app.guest('makers', 'OtherAuthor');
+        const room = '#report-feedback-room';
+        for (const page of [author, witness, third]) {
+            await page.evaluate(name => window.__lobby.cmd('join', [name]), room);
+            await expect(page.locator('[data-chat-context]')).toHaveText(room);
+        }
+        const lines = Array.from({ length: 5 }, (_, index) => `Synthetic moderation example ${index + 1}`);
+        for (const line of lines) await say(author, line);
+        const last = 'Another message after the report allowance is used';
+        // Different author so message creation itself never reaches its rate limit.
+        await say(third, last);
+        for (const line of [...lines, last]) await expect(received(witness, line).locator('.flag')).toBeEnabled();
+        await witness.evaluate(() => {
+            for (const line of document.querySelectorAll('[data-buffer] li[data-id]')) line.querySelector('.flag')?.click();
+        });
+        for (const line of lines) await expect(received(witness, line).locator('.flag')).toHaveText('✓');
+        const rejected = received(witness, last).locator('.flag');
+        await expect(witness.locator('[data-toast]')).toHaveText(/^Please wait [1-9][0-9]*s before trying again[.]$/);
+        await expect(rejected).toBeEnabled();
+        await expect(rejected).toHaveText('🚩');
+    } finally { await app.close(); }
+});
 
 test('three entrances share a guest-hosted creative room, real report review and signed-device restrictions', async ({ browser, baseURL }, testInfo) => {
     const app = await scenario(browser, baseURL);
@@ -125,20 +386,32 @@ test('three entrances share a guest-hosted creative room, real report review and
         expect(new Set(app.websiteOrigins()).size).toBe(3);
         for (const page of [witness, observer]) await expect(received(page, beforeJoin)).toHaveCount(0);
         // An unverified visitor really creates and hosts this activity room.
-        await witness.click('[data-start="art"]');
-        await expect(witness.locator('[data-act-canvas]')).toBeVisible();
+        await witness.click('[data-start="bobross"]');
+        await expect(witness.locator('[data-act-video]')).toBeVisible();
         await expect(witness.locator('[data-roomtools]')).toBeVisible();
         const room = await witness.evaluate(() => window.__lobby.active);
         for (const page of [author, observer]) {
             await page.evaluate(name => window.__lobby.cmd('join', [name]), room);
             await expect(page.locator('[data-chat-context]')).toHaveText(room);
-            await expect(page.locator('[data-act-canvas]')).toBeVisible();
+            await expect(page.locator('[data-act-video]')).toBeVisible();
             await expect(page.locator('[data-roomtools]')).toBeHidden();
         }
         await author.click('nav [data-show="people"]');
         await expect(author.locator('[data-nicks] .entry-badge')).toHaveText(['via Rad Dad', 'via Makers & Friends', 'via Stalemate']);
         await author.click('nav [data-show="chat"]');
         const moderator = await app.moderator();
+        const moderatorViewport = moderator.viewportSize();
+        await moderator.setViewportSize({ width: 320, height: 640 });
+        const moderationNav = moderator.getByRole('navigation', { name: 'Moderation views' });
+        await expect(moderationNav.getByRole('button', { name: /Queue/, pressed: true })).toBeVisible();
+        expect(await moderationNav.evaluate(nav => nav.scrollWidth)).toBeLessThanOrEqual(320);
+        const logButton = moderationNav.getByRole('button', { name: 'Mod log', exact: true });
+        await logButton.press('Enter');
+        await expect(logButton).toHaveAttribute('aria-pressed', 'true');
+        await expect(moderator.getByRole('heading', { name: 'Mod log' })).toBeVisible();
+        await moderationNav.getByRole('button', { name: /Queue/ }).press('Enter');
+        await expect(moderator.getByRole('heading', { name: 'Reports', exact: true })).toBeVisible();
+        await moderator.setViewportSize(moderatorViewport);
         const text = 'Synthetic shared community report for this test only';
         await say(author, text);
         for (const page of [author, witness, observer]) await expect(received(page, text)).toContainText('via Stalemate');
@@ -153,8 +426,25 @@ test('three entrances share a guest-hosted creative room, real report review and
         for (const page of [author, witness, observer]) await expect(received(page, text)).toHaveCount(1);
         expect(await witness.evaluate(() => window.__lobby.capabilities.moderate)).toBe(false);
 
-        await received(witness, text).locator('.flag').click();
-        await expect(received(witness, text).locator('.flag')).toHaveText('✓');
+        const normalViewport = witness.viewportSize();
+        await witness.setViewportSize({ width: 320, height: 188 });
+        const flag = received(witness, text).locator('.flag');
+        await flag.press('Enter');
+        await expect(flag).toHaveText('✓');
+        await expect(flag).toHaveAttribute('aria-disabled', 'true');
+        await expect(flag).toHaveAttribute('tabindex', '-1');
+        await expect(flag).toBeFocused();
+        await expect.poll(() => flag.evaluate(button => {
+            const flagBounds = button.getBoundingClientRect();
+            const chatBounds = button.closest('.chat').getBoundingClientRect();
+            const bufferBounds = button.closest('.buffer').getBoundingClientRect();
+            const composerBounds = document.querySelector('[data-say]').getBoundingClientRect();
+            return flagBounds.top >= Math.max(0, chatBounds.top, bufferBounds.top) &&
+                flagBounds.bottom <= Math.min(innerHeight, chatBounds.bottom, bufferBounds.bottom, composerBounds.top);
+        })).toBe(true);
+        await witness.keyboard.press('Enter');
+        await expect(flag).toBeFocused();
+        await witness.setViewportSize(normalViewport);
         await expect(reportRow(moderator, text)).toContainText('StaleAuthor');
         expect(await moderator.evaluate(id => window.__admin.state.reports.find(item => item.id === id).count, messageId)).toBe(1);
         await expect(moderator.locator('[data-panic]')).toBeHidden();
@@ -235,8 +525,8 @@ test('visible Ignore and Block protect a visitor across a third site and a chang
         const witness = await app.guest('stalemate', 'StaleWitness');
         const maker = await app.guest('makers', 'MakerGuest');
         await host.click('[data-show="rooms"].startroom');
-        await host.click('[data-start="art"]');
-        await expect(host.locator('[data-act-canvas]')).toBeVisible();
+        await host.click('[data-start="bobross"]');
+        await expect(host.locator('[data-act-video]')).toBeVisible();
         const room = await host.evaluate(() => window.__lobby.active);
         for (const page of [witness, maker]) {
             await page.evaluate(name => window.__lobby.cmd('join', [name]), room);
@@ -322,7 +612,27 @@ test('one fixture-verified account keeps ownership across entries and revokes an
 
         // New browser storage/device; only the adapter's authenticated account
         // is the same. Website source is deliberately changed.
-        const returnedOwner = await app.guest('rad-dad', 'ReturnedOwner', null, { account, viewport: { width: 390, height: 844 } });
+        const returnedContext = await app.context({ viewport: { width: 390, height: 844 } });
+        const heldOwnership = [];
+        let holdingOwnership = true, releaseOwnership;
+        await returnedContext.routeWebSocket(url => url.pathname.endsWith('/lobby-owner'), socket => {
+            const server = socket.connectToServer();
+            socket.onMessage(raw => server.send(raw));
+            server.onMessage(raw => {
+                const frame = JSON.parse(String(raw));
+                // Preserve wire order while pausing immediately after the
+                // owner's channel snapshot and before its ownership details.
+                if (holdingOwnership && (heldOwnership.length || frame.t === 'ownership' && frame.ch === room)) {
+                    heldOwnership.push(raw); return;
+                }
+                socket.send(raw);
+            });
+            releaseOwnership = () => {
+                holdingOwnership = false;
+                for (const raw of heldOwnership.splice(0)) socket.send(raw);
+            };
+        });
+        const returnedOwner = await app.guest('rad-dad', 'ReturnedOwner', returnedContext, { account });
         expect(await returnedOwner.evaluate(() => localStorage.getItem('hangout-dev'))).not.toBe(oldDevice);
         await returnedOwner.click('nav [data-show="rooms"]');
         await returnedOwner.selectOption('[data-room-filter]', 'mine');
@@ -334,6 +644,20 @@ test('one fixture-verified account keeps ownership across entries and revokes an
         expect(await returnedOwner.evaluate(name => window.__lobby.chans.get(name).names.find(person => person.nick === window.__lobby.me).owner, room)).toBe(true);
         expect(await returnedOwner.evaluate(() => window.__lobby.capabilities.moderate)).toBe(false);
         await returnedOwner.click('[data-roomtools]');
+        await expect.poll(() => heldOwnership.length).toBeGreaterThan(0);
+        const removeOfflineHost = returnedOwner.getByRole('button', { name: 'Remove verified co-host: RadCoHost', exact: true });
+        await expect(removeOfflineHost).toHaveCount(0);
+        const focusedCommand = returnedOwner.locator('[data-palette]').getByRole('button', { name: 'Invite guest', exact: true });
+        await focusedCommand.focus();
+        releaseOwnership();
+        await expect(removeOfflineHost).toBeVisible();
+        await expect(focusedCommand).toBeFocused();
+        for (const width of [375, 390]) {
+            await returnedOwner.setViewportSize({ width, height: 844 });
+            await removeOfflineHost.scrollIntoViewIfNeeded();
+            expect(await returnedOwner.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+            await returnedOwner.screenshot({ path: testInfo.outputPath(`late-owner-tools-${width}.png`) });
+        }
         returnedOwner.once('dialog', dialog => dialog.accept());
         await returnedOwner.getByRole('button', { name: 'Remove verified co-host: RadCoHost', exact: true }).click();
         await expect.poll(() => returnedOwner.evaluate(name => window.__lobby.chans.get(name).cohosts.length, room)).toBe(0);

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { openDurableRecordSqlite } from '../support/durable-record-sqlite.mjs';
-import { createLobby } from '../../hangout-worker/src/lobby-core.mjs';
+import { REPORT_SAFETY_MARKER, createLobby } from '../../hangout-worker/src/lobby-core.mjs';
 import { accountId } from '../../hangout-worker/src/auth.mjs';
 import { createLobbySessionAuthority, initializeLobbySessionAuthority, LOBBY_AUTHORITY_COMMUNITY } from '../../hangout-worker/src/lobby-session-authority.mjs';
 import { writeLobbyEffects, readLobbyState } from '../../hangout-worker/src/lobby-effect-records.mjs';
@@ -224,6 +224,75 @@ describe('production selected public incident source composition', () => {
         expect(tripped).toBe(true); expect(result.ok).toBe(false); expect(await f.queue()).toEqual(before); expect(await f.index()).toEqual(index);
         expect(f.frames.slice(offset).some(frame => frame.t === 'report-status' && frame.submitted)).toBe(false);
         expect(f.engine.adminState().reports).toEqual([]);
+    });
+    it('preserves a capacity refusal in the native staff log without writing rejected content or identity', async () => {
+        const f = await fixture({ enabled: false }); await people(f);
+        const room = '#chat-full';
+        await f.command('Alpha', 'join', [room]); await f.command('Bravo', 'join', [room]);
+        const roomInstance = f.frames.findLast(frame => frame.t === 'join' && frame.recipient === 'Bravo').ch.keepRef;
+        const request = { t: 'report', id: 'm0room' + roomInstance + 'f'.repeat(32), ch: room, roomInstance,
+            reason: 'threat', note: 'Synthetic rejected content' };
+        // Populate the same bounded queue through the real writer, then open
+        // the engine against it. Avoid repeating the public load test here.
+        const existing = Array.from({ length: 100 }, (_, i) => ({
+            id: 'mprior' + i, ch: '#stalemate', from: 'TestSubject', text: 'Synthetic committed evidence',
+            at: f.now(), hidden: false, context: ['Test evidence'], devs: ['TestDevice'], iphs: ['TestNetwork'],
+            authorDev: 'TestAuthor'
+        }));
+        const baseline = { reports: existing, held: [] };
+        await f.writeQueue(baseline);
+        await f.engine.restoreModerationQueue(await f.queue());
+        await f.message('Bravo', request);
+        expect(f.frames).toContainEqual(expect.objectContaining({ t: 'report-status', id: request.id, submitted: false,
+            text: expect.stringContaining('The report queue is full') }));
+        expect(await f.queue()).toEqual(baseline);
+        const at = f.now();
+        const { authority } = await f.reopen();
+        const state = (await authority.load()).state;
+        const recorded = state.modlog.filter(entry => entry.action === 'report-intake-full');
+        expect(recorded).toEqual([{ at, by: 'StaleBot', action: 'report-intake-full', target: '', reason: '', ch: '' }]);
+        const restored = createLobby({ now: f.now });
+        restored.restoreLog(state.modlog);
+        expect(restored.adminState().lastReportCapacityRefusalAt).toBe(at);
+        f.advance(DAY);
+        expect(restored.adminState()).not.toHaveProperty('lastReportCapacityRefusalAt');
+    });
+    it('commits a safety follow-up through the existing native queue validator and restores it after disk reopen', async () => {
+        const f = await fixture(); await people(f);
+        const room = '#chat-followup';
+        await f.command('Alpha', 'join', [room]); await f.command('Bravo', 'join', [room]);
+        const roomInstance = f.frames.findLast(frame => frame.t === 'join' && frame.recipient === 'Bravo').ch.keepRef;
+        const first = { t: 'report', id: 'm0room' + roomInstance + 'a'.repeat(32), ch: room, roomInstance,
+            reason: 'spam', note: 'Synthetic first report' };
+        await f.message('Bravo', first);
+        const baseline = await f.queue();
+        const followUp = { ...first, id: 'm0room' + roomInstance + 'b'.repeat(32), reason: 'threat', note: 'Synthetic safety follow-up' };
+        let tripped = false;
+        f.hooks.after = event => {
+            if (!tripped && logical(event) === 'moderation-queue') { tripped = true; throw Error('synthetic-after-queue-write'); }
+        };
+        const marker = f.frames.length;
+        expect((await f.engine.message('Bravo', JSON.stringify(followUp)))?.ok).toBe(false);
+        expect(tripped).toBe(true);
+        expect(await f.queue()).toEqual(baseline);
+        expect(f.frames.slice(marker).some(frame => frame.t === 'report-status' && frame.id === followUp.id && frame.submitted)).toBe(false);
+        expect(f.engine.adminState().reports[0]).not.toHaveProperty('safetyConcern');
+
+        await f.message('Bravo', followUp);
+        expect(f.frames).toContainEqual(expect.objectContaining({ t: 'report-status', id: followUp.id, submitted: true }));
+        const committed = await f.queue();
+        expect(committed.reports).toHaveLength(1);
+        expect(committed.reports[0]).toMatchObject({ id: first.id, at: baseline.reports[0].at,
+            context: [REPORT_SAFETY_MARKER, 'Reporter’s follow-up · Threat or safety concern · Synthetic safety follow-up',
+                'Room report. No chat, audio or video was attached.'] });
+        expect(committed.reports[0]).not.toHaveProperty('safetyConcern');
+        const { authority } = await f.reopen();
+        const state = await authority.load();
+        expect(state.state.moderationQueue).toEqual(committed);
+        const restored = createLobby({ now: f.now });
+        await restored.restoreModerationQueue(state.state.moderationQueue);
+        expect(restored.adminState().reports[0]).toMatchObject({ id: first.id, count: 1, safetyConcern: true });
+        expect(restored.adminState().reports[0].context).not.toContain(REPORT_SAFETY_MARKER);
     });
     it('rolls back case/cipher/audit/receipt on final case write failure while leaving ordinary source unchanged', async () => {
         const f = await fixture(); await people(f); const line = await report(f), selection = await f.source(line.id), c = await f.cases(), before = await f.queue(), index = await f.index();

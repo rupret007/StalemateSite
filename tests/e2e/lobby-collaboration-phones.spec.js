@@ -1,3 +1,4 @@
+const { mountLobbyCanvas } = require('../support/lobby-canvas-fixture.cjs');
 // These run in the configured iPhone WebKit and Android projects. Media-device
 // hardware and actual YouTube playback remain separate acceptance checks.
 const path = require('node:path');
@@ -11,24 +12,26 @@ test('phone visitors chat and draw together, retain drafts on reconnect, and get
     const url = `/r/45662413410ed051/lobby/?preview=local-preview-key-0001&relay=${encodeURIComponent(relay)}`;
     const hostContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     try {
-        const host = await hostContext.newPage(); await host.goto(url);
+        const host = await hostContext.newPage(); await mountLobbyCanvas(host); await host.goto(url);
         await host.fill('[data-nick]', 'PhoneRoomHost'); await host.click('[data-enter]');
         await expect(host.locator('[data-app]')).toBeVisible();
         await host.fill('[data-text]', 'Before this phone joined'); await host.press('[data-text]', 'Enter');
         await expect(host.locator('[data-buffer]')).toContainText('Before this phone joined');
-        await page.goto(url); await page.fill('[data-nick]', 'PhoneVisitor'); await page.click('[data-enter]');
+        await mountLobbyCanvas(page); await page.goto(url); await page.fill('[data-nick]', 'PhoneVisitor'); await page.click('[data-enter]');
         await expect(page.locator('[data-app]')).toBeVisible();
         await expect(page.locator('[data-buffer]')).not.toContainText('Before this phone joined');
         await page.fill('[data-text]', 'Hello from this phone'); await page.locator('[data-say] button[type="submit"]').click();
         await expect(host.locator('[data-buffer]')).toContainText('Hello from this phone');
-        await host.click('[data-start="art"]');
+        await host.click('[data-start="bobross"]');
         await expect(host.locator('[data-act-canvas]')).toBeVisible();
         const channel = await host.evaluate(() => __lobby.active);
         await page.evaluate((channel) => __lobby.cmd('join', [channel]), channel);
         await expect(page.locator('[data-act-canvas]')).toBeVisible();
+        await page.locator('[data-act-canvas]').scrollIntoViewIfNeeded();
         const box = await page.locator('[data-act-canvas]').boundingBox();
         await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
         await expect.poll(() => host.evaluate(() => __lobbyRoom.state.room.strokes.length)).toBeGreaterThan(0);
+        await page.getByRole('button', { name: 'Show room chat', exact: true }).click();
         await page.fill('[data-text]', 'My unsent phone draft');
         await page.evaluate(() => __lobby.ws.close());
         await expect.poll(() => page.evaluate(() => __lobby.ws?.readyState)).toBe(1);
@@ -36,6 +39,7 @@ test('phone visitors chat and draw together, retain drafts on reconnect, and get
         await expect(page.locator('[data-buffer]')).not.toContainText('Hello from this phone');
         await page.evaluate((channel) => __lobby.cmd('join', [channel]), channel);
         await expect(page.locator('[data-chat-context]')).toHaveText(channel);
+        await page.getByRole('button', { name: 'Show room chat', exact: true }).click();
         await expect(page.locator('[data-text]')).toHaveValue('My unsent phone draft');
         expect(errors).toEqual([]);
     } finally { await hostContext.close(); }
@@ -61,6 +65,12 @@ test('phone watch room receives host play, pause and seek changes', async ({ pag
         await prepare(page, 'PhoneWatcher'); await page.evaluate((channel) => __lobby.cmd('join', [channel]), channel);
         await expect.poll(() => page.evaluate(() => __lobbyRoom.state.room.video?.source?.id)).toBe('oh5p5f5_-7A');
         await expect.poll(() => page.evaluate(() => window.__ytLog?.length || 0)).toBe(1);
+        const sound = page.getByRole('button', { name: 'Mute video', exact: true });
+        await expect(sound).toBeVisible();
+        expect((await sound.boundingBox()).height).toBeGreaterThanOrEqual(44);
+        await sound.tap();
+        await expect(page.getByRole('button', { name: 'Unmute video', exact: true })).toBeVisible();
+        expect(await host.evaluate(() => __ytLog[0].isMuted())).toBe(false);
         // The player adapter is a named fixture; the socket and authoritative
         // room changes are real, including the visitor's inability to control it.
         await host.evaluate(() => { __ytLog[0].pauseVideo(); __ytLog[0].seekTo(42); });

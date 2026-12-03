@@ -85,19 +85,19 @@ describe('authorized latest presence projections', () => {
     it('does not defer mode/camera/host or privacy changes behind presence metadata', async () => {
         const { queue, frames, guest, command, frame } = application();
         const a = await guest('Alice'), b = await guest('Bravo');
-        await command(a, 'join', ['#art-night']); await command(b, 'join', ['#art-night']);
-        await command(a, 'op', ['Bravo'], '#art-night', { personNamed: true });
-        expect(frames.filter(f => f.t === 'chan' && f.ch.name === '#art-night').at(-1).ch.names.find(n => n.nick === 'Bravo').prefix).toBe('@');
-        await frame(b, { t: 'cam', ch: '#art-night', on: true, adult18: true }); frames.length = 0;
-        await command(a, 'mode', ['-C'], '#art-night');
+        await command(a, 'join', ['#bobross-night']); await command(b, 'join', ['#bobross-night']);
+        await command(a, 'op', ['Bravo'], '#bobross-night', { personNamed: true });
+        expect(frames.filter(f => f.t === 'chan' && f.ch.name === '#bobross-night').at(-1).ch.names.find(n => n.nick === 'Bravo').prefix).toBe('@');
+        await frame(b, { t: 'cam', ch: '#bobross-night', on: true, adult18: true }); frames.length = 0;
+        await command(a, 'mode', ['-C'], '#bobross-night');
         expect(frames.some(f => f.t === 'cam' && f.on === false)).toBe(true);
-        expect(frames.filter(f => f.t === 'chan' && f.ch.name === '#art-night').at(-1).ch.modes.C).toBe(false);
-        await command(a, 'deop', ['Bravo'], '#art-night', { personNamed: true });
-        expect(frames.filter(f => f.t === 'chan' && f.ch.name === '#art-night').at(-1).ch.names.find(n => n.nick === 'Bravo').prefix).toBe('');
+        expect(frames.filter(f => f.t === 'chan' && f.ch.name === '#bobross-night').at(-1).ch.modes.C).toBe(false);
+        await command(a, 'deop', ['Bravo'], '#bobross-night', { personNamed: true });
+        expect(frames.filter(f => f.t === 'chan' && f.ch.name === '#bobross-night').at(-1).ch.names.find(n => n.nick === 'Bravo').prefix).toBe('');
         await frame(b, { t: 'entry-source', source: '' });
         expect(frames.at(-1)).toMatchObject({ t: 'entry-source', source: '' });
         frames.length = 0; await queue.flush();
-        expect(frames.filter(f => f.t === 'chan' && f.ch.name === '#art-night').at(-1).ch.modes.C).toBe(false);
+        expect(frames.filter(f => f.t === 'chan' && f.ch.name === '#bobross-night').at(-1).ch.modes.C).toBe(false);
     });
     it('does not project a closed room into a different room with the same name', async () => {
         const { engine, queue, frames, guest, command, advance } = application();

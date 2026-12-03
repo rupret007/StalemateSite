@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createLobby, validWebjamInvitation } from '../../hangout-worker/src/lobby-core.mjs';
+import { createLobby, validJamulusAddress, validWebjamInvitation } from '../../hangout-worker/src/lobby-core.mjs';
 
 const LINK = 'webjam://join?v=3&r=direct-stun&i=opaque-fixture-only';
 const INVITATION = `Join beta rehearsal on WebJam:\nKeep this room open.\nOpen WebJam, choose Join, then paste this full invitation.\n${LINK}\nwebjam-signal:V0pTRQ${'x'.repeat(3000)}`;
@@ -14,6 +14,53 @@ function harness() {
     command('host', 'join', ['#jam-fixture']); lobby.message('host', JSON.stringify({ t: 'cmd', name: 'invite', args: ['JamGuest'], ch: '#jam-fixture', personNamed: true })); command('guest', 'join', ['#jam-fixture']);
     return { lobby, command, messages, writes, ai };
 }
+
+describe('native Jamulus handoff', () => {
+    it.each(['music.example.test', 'music.example.test:22124', '192.0.2.10:22124', '[2001:db8::a]:22124'])(
+        'accepts the plain server address %s', (address) => {
+            expect(validJamulusAddress(' ' + address + ' ')).toBe(address);
+        }
+    );
+
+    it.each(['https://music.example.test', 'host/path', 'name@host', 'host?token=abc', 'host:0', 'host:65536', '[abcd:::ef]:22124', 'host\nother'])(
+        'rejects a malformed or credential-bearing address %s', (address) => {
+            expect(validJamulusAddress(address)).toBe('');
+        }
+    );
+
+    it('shares only to room members, leaves snapshots clean, and retires the address when its host leaves', () => {
+        const { lobby, command, messages, writes } = harness();
+        lobby.connect({ id: 'visitor', dev: 'dev-visitor', iph: 'ip-visitor', role: 'fan' });
+        lobby.message('visitor', JSON.stringify({ t: 'hello', nick: 'OtherGuest', age13: true }));
+        const room = '#jam-fixture';
+        const ref = lobby._debug.channels.get(room).keepRef;
+        const address = 'rehearsal.example.test:22124';
+        const update = (id, value, roomInstance = ref) => lobby.message(id, JSON.stringify({
+            t: 'cmd', ch: room, name: 'jamlink', args: ['jamulus', value], roomInstance
+        }));
+        const addressFor = id => messages.filter(row => row.id === id && row.message.t === 'chan'
+            && row.message.ch.name === room).at(-1)?.message.ch.jam?.nativeAddress;
+        update('host', address, '01'.repeat(16));
+        expect(addressFor('guest')).toBeUndefined();
+        update('guest', address);
+        expect(addressFor('guest')).toBeUndefined();
+        update('host', address);
+        expect(addressFor('guest')).toBe(address);
+        expect(addressFor('visitor')).toBeUndefined();
+        expect(JSON.stringify({ rooms: lobby.roomSnapshot(), sessions: lobby.sessionSnapshot(), writes, log: lobby.modlog })).not.toContain(address);
+        update('host', 'https://music.example.test');
+        expect(messages.at(-1)).toMatchObject({ id: 'host', message: { t: 'jamulus-result', status: 'invalid' } });
+        expect(addressFor('guest')).toBe(address);
+        update('host', '');
+        expect(addressFor('guest')).toBeUndefined();
+        update('host', address);
+        // Native rehearsal audio and in-room conversation still switch independently.
+        lobby.message('host', JSON.stringify({ t: 'cmd', ch: room, name: 'jamlink', args: ['audio', 'music'], roomInstance: ref }));
+        expect(messages.filter(row => row.id === 'guest' && row.message.t === 'chan').at(-1).message.ch.jam.audioMode).toBe('music');
+        command('host', 'part', []);
+        expect(addressFor('guest')).toBeUndefined();
+    });
+});
 
 describe('complete WebJam clipboard invitation handoff', () => {
     it('relays a complete invitation larger than ordinary chat frames without truncating its sealed line', () => {
@@ -40,6 +87,26 @@ describe('complete WebJam clipboard invitation handoff', () => {
         command('host', 'jamlink', ['clear']);
         expect(lobby._debug.channels.get('#jam-fixture').jam.invitation).toBeUndefined();
     });
+    it('clears shared invitations under the shield and requires a fresh share after recovery', async () => {
+        const { lobby, command, messages, ai } = harness();
+        lobby.connect({ id: 'operator', dev: 'operator-device', iph: 'operator-ip', role: 'owner', admin: true });
+        await lobby.message('operator', JSON.stringify({ t: 'hello', nick: 'Reviewer', age13: true }));
+        await command('host', 'jamlink', ['invitation', INVITATION]);
+        const room = () => lobby._debug.channels.get('#jam-fixture').jam;
+        expect(room().invitation).toBe(INVITATION);
+        await command('operator', 'shield', [], '#stalemate');
+        expect(room()).toEqual({ desktop: '', web: '' });
+        expect(messages.filter(({ id, message }) => id === 'guest' && message.t === 'chan').at(-1).message.ch.jam.invitation).toBe('');
+        await command('host', 'jamlink', ['invitation', INVITATION]);
+        expect(messages.at(-1).message).toMatchObject({ kind: 'error', text: 'WebJam invitation sharing is paused while the shield is on.' });
+        expect(room().invitation).toBeUndefined();
+        await command('operator', 'shieldoff', [], '#stalemate');
+        expect(room().invitation).toBeUndefined();
+        await command('host', 'jamlink', ['invitation', INVITATION]);
+        expect(room().invitation).toBe(INVITATION);
+        expect(ai).toEqual([]);
+    });
+
     it('rejects ambiguous, oversized and control-bearing clipboard messages without rewriting them', () => {
         expect(validWebjamInvitation(INVITATION)).toBe(INVITATION);
         expect(validWebjamInvitation(`${LINK}\n${LINK}`)).toBe('');

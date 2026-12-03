@@ -92,8 +92,8 @@ async function fixture({ staff = false } = {}) {
 describe('withdrawn sharing keeps a bounded same-connection safety path', () => {
     it('removes public presence/media/contact while retaining the real witness for selected reporting and another guest remains active', async () => {
         const f = await fixture(), selected = await f.line();
-        await f.cmd('alpha', 'join', ['#art-safety']); await f.cmd('bravo', 'join', ['#art-safety']); await f.cmd('third', 'join', ['#art-safety']);
-        for (const id of ['alpha', 'bravo', 'third']) await f.message(id, { t: 'cam', ch: '#art-safety', on: true, adult18: true });
+        await f.cmd('alpha', 'join', ['#bobross-safety']); await f.cmd('bravo', 'join', ['#bobross-safety']); await f.cmd('third', 'join', ['#bobross-safety']);
+        for (const id of ['alpha', 'bravo', 'third']) await f.message(id, { t: 'cam', ch: '#bobross-safety', on: true, adult18: true });
         await f.namedCmd('alpha', 'msg', ['Bravo', 'Benign accepted private safety message']); await f.namedCmd('bravo', 'accept', ['Alpha']);
         const privateLine = f.frames.find(frame => frame.recipient === 'bravo' && frame.t === 'pm'); expect(privateLine).toBeDefined();
         expect((await f.withdraw()).state).toBe('withdrawn'); const offset = f.frames.length;
@@ -113,7 +113,7 @@ describe('withdrawn sharing keeps a bounded same-connection safety path', () => 
         expect(f.engine.sessionSnapshot().receipts.find(row => row.id === selected.id).recipients).toContain('bravo');
         expect(f.engine.adminState().reports.map(row => row.id)).toEqual(expect.arrayContaining([selected.id, privateLine.id]));
         expect(f.frames.filter(frame => frame.recipient === 'bravo' && frame.t === 'report-status' && frame.submitted)).toHaveLength(2);
-        const chan = f.frames.filter(frame => frame.recipient === 'third' && frame.t === 'chan' && frame.ch.name === '#art-safety').at(-1).ch;
+        const chan = f.frames.filter(frame => frame.recipient === 'third' && frame.t === 'chan' && frame.ch.name === '#bobross-safety').at(-1).ch;
         expect(chan.names.map(row => row.nick)).toEqual(expect.arrayContaining(['Alpha', 'Third'])); expect(chan.names.some(row => row.nick === 'Bravo')).toBe(false);
         expect(chan.names.filter(row => row.cam)).toHaveLength(2);
         const after = f.frames.length; await f.message('third', { t: 'say', ch: '#stalemate', text: 'Benign third guest still speaking' });
@@ -126,7 +126,7 @@ describe('withdrawn sharing keeps a bounded same-connection safety path', () => 
         expect(f.engine.privateAdminReady('bravo')).toBe(false); expect(f.engine.privateAdminReady('missing')).toBe(false);
         const offset = f.frames.length, before = f.engine.roomSnapshot();
         for (const frame of [{ t: 'hello', nick: 'Restored', age13: true, safetyOnly: false }, { t: 'say', ch: '#stalemate', text: 'Must not publish' },
-            { t: 'cmd', name: 'join', args: ['#art-denied'] }, { t: 'say', ch: '#stalemate', text: '/join #art-denied' },
+            { t: 'cmd', name: 'join', args: ['#bobross-denied'] }, { t: 'say', ch: '#stalemate', text: '/join #bobross-denied' },
             { t: 'cmd', name: 'shield', args: [] }, { t: 'admin-refresh' }, { t: 'entry-source', source: 'stalemate' },
             { t: 'cam', ch: '#stalemate', on: true, adult18: true }, { t: 'act', kind: 'rtc', ch: '#stalemate', to: 'third', sdp: { type: 'offer', sdp: 'v=0' } }]) await f.message('bravo', frame);
         f.engine.notifyAiStatus(); await Promise.resolve();
@@ -167,8 +167,8 @@ describe('withdrawn sharing keeps a bounded same-connection safety path', () => 
     });
 
     it('keeps partial media reduction on the existing close path and never accepts a browser safetyOnly claim', async () => {
-        const f = await fixture(); await f.cmd('bravo', 'join', ['#art-partial']);
-        await f.message('bravo', { t: 'cam', ch: '#art-partial', on: true, adult18: true });
+        const f = await fixture(); await f.cmd('bravo', 'join', ['#bobross-partial']);
+        await f.message('bravo', { t: 'cam', ch: '#bobross-partial', on: true, adult18: true });
         expect((await f.withdraw('bravo', PARTICIPATION_PURPOSES.filter(purpose => purpose !== 'camera'))).state).toBe('authorized');
         await f.engine.refreshParticipation(); expect(f.closed.some(([id, code]) => id === 'bravo' && code === 4401)).toBe(true);
         expect(f.frames.some(frame => frame.recipient === 'bravo' && frame.t === 'sharing-stopped')).toBe(false);

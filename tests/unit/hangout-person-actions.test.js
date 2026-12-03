@@ -2,7 +2,7 @@
 // Actual ordinary-mode engine. Trusted connection identities and a deterministic
 // clock are explicit unit fixtures, not hosted authentication or C3 consent proof.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createLobby, LOBBY_LIMITS } from '../../hangout-worker/src/lobby-core.mjs';
+import { createLobby } from '../../hangout-worker/src/lobby-core.mjs';
 
 let now, engine, frames, closed, serial;
 const receive = (actor, frame) => engine.message(actor.id, JSON.stringify(frame));
@@ -12,6 +12,8 @@ const storedRoom = name => engine.roomSnapshot().rooms.find(row => row.name === 
 const prefs = actor => { const row = session(actor); return { names: row.ignores, peers: row.ignoredPeerIds || [] }; };
 const typed = (actor, text, ch = '#stalemate') => { now += 2000; return receive(actor, { t: 'say', ch, text }); };
 const chat = (actor, text, ch = '#stalemate') => { now += 5000; return receive(actor, { t: 'say', ch, text }); };
+const buildEngine = (persist) => createLobby({ now: () => now, persist,
+    send: (recipient, frame) => frames.push({ recipient, ...structuredClone(frame) }), close: (id, code, reason) => closed.push({ id, code, reason }) });
 const selected = (peer, name = 'query', ch = '#stalemate', args = ['Original']) => ({
     t: 'cmd', name, args, ch, roomInstance: room(ch).keepRef, personContext: 1, personPeer: peer.id
 });
@@ -35,8 +37,95 @@ async function reusedName() {
 }
 beforeEach(() => {
     now = 1800000000000; frames = []; closed = []; serial = 0;
-    engine = createLobby({ now: () => now, send: (recipient, frame) => frames.push({ recipient, ...structuredClone(frame) }),
-        close: (id, code, reason) => closed.push({ id, code, reason }) });
+    engine = buildEngine();
+});
+
+describe('staff ban review', () => {
+    it('scopes room ban reads and lifts to a signed-in staff panel and the selected room', async () => {
+        const host = await guest('Host'), visitor = await guest('Visitor');
+        const panel = await guest('Reviewer', { role: 'moderator', admin: true });
+        const nonPanelStaff = await guest('ChatStaff', { role: 'moderator' });
+        const where = '#review-room';
+        await typed(host, `/join ${where}`); await typed(visitor, `/join ${where}`);
+        await receive(host, selected(visitor, 'ban', where, ['Visitor', 'Repeated room disruptions']));
+        expect(room(where).banCount).toBe(1);
+        expect(engine.adminState().bans).toEqual([]);
+        const instance = room(where).keepRef;
+        const request = { t: 'admin-refresh', ch: where, roomInstance: instance };
+        const received = () => frames.filter(frame => frame.t === 'admin-room-bans');
+
+        frames = [];
+        await receive(host, request);
+        await receive(nonPanelStaff, request);
+        await receive(panel, { ...request, roomInstance: room('#stalemate').keepRef });
+        expect(received()).toEqual([]);
+        await receive(panel, request);
+        expect(received()).toEqual([expect.objectContaining({ recipient: panel.id, ch: where, roomInstance: instance })]);
+        const [rule] = received()[0].bans;
+        expect(rule).toMatchObject({ mask: `dev:${visitor.dev}`, displayNick: 'Visitor', reviewRef: expect.stringMatching(/^[a-f0-9]{32}$/) });
+
+        const lift = { t: 'cmd', name: 'unban', ch: where, roomInstance: instance, args: [rule.mask], banReviewRef: rule.reviewRef };
+        await receive(host, lift);
+        await receive(nonPanelStaff, lift);
+        await receive(panel, { ...lift, roomInstance: room('#stalemate').keepRef });
+        await receive(panel, { ...lift, ch: '#stalemate', roomInstance: room('#stalemate').keepRef });
+        expect(storedRoom(where).bans).toMatchObject([{ mask: rule.mask }]);
+        await receive(panel, lift);
+        expect(storedRoom(where).bans).toEqual([]);
+        expect(room(where).banCount).toBe(0);
+        await typed(visitor, `/join ${where}`);
+        expect(session(visitor).channels).toContain(where);
+
+        await receive(host, selected(visitor, 'ban', where, ['Visitor', 'A separate room ban']));
+        await receive(panel, lift);
+        expect(storedRoom(where).bans).toMatchObject([{ mask: rule.mask, reason: 'A separate room ban' }]);
+        expect(frames).toContainEqual(expect.objectContaining({ recipient: panel.id, text: expect.stringContaining('stored rule has changed') }));
+        await receive(panel, request);
+        const replacement = received().at(-1).bans[0];
+        expect(replacement.reviewRef).not.toBe(rule.reviewRef);
+        await receive(panel, { ...lift, banReviewRef: replacement.reviewRef });
+        expect(storedRoom(where).bans).toEqual([]);
+    });
+
+    it('retains registered room bans after wake and keeps temporary-room history when its bans expire with the room', async () => {
+        const writes = new Map(), log = [];
+        const persist = (kind, data) => kind === 'modlog' ? log.push(structuredClone(data)) : writes.set(kind, structuredClone(data));
+        engine = buildEngine(persist);
+        const kept = '#retained-room', temporary = '#temporary-room';
+        const owner = await guest('KeptHost', { account: 'owner-account' });
+        const host = await guest('TempHost'), visitor = await guest('BannedVisitor');
+        await typed(owner, `/join ${kept}`);
+        await typed(owner, '/register', kept);
+        await typed(host, `/join ${temporary}`);
+        await typed(visitor, `/join ${kept}`);
+        await typed(visitor, `/join ${temporary}`);
+        await receive(owner, selected(visitor, 'ban', kept, ['BannedVisitor', 'Kept room only']));
+        await receive(host, selected(visitor, 'ban', temporary, ['BannedVisitor', 'Temporary room only']));
+        const temporaryRef = room(temporary).keepRef;
+        await engine.disconnect(owner.id); await engine.disconnect(host.id);
+
+        engine = buildEngine(persist);
+        engine.restore(writes.get('net'));
+        await engine.restoreRooms(writes.get('rooms'));
+        engine.restoreLog(log);
+        expect(room(kept).banCount).toBe(1);
+        expect(room(temporary).banCount).toBe(1);
+        now += 11 * 60 * 1000;
+        await engine.tick();
+        expect(room(temporary)).toBeUndefined();
+        expect(room(kept).banCount).toBe(1);
+        expect(engine.adminState().bans).toEqual([]);
+        expect(engine.adminState().modlog.filter(entry => entry.action === 'ban')).toEqual([
+            expect.objectContaining({ ch: kept, reason: 'Kept room only' }), expect.objectContaining({ ch: temporary, reason: 'Temporary room only' })
+        ]);
+
+        const returning = await guest('ReturnedVisitor', { dev: visitor.dev });
+        await typed(returning, `/join ${kept}`);
+        expect(session(returning).channels).not.toContain(kept);
+        await typed(returning, `/join ${temporary}`);
+        expect(room(temporary).keepRef).not.toBe(temporaryRef);
+        expect(session(returning).channels).toContain(temporary);
+    });
 });
 
 describe('selected public person actions', () => {
@@ -102,7 +191,7 @@ describe('selected public person actions', () => {
     });
 
     it('keeps ordinary mode changes usable while ambiguous rank/query frames refuse and explicit named intent works', async () => {
-        const host = await guest('Host'), peer = await guest('Peer'); const channel = '#art-person-modes';
+        const host = await guest('Host'), peer = await guest('Peer'); const channel = '#bobross-person-modes';
         await typed(host, `/join ${channel}`); await typed(peer, `/join ${channel}`); now += 180000;
         expect(storedRoom(channel).ops).toContain(host.dev);
         await receive(host, { t: 'cmd', name: 'mode', args: ['-C'], ch: channel }); expect(room(channel).modes.C).toBe(false);
@@ -197,7 +286,7 @@ describe('selected public person actions', () => {
         const host = await guest('Host'), peer = await guest('Peer'); const channel = '#person-room';
         await typed(host, `/join ${channel}`); await typed(peer, `/join ${channel}`); now += 180000;
         const held = selected(peer, 'kick', channel, ['Peer', 'Selected original room']);
-        await typed(host, '/close', channel); now += LOBBY_LIMITS.roomPerDevice;
+        await typed(host, '/close', channel);
         await typed(host, `/join ${channel}`); await typed(peer, `/join ${channel}`);
         expect(room(channel).keepRef).not.toBe(held.roomInstance); expect(session(peer).channels).toContain(channel);
         await receive(host, held); expect(session(peer).channels).toContain(channel);

@@ -19,11 +19,23 @@ async function visitor(browser, blocked, policy = {}) {
     const context = await browser.newContext();
     contexts.add(context);
     await context.addInitScript(({ blocked, policy }) => {
-        window.__ytAutoplayControl = { blocked, deferPlaying: false, playCalls: 0, blockedEvents: 0, players: [], ...policy };
+        window.__ytAutoplayControl = { blocked, deferPlaying: false, playCalls: 0, seekCalls: 0, blockedEvents: 0, players: [], ...policy };
         window.__autoplayTrustedTap = false;
         document.addEventListener('click', event => {
             if (event.target.closest('[data-tap], [data-act-tap]')) window.__autoplayTrustedTap = event.isTrusted;
         }, true);
+        const addListener = EventTarget.prototype.addEventListener;
+        EventTarget.prototype.addEventListener = function (type, listener, options) {
+            if (type === 'click' && this instanceof HTMLElement && this.matches('[data-act-tap]')) {
+                const callback = listener;
+                listener = function (event) {
+                    window.__autoplayInTap = event.isTrusted;
+                    try { return callback.call(this, event); }
+                    finally { window.__autoplayInTap = false; }
+                };
+            }
+            return addListener.call(this, type, listener, options);
+        };
     }, { blocked, policy });
     await context.route(/youtube\.com|ytimg|googlevideo/, route => route.abort());
     await context.route('https://www.youtube.com/iframe_api', route => route.fulfill({ path: FAKE_YT, contentType: 'text/javascript' }));
@@ -38,17 +50,20 @@ async function visitor(browser, blocked, policy = {}) {
     return { page, publications: async () => videoPublications + await page.evaluate(() => window.__autoplayHostPublications || 0) };
 }
 
-async function pair(browser, baseURL, surface, blocked = 'guest', { hostPolicy = {} } = {}) {
+async function pair(browser, baseURL, surface, blocked = 'guest', { hostPolicy = {}, guestPolicy = {}, lateGuest = false } = {}) {
     const host = await visitor(browser, blocked === 'host', hostPolicy);
-    const guest = await visitor(browser, blocked === 'guest');
+    const guest = await visitor(browser, blocked === 'guest', guestPolicy);
     const relay = hangoutRelayWsBase(baseURL, 'watch-autoplay-' + randomUUID());
+    let joinGuest;
     if (surface === 'private') {
         await host.page.goto(ROOT + '?preview=' + KEY + '&relay=' + encodeURIComponent(relay));
         await host.page.fill('[data-name]', 'AutoplayHost');
+        await host.page.check('[data-room-age13]');
         await host.page.click('[data-enter]');
         await expect(host.page.locator('[data-room]')).toBeVisible();
         await guest.page.goto(host.page.url());
         await guest.page.fill('[data-name]', 'AutoplayGuest');
+        await guest.page.check('[data-room-age13]');
         await guest.page.click('[data-enter]');
         await expect(host.page.locator('[data-peers]')).toContainText('AutoplayGuest');
         await guest.page.evaluate(() => {
@@ -60,36 +75,43 @@ async function pair(browser, baseURL, surface, blocked = 'guest', { hostPolicy =
             };
         });
     } else {
-        for (const [visitor, nick] of [[host, 'AutoplayHost'], [guest, 'AutoplayGuest']]) {
+        const channel = surface === 'paint' ? '#bobross-autoplay' : '#watch-autoplay';
+        const joinLobbyChannel = async (visitor, nick) => {
             await visitor.page.goto(ROOT + 'lobby/?preview=' + KEY + '&relay=' + encodeURIComponent(relay));
             await visitor.page.fill('[data-nick]', nick);
             await visitor.page.click('[data-enter]');
             await expect(visitor.page.locator('[data-app]')).toBeVisible();
-        }
-        // A normal guest founder receives @ through the actual local relay.
-        for (const visitor of [host, guest]) {
-            await visitor.page.fill('[data-text]', '/join #watch-autoplay');
+            await visitor.page.fill('[data-text]', '/join ' + channel);
             await visitor.page.press('[data-text]', 'Enter');
-            await expect.poll(() => visitor.page.evaluate(() => window.__lobby.active)).toBe('#watch-autoplay');
-        }
-        await expect.poll(() => host.page.evaluate(() => window.__lobby.chans.get('#watch-autoplay').names.length)).toBe(2);
-        expect(await guest.page.evaluate(() => window.__lobby.chans.get('#watch-autoplay').names.find(n => n.nick === window.__lobby.me).prefix)).toBe('');
+            await expect.poll(() => visitor.page.evaluate(() => window.__lobby.active)).toBe(channel);
+        };
+        // A normal guest founder receives @ through the actual local relay.
+        await joinLobbyChannel(host, 'AutoplayHost');
+        joinGuest = async () => {
+            await joinLobbyChannel(guest, 'AutoplayGuest');
+            await expect.poll(() => host.page.evaluate(ch => window.__lobby.chans.get(ch).names.length, channel)).toBe(2);
+            expect(await guest.page.evaluate(ch => window.__lobby.chans.get(ch).names.find(n => n.nick === window.__lobby.me).prefix, channel)).toBe('');
+        };
+        if (!lateGuest) await joinGuest();
     }
     const tap = surface === 'private' ? '[data-tap]' : '[data-act-tap]';
     const shared = page => page.evaluate(surface => {
         const video = surface === 'private' ? window.__hangout.state.video : window.__lobbyRoom.state.room.video;
         return video && { source: video.source, playing: video.playing, pos: video.pos };
     }, surface);
-    const load = async () => {
-        if (surface === 'private') await host.page.click('[data-pick-yt="' + VIDEO + '"]');
+    const selectVideo = async (id = VIDEO) => {
+        if (surface === 'private') await host.page.click('[data-pick-yt="' + id + '"]');
         else {
-            await host.page.fill('[data-act-url]', 'https://youtu.be/' + VIDEO);
+            await host.page.fill('[data-act-url]', 'https://youtu.be/' + id);
             await host.page.press('[data-act-url]', 'Enter');
         }
+    };
+    const load = async () => {
+        await selectVideo();
         await expect.poll(() => guest.page.evaluate(() => window.__ytLog?.length || 0)).toBe(1);
         await expect.poll(async () => (await shared(guest.page))?.source.id).toBe(VIDEO);
     };
-    return { host, guest, tap, shared, load };
+    return { host, guest, tap, shared, load, selectVideo, joinGuest };
 }
 
 async function expectBlocked(page, tap) {
@@ -106,20 +128,25 @@ async function deliverStaleBlocked(page) {
     });
 }
 
+const providerPosition = page => page.evaluate(() => window.__ytLog.at(-1).getCurrentTime());
+
 for (const surface of ['private', 'channel']) {
     test(surface + ' guest retries void YouTube play with a trusted tap and waits for actual playback', async ({ browser, baseURL }) => {
         const room = await pair(browser, baseURL, surface);
         await room.load();
         await expectBlocked(room.guest.page, room.tap);
         const publications = await room.guest.publications();
-        const playCalls = await room.guest.page.evaluate(() => {
+        const playCalls = await room.guest.page.evaluate(requiresTap => {
             const policy = window.__ytAutoplayControl;
             policy.blocked = false; policy.deferPlaying = true;
+            policy.requiresTap = requiresTap;
             return policy.playCalls;
-        });
+        }, surface === 'channel');
+        if (surface === 'channel') await expect(room.guest.page.locator(room.tap)).toHaveText('Play with sound');
         await room.guest.page.click(room.tap);
         await expect.poll(() => room.guest.page.evaluate(() => window.__ytAutoplayControl.playCalls)).toBeGreaterThan(playCalls);
         expect(await room.guest.page.evaluate(() => window.__autoplayTrustedTap)).toBe(true);
+        if (surface === 'channel') expect(await room.guest.page.evaluate(() => window.__ytAutoplayControl.playCallsInTap)).toBe(1);
         expect(await room.guest.page.evaluate(() => window.__ytLog[0].getPlayerState())).not.toBe(1);
         await expect(room.guest.page.locator(room.tap)).toBeVisible();
         await room.guest.page.evaluate(() => window.__ytAutoplayControl.players[0].finishPlayback());
@@ -211,6 +238,359 @@ for (const surface of ['private', 'channel']) {
     });
 }
 
+test('Paint Along restores muted or silent lesson audio on each device', async ({ browser, baseURL }) => {
+    const room = await pair(browser, baseURL, 'paint', 'none', { hostPolicy: { volume: 0 }, guestPolicy: { muted: true } });
+    const hostSound = room.host.page.locator('[data-act-sound]');
+    const guestSound = room.guest.page.locator('[data-act-sound]');
+    const soundState = page => page.evaluate(() => {
+        const player = window.__ytLog[0];
+        return { muted: player.isMuted(), volume: player.getVolume() };
+    });
+    for (const { page } of [room.host, room.guest]) {
+        await expect(page.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'playing');
+        await expect(page.locator('[data-act-sound]')).toHaveText('Unmute video');
+    }
+    const publications = await room.guest.publications();
+    await hostSound.click();
+    await expect(hostSound).toHaveText('Mute video');
+    expect(await soundState(room.host.page)).toEqual({ muted: false, volume: 70 });
+    expect(await soundState(room.guest.page)).toEqual({ muted: true, volume: 100 });
+
+    await guestSound.click();
+    await expect(guestSound).toHaveText('Mute video');
+    expect(await soundState(room.guest.page)).toEqual({ muted: false, volume: 100 });
+    await guestSound.click();
+    await expect(guestSound).toHaveText('Unmute video');
+    expect(await soundState(room.host.page)).toEqual({ muted: false, volume: 70 });
+    expect(await room.guest.publications()).toBe(publications);
+    expect((await room.shared(room.host.page)).playing).toBe(true);
+    expect((await room.shared(room.guest.page)).playing).toBe(true);
+});
+
+for (const surface of ['paint', 'channel']) {
+    test(`${surface} keeps the guest video muted when the host changes the source`, async ({ browser, baseURL }) => {
+        const room = await pair(browser, baseURL, surface, 'none');
+        if (surface === 'channel') await room.load();
+        const host = room.host.page;
+        const guest = room.guest.page;
+        const sound = guest.locator('[data-act-sound]');
+        const playing = page => page.locator('[data-fake-yt]');
+        await expect(playing(guest)).toHaveAttribute('data-state', 'playing');
+        await expect(sound).toHaveText('Mute video');
+        await sound.click();
+        await expect(sound).toHaveText('Unmute video');
+        await guest.evaluate(() => {
+            const Player = window.YT.Player;
+            window.__mutedOnPlay = [];
+            window.YT.Player = function (...args) {
+                const player = new Player(...args);
+                const play = player.playVideo;
+                player.playVideo = () => {
+                    window.__mutedOnPlay.push(player.isMuted());
+                    play();
+                };
+                return player;
+            };
+        });
+        const next = 'sS-hNYgDUak';
+        const publications = await room.guest.publications();
+        if (surface === 'paint') {
+            await host.getByText('Choose a lesson', { exact: true }).click();
+            await host.getByRole('button', { name: 'S7 E11 · Grey Winter', exact: true }).click();
+        } else {
+            // A browser may still require a human gesture to resume playback.
+            await guest.evaluate(() => { window.__ytAutoplayControl.requiresTap = true; });
+            const url = host.getByRole('textbox', { name: 'YouTube URL' });
+            await url.fill('https://youtu.be/' + next);
+            await url.press('Enter');
+        }
+        await expect(playing(guest)).toHaveAttribute('data-video-id', next);
+        await expect.poll(() => guest.evaluate(() => window.__mutedOnPlay[0])).toBe(true);
+        if (surface === 'channel') {
+            const retry = guest.locator(room.tap);
+            await expect(retry).toHaveText('Play muted');
+            await retry.click();
+            expect(await guest.evaluate(() => window.__autoplayTrustedTap)).toBe(true);
+        }
+        await expect(playing(guest)).toHaveAttribute('data-state', 'playing');
+        await expect(sound).toHaveText('Unmute video');
+        expect(await guest.evaluate(() => window.__mutedOnPlay.every(Boolean))).toBe(true);
+        await expect(host.locator('[data-act-sound]')).toHaveText('Mute video');
+        expect(await room.guest.publications()).toBe(publications);
+    });
+
+    test(`${surface} catches up on the first confirmed playback after one late guest tap`, async ({ browser, baseURL }) => {
+        const room = await pair(browser, baseURL, surface, 'none');
+        if (surface === 'channel') await room.load();
+        const host = room.host.page, guest = room.guest.page;
+        await expect(guest.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'playing');
+        await guest.getByRole('button', { name: 'Mute video', exact: true }).click();
+        await guest.evaluate(() => Object.assign(window.__ytAutoplayControl, {
+            deferReady: true, requiresTap: true, deferPlaying: true,
+            bufferDeferredPlay: true, ignoreSeekBeforePlaying: true
+        }));
+        const next = 'sS-hNYgDUak';
+        if (surface === 'paint') {
+            await host.getByText('Choose a lesson', { exact: true }).click();
+            await host.getByRole('button', { name: 'S7 E11 · Grey Winter', exact: true }).click();
+        } else await room.selectVideo(next);
+        await expect(host.locator('[data-fake-yt]')).toHaveAttribute('data-video-id', next);
+        await expect(host.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'playing');
+        await expect(guest.locator('[data-fake-yt]')).toHaveAttribute('data-video-id', next);
+        expect(await guest.evaluate(() => window.__ytAutoplayControl.readyEvents)).toBe(1);
+        await host.evaluate(() => window.__ytLog[1].seekTo(43));
+        await expect.poll(async () => (await room.shared(guest)).pos).toBeGreaterThanOrEqual(43);
+        await guest.evaluate(() => window.__ytAutoplayControl.players[1].finishReady());
+        const retry = guest.locator(room.tap);
+        await expect(retry).toHaveText('Play muted');
+        const publications = await room.guest.publications();
+        await retry.click();
+        await expect(guest.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'buffering');
+        const atTap = await guest.evaluate(() => {
+            const p = window.__ytAutoplayControl;
+            return { tap: window.__autoplayTrustedTap, play: p.playCalls, seek: p.seekCalls, inTap: p.playCallsInTap };
+        });
+        expect(atTap).toMatchObject({ tap: true, inTap: 1 });
+
+        // A host update during this guest's buffering must not restart the provider.
+        await host.evaluate(() => window.__ytLog[1].seekTo(71));
+        await expect.poll(async () => (await room.shared(guest)).pos).toBeGreaterThanOrEqual(71);
+        // Cross a full real 2s synchronization cycle while the provider still buffers.
+        await guest.waitForTimeout(2200);
+        const hostBefore = await providerPosition(host);
+        const recovered = await guest.evaluate(() => {
+            const p = window.__ytAutoplayControl;
+            const commands = { play: p.playCalls, seek: p.seekCalls };
+            p.players[1].finishPlayback();
+            const { state, player } = window.__lobbyRoom;
+            const expected = window.HangoutCore.expectedPosition(state.room.video, state.clock.relayNow());
+            const actual = player.yt.getCurrentTime();
+            return { ...commands, actual, gap: Math.abs(actual - expected), muted: player.yt.isMuted() };
+        });
+        const hostAfter = await providerPosition(host);
+        // Inspect in the provider event's browser turn: a later retry tick must
+        // not be the first time a guest joins the rest of the room's timeline.
+        expect(recovered.gap).toBeLessThan(1);
+        expect(recovered.actual).toBeGreaterThanOrEqual(hostBefore - 1);
+        expect(recovered.actual).toBeLessThanOrEqual(hostAfter + 1);
+        expect(recovered).toMatchObject({ play: atTap.play, seek: atTap.seek, muted: true });
+        await expect(guest.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'playing');
+        await expect(retry).toBeHidden();
+        await expect(guest.getByRole('button', { name: 'Unmute video', exact: true })).toBeVisible();
+        expect(await room.guest.publications()).toBe(publications);
+    });
+
+    test(`${surface} quiet room starts the late guest near the host despite a fast device clock`, async ({ browser, baseURL }) => {
+        const room = await pair(browser, baseURL, surface, 'none', { lateGuest: true });
+        const host = room.host.page, guest = room.guest.page;
+        if (surface === 'channel') await room.selectVideo();
+        await expect(host.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'playing');
+        await host.evaluate(() => window.__ytLog[0].seekTo(36));
+        await expect.poll(async () => (await room.shared(host)).pos).toBeGreaterThanOrEqual(36);
+        const publications = await room.host.publications();
+        await guest.clock.install({ time: new Date(Date.now() + 30000) });
+        const before = await providerPosition(host);
+        await room.joinGuest();
+        await expect(guest.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'playing');
+        const actual = await providerPosition(guest);
+        const after = await providerPosition(host);
+        expect(await room.host.publications()).toBe(publications);
+        expect(actual).toBeGreaterThanOrEqual(before - 1);
+        expect(actual).toBeLessThanOrEqual(after + 1);
+    });
+}
+
+test('Paint Along host buffering does not pause the lesson for the guest', async ({ browser, baseURL }) => {
+    const room = await pair(browser, baseURL, 'paint', 'none');
+    const host = room.host.page, guest = room.guest.page;
+    await expect(host.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'playing');
+    await expect(guest.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'playing');
+    const publications = await room.host.publications();
+    await host.evaluate(() => window.__ytAutoplayControl.players[0].startBuffering());
+    // Cross the host's actual 2s publish interval before the provider resumes.
+    await host.waitForTimeout(2200);
+    expect((await room.shared(guest)).playing).toBe(true);
+    expect(await room.host.publications()).toBe(publications);
+    const beforeResume = await providerPosition(guest);
+    await host.evaluate(() => window.__ytAutoplayControl.players[0].finishPlayback());
+    await expect(host.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'playing');
+    await expect(guest.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'playing');
+    await expect.poll(async () => {
+        const hostTime = await providerPosition(host);
+        const guestTime = await providerPosition(guest);
+        return Math.abs(hostTime - guestTime);
+    }).toBeLessThan(1);
+    expect(await room.host.publications()).toBe(publications);
+    expect(await providerPosition(guest)).toBeGreaterThanOrEqual(beforeResume);
+});
+
+test('Paint Along applies an intentional host scrub even when the player buffers', async ({ browser, baseURL }) => {
+    const room = await pair(browser, baseURL, 'paint', 'none');
+    const host = room.host.page, guest = room.guest.page;
+    await expect(host.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'playing');
+    await expect(guest.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'playing');
+    await host.evaluate(() => {
+        window.__ytAutoplayControl.bufferNextSeek = true;
+        window.__ytLog[0].seekTo(42);
+    });
+    await expect(host.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'buffering');
+    await host.evaluate(() => window.__ytAutoplayControl.players[0].finishPlayback());
+    await expect.poll(async () => (await room.shared(guest)).pos).toBeGreaterThanOrEqual(42);
+    await expect.poll(() => providerPosition(guest)).toBeGreaterThanOrEqual(42);
+    expect((await room.shared(guest)).playing).toBe(true);
+    await expect(guest.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'playing');
+});
+
+test('Paint Along preserves a small deliberate host scrub through a long buffer', async ({ browser, baseURL }) => {
+    const room = await pair(browser, baseURL, 'paint', 'none');
+    const host = room.host.page, guest = room.guest.page;
+    await expect(host.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'playing');
+    await expect(guest.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'playing');
+    await host.evaluate(() => window.__ytLog[0].seekTo(42));
+    await expect.poll(async () => (await room.shared(guest)).pos).toBeGreaterThanOrEqual(42);
+
+    const publications = await room.host.publications();
+    const priorTimestamp = await guest.evaluate(() => window.__lobbyRoom.state.room.video.t);
+    const target = await host.evaluate(() => {
+        const player = window.__ytLog[0];
+        const target = player.getCurrentTime() - 0.75;
+        window.__ytAutoplayControl.bufferNextSeek = true;
+        player.seekTo(target);
+        return target;
+    });
+    await expect(host.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'buffering');
+    // Allow the synthetic provider stall to cross a normal publish interval.
+    await host.waitForTimeout(2200);
+    await host.evaluate(() => window.__ytAutoplayControl.players[0].finishPlayback());
+    await expect.poll(() => guest.evaluate(({ priorTimestamp, target }) => {
+        const video = window.__lobbyRoom.state.room.video;
+        return video.t > priorTimestamp && video.playing ? Math.abs(video.pos - target) : Infinity;
+    }, { priorTimestamp, target })).toBeLessThan(0.3);
+    await expect.poll(room.host.publications).toBeGreaterThan(publications);
+    expect((await room.shared(guest)).playing).toBe(true);
+    await expect(guest.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'playing');
+});
+
+test('Paint Along shared pause wins over a late guest buffering callback', async ({ browser, baseURL }) => {
+    const room = await pair(browser, baseURL, 'paint', 'none', {
+        guestPolicy: { deferPlaying: true, bufferDeferredPlay: true }
+    });
+    const host = room.host.page, guest = room.guest.page;
+    await expect(host.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'playing');
+    await expect(guest.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'buffering');
+    const publications = await room.guest.publications();
+    await host.evaluate(() => window.__ytLog[0].pauseVideo());
+    await expect.poll(async () => (await room.shared(guest)).playing).toBe(false);
+    await expect(guest.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'paused');
+    const stillPaused = await guest.evaluate(() => {
+        window.__ytAutoplayControl.players[0].finishPlayback();
+        return window.__ytLog[0].getPlayerState() === window.YT.PlayerState.PAUSED;
+    });
+    expect(stillPaused).toBe(true);
+    await expect(guest.locator(room.tap)).toBeHidden();
+    expect(await room.guest.publications()).toBe(publications);
+});
+
+test('Paint Along lets the guest play after a correction that caused buffering', async ({ browser, baseURL }) => {
+    const room = await pair(browser, baseURL, 'paint', 'none');
+    const host = room.host.page, guest = room.guest.page;
+    await expect(host.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'playing');
+    await expect(guest.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'playing');
+    await guest.evaluate(() => { window.__ytAutoplayControl.bufferNextSeek = true; });
+    await host.evaluate(() => window.__ytLog[0].seekTo(43));
+    await expect.poll(async () => (await room.shared(guest)).pos).toBeGreaterThanOrEqual(43);
+    await expect(guest.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'buffering');
+    const atSeek = await guest.evaluate(() => window.__ytAutoplayControl.seekCalls);
+    // Buffer beyond the ordinary correction interval. Resuming cannot
+    // immediately issue another seek and send the provider back to buffering.
+    await guest.waitForTimeout(2200);
+    const commands = await guest.evaluate(() => {
+        const p = window.__ytAutoplayControl;
+        const buffering = window.__ytLog[0].getPlayerState() === window.YT.PlayerState.BUFFERING;
+        const before = p.seekCalls;
+        p.players[0].finishPlayback();
+        return { buffering, before, after: p.seekCalls };
+    });
+    expect(commands).toEqual({ buffering: true, before: atSeek, after: atSeek });
+    await expect(guest.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'playing');
+});
+
+test('Paint Along host returning to the room does not rewind the lesson', async ({ browser, baseURL }) => {
+    const room = await pair(browser, baseURL, 'paint', 'none');
+    const host = room.host.page, guest = room.guest.page;
+    await expect(host.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'playing');
+    await expect(guest.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'playing');
+    await host.evaluate(() => window.__ytLog[0].seekTo(36));
+    await expect.poll(async () => (await room.shared(guest)).pos).toBeGreaterThanOrEqual(36);
+    await expect.poll(() => providerPosition(guest)).toBeGreaterThanOrEqual(36);
+    const original = await room.shared(guest);
+    const publications = await room.host.publications();
+
+    await host.evaluate(() => { window.__ytAutoplayControl.ignoreSeekBeforePlaying = true; });
+    await host.locator('[data-tabs] [data-channel-key="#stalemate"]').click();
+    await expect.poll(() => host.evaluate(() => window.__lobbyRoom.state.ch)).toBe(null);
+    await host.locator('[data-tabs] [data-channel-key="#bobross-autoplay"]').click();
+    await expect.poll(() => host.evaluate(() => window.__ytLog.length)).toBe(2);
+    await expect(host.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'playing');
+    // Cross the host's real 2s publishing cycle as well as the startup callback.
+    await host.waitForTimeout(2200);
+    expect(await room.host.publications()).toBe(publications);
+    expect(await room.shared(guest)).toEqual(original);
+    const [hostTime, guestTime] = await Promise.all([providerPosition(host), providerPosition(guest)]);
+    expect(guestTime).toBeGreaterThan(36);
+    expect(Math.abs(hostTime - guestTime)).toBeLessThan(1);
+});
+
+test('Paint Along keeps the guest video muted while switching tabs', async ({ browser, baseURL }) => {
+    const room = await pair(browser, baseURL, 'paint', 'none');
+    const host = room.host.page, guest = room.guest.page;
+    const sound = guest.locator('[data-act-sound]');
+    await expect(guest.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'playing');
+    await sound.click();
+    await expect(sound).toHaveText('Unmute video');
+
+    await guest.locator('[data-tabs] [data-channel-key="#stalemate"]').click();
+    await expect(guest.locator('[data-act-video]')).toBeHidden();
+    await host.getByText('Choose a lesson', { exact: true }).click();
+    await host.getByRole('button', { name: 'S7 E11 · Grey Winter', exact: true }).click();
+    await expect(host.locator('[data-fake-yt]')).toHaveAttribute('data-video-id', 'sS-hNYgDUak');
+    await guest.locator('[data-tabs] [data-channel-key="#bobross-autoplay"]').click();
+    await expect(guest.locator('[data-fake-yt]')).toHaveAttribute('data-video-id', 'sS-hNYgDUak');
+    await expect(guest.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'playing');
+    await expect(sound).toHaveText('Unmute video');
+    expect(await guest.evaluate(() => window.__ytLog.at(-1).isMuted())).toBe(true);
+    await expect(host.locator('[data-act-sound]')).toHaveText('Mute video');
+
+    await sound.click();
+    await expect(sound).toHaveText('Mute video');
+    await guest.locator('[data-tabs] [data-channel-key="#stalemate"]').click();
+    await guest.locator('[data-tabs] [data-channel-key="#bobross-autoplay"]').click();
+    await expect(guest.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'playing');
+    await expect(sound).toHaveText('Mute video');
+});
+
+test('Paint Along stays in sync after a guest device clock is corrected mid-lesson', async ({ browser, baseURL }) => {
+    const room = await pair(browser, baseURL, 'paint', 'none');
+    const host = room.host.page, guest = room.guest.page;
+    await expect(host.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'playing');
+    await expect(guest.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'playing');
+    await expect.poll(() => guest.evaluate(() => window.__lobbyRoom.state.clock.offset)).not.toBeNull();
+    await guest.evaluate(() => {
+        const wallNow = Date.now.bind(Date);
+        Date.now = () => wallNow() + 30000;
+    });
+    // A fresh relay time sample arrives with a real host seek. The guest's
+    // wall clock correction must not move its playback away from the host.
+    await host.evaluate(() => window.__ytLog[0].seekTo(36));
+    await expect.poll(async () => (await room.shared(guest)).pos).toBeGreaterThanOrEqual(36);
+    await expect.poll(async () => {
+        const before = await providerPosition(host);
+        const actual = await providerPosition(guest);
+        const after = await providerPosition(host);
+        return Math.max(0, before - actual, actual - after);
+    }).toBeLessThan(1);
+});
+
 test('private guest readiness cannot stand in for the host iframe becoming ready', async ({ browser, baseURL }) => {
     const room = await pair(browser, baseURL, 'private', 'guest', { hostPolicy: { deferReady: true } });
     await room.load(); await expectBlocked(room.guest.page, room.tap);
@@ -247,3 +627,38 @@ test('private delayed YouTube policy callback cannot revive its prompt after a p
     await deliverStaleBlocked(room.guest.page);
     expect(await room.guest.page.locator(room.tap).evaluate(node => node.hidden)).toBe(true);
 });
+
+for (const surface of ['paint', 'channel']) {
+    test(`${surface} provider-ended guest stays stopped until the host restarts the video`, async ({ browser, baseURL }) => {
+        const duration = 1;
+        const { host, guest, tap, shared, load, selectVideo } = await pair(browser, baseURL, surface, 'host', {
+            guestPolicy: { duration }
+        });
+        if (surface === 'channel') await load();
+        else await expect(guest.page.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'playing');
+        await expectBlocked(host.page, tap);
+        expect((await shared(guest.page)).playing).toBe(true);
+        await expect.poll(() => guest.page.evaluate(() => window.__ytLog[0].getCurrentTime())).toBeGreaterThanOrEqual(duration);
+        const before = await guest.page.evaluate(() => {
+            const policy = window.__ytAutoplayControl;
+            policy.players[0].finishAtEnd();
+            return { reads: policy.playerStateReads, plays: policy.playCalls };
+        });
+        // Let one ordinary room correction read the provider's terminal state.
+        await expect.poll(() => guest.page.evaluate(() => window.__ytAutoplayControl.playerStateReads)).toBeGreaterThan(before.reads);
+        const after = await guest.page.evaluate(() => ({
+            phase: window.__ytLog[0].getPlayerState(), plays: window.__ytAutoplayControl.playCalls
+        }));
+        expect(after).toEqual({ phase: 0, plays: before.plays });
+
+        // A deliberate same-source restart puts the room back inside its known duration.
+        if (surface === 'channel') await selectVideo();
+        else {
+            const id = (await shared(guest.page)).source.id;
+            await host.page.getByText('Choose a lesson', { exact: true }).click();
+            await host.page.locator(`[data-lesson="${id}"]`).click();
+        }
+        await expect.poll(() => guest.page.evaluate(() => window.__ytAutoplayControl.playCalls)).toBeGreaterThan(before.plays);
+        await expect.poll(() => guest.page.evaluate(() => window.__ytLog[0].getPlayerState())).toBe(1);
+    });
+}

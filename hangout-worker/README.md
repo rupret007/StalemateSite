@@ -1,4 +1,13 @@
-# Hang Out relay and private environments
+# Hang Out relay and demo environments
+
+For the open guest demo, use [the standalone demo guide](../hangout-internal/HANGOUT_OPEN_DEMO.md).
+Its config is `wrangler.demo.toml` and its Worker name is `stalemate-hangout-demo`.
+It has separate storage and credentials from the invitation-only beta described below.
+
+For the temporary internet preview, see the
+[private playtest guide](../hangout-internal/HANGOUT_PRIVATE_PLAYTEST.md). Its
+room email action opens a draft in the visitor’s email app using the existing
+invite URL. The relay does not receive the recipient address or deliver mail.
 
 The real visitor beta uses **`stalemate-hangout-beta`** and
 `wrangler.beta.toml`. Start with [the beta handoff](../hangout-internal/HANGOUT_BETA_HANDOFF.md)
@@ -64,6 +73,14 @@ cap; existing credentials and WebJam issuance are separate. Clients refresh in m
 active peer connections, and keep direct connections available when issuance fails. Production
 TURN credentials, analytics permissions and cross-network connectivity remain unverified here.
 
+## Multiplayer browser assets
+
+`npm run package:beta` packages the match browser assets from
+`hangout-worker/arcade-browser`. Update those assets and the server modules in
+`hangout-worker/arcade` together from one Turdanoid revision. The packager
+checks both vendor receipts. The public solo Arcade has its own import and
+release cycle.
+
 ## Lobby and production authentication
 
 `src/lobby-core.mjs` provides the chat/community engine; `src/lobby-do.mjs` persists moderation,
@@ -103,3 +120,63 @@ rooms share host invitations, and `WEBJAM_WEB_ORIGINS` controls the optional bro
 Public launch still requires the real moderation contact and response process, production
 email/Access/Turnstile checks, and any desired TURN activation. The invitation pilot is already
 available for private testing.
+
+## Moderation email alerts
+
+The standalone open-guest demo can deliver a short email for a committed report
+or ban. The feature is off by default. Incident details stay in the signed-in
+moderation panel.
+
+Enable only after confirming that the account has an active Email Service sender
+domain and that both staff inboxes are verified destinations. On Workers Free,
+limit the binding to those two verified destinations. Configure the native
+`send_email` binding as `MODERATION_ALERT_EMAIL` and set
+`HANGOUT_MODERATION_ALERTS=1`. Configure `HANGOUT_MODERATION_ALERT_FROM` and
+`HANGOUT_MODERATION_ALERT_BAND_EMAIL` as private Worker secrets. The feature uses
+the existing `HANGOUT_OWNER_EMAIL` secret for the second destination. The band
+destination must already be listed for band or moderator access.
+`HANGOUT_MODERATION_ALERT_ORIGIN` is the canonical HTTPS origin of the demo.
+
+When alerts are enabled, the authenticated operations health endpoint reports
+whether the Worker wiring is configured. Delivery verification still uses the
+two approved inboxes.
+
+The existing lobby alarm sends separately to each inbox. A transient failure
+retries on the next scheduled attempt. Pending alerts expire after 24 hours.
+An interrupted delivery can be repeated if the provider accepted it before the
+Worker recorded the receipt. With separately authorized test delivery, verify
+one synthetic report and ban in both inboxes and review them in the signed-in
+panel. [Cloudflare verified destinations](https://developers.cloudflare.com/email-service/configuration/destination-addresses/)
+
+## Discord moderation alerts
+
+Delivery is off by default. Use one incoming webhook in a Discord text channel
+restricted to the staff who review both sites. Keep the webhook URL in the
+`HANGOUT_DISCORD_WEBHOOK_URL` Worker secret. Set `HANGOUT_STAFF_QUEUE_URL` to the
+protected HTTPS `/lobby-admin/login` URL and verify that a signed-out visitor
+cannot open the staff panel. Set `HANGOUT_DISCORD_MODERATION_ALERTS="1"` only
+after an approved synthetic test has reached the private channel.
+
+Selecting Discord pauses the legacy email alert transport. Staff email
+sign-in through Cloudflare Access is separate from either alert transport.
+From a signed-out phone, opening **Open staff queue** prompts for Cloudflare
+sign-in before showing Reports. Both brands use the same protected queue.
+
+Alerts cover newly saved user-selected safety concerns and room or site bans.
+The Discord message contains the entry label, event type, and staff link. A
+guest with no brand selected appears as Hang Out. Reports, ban reasons, room
+names, private messages, and personal details stay out of Discord.
+
+The shared lobby commits the alert alongside the moderation change and attempts
+at most one delivery per minute. It retries confirmed rate limits, with a
+four-attempt ceiling. Network failures, unclear provider responses, and stale
+send leases are marked unconfirmed because Discord does not offer a safe replay
+key. Discord delivery status is visible to signed-in staff when there is a
+problem. The report queue and ban controls continue working when Discord is
+offline. Check the staff queue for the authoritative record.
+
+To prepare a release, start from the deployed Worker revision and preserve the
+current standalone configuration and branded solo assets. Check the guest
+entry links for both bands and sign in through the alert link before switching
+on real notifications. Disabling the Discord flag stops new alerts and
+delivery, while existing moderation records remain in Reports.

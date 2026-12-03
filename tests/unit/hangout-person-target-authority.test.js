@@ -223,6 +223,57 @@ describe('actual selected original room and command-relevant permission projecti
         expect(restored.persist).not.toHaveBeenCalled();
     });
 
+    it('rolls back a stale selected block after a missed checkpoint without a costs-only write', async () => {
+        const f = await fixture(), actor = await f.enroll('block-actor'), target = await f.enroll('block-target', null, 1000);
+        const commits = [];
+        const effectCommit = { ...f.authority.effectCommit, async commit(context, effects, options) {
+            commits.push(options.costsOnly);
+            return f.authority.effectCommit.commit(context, effects, options);
+        } };
+        const app = f.makeEngine({ effectCommit });
+        await admit(app, actor, 'BlockActor'); await admit(app, target, 'BlockTarget');
+        await app.message(actor.binding.id, { t: 'say', ch: '#stalemate', text: '/query BlockTarget' });
+        expect(app.engine._debug.pm.size).toBe(1);
+
+        const room = app.engine._debug.channels.get('#stalemate');
+        const conn = app.engine._debug.conns.get(actor.binding.id);
+        const sessionsBefore = clone(app.engine.sessionSnapshot()), netBefore = clone(app.engine.snapshot());
+        const rowsBefore = hashRows(f.driver);
+        const { state: durableBefore } = await f.authority.load();
+        commits.length = 0; app.frames.length = 0;
+        let stagedBlock;
+        f.controls.afterEffects = ({ effects, costsOnly }) => {
+            if (costsOnly) return;
+            const sessions = effects.find(([kind]) => kind === 'sessions')?.[1];
+            stagedBlock = sessions?.connections.find(person => person.id === conn.id)?.blocks;
+            f.advance(1001); // The peer expires between the real transaction's two authority checks.
+        };
+        const origin = performance.now();
+        const clock = vi.spyOn(performance, 'now').mockReturnValue(origin + 51).mockReturnValueOnce(origin);
+        try {
+            await expect(app.message(actor.binding.id, personFrame(target, room, 'block', ['BlockTarget'])))
+                .resolves.toEqual({ ok: false, reason: 'person-target-stale' });
+        } finally {
+            clock.mockRestore();
+        }
+
+        expect(stagedBlock).toEqual([target.binding.dev]);
+        expect(commits).toEqual([false]);
+        expect(app.engine._debug.conns.get(conn.id)).toBe(conn);
+        expect(conn.blocks.has(target.binding.dev)).toBe(false);
+        // Frame accounting happens before capture and remains charged in memory.
+        sessionsBefore.connections.find(person => person.id === conn.id).frames += 1;
+        netBefore.budget.requests += 1 / 20;
+        expect(app.engine.sessionSnapshot()).toEqual(sessionsBefore);
+        expect(app.engine.snapshot()).toEqual(netBefore);
+        expect(hashRows(f.driver)).toBe(rowsBefore);
+        const { state: durableAfter } = await f.authority.load();
+        expect(durableAfter.sessions).toEqual(durableBefore.sessions);
+        expect(durableAfter.net).toEqual(durableBefore.net);
+        expect(app.frames.some(frame => frame.t === 'pm-closed' || frame.t === 'person-preferences' || frame.text?.startsWith('Blocked '))).toBe(false);
+        expect(app.persist).not.toHaveBeenCalled();
+    });
+
     it.each(['before', 'after'])('withholds an actual Kick when the target becomes protected staff %s the native write', async phase => {
         const { f, actor, target, app, room } = await roomFixture();
         const profile = await f.staff('reviewer@example.invalid', 'moderator', target.request.exp);

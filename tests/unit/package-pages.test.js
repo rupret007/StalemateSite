@@ -140,6 +140,13 @@ describe('GitHub Pages package', () => {
             mkdirSync(join(fixture, 'assets'));
             mkdirSync(join(fixture, 'join'));
             cpSync(join(repoRoot, 'r', SLUG), join(fixture, 'r', SLUG), { recursive: true });
+            if (target === 'beta') {
+                cpSync(join(repoRoot, 'hangout-worker', 'web-join-chess'),
+                    join(fixture, 'hangout-worker', 'web-join-chess'), { recursive: true });
+                mkdirSync(join(fixture, 'play', 'assets'), { recursive: true });
+                cpSync(join(repoRoot, 'play', 'assets', 'suite-sound.js'),
+                    join(fixture, 'play', 'assets', 'suite-sound.js'));
+            }
             const script = join(fixture, 'scripts', 'package-pilot.cjs');
             cpSync(join(repoRoot, 'scripts', 'package-pilot.cjs'), script);
             const result = spawnSync(process.execPath, [script, target], { cwd: fixture, encoding: 'utf8' });
