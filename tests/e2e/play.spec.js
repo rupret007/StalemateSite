@@ -190,7 +190,8 @@ test('homepage Games links reach the hub, with individual games excluded from se
     expect(box.height).toBeLessThan((page.viewportSize().width <= 760) ? 740 : 480);
     // Keep the hero first and surface the new Hang Out entry above the Arcade.
     expect(await page.locator('main > section').evaluateAll((s) => s.map((e) => e.id))).toEqual(['home', 'hang-out', 'games', 'listen', 'about', 'contact']);
-    expect(await page.locator('a[href*="play"]').evaluateAll((a) => a.map((e) => e.getAttribute('href')))).toEqual(['play/#hub-games', 'play/#hub-games', 'play/', 'play/TurdAnoid.html', 'play/turdomania.html', 'play/turdtris.html', 'play/turdjack.html', 'play/turdrummy.html', 'play/turdspades.html', 'play/crapeights.html', 'play/chess.html', 'play/turdrush.html', 'play/', 'play/TurdAnoid.html', 'play/TurdAnoid.html', 'play/turdomania.html', 'play/#hub-games']);
+    await expect(page.locator('#hang-out').getByRole('link', { name: 'Single player', exact: true })).toHaveAttribute('href', 'play/#hub-games');
+    expect(await page.locator('a[href*="play"]').evaluateAll((a) => a.map((e) => e.getAttribute('href')))).toEqual(['play/#hub-games', 'play/#hub-games', 'play/#hub-games', 'play/TurdAnoid.html', 'play/turdomania.html', 'play/turdtris.html', 'play/turdjack.html', 'play/turdrummy.html', 'play/turdspades.html', 'play/crapeights.html', 'play/chess.html', 'play/turdrush.html', 'play/', 'play/TurdAnoid.html', 'play/TurdAnoid.html', 'play/turdomania.html', 'play/#hub-games']);
     await expect(page.locator('#home a[href="#games"]')).toHaveCount(0);
     await expect(page.locator('#listen .listen-games-link a')).toHaveAttribute('href', '#games');
     const pkg = fs.readFileSync(path.join(ROOT, 'scripts/package-pages.cjs'), 'utf8');

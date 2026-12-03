@@ -145,7 +145,7 @@ function transform(stage) {
                 }
                 html = html.replace('    /* ---------- Card grid ---------- */',
                     '    /* ---------- Card grid ---------- */\n'
-                    + '    #hub-games { scroll-margin-block: .75rem; }\n'
+                    + '    #hub-games { scroll-margin-block: 2rem .75rem; }\n'
                     + '    #hub-games > .arcade-grid-heading { grid-column: 1 / -1; margin-bottom: 0; }');
                 const footer = '    <p class="footer-note">';
                 html = insert(html, footer,
