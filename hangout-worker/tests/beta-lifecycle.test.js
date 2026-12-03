@@ -252,7 +252,15 @@ describe('open demo public report review', () => {
             expect(denied.status).toBe(403);
         }
         await message(staff, { t: 'cmd', ch: '#stalemate', name: 'dismiss', args: [line.id] });
-        await message(staff, { t: 'cmd', ch: '#stalemate', name: 'dismiss', args: [personReportId] });
+        await settleLobby();
+        expect(reports().map(report => report.id)).toEqual([line.id, personReportId]);
+        expect(staff.frames.findLast(frame => frame.kind === 'staff-action')?.text)
+            .toBe('This report changed. Review the current report before taking action.');
+        for (const id of [line.id, personReportId]) {
+            const { reviewRef } = reports().find(report => report.id === id);
+            expect(reviewRef).toMatch(/^[a-f0-9]{32}$/);
+            await message(staff, { t: 'cmd', ch: '#stalemate', name: 'dismiss', args: [id, reviewRef] });
+        }
         await settleLobby();
         expect(reports()).toEqual([]);
         await h.wakeLobby();
