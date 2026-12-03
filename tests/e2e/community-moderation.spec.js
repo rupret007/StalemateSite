@@ -404,12 +404,13 @@ test('signed-in guests can report a participant from a restricted room across bo
     } finally { await app.close(); }
 });
 
-test('a stale staff review cannot delete a message a colleague already dismissed', async ({ browser, baseURL }) => {
+test('a stale staff review cannot delete a second witness’s newly queued report', async ({ browser, baseURL }) => {
     const app = await scenario(browser, baseURL);
     let pauseSnapshots = false;
     try {
         const author = await app.guest('stalemate', 'BusyRoomAuthor');
         const witness = await app.guest('rad-dad', 'BusyRoomWitness');
+        const laterWitness = await app.guest('stalemate', 'OtherRoomWitness');
         const first = await app.moderator('FirstReviewStaff');
         const second = await app.moderator('SecondReviewStaff', page => page.routeWebSocket(/\/lobby-admin(?:\?|$)/, route => {
             const server = route.connectToServer();
@@ -427,12 +428,17 @@ test('a stale staff review cannot delete a message a colleague already dismissed
         pauseSnapshots = true;
         await fresh.getByRole('button', { name: 'Dismiss', exact: true }).click();
         await expect(fresh).toHaveCount(0);
+        await received(laterWitness, text).locator('.flag').click();
+        await expect(fresh.getByRole('button', { name: 'Delete', exact: true })).toBeEnabled();
         await stale.getByRole('button', { name: 'Delete', exact: true }).click();
         await expect(second.locator('[data-toast]')).toHaveText('This report is no longer in the queue. No action was taken.');
         await expect(received(author, text)).toBeVisible();
         await expect(received(witness, text)).toBeVisible();
         pauseSnapshots = false;
         await second.evaluate(() => window.__admin.ws.send(JSON.stringify({ t: 'admin-refresh' })));
+        await stale.getByRole('button', { name: 'Delete', exact: true }).click();
+        await expect(second.locator('[data-toast]')).toHaveText('Message deleted and report closed.');
+        await expect(received(author, text)).toHaveCount(0);
         await expect(stale).toHaveCount(0);
     } finally { await app.close(); }
 });

@@ -270,7 +270,7 @@ test('selected admin people and individual ban rules use exact identities and th
 test('older admin capabilities disable ambiguous person controls while exact evidence actions stay usable', async ({ page, baseURL }) => {
     const state = snapshot({ users: [{ id: 'original-connection', nick: 'Original', role: 'fan', channels: ['#stalemate'] }],
         rooms: [{ name: '#stalemate', kind: 'lobby', keepRef: 'a'.repeat(32), modes: {} }],
-        reports: [{ id: 'exact-message', from: 'HistoricalName', ch: '#stalemate', count: 1, text: 'Retained exact evidence', context: [] }],
+        reports: [{ id: 'exact-message', from: 'HistoricalName', ch: '#stalemate', count: 1, text: 'Retained exact evidence', context: [], reviewRef: 'f'.repeat(32) }],
         bans: [{ mask: 'dev:StoredExactRule', nick: 'HistoricalName', by: 'Reviewer', at: 1800000000000, reason: 'Stored rule' }] });
     const fixture = await openFixture(page, baseURL, state, { personTargetFeature: '1' });
     await page.click('[data-tab="people"]');
@@ -279,7 +279,7 @@ test('older admin capabilities disable ambiguous person controls while exact evi
     await expect(page.locator('[data-bans]').getByRole('button', { name: 'Unban this rule', exact: true })).toBeDisabled();
     await page.click('[data-tab="queue"]');
     await page.locator('[data-reports]').getByRole('button', { name: 'Delete', exact: true }).click();
-    await expect.poll(() => fixture.commands).toEqual([{ t: 'cmd', name: 'reportdelete', args: ['exact-message'], ch: '#stalemate' }]);
+    await expect.poll(() => fixture.commands).toEqual([{ t: 'cmd', name: 'reportdelete', args: ['exact-message', 'f'.repeat(32)], ch: '#stalemate' }]);
 });
 
 test('mobile staff review distinguishes room and sitewide bans and waits for the matching room instance', async ({ page, baseURL }) => {

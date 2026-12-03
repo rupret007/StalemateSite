@@ -51,24 +51,46 @@ describe('concurrent public report decisions', () => {
         expect(got(second).filter(frame => frame.kind === 'staff-action' && frame.text.includes('no longer in the queue'))).toHaveLength(2);
     });
 
-    it('does not acknowledge that new details were queued after a message report was already reviewed', async () => {
+    it('independently queues a second witness and rejects a stale staff decision on it', async () => {
         boot({ openGuestDemo: true });
         const author = guest('MessageAuthor'), witness = guest('OriginalWitness'), laterWitness = guest('LaterWitness');
-        const staff = guest('Reviewer', 'band');
-        const id = say(author, 'Synthetic message already reviewed');
+        const first = guest('FirstReviewer', 'band'), second = guest('SecondReviewer', 'band');
+        const id = say(author, 'Synthetic message delivered to both witnesses');
+        await engine.message(witness.id, JSON.stringify({ t: 'report', id, reason: 'spam', note: 'Original details' }));
+        const [previous] = engine.adminState().reports;
+        await cmd(first, 'dismiss', [id, previous.reviewRef]);
         await report(witness, id);
-        await cmd(staff, 'dismiss', [id]);
-
-        await engine.message(laterWitness.id, JSON.stringify({
-            t: 'report', id, reason: 'threat', note: 'Synthetic new details'
-        }));
-        expect(got(laterWitness).findLast(frame => frame.t === 'report-status')).toMatchObject({
+        expect(got(witness).findLast(frame => frame.t === 'report-status')).toMatchObject({
             id, submitted: false,
             text: 'This report has already been reviewed. Use the moderation contact in House rules to share new details.'
         });
-        expect(engine.adminState().reports).toEqual([]);
-        expect(engine.adminState().stats.reports.made).toBe(1);
+
+        await engine.message(laterWitness.id, JSON.stringify({
+            t: 'report', id, reason: 'threat', note: 'Independent safety concern'
+        }));
+        expect(got(laterWitness).findLast(frame => frame.t === 'report-status')).toEqual({ t: 'report-status', id, submitted: true });
+        const [current] = engine.adminState().reports;
+        expect(current).toMatchObject({ id, count: 1, safetyConcern: true, reviewRef: expect.stringMatching(/^[a-f0-9]{32}$/) });
+        expect(current.reviewRef).not.toBe(previous.reviewRef);
+        expect(current.context.join(' ')).toContain('Independent safety concern');
+        expect(current.context.join(' ')).not.toContain('Original details');
+        expect(engine.adminState().stats.reports.made).toBe(2);
         expect(engine._debug.lines.has(id)).toBe(true);
+
+        await cmd(second, 'reportdelete', [id, previous.reviewRef]);
+        await cmd(second, 'dismiss', [id, previous.reviewRef]);
+        await cmd(second, 'dismiss', [id]);
+        expect(engine.adminState().reports).toEqual([current]);
+        expect(got(second).filter(frame => frame.kind === 'staff-action' && frame.text.includes('no longer in the queue'))).toHaveLength(3);
+
+        const queued = saved();
+        const restored = createLobby({ now: () => clock, openGuestDemo: true });
+        restored.restoreModerationQueue(queued);
+        expect(restored.adminState().reports[0]).toMatchObject({ id, safetyConcern: true, count: 1, context: current.context });
+        expect(queued.reports[0]).not.toHaveProperty('reviewRef');
+        await cmd(second, 'reportdelete', [id, current.reviewRef]);
+        expect(engine._debug.lines.has(id)).toBe(false);
+        expect(engine.adminState().reports).toEqual([]);
     });
 
     it('deletes a current public message report only from a staff review session', async () => {
@@ -80,7 +102,8 @@ describe('concurrent public report decisions', () => {
         expect(engine._debug.lines.has(id)).toBe(true);
         expect(engine.adminState().reports).toHaveLength(1);
 
-        await cmd(reviewer, 'reportdelete', [id]);
+        const [{ reviewRef }] = engine.adminState().reports;
+        await cmd(reviewer, 'reportdelete', [id, reviewRef]);
         expect(engine._debug.lines.has(id)).toBe(false);
         expect(engine.adminState().reports).toEqual([]);
         expect(got(author)).toContainEqual({ t: 'delete', ids: [id] });

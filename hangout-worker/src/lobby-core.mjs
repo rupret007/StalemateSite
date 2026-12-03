@@ -622,6 +622,15 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         return e;
     };
     const reportIsOpen = report => !!report && !report.done && now() - report.at < MODERATION_QUEUE_TTL;
+    const reportReviewRefs = new WeakMap();
+    function reportReviewRef(report) {
+        let ref = reportReviewRefs.get(report);
+        if (!ref) {
+            ref = crypto.randomUUID().replaceAll('-', '');
+            reportReviewRefs.set(report, ref);
+        }
+        return ref;
+    }
     const reportAlreadyHandled = c => bot(c, 'This report is no longer in the queue. No action was taken.', 'staff-action');
     // A room host can remove a participant locally. That action must not
     // silently close evidence queued for a site moderator.
@@ -866,7 +875,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             reports: [...reports.entries()].filter(([, r]) => !r.done && now() - r.at < MODERATION_QUEUE_TTL).map(([id, r]) => ({
                 id, ch: r.ch, from: r.from, text: r.text, count: r.devs.size, hidden: r.hidden, context: [...r.context],
                 ...(r.safetyConcern ? { safetyConcern: true } : {}),
-                queuedAt: r.at, expiresAt: r.at + MODERATION_QUEUE_TTL,
+                queuedAt: r.at, expiresAt: r.at + MODERATION_QUEUE_TTL, reviewRef: reportReviewRef(r),
                 ...(personReportId(id) ? { personReport: true } : {}),
                 ...(personReportRoom(id) ? { roomInstance: personReportRoom(id) } : {}),
                 ...(roomReportId(id) ? { roomReport: true, roomInstance: id.slice(6, 38) } : {})
@@ -1221,7 +1230,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         if (chan.kind === 'lobby') bot(c, `welcome to ${LOBBY_LABEL}, ${c.nick}. Use the flag beside a message to report it.`);
         else if (chan.kind === 'jam') bot(c, `welcome to ${chan.name}. Music runs in the WebJam desktop app using Jamulus. Ethernet is recommended; actual delay and dropouts depend on the devices and network.`);
         else if (roomKind(chan) === 'game') bot(c, 'Chat starts when you join. Use the flag beside a message to report it.');
-        else if (chan.kind === 'chat') bot(c, `welcome to ${chan.name}. The room host runs this conversation; site moderators handle abuse. Chat starts when you join. If this room has a call, you can choose whether to use audio or a camera.`);
+        else if (chan.kind === 'chat') bot(c, `welcome to ${channelLabel(chan.name)}. The room host runs this conversation; site moderators handle abuse. Chat starts when you join. If this room has a call, you can choose whether to use audio or a camera.`);
         else bot(c, `welcome to ${chan.name}. The room host runs this activity; site moderators handle abuse. Cameras stay off unless you turn yours on (18+).`);
         sendChan(chan, { presence: true });
         pushList({ presence: true });
@@ -2351,9 +2360,10 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             resolveActionedReports((_report, reportId) => reportId === id);
             return log(c.nick, 'delete', id, '', chan.name);
         },
-        reportdelete(c, chan, [id]) {
+        reportdelete(c, chan, [id, ref]) {
             if (!c.admin) return bot(c, 'Report review requires a staff sign-in.', 'error');
-            if (!reportIsOpen(reports.get(id))) return reportAlreadyHandled(c);
+            const r = reports.get(id);
+            if (!reportIsOpen(r) || !ref || ref !== reportReviewRefs.get(r)) return reportAlreadyHandled(c);
             if (personReportId(id) || roomReportId(id)) return bot(c, 'This report does not include a message to delete.', 'error');
             handlers.delete(c, chan, [id]);
             return bot(c, 'Message deleted and report closed.', 'staff-action');
@@ -2402,17 +2412,18 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             publish(room, clean, dev);
             return log(c.nick, 'approve', h.from, h.reason, h.ch);
         },
-        dismiss(c, _chan, [id]) {
+        dismiss(c, _chan, [id, ref]) {
             if (held.delete(id)) { heldChannels.delete(id); if (!lines.has(id)) lineMeta.delete(id); saveModerationQueue(); return log(c.nick, 'reject-held', id); }
             const r = reports.get(id);
-            if (!reportIsOpen(r)) return reportAlreadyHandled(c);
+            if (!reportIsOpen(r) || ((ref || r.reviewedDevs) && (!ref || ref !== reportReviewRefs.get(r)))) return reportAlreadyHandled(c);
             rememberSafetyFields(r, 'done', 'hidden');
             r.done = true;
             // Dismissing a report updates moderation state only. Rebroadcasting old text
             // would disclose pre-join messages to people who arrived afterward.
             r.hidden = false;
             saveModerationQueue();
-            return log(c.nick, 'dismiss-report', r.from, '', r.ch);
+            log(c.nick, 'dismiss-report', r.from, '', r.ch);
+            return bot(c, 'Report dismissed.', 'staff-action');
         },
         aidismiss(c, _chan, [id]) {
             if (!aiReviews.delete(id)) return bot(c, 'No AI review with that message id.', 'error');
@@ -3033,8 +3044,13 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         if (!meta || !meta.recipients.has(c.id)) return bot(c, 'You can only report a message delivered to this connection.', 'error');
         if (meta.authorDev === c.dev) return bot(c, 'You can’t report yourself.', 'error');
         let r = reports.get(id);
-        if (r?.done && now() - r.at < MODERATION_QUEUE_TTL) return reject(REPORT_REVIEWED_NOTICE, true);
+        const previouslyReviewed = r?.done && now() - r.at < MODERATION_QUEUE_TTL;
+        if (r?.reviewedDevs?.has(c.dev) || (previouslyReviewed && r.devs.has(c.dev))) return reject(REPORT_REVIEWED_NOTICE, true);
         if (!reportIsOpen(r)) {
+            // A new witness gets a new review and contributes only evidence they received.
+            // Keep prior voters in memory while the message remains appealable. Review
+            // references and already dismissed reports do not change the stored format.
+            const reviewedDevs = previouslyReviewed ? new Set([...(r.reviewedDevs ?? []), ...r.devs].slice(-L.lobbyMax)) : undefined;
             if (!reportSpace())
                 return reject('The report queue is full. Try again later or use the moderation contact in House rules.', true);
             const chan = ch(l.ch);
@@ -3047,6 +3063,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
                 .filter(line => line.id === id || lineMeta.get(line.id)?.recipients?.has(c.id));
             const context = nearby.map(line => `<${line.from}> ${line.text}`);
             r = { devs: new Set(), iphs: new Set(), ch: l.ch, from: l.from, text: l.text, hidden: false, context, at: now(), authorDev: meta.authorDev,
+                ...(reviewedDevs ? { reviewedDevs } : {}),
                 ...(meta.publicOrigin ? { publicOrigin: { ...meta.publicOrigin } } : {}) };
             reports.set(id, r);
         }

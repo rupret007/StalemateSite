@@ -336,6 +336,7 @@ describe('getting in is one tap', () => {
         expect(got(visitor).filter(frame => frame.t === 'join').map(({ ch }) => [ch.name, ch.kind]))
             .toEqual([[LOBBY, 'lobby'], ['#lobby', 'chat']]);
         expect(L._debug.channels.get('#lobby').keepRef).toBe(oldRef);
+        expect(notices(visitor)).toContain('welcome to #lobby (room).');
         cmd(visitor, 'names', ['#lobby']);
         expect(notices(visitor)).toContain('#lobby (room):');
         expect(L._debug.channels.get(LOBBY).members).toContain(visitor.id);
