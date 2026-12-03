@@ -239,3 +239,29 @@ test('local play works offline and computer failure preserves the position for r
     await page.locator('#retry').click();
     await expect(page.locator('#moves button')).toHaveCount(2);
 });
+
+for (const [width, height] of [[320, 568], [812, 375]]) {
+    test(`chess setup keeps Start in view on a ${width} by ${height} phone`, async ({ page }) => {
+        await page.setViewportSize({ width, height });
+        await page.goto('/play/chess.html');
+        await expect(page.getByRole('region', { name: 'Your next move?', exact: true })).toBeVisible();
+        const startGame = page.locator('#new-game button[type=submit]');
+        await expect(startGame).toBeEnabled();
+        await expect(startGame).toBeInViewport({ ratio: 1 });
+        await expect(page.getByRole('combobox', { name: 'Opponent' })).toBeInViewport({ ratio: 1 });
+        await expect(page.getByRole('combobox', { name: 'Your pieces' })).toBeInViewport({ ratio: 1 });
+
+        await page.getByRole('radio', { name: /2 players/ }).check();
+        await expect(page.getByText(/White goes first. Pass the device/)).toBeVisible();
+        await expect(startGame).toBeInViewport({ ratio: 1 });
+        await startGame.click();
+        await expect(page.locator('#board')).toBeVisible();
+        await move(page, 'e2', 'e4');
+        await expect(page.locator('#moves button')).toHaveCount(1);
+        await page.reload();
+        const resume = page.getByRole('button', { name: 'Continue game', exact: true });
+        await expect(resume).toBeInViewport({ ratio: 1 });
+        await resume.click();
+        await expect(page.locator('#moves button')).toHaveCount(1);
+    });
+}
