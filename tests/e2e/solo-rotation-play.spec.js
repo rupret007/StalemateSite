@@ -187,6 +187,17 @@ for (const viewport of [{ width: 480, height: 320 }, { width: 440, height: 280 }
     test(`Rummy keeps all eleven drawn cards reachable above the dock at ${viewport.width}px`, async ({ page, hasTouch }) => {
         test.skip(!hasTouch, 'This layout is for touch controls.');
         await page.setViewportSize(viewport);
+        await page.addInitScript(() => {
+            // Use a real shuffled hand that stays open after the tested discard.
+            const randomized = crypto.getRandomValues.bind(crypto);
+            let seed = 0x524d5931;
+            crypto.getRandomValues = values => {
+                if (!(values instanceof Uint32Array) || values.length !== 1) return randomized(values);
+                seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+                values[0] = seed;
+                return values;
+            };
+        });
         await page.goto('/play/turdrummy.html');
         await page.locator('#startRoundBtn').tap();
         const skip = page.locator('#coachSkipBtn');
