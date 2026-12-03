@@ -404,6 +404,39 @@ test('signed-in guests can report a participant from a restricted room across bo
     } finally { await app.close(); }
 });
 
+test('a stale staff review cannot delete a message a colleague already dismissed', async ({ browser, baseURL }) => {
+    const app = await scenario(browser, baseURL);
+    let pauseSnapshots = false;
+    try {
+        const author = await app.guest('stalemate', 'BusyRoomAuthor');
+        const witness = await app.guest('rad-dad', 'BusyRoomWitness');
+        const first = await app.moderator('FirstReviewStaff');
+        const second = await app.moderator('SecondReviewStaff', page => page.routeWebSocket(/\/lobby-admin(?:\?|$)/, route => {
+            const server = route.connectToServer();
+            server.onMessage(raw => {
+                if (!pauseSnapshots || JSON.parse(String(raw)).t !== 'admin') route.send(raw);
+            });
+        }));
+        const text = 'This synthetic message remains visible after the first review';
+        await say(author, text);
+        await received(witness, text).locator('.flag').click();
+        const fresh = reportRow(first, text), stale = reportRow(second, text);
+        await expect(fresh.getByRole('button', { name: 'Dismiss', exact: true })).toBeEnabled();
+        await expect(stale.getByRole('button', { name: 'Delete', exact: true })).toBeEnabled();
+
+        pauseSnapshots = true;
+        await fresh.getByRole('button', { name: 'Dismiss', exact: true }).click();
+        await expect(fresh).toHaveCount(0);
+        await stale.getByRole('button', { name: 'Delete', exact: true }).click();
+        await expect(second.locator('[data-toast]')).toHaveText('This report is no longer in the queue. No action was taken.');
+        await expect(received(author, text)).toBeVisible();
+        await expect(received(witness, text)).toBeVisible();
+        pauseSnapshots = false;
+        await second.evaluate(() => window.__admin.ws.send(JSON.stringify({ t: 'admin-refresh' })));
+        await expect(stale).toHaveCount(0);
+    } finally { await app.close(); }
+});
+
 test('a report limit explains the retry and restores only the rejected message button', async ({ browser, baseURL }) => {
     const app = await scenario(browser, baseURL);
     try {

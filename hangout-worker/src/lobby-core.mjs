@@ -169,7 +169,7 @@ export const COMMANDS = Object.freeze({
     kick: 'chanop', ban: 'chanop', unban: 'chanop', invite: 'chanop', op: 'chanop', deop: 'chanop', voice: 'chanop',
     devoice: 'chanop', jamlink: 'chanop', discord: 'chanop', gameoutside: 'chanop', mode: 'chanop', close: 'chanop', lock: 'chanop',
     mute: 'moderator', gban: 'moderator', purge: 'moderator', shield: 'band', shieldoff: 'band', lobby: 'band', filter: 'band',
-    camoff: 'moderator', approve: 'moderator', dismiss: 'moderator', aidismiss: 'moderator', privatereport: 'moderator', log: 'moderator', delete: 'moderator', slow: 'band'
+    camoff: 'moderator', approve: 'moderator', dismiss: 'moderator', aidismiss: 'moderator', privatereport: 'moderator', log: 'moderator', delete: 'moderator', reportdelete: 'moderator', slow: 'band'
 });
 // These commands choose their own explicit target or have a documented global
 // effect. Every other command needs a real channel, never an implicit fallback
@@ -177,7 +177,7 @@ export const COMMANDS = Object.freeze({
 const CONTEXT_INDEPENDENT_COMMANDS = new Set([
     'join', 'gameopen', 'quit', 'nick', 'msg', 'query', 'whois', 'away', 'ignore', 'unignore', 'list', 'help',
     'accept', 'decline', 'block', 'unblock', 'pm', 'mute', 'gban', 'purge', 'shield', 'shieldoff',
-    'lobby', 'filter', 'slow', 'approve', 'dismiss', 'aidismiss', 'privatereport', 'log', 'delete'
+    'lobby', 'filter', 'slow', 'approve', 'dismiss', 'aidismiss', 'privatereport', 'log', 'delete', 'reportdelete'
 ]);
 const isPrivateContext = where => typeof where === 'string' && /^pm:/i.test(where);
 const validPmRef = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
@@ -303,7 +303,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
     const connectionBinding = c => Object.fromEntries(bindingFields.filter(key => c[key] !== undefined).map(key => [key, c[key]]));
     const connectionView = c => ({ id: c.id, dev: c.dev, account: c.account, role: c.role, admin: c.admin, ...connectionBinding(c) });
     const SAFE_COMMANDS = new Set(['help', 'h', '?', 'list', 'names', 'who', 'whois', 'w',
-        'ignore', 'unignore', 'unblock', 'decline', 'deny', 'pm', 'admin-refresh', 'dismiss', 'aidismiss', 'privatereport', 'delete', 'purge', 'mute', 'gban', 'shield', 'shieldoff', 'lobby', 'filter', 'slow', 'camoff', 'log']);
+        'ignore', 'unignore', 'unblock', 'decline', 'deny', 'pm', 'admin-refresh', 'dismiss', 'aidismiss', 'privatereport', 'delete', 'reportdelete', 'purge', 'mute', 'gban', 'shield', 'shieldoff', 'lobby', 'filter', 'slow', 'camoff', 'log']);
     const CHECKPOINT_FALLBACK_COMMANDS = new Set(['block', 'report', 'part', 'leave', 'quit', 'exit', 'bye']);
     function safetyMessage(raw, checkpointFallback = false) {
         const maxBytes = Math.min(L.frameBytes, L.actFrameBytes);
@@ -604,7 +604,10 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             rememberSafetyFields(net.stats.reports, 'autoHidden');
             net.stats.reports.autoHidden += 1;
         }
-        if (action === 'dismiss-report') net.stats.reports.dismissed += 1;
+        if (action === 'dismiss-report') {
+            rememberSafetyFields(net.stats.reports, 'dismissed');
+            net.stats.reports.dismissed += 1;
+        }
         rememberSafetyCollection(net.modlog);
         net.modlog.push(e);
         if (net.modlog.length > L.modlogKeep) net.modlog.splice(0, net.modlog.length - L.modlogKeep);
@@ -612,6 +615,8 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         pushAdmin();
         return e;
     };
+    const reportIsOpen = report => !!report && !report.done && now() - report.at < MODERATION_QUEUE_TTL;
+    const reportAlreadyHandled = c => bot(c, 'This report is no longer in the queue. No action was taken.', 'staff-action');
     // A room host can remove a participant locally. That action must not
     // silently close evidence queued for a site moderator.
     function resolveActionedReports(matches) {
@@ -2337,6 +2342,13 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             resolveActionedReports((_report, reportId) => reportId === id);
             return log(c.nick, 'delete', id, '', chan.name);
         },
+        reportdelete(c, chan, [id]) {
+            if (!c.admin) return bot(c, 'Report review requires a staff sign-in.', 'error');
+            if (!reportIsOpen(reports.get(id))) return reportAlreadyHandled(c);
+            if (personReportId(id) || roomReportId(id)) return bot(c, 'This report does not include a message to delete.', 'error');
+            handlers.delete(c, chan, [id]);
+            return bot(c, 'Message deleted and report closed.', 'staff-action');
+        },
         shield(c) { return shield(true, c.nick); },
         shieldoff(c) { return shield(false, c.nick); },
         lobby(c, chan, [v]) {
@@ -2384,7 +2396,8 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         dismiss(c, _chan, [id]) {
             if (held.delete(id)) { heldChannels.delete(id); if (!lines.has(id)) lineMeta.delete(id); saveModerationQueue(); return log(c.nick, 'reject-held', id); }
             const r = reports.get(id);
-            if (!r) return bot(c, 'No such report.', 'error');
+            if (!reportIsOpen(r)) return reportAlreadyHandled(c);
+            rememberSafetyFields(r, 'done', 'hidden');
             r.done = true;
             // Dismissing a report updates moderation state only. Rebroadcasting old text
             // would disclose pre-join messages to people who arrived afterward.

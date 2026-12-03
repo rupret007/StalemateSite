@@ -279,7 +279,7 @@ test('older admin capabilities disable ambiguous person controls while exact evi
     await expect(page.locator('[data-bans]').getByRole('button', { name: 'Unban this rule', exact: true })).toBeDisabled();
     await page.click('[data-tab="queue"]');
     await page.locator('[data-reports]').getByRole('button', { name: 'Delete', exact: true }).click();
-    await expect.poll(() => fixture.commands).toEqual([{ t: 'cmd', name: 'delete', args: ['exact-message'], ch: '#stalemate' }]);
+    await expect.poll(() => fixture.commands).toEqual([{ t: 'cmd', name: 'reportdelete', args: ['exact-message'], ch: '#stalemate' }]);
 });
 
 test('mobile staff review distinguishes room and sitewide bans and waits for the matching room instance', async ({ page, baseURL }) => {

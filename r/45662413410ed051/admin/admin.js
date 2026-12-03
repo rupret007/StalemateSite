@@ -447,9 +447,9 @@
                     acts.append(review);
                 } else li.append(el('span', 'Room closed or changed.', 'small'));
             }
-            const actions = r.personReport || r.roomReport ? [['Dismiss', 'dismiss']] : [['Delete', 'delete'], ['Dismiss', 'dismiss']];
+            const actions = r.personReport || r.roomReport ? [['Dismiss', 'dismiss']] : [['Delete', 'reportdelete'], ['Dismiss', 'dismiss']];
             for (const [label, action] of actions) {
-                const button = btn(label, () => cmd(action, [r.id]), action === 'delete' ? 'btn btn--small' : 'btn btn--small btn--ghost');
+                const button = btn(label, () => cmd(action, [r.id]), action === 'reportdelete' ? 'btn btn--small' : 'btn btn--small btn--ghost');
                 button.dataset.queueAction = action;
                 acts.append(button);
             }
