@@ -141,6 +141,11 @@ test('a phone guest can clear a room search and join a new named chat', async ({
         await name.press('Enter');
         await expect(host.locator('[data-channel-error]')).toContainText('Use 2–30 letters');
         await expect(name).toHaveAttribute('aria-invalid', 'true');
+        await name.fill('#lobby');
+        await name.press('Enter');
+        await expect(host.locator('[data-channel-error]')).toHaveText('That name is used for the shared lobby. Choose a different name.');
+        await expect(name).toBeFocused();
+        await expect(host.locator('[data-chat-context]')).toHaveText('#lobby');
         await name.fill('#night-owls');
         await expect(host.locator('[data-channel-error]')).toBeEmpty();
         await expect(name).not.toHaveAttribute('aria-invalid');

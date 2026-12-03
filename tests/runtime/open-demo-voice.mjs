@@ -455,7 +455,7 @@ try {
     await unmuteMic.click();
     await expect.poll(() => guest.page.evaluate(() => window.delayedMic?.readyState)).toBe('live');
     await guest.page.locator('[data-leave]').click();
-    await expect(guest.page.locator('[data-chat-context]')).toHaveText('#stalemate');
+    await expect(guest.page.locator('[data-chat-context]')).toHaveText('#lobby');
     await expect(guestToggle).toBeHidden();
     await expect(quickMic).toBeHidden();
     await guest.page.evaluate(() => window.completeMic());
@@ -521,7 +521,7 @@ try {
     await host.page.locator('[data-leave]').click();
     await expect(hostJamVideo).toBeHidden();
     await guest.page.locator('[data-leave]').click();
-    await expect(guest.page.locator('[data-chat-context]')).toHaveText('#stalemate');
+    await expect(guest.page.locator('[data-chat-context]')).toHaveText('#lobby');
     console.log('PASS Standalone Jam names the host controls for pausing and resuming room talk.');
     console.log('PASS Standalone Jam keeps video running while room talk is paused for Jamulus. Guests can opt in during music, and talk returns with microphones off.');
 

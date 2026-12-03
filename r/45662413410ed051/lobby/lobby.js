@@ -3844,7 +3844,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const filter = $('[data-room-filter]').value;
         const rooms = Discovery.describeRooms(app.rooms.filter((r) =>
             (filter === 'mine' ? r.mine : filter === 'registered' ? r.persistent : r.count > 0 || !r.persistent)
-            && (!query || `${r.name} ${r.title}`.toLowerCase().includes(query))), [...app.chans.keys()]);
+            && (!query || `${channelLabel(r.name)} ${r.title}`.toLowerCase().includes(query))), [...app.chans.keys()]);
         $('[data-room-count]').textContent = String(rooms.length);
         $('[data-rooms-empty]').hidden = rooms.length > 0;
         $('[data-room-search-clear]').hidden = !query;
@@ -3870,14 +3870,15 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             b.disabled = app.localMediaPaused || !r.canJoin || connectionState !== 'connected';
             const [title, details, action] = b.children;
             const roomTitle = `${KIND_ICON[r.kind]} ${r.title}`;
-            const roomDetails = `${r.name} · ${r.count}/${r.max} here · ${r.persistent ? 'Registered' : 'Temporary'} · ${r.hostPresent ? 'Host here' : 'Host away'}`;
+            const roomName = channelLabel(r.name);
+            const roomDetails = `${roomName} · ${r.count}/${r.max} here · ${r.persistent ? 'Registered' : 'Temporary'} · ${r.hostPresent ? 'Host here' : 'Host away'}`;
             const roomAction = `${r.statusLabel} · ${r.actionLabel}`;
             setRowText(title, roomTitle);
             setRowText(details, roomDetails);
             setRowText(action, roomAction);
             b.onclick = () => {
                 if (app.chans.has(r.name)) return switchTo(r.name);
-                if (r.key) { const k = prompt(`${r.name} has a key. Type it:`) || ''; return cmd('join', [r.name, k]); }
+                if (r.key) { const k = prompt(`${roomName} has a key. Type it:`) || ''; return cmd('join', [r.name, k]); }
                 return cmd('join', [r.name]);
             };
             const existingReport = li.querySelector('[data-report-listing]');
@@ -3887,7 +3888,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
                 report.dataset.reportListing = '';
                 report.className = 'activity-link room-listing-report';
                 report.textContent = 'Report listing';
-                report.setAttribute('aria-label', `Report listing for ${r.title} (${r.name})`);
+                report.setAttribute('aria-label', `Report listing for ${r.title} (${roomName})`);
                 report.onclick = () => openGuestReport(roomReportTarget(r.name, r.reportRef, r.title));
                 if (!existingReport) li.append(report);
             } else existingReport?.remove();
@@ -4056,6 +4057,10 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         if (app.chans.has(name)) {
             $('[data-channel-dialog]').close();
             switchTo(name);
+            return;
+        }
+        if (name === Discovery.LOBBY_LABEL && !app.rooms.some(room => room.name === name)) {
+            reportChannelNameError('That name is used for the shared lobby. Choose a different name.');
             return;
         }
         if ((/^#(?:watch|bobross|jam)(?:-|$)/.test(name) || gameNightSupported && gameNightRoomName(name)) && !app.rooms.some((r) => r.name === name)) {
@@ -4624,7 +4629,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         // Joining an existing tab selects it without replaying a server join or clearing its history.
         const joined = /^\/join\s+(#[a-z0-9-]{2,30})$/i.exec(text);
         const requested = joined?.[1].toLowerCase();
-        const joinedKey = requested === Discovery.LOBBY_LABEL && !app.chans.has(requested) ? '#stalemate' : requested;
+        const joinedKey = requested === Discovery.LOBBY_LABEL && app.chans.has('#stalemate') ? '#stalemate' : requested;
         if (joinedKey && app.chans.has(joinedKey)) {
             input.value = '';
             drafts.delete(app.active);

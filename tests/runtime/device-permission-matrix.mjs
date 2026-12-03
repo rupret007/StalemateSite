@@ -260,7 +260,7 @@ async function checkAbandonedPrompt(browser, origin, activity, sequence) {
             await expect.poll(() => host.evaluate(() => window.lifecyclePeers.some(peer => peer.connectionState !== 'closed'))).toBe(true);
 
             await host.locator('[data-leave]').click();
-            await expect(currentRoom).toHaveText('#stalemate');
+            await expect(currentRoom).toHaveText('#lobby');
             await expect(peers).toBeEmpty();
             await startActivity(host, newActivity, sequence + 10);
             const destination = await currentRoom.textContent();
@@ -324,7 +324,7 @@ async function checkCameraCaptureOverlap(browser, origin, activity) {
         assert.deepEqual(media.requests, ['audio+video', 'audio'], 'Rejoining the call must not ask for an already pending activity camera.');
         assert.deepEqual(tracks, ['audio:ended', 'audio:ended', 'video:ended']);
         await page.locator('[data-leave]').click();
-        await expect(page.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(page.locator('[data-chat-context]')).toHaveText('#lobby');
         console.log('OVERLAPPING CAMERA PASS: first Paint Along camera stays usable, mic rejoin succeeds without duplicate capture, all tracks stop');
     });
 }
@@ -393,7 +393,7 @@ async function checkMuteDuringCameraPrompt(browser, origin, activity) {
             }
             await expect(mic).toHaveText('Unmute mic');
             await page.locator('[data-leave]').click();
-            await expect(page.locator('[data-chat-context]')).toHaveText('#stalemate');
+            await expect(page.locator('[data-chat-context]')).toHaveText('#lobby');
             await expect.poll(tracks).toEqual(['audio:ended', 'video:ended']);
             console.log(`MUTE DURING CAMERA PASS (${pause}): mic stays off and camera consent is ${keepConsent ? 'kept' : 'withdrawn'}`);
         }
@@ -435,7 +435,7 @@ try {
                             await startActivity(page, activity, row);
                             const result = await permissionCase(page, activity, mic, camera);
                             await page.locator('[data-leave]').click();
-                            await expect(page.locator('[data-chat-context]')).toHaveText('#stalemate');
+                            await expect(page.locator('[data-chat-context]')).toHaveText('#lobby');
                             console.log('MEDIA PERMISSION PASS ' + JSON.stringify(result));
                         } catch (error) {
                             console.error('MEDIA PERMISSION FAILURE ' + JSON.stringify({

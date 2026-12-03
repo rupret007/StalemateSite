@@ -677,7 +677,7 @@ if (scenario === 'phone-recovery') try {
     await host.getByRole('button', { name: 'Turn camera on', exact: true }).click();
     await expectFullCameraFrame(ownCamera, 'portrait');
     await ownCamera.evaluate(video => { window.hangOutCameraTrack = video.srcObject.getVideoTracks()[0]; });
-    await host.getByRole('tab', { name: '#stalemate', exact: true }).click();
+    await host.getByRole('tab', { name: '#lobby', exact: true }).click();
     await expect(host.locator('#game-night-call')).toBeHidden();
     await expect.poll(() => host.evaluate(() => [window.hangOutCameraTrack.readyState, window.hangOutMicTrack.readyState]))
         .toEqual(['ended', 'ended']);

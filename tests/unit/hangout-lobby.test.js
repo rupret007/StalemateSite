@@ -319,6 +319,7 @@ describe('getting in is one tap', () => {
         expect([...L._debug.channels.keys()]).toEqual([LOBBY]);
         expect([...L._debug.channels.get(LOBBY).members]).toEqual([first.id, second.id]);
         expect(notices(second)).toMatch(/#lobby: .*FirstVisitor.*SecondVisitor/);
+        expect(notices(first)).toContain('Select the shared lobby tab at the top of Chat to return.');
     });
 
     it('keeps an older activity room named #lobby distinct from the public lobby alias', async () => {
@@ -335,6 +336,9 @@ describe('getting in is one tap', () => {
         expect(got(visitor).filter(frame => frame.t === 'join').map(({ ch }) => [ch.name, ch.kind]))
             .toEqual([[LOBBY, 'lobby'], ['#lobby', 'chat']]);
         expect(L._debug.channels.get('#lobby').keepRef).toBe(oldRef);
+        cmd(visitor, 'names', ['#lobby']);
+        expect(notices(visitor)).toContain('#lobby (room):');
+        expect(L._debug.channels.get(LOBBY).members).toContain(visitor.id);
     });
 
     it('refuses without the 13+ tick and refuses taken nicks', () => {

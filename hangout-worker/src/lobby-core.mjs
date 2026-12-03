@@ -15,7 +15,7 @@ import { validPublicReportOrigin } from './lobby-incident-sources.mjs';
 export const BOT = 'StaleBot';
 export const LOBBY = '#stalemate';
 export const LOBBY_LABEL = '#lobby';
-const channelLabel = name => name === LOBBY ? LOBBY_LABEL : name;
+const channelLabel = name => name === LOBBY ? LOBBY_LABEL : name === LOBBY_LABEL ? `${name} (room)` : name;
 // A stored report is queued evidence. These strings must not say a moderator
 // received it, is present, or is reading it now.
 // Keep the durable row compatible with releases that validate its exact keys.
@@ -51,6 +51,7 @@ function reportedSafetyConcern(text) {
 }
 export const REPORT_QUEUED_NOTICE = `${REPORT_QUEUED_LABEL}. This is not a promise that someone is reading it now. Appeals are in House rules.`;
 export const REPORT_ALREADY_QUEUED_NOTICE = 'Already in the report queue. That is not proof a moderator has read it.';
+const REPORT_REVIEWED_NOTICE = 'This report has already been reviewed. Use the moderation contact in House rules to share new details.';
 export const KINDS = Object.freeze({ chat: '💬 Chat', bobross: '🎨 Bob Ross paint-along', watch: '📺 Watch together', jam: '🎸 Jam', game: '🎮 Game Night' });
 const MIN = 60 * 1000;
 const HOUR = 60 * MIN;
@@ -1191,10 +1192,10 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         if (chan.kind !== 'lobby' && !chan.members.size && [...channels.values()].filter((r) => r.kind !== 'lobby' && r.members.size).length >= L.roomsListed) return bot(c, 'All 30 active room slots are busy. Try again shortly.', 'error');
         if (!isBand(c)) {
             if (!owns(c, chan) && banned(chan.bans, c)) return bot(c, `You're banned from ${channelLabel(chan.name)}.`, 'error'), false;
-            if (!owns(c, chan) && (chan.kicks[c.dev] || 0) > now()) return bot(c, `Kicked from ${chan.name} recently. Give it a few minutes.`, 'error'), false;
-            if (!openAdmission(chan) && chan.modes.locked && !hosts(c, chan)) return bot(c, `${chan.name} is locked right now.`, 'error'), false;
-            if (!openAdmission(chan) && chan.modes.i && !gameInvitation && !chan.invites.has(c.dev) && !hosts(c, chan)) return bot(c, `${chan.name} is invite-only (+i). Ask an @ to /invite you.`, 'error'), false;
-            if (!openAdmission(chan) && chan.modes.k && key !== chan.modes.k && !hosts(c, chan)) return bot(c, `${chan.name} needs a key (+k): /join ${chan.name} key`, 'error'), false;
+            if (!owns(c, chan) && (chan.kicks[c.dev] || 0) > now()) return bot(c, `Kicked from ${channelLabel(chan.name)} recently. Give it a few minutes.`, 'error'), false;
+            if (!openAdmission(chan) && chan.modes.locked && !hosts(c, chan)) return bot(c, `${channelLabel(chan.name)} is locked right now.`, 'error'), false;
+            if (!openAdmission(chan) && chan.modes.i && !gameInvitation && !chan.invites.has(c.dev) && !hosts(c, chan)) return bot(c, `${channelLabel(chan.name)} is invite-only (+i). Ask an @ to /invite you.`, 'error'), false;
+            if (!openAdmission(chan) && chan.modes.k && key !== chan.modes.k && !hosts(c, chan)) return bot(c, `${channelLabel(chan.name)} needs a key (+k): /join ${chan.name} key`, 'error'), false;
             if (chan.members.size >= chan.modes.l - (chan.owner && !owns(c, chan) && !membersOf(chan).some((m) => owns(m, chan)) ? 1 : 0)) {
                 onFull?.();
                 bot(c, `${channelLabel(chan.name)} is full (+l ${chan.modes.l}).`, 'error');
@@ -1524,7 +1525,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         if (reviewsRule && (frame.t !== 'cmd' || !exactRule || !isStaff(c) || !c.admin || !validPmRef(frame.banReviewRef))) return stalePerson(c);
         if (!allowed(c, scope, chan)) {
             log(nickOf(c), 'denied', `/${name}`, 'not permitted', chan ? chan.name : '');
-            return out(c, { t: 'denied', cmd: name, text: `* /${name}: permission denied. ${scope === 'band' ? 'Band administrators only.' : scope === 'moderator' ? 'Site moderators only.' : `You need @ in ${chan ? chan.name : 'that room'}.`}` });
+            return out(c, { t: 'denied', cmd: name, text: `* /${name}: permission denied. ${scope === 'band' ? 'Band administrators only.' : scope === 'moderator' ? 'Site moderators only.' : `You need @ in ${chan ? channelLabel(chan.name) : 'that room'}.`}` });
         }
         if (c.role === 'moderator' && chan.kind === 'lobby' && ['mode', 'lock', 'op', 'deop', 'voice', 'devoice', 'topic'].includes(name)) return bot(c, 'Site configuration is restricted to band administrators.', 'error');
         const directInvite = name === 'invite' && intent.bound && validPmRef(frame.roomPersonInvite);
@@ -1909,6 +1910,9 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             const existing = commandRoom(name);
             if (roomInstance !== undefined && (typeof roomInstance !== 'string' || !/^[a-f0-9]{32}$/.test(roomInstance) || !existing || existing.keepRef !== roomInstance))
                 return bot(c, 'That room changed or closed while you signed in. Choose a room to continue.', 'error');
+            if (name === LOBBY_LABEL && existing?.kind === 'lobby' && c.channels.has(LOBBY)) {
+                return bot(c, 'Select the shared lobby tab at the top of Chat to return.');
+            }
             if (existing) return enter(c, existing, { key, ...roomLink });
             const reason = create(c, name, key, titleWords.join(' '));
             if (reason) return bot(c, reason, 'error');
@@ -2098,7 +2102,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             const t = boundPeer || target(c, n); if (!t) return undefined;
             if (isStaff(t) && !isBand(c)) return bot(c, 'Only band administrators can act on site staff.', 'error');
             if (owns(t, chan) && !isStaff(c)) return bot(c, 'Only site moderators can remove a registered room owner.', 'error');
-            if (!chan.members.has(t.id)) return bot(c, `${t.nick} isn't in ${chan.name}.`, 'error');
+            if (!chan.members.has(t.id)) return bot(c, `${t.nick} isn't in ${channelLabel(chan.name)}.`, 'error');
             const note = why.join(' ');
             const reason = publiclyListed(chan) && !isStaff(c)
                 ? screenPublicNotice(c, note, 'kicked', 'room-kick-note', chan.name)
@@ -2442,7 +2446,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
     function setRank(c, chan, n, set, on, flag, boundPeer) {
         if (chan.kind === 'lobby') return bot(c, `In ${LOBBY_LABEL}, site moderators manage the chat. Use this command in an activity room.`, 'error');
         const t = boundPeer || target(c, n); if (!t) return undefined;
-        if (!chan.members.has(t.id)) return bot(c, `${t.nick} isn't in ${chan.name}.`, 'error');
+        if (!chan.members.has(t.id)) return bot(c, `${t.nick} isn't in ${channelLabel(chan.name)}.`, 'error');
         if (chan.owner && set === 'ops' && !owns(c, chan) && !isBand(c)) return bot(c, 'Only the owner manages co-hosts.', 'error');
         if (!on && owns(t, chan)) return bot(c, 'The room owner keeps host access.', 'error');
         if (on && chan[set].size >= 150) return bot(c, 'Room grants are full; remove an existing grant first.', 'error');
@@ -2941,7 +2945,8 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         };
         const existing = reports.get(id);
         if (existing && now() - existing.at < MODERATION_QUEUE_TTL) {
-            return existing.devs.has(c.dev) ? confirm(true) : reject('Try again from the room’s Report room button.');
+            if (!existing.devs.has(c.dev)) return reject('Try again from the room’s Report room button.');
+            return existing.done ? reject(REPORT_REVIEWED_NOTICE) : confirm(true);
         }
         for (const [otherId, row] of reports) {
             if (roomReportId(otherId) && otherId.slice(6, 38) === roomInstance && row.ch === room.name && !row.done
@@ -2975,8 +2980,10 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         const boundRoom = personReportRoom(id);
         if (boundRoom && boundRoom !== roomInstance) return reject('Try again from the person’s menu.');
         const previous = reports.get(id);
-        if (previous && now() - previous.at < MODERATION_QUEUE_TTL)
-            return previous.devs.has(c.dev) ? saved(true) : reject('Try again from the person’s menu.');
+        if (previous && now() - previous.at < MODERATION_QUEUE_TTL) {
+            if (!previous.devs.has(c.dev)) return reject('Try again from the person’s menu.');
+            return previous.done ? reject(REPORT_REVIEWED_NOTICE) : saved(true);
+        }
         const room = typeof channel === 'string' && ch(channel), subject = moderationIdentity(peer) && conns.get(peer);
         if (!subject?.nick || subject.dev === c.dev || !room || room.keepRef !== roomInstance
             || !room.members.has(c.id) || !room.members.has(subject.id)) {
@@ -3026,7 +3033,8 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         if (!meta || !meta.recipients.has(c.id)) return bot(c, 'You can only report a message delivered to this connection.', 'error');
         if (meta.authorDev === c.dev) return bot(c, 'You can’t report yourself.', 'error');
         let r = reports.get(id);
-        if (!r) {
+        if (r?.done && now() - r.at < MODERATION_QUEUE_TTL) return reject(REPORT_REVIEWED_NOTICE, true);
+        if (!reportIsOpen(r)) {
             if (!reportSpace())
                 return reject('The report queue is full. Try again later or use the moderation contact in House rules.', true);
             const chan = ch(l.ch);

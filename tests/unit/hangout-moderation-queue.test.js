@@ -51,6 +51,26 @@ describe('concurrent public report decisions', () => {
         expect(got(second).filter(frame => frame.kind === 'staff-action' && frame.text.includes('no longer in the queue'))).toHaveLength(2);
     });
 
+    it('does not acknowledge that new details were queued after a message report was already reviewed', async () => {
+        boot({ openGuestDemo: true });
+        const author = guest('MessageAuthor'), witness = guest('OriginalWitness'), laterWitness = guest('LaterWitness');
+        const staff = guest('Reviewer', 'band');
+        const id = say(author, 'Synthetic message already reviewed');
+        await report(witness, id);
+        await cmd(staff, 'dismiss', [id]);
+
+        await engine.message(laterWitness.id, JSON.stringify({
+            t: 'report', id, reason: 'threat', note: 'Synthetic new details'
+        }));
+        expect(got(laterWitness).findLast(frame => frame.t === 'report-status')).toMatchObject({
+            id, submitted: false,
+            text: 'This report has already been reviewed. Use the moderation contact in House rules to share new details.'
+        });
+        expect(engine.adminState().reports).toEqual([]);
+        expect(engine.adminState().stats.reports.made).toBe(1);
+        expect(engine._debug.lines.has(id)).toBe(true);
+    });
+
     it('deletes a current public message report only from a staff review session', async () => {
         const author = guest('MessageAuthor'), witness = guest('ReportWitness'), reviewer = guest('Reviewer', 'band');
         const id = say(author, 'Synthetic report currently in the queue');
