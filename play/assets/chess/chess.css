@@ -357,12 +357,12 @@ body.arcade.chess-page select{appearance:none;background-image:url("data:image/s
   .chess-page #setup .setup-copy:has(#continue:not([hidden])) { margin-bottom: 10px; }
   .chess-page #new-game {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
     gap: 8px 12px;
     align-items: start;
   }
-  .chess-page #new-game #mode { grid-row: 1 / 3; }
-  .chess-page #new-game > :is(#computer-options, #local-description) { grid-column: 2; grid-row: 1; }
-  .chess-page #new-game > button { grid-column: 2; grid-row: 2; margin: 0; justify-self: start; }
-  .chess-page #new-game > #how-to { justify-self: end; }
+  .chess-page #new-game #mode { grid-column: 1; grid-row: 1 / 3; }
+  .chess-page #new-game > :is(#computer-options, #local-description) { grid-column: 2 / -1; grid-row: 1; }
+  .chess-page #new-game > button { grid-column: 2; grid-row: 2; margin: 0; max-inline-size: 100%; justify-self: start; }
+  .chess-page #new-game > #how-to { grid-column: 3; justify-self: end; }
 }
