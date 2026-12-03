@@ -317,8 +317,10 @@ describe('private Room → durable Lobby queue → restricted staff review', () 
         await settle(h);
         expect(h.lobbyState.values.get('private-reports-v1').receipts[0].status).toBe('resolved');
         expect(privateActions(h)).toEqual([expect.objectContaining({ by: 'FirstReviewer', action: 'private-report-resolve' })]);
-        expect(notices(first.socket)).toContain('Private report resolved. No chat was deleted or participant punished.');
-        expect(notices(second.socket)).toContain('Private report was already resolved. No new action was taken.');
+        expect(first.socket.frames).toContainEqual(expect.objectContaining({ t: 'notice', kind: 'staff-action',
+            text: 'Private report resolved. No chat was deleted or participant punished.' }));
+        expect(second.socket.frames).toContainEqual(expect.objectContaining({ t: 'notice', kind: 'staff-action',
+            text: 'Private report was already resolved. No new action was taken.' }));
         for (const staff of [first, second]) expect(latestAdmin(staff.socket).state.privateReports.reports).toEqual([]);
     });
 

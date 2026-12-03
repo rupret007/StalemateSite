@@ -52,7 +52,8 @@ async function openFixture(page, baseURL, initial) {
     return { commands, providerRequests,
         socketCount: () => sockets.length,
         close: (index, code = 4401) => sockets[index].close({ code, reason: 'owned staff-session fixture ended' }),
-        publish: state => socket.send(JSON.stringify({ t: 'admin', state })) };
+        publish: state => socket.send(JSON.stringify({ t: 'admin', state })),
+        notice: (kind, text) => socket.send(JSON.stringify({ t: 'notice', kind, text })) };
 }
 
 test('private evidence is safely rendered as an unverified claim and counted with the other queues', async ({ page, baseURL }) => {
@@ -101,6 +102,44 @@ test('Resolve and Dismiss send only exact private report commands and wait for s
     await expect(page.locator('[data-queue-empty]')).toBeVisible();
 });
 
+test('a dropped staff action is reported and retry waits for the server confirmation', async ({ page, baseURL }) => {
+    const fixture = await openFixture(page, baseURL, snapshot({ privateReports: privateQueue() }));
+    const action = page.getByRole('button', { name: 'Resolve report', exact: true });
+    const notice = page.locator('[data-toast]');
+    await page.evaluate(() => {
+        const socket = window.__admin.ws;
+        socket.send = () => { throw new DOMException('Fixture socket cannot send', 'InvalidStateError'); };
+    });
+    await action.click();
+    await expect(notice).toHaveText('The action was not sent. Reconnect and try again.');
+    await expect(action).toBeVisible();
+    expect(fixture.commands).toEqual([]);
+
+    await fixture.close(0, 1000);
+    const reopen = page.getByRole('button', { name: 'Open the panel' });
+    await expect(reopen).toBeFocused();
+    await reopen.press('Enter');
+    await expect(action).toBeVisible();
+    await action.click();
+    await expect.poll(() => fixture.commands).toEqual([
+        { t: 'cmd', name: 'privatereport', args: ['resolve', FIRST], ch: '#stalemate' }
+    ]);
+    await expect(action).toBeVisible();
+    await expect(notice).toBeHidden();
+    fixture.notice('staff-action', 'Private report resolved. No chat was deleted or participant punished.');
+    fixture.publish(snapshot({ privateReports: privateQueue([]) }));
+    await expect(action).toHaveCount(0);
+    await expect(notice).toContainText('Private report resolved.');
+});
+
+test('an unavailable queue with no visible rows does not claim that review is complete', async ({ page, baseURL }) => {
+    const fixture = await openFixture(page, baseURL, snapshot({ privateReports: privateQueue([], 'unavailable') }));
+    await expect(page.locator('[data-private-report-storage]')).toContainText('unavailable');
+    await expect(page.locator('[data-queue-empty]')).toBeHidden();
+    fixture.publish(snapshot({ privateReports: privateQueue([]) }));
+    await expect(page.locator('[data-queue-empty]')).toBeVisible();
+});
+
 test('a ready redraw preserves the focused report action and removal moves focus to status', async ({ page, baseURL }) => {
     const first = report(), second = report({ id: SECOND });
     const fixture = await openFixture(page, baseURL, snapshot({ privateReports: privateQueue([first, second]) }));
@@ -134,8 +173,12 @@ test('an older server snapshot without privateReports keeps the private section 
     fixture.publish(snapshot({ privateReports: privateQueue() }));
     await expect(page.locator('[data-private-report-review]')).toBeVisible();
     await expect(page.locator('[data-qcount]')).toHaveText('(1)');
+    await page.getByRole('button', { name: 'Resolve report', exact: true }).focus();
     fixture.publish(snapshot());
     await expect(page.locator('[data-private-report-review]')).toBeHidden();
+    await expect(page.locator('[data-private-reports]')).toBeEmpty();
+    await expect(page.locator('[data-private-report-storage]')).toBeEmpty();
+    await expect(page.getByRole('heading', { name: 'Reports', exact: true })).toBeFocused();
     await expect(page.locator('[data-qcount]')).toHaveText('');
     await expect(page.locator('[data-queue-empty]')).toBeVisible();
     expect(fixture.commands).toEqual([]);

@@ -2416,9 +2416,9 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             || !/^[A-Za-z0-9_-]{1,64}$/.test(result.id || '')) {
             return bot(c, 'Private report changes are not confirmed. Check staff sign-in and storage, then retry.', 'error');
         }
-        if (result.duplicate) return bot(c, `Private report was already ${result.status}. No new action was taken.`);
+        if (result.duplicate) return bot(c, `Private report was already ${result.status}. No new action was taken.`, 'staff-action');
         log(c.nick, `private-report-${result.status === 'resolved' ? 'resolve' : 'dismiss'}`, result.id);
-        return bot(c, `Private report ${result.status}. No chat was deleted or participant punished.`);
+        return bot(c, `Private report ${result.status}. No chat was deleted or participant punished.`, 'staff-action');
     }
 
     function setRank(c, chan, n, set, on, flag, boundPeer) {

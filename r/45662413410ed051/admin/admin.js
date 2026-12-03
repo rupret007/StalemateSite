@@ -29,7 +29,11 @@
     let personTargetsSupported = false;
     let banReviewSupported = false, selectedBanRoom = null, roomBanRules = [];
     const send = (o) => { if (!app.ws || app.ws.readyState !== 1) return false; try { app.ws.send(JSON.stringify(o)); return true; } catch { return false; } };
-    const cmd = (name, args = []) => { if (app.state) send({ t: 'cmd', name, args, ch: '#stalemate' }); };
+    function cmd(name, args = []) {
+        if (app.state && send({ t: 'cmd', name, args, ch: '#stalemate' })) return true;
+        toast('The action was not sent. Reconnect and try again.');
+        return false;
+    }
 
     function clearPanel() {
         app.state = null; personTargetsSupported = false; banReviewSupported = false;
@@ -105,7 +109,8 @@
                 : event.code === 4401 ? 'Staff session ended. Tap “Sign in with email code”, then reconnect.'
                     : 'Disconnected. Reconnect to load the current review queue.';
             status(message); toast(message);
-            $(timedOut ? '[data-enter]' : '[data-signin]').focus({ preventScroll: true });
+            const signInRequired = !timedOut && (!opened || event.code === 4401);
+            $(signInRequired ? '[data-signin]' : '[data-enter]').focus({ preventScroll: true });
         };
         ws.onmessage = (e) => {
             if (app.ws !== ws || ws.readyState !== 1) return;
@@ -124,7 +129,7 @@
             // Other staff activity can broadcast a snapshot before this socket's nickname is accepted.
             if (m.t === 'admin' && welcomed) { app.state = m.state; draw(); clearTimeout(deadline); status('Connected.'); $('[data-gate]').hidden = true; $('[data-panel]').hidden = false; }
             if (m.t === 'admin-room-bans') showRoomBans(m);
-            if (m.t === 'notice' && m.kind === 'error') toast(m.text);
+            if (m.t === 'notice' && (m.kind === 'error' || m.kind === 'staff-action')) toast(m.text);
             if (m.t === 'rate-limit') toast(m.text);
             if (m.t === 'denied') toast(m.text);
         };
@@ -208,14 +213,19 @@
     function drawPrivateReports(s) {
         const review = $('[data-private-report-review]');
         const queue = s.privateReports;
-        review.hidden = !queue;
-        if (!queue) return 0;
-        const ready = queue.storage === 'ready';
         const line = $('[data-private-report-storage]');
-        line.textContent = ready ? 'Private report storage is ready. Review each claim before taking any separate action.'
-            : 'Private report storage is unavailable. Evidence and review actions are not confirmed; check storage before relying on this queue.';
         const list = $('[data-private-reports]');
         const focused = list.contains(document.activeElement) ? document.activeElement : null;
+        review.hidden = !queue;
+        if (!queue) {
+            list.replaceChildren();
+            line.textContent = '';
+            if (focused) $('[data-reports-heading]').focus({ preventScroll: true });
+            return 0;
+        }
+        const ready = queue.storage === 'ready';
+        line.textContent = ready ? 'Private report storage is ready. Review each claim before taking any separate action.'
+            : 'Private report storage is unavailable. Evidence and review actions are not confirmed; check storage before relying on this queue.';
         const focusId = focused?.closest('[data-private-report-id]')?.dataset.privateReportId;
         const focusAction = focused?.dataset.privateReportAction;
         list.replaceChildren();
@@ -455,7 +465,9 @@
         }
         const queueCount = s.reports.length + s.held.length + aiReviewCount + privateReportCount;
         $('[data-qcount]').textContent = queueCount ? `(${queueCount})` : '';
-        $('[data-queue-empty]').hidden = !!queueCount;
+        const storageUnavailable = s.privateReports && s.privateReports.storage !== 'ready'
+            || s.aiModeration?.evidenceStorage === 'degraded';
+        $('[data-queue-empty]').hidden = !!queueCount || storageUnavailable;
 
         const users = $('[data-users]'); users.replaceChildren();
         for (const u of s.users) {
@@ -488,7 +500,9 @@
             const roomCommand = (name, args) => {
                 const current = app.state?.rooms?.find(room => room.name === r.name);
                 if (!roomNonce(r.keepRef) || current?.keepRef !== r.keepRef) return toast('That room changed. Refresh the panel and choose again.');
-                return send({ t: 'cmd', name, args, ch: r.name, roomInstance: r.keepRef });
+                const sent = send({ t: 'cmd', name, args, ch: r.name, roomInstance: r.keepRef });
+                if (!sent) toast('The action was not sent. Reconnect to load current rooms.');
+                return sent;
             };
             if (!r.openAdmission) acts.append(btn(locked ? 'Unlock' : 'Lock', () => roomCommand('lock', [r.name, locked ? 'off' : 'on'])));
             acts.append(btn('Cams off', () => roomCommand('mode', [r.name, '-C'])),
