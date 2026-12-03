@@ -78,10 +78,21 @@ test('workflow binds lockfile, image and preflight without changing test or depl
     assert.match(workflow, /npx playwright install --with-deps chromium webkit/);
     assert.match(workflow, /Run unit tests\n        if: matrix\.group == 'desktop'\n        run: npm run test:unit/);
     assert.match(workflow, /npm run test:e2e -- "\$\{args\[@\]\}"/);
-    const scheduledProjects = Array.from(workflow.matchAll(/^ +projects: (.+)$/gm))
-        .flatMap(([, projects]) => projects.split(' '));
+    assert.match(workflow, /TEST_SHARD: \$\{\{ matrix\.shard \}\}/);
+    assert.match(workflow, /args\+=\("--shard=\$TEST_SHARD"\)/);
+    const scheduledProjects = new Map();
+    for (const [, projects, shard] of workflow.matchAll(/^ +projects: (.+)(?:\n +shard: '([^']+)')?$/gm)) {
+        for (const name of projects.split(' ')) {
+            if (!scheduledProjects.has(name)) scheduledProjects.set(name, []);
+            scheduledProjects.get(name).push(shard ?? 'full');
+        }
+    }
     const config = require('../../playwright.config.js');
-    assert.deepEqual(scheduledProjects.toSorted(), config.projects.map(({ name }) => name).toSorted());
+    assert.deepEqual([...scheduledProjects.keys()].toSorted(), config.projects.map(({ name }) => name).toSorted());
+    for (const [name, shards] of scheduledProjects) {
+        const expected = name.startsWith('webkit-iphone-') ? ['full'] : ['1/3', '2/3', '3/3'];
+        assert.deepEqual(shards.toSorted(), expected, name);
+    }
     assert.match(workflow, /needs: test/);
     assert.match(workflow, /github\.ref == 'refs\/heads\/main'/);
     assert.doesNotMatch(workflow, /continue-on-error:\s*true|--privileged/);
