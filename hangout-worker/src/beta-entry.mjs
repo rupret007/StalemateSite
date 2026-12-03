@@ -25,7 +25,8 @@ export { HangoutLobby, HangoutRoom, HangoutQuota, HangoutTurnBudget };
 const ROOT = '/r/45662413410ed051/';
 const LOBBY_PAGE = `${ROOT}lobby/`;
 const ADMIN_PATH = `${ROOT}admin`;
-const ADMIN_ASSETS = new Set([ADMIN_PATH, ...['', 'index.html', 'admin.css', 'admin.js'].map(file => `${ADMIN_PATH}/${file}`)]);
+const ADMIN_PAGES = new Set([ADMIN_PATH, `${ADMIN_PATH}/`, `${ADMIN_PATH}/index.html`]);
+const ADMIN_ASSETS = new Set([...ADMIN_PAGES, `${ADMIN_PATH}/admin.css`, `${ADMIN_PATH}/admin.js`]);
 const GAME_GUEST_QUERY = '?game-guest=1';
 const scopedGuestQuery = tableId => GAME_GUEST_QUERY + (tableId ? '&table=' + tableId : '');
 const CSP = "default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://www.youtube.com https://www.gstatic.com; style-src 'self' 'unsafe-inline'; frame-src https://challenges.cloudflare.com https://www.youtube.com https://www.youtube-nocookie.com; connect-src 'self' wss: https://challenges.cloudflare.com https://www.youtube.com https://*.googlevideo.com; img-src 'self' data: blob: https://i.ytimg.com; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
@@ -619,6 +620,8 @@ async function betaRequest(request, env, deps = {}) {
             if (env.HANGOUT_OPEN === '0') return reply('The demo is temporarily paused.', 503);
             return reply(request.method === 'HEAD' ? null : OPEN_DEMO_SOLO_SHELL, 200, 'text/html; charset=utf-8');
         }
+        if (openStaff && ['GET', 'HEAD'].includes(request.method) && !request.headers.get('Upgrade')
+            && ADMIN_PAGES.has(url.pathname)) return redirect('/lobby-admin/login');
         if (['GET', 'HEAD'].includes(request.method) && !request.headers.get('Upgrade')
             && [`${ROOT}lobby`, `${ROOT}lobby/`, `${ROOT}lobby/index.html`].includes(assetPath)) {
             if (openDemo) {

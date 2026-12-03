@@ -323,6 +323,31 @@ describe('open demo staff-only moderation access', () => {
         expect(config.ASSETS.fetch).not.toHaveBeenCalled();
     });
 
+    it('sends expired public staff bookmarks to the canonical sign-in without leaking protected assets', async () => {
+        const config = openConfig(), expired = '__Host-hangout-beta=expired-fixture';
+        for (const pathname of [adminPath, adminPath + '/', adminPath + '/index.html']) {
+            for (const method of ['GET', 'HEAD']) {
+                const response = await betaFetch(request(pathname + '?signed-in=1', { method, cookie: expired }), config, deps);
+                expect(response.status).toBe(303);
+                expect(response.headers.get('Location')).toBe(loginPath);
+                expect(response.headers.get('Cache-Control')).toBe('no-store');
+                expect(response.headers.has('Set-Cookie')).toBe(false);
+                expect(await response.text()).toBe('');
+            }
+        }
+        for (const [path, options] of [
+            [adminPath + '/admin.js', {}], [adminPath + '/admin.css', {}],
+            [adminPath + '/', { method: 'POST' }], [socketPath, { upgrade: true }]
+        ]) {
+            const refused = await betaFetch(request(path, options), config, deps);
+            expect(refused.ok).toBe(false);
+            expect(refused.headers.has('Location')).toBe(false);
+        }
+        expect((await betaFetch(request(loginPath), config, deps)).status).toBe(403);
+        expect((await betaFetch(request(adminPath + '/'), env(), deps)).status).toBe(401);
+        expect(config.ASSETS.fetch).not.toHaveBeenCalled();
+    });
+
     it('starts a direct short-lived staff session during a guest pause with a verified dedicated staff assertion', async () => {
         const config = openConfig({ HANGOUT_OPEN: '0' });
         const exp = Math.floor(Date.now() / 1000) + 600;

@@ -29,6 +29,26 @@ test('a supplied callback marker cannot grant staff access', async ({ page, base
     await expect(page.locator('[data-signin]')).toBeFocused();
 });
 
+test('a refused upgrade after the staff page loads offers a retry without claiming the sign-in failed', async ({ page, baseURL }) => {
+    await page.addInitScript(() => { window.HangoutBootstrap = { preview: 'local-preview-key-0001' }; });
+    // The real test relay refuses the upgrade because no dev staff key was supplied.
+    await page.goto(url(baseURL, { 'signed-in': '1' }));
+    await expect(page.locator('[data-status]')).toContainText('The panel couldn’t connect.');
+    await expect(page.locator('[data-panel]')).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Open the panel', exact: true })).toBeFocused();
+    expect(await page.evaluate(() => window.__admin.state)).toBeNull();
+});
+
+test('opening an uninitialized panel points to staff sign-in before attempting a connection', async ({ page, baseURL }) => {
+    const sockets = [];
+    page.on('websocket', socket => sockets.push(socket.url()));
+    await page.goto(url(baseURL, { preview: '' }));
+    await page.getByRole('button', { name: 'Open the panel', exact: true }).click();
+    await expect(page.locator('[data-status]')).toHaveText('Sign in with your staff email to open Reports.');
+    await expect(page.locator('[data-signin]')).toBeFocused();
+    expect(sockets).toEqual([]);
+});
+
 test('opening the panel directly still allows an explicit connection', async ({ page, baseURL }) => {
     await page.goto(url(baseURL, { devadmin: 'local-dev-admin-key-0001' }));
     expect(await page.evaluate(() => window.__admin.ws)).toBeNull();

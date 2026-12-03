@@ -7,12 +7,15 @@
     const params = new URLSearchParams(location.search);
     const resumeSignin = params.get('signed-in') === '1';
     const isLocal = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
-    const previewKey = params.get('preview') || sessionStorage.getItem('hangout-preview') || '';
-    if (params.get('preview')) sessionStorage.setItem('hangout-preview', params.get('preview'));
-    const relayBase = ((isLocal && (params.get('relay') || sessionStorage.getItem('hangout-relay'))) || $('meta[name="hangout-relay"]').content || '').replace(/\/$/, '');
-    if (isLocal && params.get('relay')) sessionStorage.setItem('hangout-relay', params.get('relay'));
-    const devAdmin = isLocal ? (params.get('devadmin') || sessionStorage.getItem('hangout-devadmin') || '') : ''; // local tests only
-    if (devAdmin) sessionStorage.setItem('hangout-devadmin', devAdmin);
+    const readStorage = (area, key) => { try { return window[area].getItem(key); } catch { return null; } };
+    const writeStorage = (area, key, value) => { try { window[area].setItem(key, value); } catch { /* Optional browser storage. */ } };
+    const bootPreview = typeof window.HangoutBootstrap?.preview === 'string' ? window.HangoutBootstrap.preview : '';
+    const previewKey = bootPreview || params.get('preview') || readStorage('sessionStorage', 'hangout-preview') || '';
+    if (params.get('preview')) writeStorage('sessionStorage', 'hangout-preview', params.get('preview'));
+    const relayBase = ((isLocal && (params.get('relay') || readStorage('sessionStorage', 'hangout-relay'))) || $('meta[name="hangout-relay"]').content || '').replace(/\/$/, '');
+    if (isLocal && params.get('relay')) writeStorage('sessionStorage', 'hangout-relay', params.get('relay'));
+    const devAdmin = isLocal ? (params.get('devadmin') || readStorage('sessionStorage', 'hangout-devadmin') || '') : ''; // local tests only
+    if (devAdmin) writeStorage('sessionStorage', 'hangout-devadmin', devAdmin);
     if (location.search) history.replaceState(null, '', location.pathname);
     const status = (t) => { $('[data-status]').textContent = t; };
     const nick = $('[data-nick]');
@@ -22,7 +25,8 @@
     if (!nick.value.trim() || nick.value === 'Helper') nick.value = suggestedNick;
     // Sign-in hops to the Worker's Access-protected login path, which sends the band member back here.
     $('[data-signin]').href = relayBase ? `${relayBase.replace(/^ws/, 'http')}/lobby-admin/login` : '#';
-    if (!previewKey) status('Not open yet.');
+    const signInPrompt = 'Sign in with your staff email to open Reports.';
+    if (!previewKey && relayBase) status(signInPrompt);
 
     const app = { ws: null, state: null };
     if (isLocal) window.__admin = app;
@@ -80,9 +84,13 @@
 
     function connectPanel() {
         if (!relayBase) return status('The chat server isn’t switched on yet.');
+        if (!previewKey) {
+            $('[data-signin]').focus({ preventScroll: true });
+            return status(signInPrompt);
+        }
         const q = new URLSearchParams({ preview: previewKey });
         if (devAdmin) q.set('devadmin', devAdmin);
-        const dev = localStorage.getItem('hangout-dev');
+        const dev = readStorage('localStorage', 'hangout-dev');
         if (dev) q.set('dev', dev);
         const previous = app.ws;
         const ws = new WebSocket(`${relayBase}/lobby-admin?${q}`);
@@ -104,18 +112,25 @@
             if (app.ws !== ws) return;
             app.ws = null;
             clearPanel();
-            const message = timedOut ? 'The panel didn’t respond. Try “Open the panel” again. If it keeps happening, check your connection.' : !opened
-                ? 'Not signed in as a site moderator. Tap “Sign in with email code” first.'
-                : event.code === 4401 ? 'Staff session ended. Tap “Sign in with email code”, then reconnect.'
-                    : 'Disconnected. Reconnect to load the current review queue.';
+            let message = 'Disconnected. Reconnect to load the current review queue.';
+            let signInRequired = false;
+            if (timedOut) message = 'The panel didn’t respond. Try “Open the panel” again. If it keeps happening, check your connection.';
+            else if (event.code === 4401) {
+                message = 'Staff session ended. Tap “Sign in with email code”, then reconnect.';
+                signInRequired = true;
+            } else if (!opened) {
+                message = bootPreview
+                    ? 'The panel couldn’t connect. Try opening it again, or sign in again if your session expired.'
+                    : 'Not signed in as a site moderator. Tap “Sign in with email code” first.';
+                signInRequired = !bootPreview;
+            }
             status(message); toast(message);
-            const signInRequired = !timedOut && (!opened || event.code === 4401);
             $(signInRequired ? '[data-signin]' : '[data-enter]').focus({ preventScroll: true });
         };
         ws.onmessage = (e) => {
             if (app.ws !== ws || ws.readyState !== 1) return;
             let m; try { m = JSON.parse(e.data); } catch (err) { return; }
-            if (m.t === 'device') localStorage.setItem('hangout-dev', m.token);
+            if (m.t === 'device') writeStorage('localStorage', 'hangout-dev', m.token);
             if (m.t === 'hello') {
                 personTargetsSupported = m.features?.personTargets === 1;
                 banReviewSupported = m.features?.banReview === 1;
