@@ -44,6 +44,9 @@
         for (const selector of ['[data-report-capacity]', '[data-moderation-storage]', '[data-staff-alerts]', '[data-held-capacity]', '[data-report-refusal]']) {
             $(selector).hidden = true;
         }
+        const alerts = $('[data-staff-alerts]');
+        alerts.textContent = '';
+        delete alerts.dataset.attention;
         $('[data-report-refusal]').replaceChildren();
         $('[data-room-ban-review]').hidden = true;
         $('[data-ban-room]').replaceChildren(new Option('Choose a room', ''));
@@ -326,6 +329,31 @@
         return row;
     }
 
+    function drawStaffAlerts(delivery) {
+        const status = $('[data-staff-alerts]');
+        let message = 'Discord alert status is unavailable. Review reports here.';
+        let attention = true;
+        if (delivery?.state === 'disabled') {
+            message = 'Discord alerts are off. Review reports here.';
+            attention = false;
+        } else if (delivery?.state === 'misconfigured') {
+            message = 'Discord alerts are misconfigured. Review reports here and ask a site owner to check the setup.';
+        } else if (delivery?.state === 'ready') {
+            if (delivery.overflow || delivery.rejected || delivery.unconfirmed) {
+                message = 'Some Discord alerts could not be delivered or confirmed. Review reports and bans here.';
+            } else {
+                const pending = delivery.pending;
+                message = pending === 1 ? '1 Discord alert is waiting to send. Review reports here.'
+                    : pending > 1 ? `${pending} Discord alerts are waiting to send. Review reports here.`
+                    : 'Discord alerts are enabled for safety reports and bans. Review all reports here.';
+                attention = false;
+            }
+        }
+        status.toggleAttribute('data-attention', attention);
+        status.hidden = false;
+        if (status.textContent !== message) status.textContent = message;
+    }
+
     function drawReportIntake(state) {
         const capacity = state.reportQueueCapacity;
         const count = state.reports.length;
@@ -338,16 +366,7 @@
             if (full.textContent !== message) full.textContent = message;
         }
         $('[data-moderation-storage]').hidden = state.aiModeration?.evidenceStorage !== 'degraded';
-        const delivery = state.staffAlerts;
-        const warning = $('[data-staff-alerts]');
-        let message = '';
-        if (delivery?.state === 'misconfigured') message = 'Discord alerts are configured incorrectly. Review reports here and ask the site owner to check the setup.';
-        if (delivery?.state === 'unavailable') message = 'Discord alert delivery could not be checked. Review reports here.';
-        if (delivery?.state === 'ready' && (delivery.overflow || delivery.rejected || delivery.unconfirmed)) {
-            message = 'Some Discord notifications could not be confirmed. Review reports and bans here.';
-        }
-        warning.hidden = !message;
-        if (warning.textContent !== message) warning.textContent = message;
+        drawStaffAlerts(state.staffAlerts);
         $('[data-held-capacity]').hidden = !Number.isSafeInteger(state.heldQueueCapacity)
             || state.heldQueueCapacity < 1 || state.held.length < state.heldQueueCapacity;
         const refusal = $('[data-report-refusal]');

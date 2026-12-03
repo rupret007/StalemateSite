@@ -354,6 +354,7 @@ export class HangoutLobby {
         const participationStartOwner = this.participationMode ? {
             engine: null, authority: this.authority, failureToken: this.storageFailureToken
         } : null;
+        const authorityCommit = this.authorityMode ? this.authority.effectCommit : null;
         this.engine = createLobby({
             incidentSources: !!this.incidentSourceMode,
             moderationAlerts: !!this.staffAlerts,
@@ -362,7 +363,16 @@ export class HangoutLobby {
             openRooms: env.HANGOUT_OPEN_ROOMS === '1' || env.HANGOUT_OPEN_GUEST_DEMO === '1',
             gameNight: gameNightEnabled(env),
             webJamChess: gameRoomGrantsEnabled(env) && arcadeEnabled(env, 'chess'),
-            ...(this.authorityMode ? { effectCommit: this.authority.effectCommit } : {}),
+            ...(authorityCommit ? { effectCommit: {
+                prepare: authorityCommit.prepare,
+                commit: async (context, effects, options) => {
+                    const result = await authorityCommit.commit(context, effects, options);
+                    if (result?.ok && !options?.costsOnly && effects.some(([, , alerts]) => alerts?.length)) {
+                        await this.refreshStaffAlerts(false);
+                    }
+                    return result;
+                }
+            } } : {}),
             ...(this.participationMode ? { participation: createLobbyParticipation({ env, authority: this.authority,
                 dispatchStart: request => this.dispatchParticipationStart(request, participationStartOwner) }) } : {}),
             deferPresence: marker => this.presence.mark(marker),
@@ -879,7 +889,13 @@ export class HangoutLobby {
     byId(id) { return this.state.getWebSockets(id)[0]; }
     async persistRequired(key, value, alerts) {
         try {
-            if (this.authorityMode) return await this.authority.records.transaction(tx => this.authority.writeParticipationEffects({ tx, effects: [alerts?.length ? [key, value, alerts] : [key, value]] }));
+            if (this.authorityMode) {
+                const result = await this.authority.records.transaction(tx => this.authority.writeParticipationEffects({
+                    tx, effects: [alerts?.length ? [key, value, alerts] : [key, value]]
+                }));
+                if (alerts?.length) await this.refreshStaffAlerts(false);
+                return result;
+            }
             if (key === 'rooms') {
                 await this.state.storage.transaction(async (txn) => {
                     const old = await txn.get('room-index');
@@ -909,6 +925,9 @@ export class HangoutLobby {
                     await tx.put(key, value);
                 });
             } else await this.state.storage.put(key, value);
+            // Refresh from committed storage before the staff panel redraws.
+            // Delivery stays on the alarm, outside the moderation action.
+            if (alerts?.length) await this.refreshStaffAlerts(false);
         } catch (error) { this.storageFailed(); throw error; }
     }
     async pruneLogs() {

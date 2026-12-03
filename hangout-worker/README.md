@@ -133,8 +133,10 @@ limit the binding to those two verified destinations. Configure the native
 `send_email` binding as `MODERATION_ALERT_EMAIL` and set
 `HANGOUT_MODERATION_ALERTS=1`. Configure `HANGOUT_MODERATION_ALERT_FROM` and
 `HANGOUT_MODERATION_ALERT_BAND_EMAIL` as private Worker secrets. The feature uses
-the existing `HANGOUT_OWNER_EMAIL` secret for the second destination. The band
-destination must already be listed for band or moderator access.
+the existing `HANGOUT_OWNER_EMAIL` secret for the second destination and accepts
+one owner address. Keep legacy email alerts off when more than one owner is
+configured. The band destination must already be listed for band or moderator
+access.
 `HANGOUT_MODERATION_ALERT_ORIGIN` is the canonical HTTPS origin of the demo.
 
 When alerts are enabled, the authenticated operations health endpoint reports
@@ -150,17 +152,37 @@ panel. [Cloudflare verified destinations](https://developers.cloudflare.com/emai
 
 ## Discord moderation alerts
 
-Delivery is off by default. Use one incoming webhook in a Discord text channel
-restricted to the staff who review both sites. Keep the webhook URL in the
-`HANGOUT_DISCORD_WEBHOOK_URL` Worker secret. Set `HANGOUT_STAFF_QUEUE_URL` to the
-protected HTTPS `/lobby-admin/login` URL and verify that a signed-out visitor
-cannot open the staff panel. Set `HANGOUT_DISCORD_MODERATION_ALERTS="1"` only
-after an approved synthetic test has reached the private channel.
+### Check the queue
 
-Selecting Discord pauses the legacy email alert transport. Staff email
-sign-in through Cloudflare Access is separate from either alert transport.
-From a signed-out phone, opening **Open staff queue** prompts for Cloudflare
-sign-in before showing Reports. Both brands use the same protected queue.
+1. Open the shared Worker's HTTPS `/lobby-admin/login` page in a private browser
+   window. Verify a signed-out visitor is prompted to sign in.
+2. Have each owner open that same link using their own approved Cloudflare Access
+   account. Confirm **Reports** and **Private-room reports** open, and confirm
+   private-report storage reads Ready.
+3. Read the Discord status below **Reports**. While alerts are off, reviewers
+   check the queue directly. Both brands use the same protected queue.
+
+### Prepare Discord delivery
+
+1. Use a private Discord text channel and verify only the assigned staff can
+   view it. In Server Settings, open **Integrations**, create an incoming webhook,
+   and select that channel. Store the URL as the
+   `HANGOUT_DISCORD_WEBHOOK_URL` Worker secret. [Discord webhook setup](https://support.discord.com/hc/en-us/articles/228383668-Intro-to-Webhooks)
+2. Set `HANGOUT_STAFF_QUEUE_URL` to the protected HTTPS `/lobby-admin/login` URL.
+   Use a separate staging Worker and Durable Object namespace for the rehearsal.
+   Use `wrangler versions secret put` when staging a secret without deploying it.
+   [Cloudflare Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
+3. With approval to send to the private test channel, enable
+   `HANGOUT_DISCORD_MODERATION_ALERTS="1"` on the isolated instance and use one
+   synthetic safety report and one synthetic ban. Verify the site label, event
+   type, and staff link in Discord. Test **Open staff queue** while signed out.
+4. Enable production delivery only after that rehearsal and approval for
+   production alerts. Keep the previous version with the current owner settings
+   available for rollback. Verify both public entry links and the protected
+   queue on the selected version.
+
+Selecting Discord pauses the legacy email alert transport. Cloudflare Access
+email codes still work independently of either alert transport.
 
 Alerts cover newly saved user-selected safety concerns and room or site bans.
 The Discord message contains the entry label, event type, and staff link. A
@@ -171,12 +193,11 @@ The shared lobby commits the alert alongside the moderation change and attempts
 at most one delivery per minute. It retries confirmed rate limits, with a
 four-attempt ceiling. Network failures, unclear provider responses, and stale
 send leases are marked unconfirmed because Discord does not offer a safe replay
-key. Discord delivery status is visible to signed-in staff when there is a
-problem. The report queue and ban controls continue working when Discord is
-offline. Check the staff queue for the authoritative record.
+key. Signed-in staff see when Discord is off, alerts are pending, or delivery
+needs attention. An enabled or empty alert queue does not confirm that Discord
+delivered a particular alert or that a moderator reviewed a report. Reports
+and ban controls continue working during a Discord outage.
 
-To prepare a release, start from the deployed Worker revision and preserve the
-current standalone configuration and branded solo assets. Check the guest
-entry links for both bands and sign in through the alert link before switching
-on real notifications. Disabling the Discord flag stops new alerts and
-delivery, while existing moderation records remain in Reports.
+Disabling the Discord flag stops new alerts and delivery. Existing moderation
+records stay in Reports. Pending Discord alerts can resume if the flag is
+re-enabled within their 24-hour lifetime.

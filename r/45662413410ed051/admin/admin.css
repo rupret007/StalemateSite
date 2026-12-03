@@ -5,6 +5,8 @@
 .row[hidden]{display:none}
 .row .btn--big{width:auto;flex:1 1 260px}
 .state{font:700 1rem var(--mono);color:var(--amber)}
+.staff-alert-status{margin:4px 0 12px;color:var(--muted);overflow-wrap:anywhere}
+.staff-alert-status[data-attention]{color:var(--amber);font-weight:700}
 .admintabs{display:flex;flex-wrap:wrap;gap:4px}
 .admintabs button,.chatlink{background:var(--raised);color:var(--cream);border:1px solid var(--line);padding:11px 13px;font:600 1rem var(--body);white-space:nowrap;min-height:44px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
 .admintabs button[aria-pressed=true]{background:var(--lime);color:var(--ink);border-color:var(--lime)}

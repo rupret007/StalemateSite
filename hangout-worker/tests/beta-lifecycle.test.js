@@ -6,6 +6,8 @@ import { BetaSessions, BETA_SESSION_LIMIT, BETA_SESSION_ROOM_LIMIT, BETA_RETRY_B
 import { registryRequest } from '../src/beta-session-client.mjs';
 import { HangoutRoom } from '../src/index.mjs';
 import { HangoutLobby } from '../src/lobby-do.mjs';
+import { createLobby } from '../src/lobby-core.mjs';
+import { initializeLobbySessionAuthority } from '../src/lobby-session-authority.mjs';
 import { createBucket, limitsFrom } from '../src/core.mjs';
 
 const ORIGIN = 'https://beta.example';
@@ -26,7 +28,10 @@ function state() {
     const storage = {
         get: async (key) => structuredClone(values.get(key)), put: async (key, value) => values.set(key, structuredClone(value)),
         delete: async (keys) => { for (const key of Array.isArray(keys) ? keys : [keys]) values.delete(key); },
-        list: async ({ prefix = '', limit = Infinity, reverse = false, end } = {}) => new Map([...values].filter(([key]) => key.startsWith(prefix) && (!end || key < end)).sort(([a], [b]) => reverse ? b.localeCompare(a) : a.localeCompare(b)).slice(0, limit).map(([key, value]) => [key, structuredClone(value)])),
+        list: async ({ prefix = '', limit = Infinity, reverse = false, end, startAfter } = {}) => new Map([...values]
+            .filter(([key]) => key.startsWith(prefix) && (!end || key < end) && (!startAfter || key > startAfter))
+            .sort(([a], [b]) => reverse ? b.localeCompare(a) : a.localeCompare(b))
+            .slice(0, limit).map(([key, value]) => [key, structuredClone(value)])),
         getAlarm: async () => alarm, setAlarm: async (value) => { alarm = value; }, deleteAlarm: async () => { alarm = undefined; }
     };
     storage.transaction = async (fn) => fn(storage);
@@ -100,9 +105,20 @@ beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-10-19T03:
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe('open demo public report review', () => {
-    it.each([false, true])('restores guest reports, restricts staff access, and handles configured alerts (enabled: %s)', async alerts => {
+    it.each([false, true, 'discord', 'discord-authority'])('restores guest reports, restricts staff access, and handles configured alerts (enabled: %s)', async alerts => {
         const h = harness();
+        const collocated = alerts === 'discord-authority';
+        const discordAlerts = alerts === 'discord' || collocated;
+        const emailAlerts = alerts === true;
         const send = vi.fn(async () => ({ messageId: 'synthetic receipt' }));
+        const webhookUrl = new URL(['api', 'webhooks', '123456789012345678', 'x'.repeat(60)].join('/'), 'https://discord.com').href;
+        const staffQueueUrl = ORIGIN + '/lobby-admin/login';
+        const postDiscord = vi.fn()
+            .mockResolvedValueOnce(new Response(null, { status: 429, headers: { 'Retry-After': '120' } }))
+            .mockResolvedValueOnce(new Response('{}'))
+            .mockResolvedValueOnce(new Response('{}'))
+            .mockResolvedValueOnce(new Response(null, { status: 503 }));
+        if (discordAlerts) vi.stubGlobal('fetch', postDiscord);
         const ownerEmail = 'owner@example.test', bandEmail = 'band@example.test';
         const team = 'operator-fixture.cloudflareaccess.com';
         const aud = 'a'.repeat(64);
@@ -110,11 +126,21 @@ describe('open demo public report review', () => {
         Object.assign(h.env, {
             HANGOUT_OPEN_GUEST_DEMO: '1', HANGOUT_OPEN_DEMO_STAFF: '1', HANGOUT_BETA_INVITE_KEY: undefined,
             HANGOUT_ACCESS_TEAM: team, HANGOUT_ACCESS_AUD: aud, HANGOUT_MODERATOR_EMAILS: email,
-            HANGOUT_MODERATION_ALERTS: alerts ? '1' : '0', MODERATION_ALERT_EMAIL: { send },
+            HANGOUT_MODERATION_ALERTS: emailAlerts ? '1' : '0', MODERATION_ALERT_EMAIL: { send },
+            HANGOUT_DISCORD_MODERATION_ALERTS: discordAlerts ? '1' : '0',
+            HANGOUT_DISCORD_WEBHOOK_URL: webhookUrl, HANGOUT_STAFF_QUEUE_URL: staffQueueUrl,
             HANGOUT_OWNER_EMAIL: ownerEmail, HANGOUT_BAND_EMAILS: bandEmail,
             HANGOUT_MODERATION_ALERT_BAND_EMAIL: bandEmail, HANGOUT_MODERATION_ALERT_FROM: 'sender@example.test',
             HANGOUT_MODERATION_ALERT_ORIGIN: ORIGIN
         });
+        if (collocated) {
+            h.env.HANGOUT_SESSION_AUTHORITY = 'lobby-v1';
+            const empty = createLobby();
+            await initializeLobbySessionAuthority({ storage: h.lobbyState.storage, env: h.env, state: {
+                net: empty.snapshot(), rooms: empty.roomSnapshot(), abuse: empty.abuseSnapshot(), sessions: empty.sessionSnapshot(),
+                moderationQueue: { reports: [], held: [] }, aiReviews: [], modlog: []
+            } });
+        }
         const { privateKey, publicKey } = await crypto.subtle.generateKey({
             name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256'
         }, true, ['sign', 'verify']);
@@ -148,11 +174,16 @@ describe('open demo public report review', () => {
         }
 
         const author = await visitor('ReportAuthor'), witness = await visitor('ReportWitness');
+        if (discordAlerts) {
+            await message(author, { t: 'entry-source', source: 'stalemate' });
+            await message(witness, { t: 'entry-source', source: 'rad-dad' });
+        }
         const reportedText = 'Public demo moderation fixture';
         await message(author, { t: 'say', ch: '#stalemate', text: reportedText });
         const line = witness.frames.find(frame => frame.t === 'line' && frame.text === reportedText);
         expect(line).toBeTruthy();
-        await message(witness, { t: 'report', id: line.id, text: line.text });
+        await message(witness, { t: 'report', id: line.id, text: line.text,
+            ...(discordAlerts ? { reason: 'threat', note: 'Synthetic report description' } : {}) });
         expect(witness.frames).toContainEqual({ t: 'report-status', id: line.id, submitted: true });
         const room = '#bobross-report-review';
         for (const guest of [author, witness]) await message(guest, { t: 'cmd', name: 'join', ch: '#stalemate', args: [room] });
@@ -167,9 +198,24 @@ describe('open demo public report review', () => {
         expect(witness.frames.some(frame => frame.t === 'admin')).toBe(false);
 
         expect(send).not.toHaveBeenCalled();
+        expect(postDiscord).not.toHaveBeenCalled();
+        const alertState = () => h.lobby().engine.adminState().staffAlerts;
+        if (discordAlerts) expect(alertState()).toMatchObject({ state: 'ready', pending: 1 });
         await h.wakeLobby();
         await h.lobby().alarm();
-        if (alerts) {
+        if (discordAlerts) {
+            expect(postDiscord).toHaveBeenCalledTimes(1);
+            expect(alertState()).toMatchObject({ state: 'ready', pending: 1 });
+            await h.wakeLobby();
+            vi.setSystemTime(Date.now() + 119_999);
+            await h.lobby().alarm();
+            expect(postDiscord).toHaveBeenCalledTimes(1);
+            vi.setSystemTime(Date.now() + 1);
+            await h.lobby().alarm();
+            expect(postDiscord).toHaveBeenCalledTimes(2);
+            expect(alertState()).toMatchObject({ state: 'ready', pending: 0 });
+        }
+        if (emailAlerts) {
             expect(send.mock.calls.map(([email]) => email.to)).toEqual([ownerEmail, bandEmail, ownerEmail, bandEmail]);
             for (const [email] of send.mock.calls) {
                 expect(email.text).toContain('/lobby-admin/login');
@@ -224,13 +270,41 @@ describe('open demo public report review', () => {
             expect(author.closed?.code).toBe(4003);
             expect(send).not.toHaveBeenCalled();
 
-            await h.wakeLobby();
-            await h.lobby().alarm();
-            expect(send.mock.calls.map(([email]) => [email.to, email.text.split('\n')[0]])).toEqual([
-                [ownerEmail, 'A room ban was applied.'], [bandEmail, 'A room ban was applied.'],
-                [ownerEmail, 'A site ban was applied.'], [bandEmail, 'A site ban was applied.']
-            ]);
-            expect(JSON.stringify(send.mock.calls)).not.toContain('Synthetic site ban');
+            if (discordAlerts) {
+                await settleLobby();
+                expect(alertState()).toMatchObject({ state: 'ready', pending: 2 });
+                expect(staff.frames.filter(frame => frame.t === 'admin').at(-1)?.state.staffAlerts)
+                    .toMatchObject({ state: 'ready', pending: 2 });
+                expect(postDiscord).toHaveBeenCalledTimes(2);
+                for (let i = 0; i < 2; i++) {
+                    vi.setSystemTime(Date.now() + 60_000);
+                    await h.wakeLobby();
+                    await h.lobby().alarm();
+                }
+                expect(alertState()).toMatchObject({ state: 'ready', pending: 0, unconfirmed: 1 });
+                vi.setSystemTime(Date.now() + 60_000);
+                await h.wakeLobby();
+                await h.lobby().alarm();
+                const labels = ['**Rad Dad** · New safety report', '**Rad Dad** · New safety report',
+                    '**Rad Dad** · Ban issued', '**Stalemate** · Ban issued'];
+                expect(postDiscord.mock.calls).toHaveLength(labels.length);
+                for (const [index, [url, options]] of postDiscord.mock.calls.entries()) {
+                    expect(url).toBe(webhookUrl + '?wait=true');
+                    expect(JSON.parse(options.body)).toEqual({
+                        content: labels[index] + '. [Open staff queue](<' + staffQueueUrl + '>)',
+                        allowed_mentions: { parse: [] }, flags: 4
+                    });
+                }
+                expect(send).not.toHaveBeenCalled();
+            } else {
+                await h.wakeLobby();
+                await h.lobby().alarm();
+                expect(send.mock.calls.map(([email]) => [email.to, email.text.split('\n')[0]])).toEqual([
+                    [ownerEmail, 'A room ban was applied.'], [bandEmail, 'A room ban was applied.'],
+                    [ownerEmail, 'A site ban was applied.'], [bandEmail, 'A site ban was applied.']
+                ]);
+                expect(JSON.stringify(send.mock.calls)).not.toContain('Synthetic site ban');
+            }
             expect(await h.lobbyState.storage.getAlarm()).toBeGreaterThan(Date.now());
         }
 

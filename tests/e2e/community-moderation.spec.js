@@ -202,6 +202,63 @@ test('staff open concurrent panels with distinct default nicknames and can retry
     }
 });
 
+test('Reports shows current Discord status and clears it when staff go offline', async ({ browser, baseURL }) => {
+    const app = await scenario(browser, baseURL);
+    let delivery = { state: 'disabled' };
+    try {
+        const staff = await app.moderator('AlertReviewer', page => page.routeWebSocket(/\/lobby-admin(?:\?|$)/, route => {
+            const relay = route.connectToServer();
+            relay.onMessage(raw => {
+                const frame = JSON.parse(String(raw));
+                if (frame.t === 'admin') frame.state.staffAlerts = delivery;
+                route.send(JSON.stringify(frame));
+            });
+        }));
+        const notice = staff.locator('[data-staff-alerts]');
+        await expect(notice).toHaveRole('status');
+        await expect(notice).toHaveText('Discord alerts are off. Review reports here.');
+
+        await staff.setViewportSize({ width: 375, height: 667 });
+        const queue = staff.getByRole('button', { name: /Queue/ });
+        await staff.getByRole('button', { name: 'People', exact: true }).focus();
+        await staff.keyboard.press('Enter');
+        await expect(notice).toBeHidden();
+        await staff.keyboard.press('Shift+Tab');
+        await expect(queue).toBeFocused();
+        await staff.keyboard.press('Enter');
+        await expect(notice).toBeInViewport();
+        expect(await staff.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+
+        const update = async state => {
+            delivery = state;
+            await staff.evaluate(() => window.__admin.ws.send(JSON.stringify({ t: 'admin-refresh' })));
+        };
+        await update({ state: 'ready', pending: 0 });
+        await expect(notice).toHaveText('Discord alerts are enabled for safety reports and bans. Review all reports here.');
+        await update({ state: 'ready', pending: 1 });
+        await expect(notice).toHaveText('1 Discord alert is waiting to send. Review reports here.');
+        await update({ state: 'ready', pending: 2 });
+        await expect(notice).toHaveText('2 Discord alerts are waiting to send. Review reports here.');
+        for (const warning of [{ rejected: 1 }, { unconfirmed: 1 }, { overflow: true }]) {
+            await update({ state: 'ready', pending: 1, ...warning });
+            await expect(notice).toHaveText('Some Discord alerts could not be delivered or confirmed. Review reports and bans here.');
+        }
+        await update({ state: 'misconfigured' });
+        await expect(notice).toHaveText('Discord alerts are misconfigured. Review reports here and ask a site owner to check the setup.');
+        await update({ state: 'unavailable' });
+        await expect(notice).toHaveText('Discord alert status is unavailable. Review reports here.');
+        await update(undefined);
+        await expect(notice).toHaveText('Discord alert status is unavailable. Review reports here.');
+
+        await staff.context().setOffline(true);
+        await expect(staff.locator('[data-panel]')).toBeHidden();
+        await expect(notice).toBeEmpty();
+        await expect(staff.getByRole('button', { name: 'Open the panel' })).toBeFocused();
+    } finally {
+        await app.close();
+    }
+});
+
 test('moderators can lock protected rooms and only see available actions for open rooms', async ({ browser, baseURL }) => {
     const app = await scenario(browser, baseURL);
     try {
