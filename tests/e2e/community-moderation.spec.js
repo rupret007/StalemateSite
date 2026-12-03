@@ -436,6 +436,8 @@ test('a stale staff review cannot delete a second witness’s newly queued repor
         await expect(received(witness, text)).toBeVisible();
         pauseSnapshots = false;
         await second.evaluate(() => window.__admin.ws.send(JSON.stringify({ t: 'admin-refresh' })));
+        const currentRef = await first.evaluate(() => window.__admin.state.reports[0].reviewRef);
+        await expect.poll(() => second.evaluate(() => window.__admin.state.reports[0]?.reviewRef)).toBe(currentRef);
         await stale.getByRole('button', { name: 'Delete', exact: true }).click();
         await expect(second.locator('[data-toast]')).toHaveText('Message deleted and report closed.');
         await expect(received(author, text)).toHaveCount(0);
