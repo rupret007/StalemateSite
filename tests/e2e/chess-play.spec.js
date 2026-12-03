@@ -248,6 +248,7 @@ for (const [width, height] of [[320, 568], [812, 375]]) {
         const startGame = page.locator('#new-game button[type=submit]');
         await expect(startGame).toBeEnabled();
         await expect(startGame).toBeInViewport({ ratio: 1 });
+        await expect(page.getByRole('button', { name: 'How to play', exact: true })).toBeInViewport({ ratio: 1 });
         await expect(page.getByRole('combobox', { name: 'Opponent' })).toBeInViewport({ ratio: 1 });
         await expect(page.getByRole('combobox', { name: 'Your pieces' })).toBeInViewport({ ratio: 1 });
 
