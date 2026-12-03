@@ -3,7 +3,8 @@ const { test, expect, tapHeight } = require('./fixtures');
 for (const prefix of ['', '/StalemateSite']) {
     test(`homepage Hang Out entry stays usable at ${prefix || '/'}`, async ({ page }) => {
         const destination = 'https://stalemate-hangout-demo.jeffstory007.workers.dev/?via=stalemate';
-        await page.route(url => url.href === destination, route => route.fulfill({
+        const multiplayer = destination + '&game-night=1';
+        await page.route(url => url.href === destination || url.href === multiplayer, route => route.fulfill({
             contentType: 'text/html',
             body: '<!doctype html><html lang="en"><title>Hang Out</title><h1>Pick a nickname</h1></html>'
         }));
@@ -37,10 +38,10 @@ for (const prefix of ['', '/StalemateSite']) {
         await card.getByRole('link', { name: 'Single player', exact: true }).click();
         await expect(page).toHaveURL(new RegExp(`${prefix}/play/$`));
         await expect(page.locator('.subtitle')).toHaveText('Nine single-player games. In Royal Flush Chess, choose 2 players to share one device.');
-        const online = page.getByRole('region', { name: 'Play with friends' }).getByRole('link', { name: 'Join Hang Out', exact: true });
+        const online = page.getByRole('region', { name: 'Play with friends' }).getByRole('link', { name: 'Open Game Night', exact: true });
         expect(tapHeight(await online.boundingBox())).toBeGreaterThanOrEqual(44);
         await online.click();
-        await expect(page).toHaveURL(destination);
+        await expect(page).toHaveURL(multiplayer);
         await expect(page.getByRole('heading', { name: 'Pick a nickname' })).toBeVisible();
         await page.goBack();
         await page.getByRole('link', { name: /Royal Flush Chess/ }).click();
