@@ -133,9 +133,16 @@ function transform(stage) {
                 html = html.replace("injectSkipLink(document, 'hub-games')", "injectSkipLink(document, 'hub-multiplayer', 'Skip to play options')");
                 fs.copyFileSync(path.join(ROOT, 'scripts/arcade-hub.css'), path.join(stage, 'assets/arcade-hub.css'));
                 html = html.replace(hubActions, '');
-                const games = /    (<div class="arcade-grid-heading">[^\n]+<\/div>)[\n ]+(<section class="games" id="hub-games")( aria-labelledby="arcade-games-heading">)/;
-                if (!games.test(html)) throw new Error('Upstream game section changed');
-                html = html.replace(games, multiplayer + '\n\n    $2 tabindex="-1"$3\n      $1');
+                const games = /    (<div class="arcade-grid-heading">[^\n]*<\/div>)[\n ]+(<section\b[^>]*\bid="hub-games"[^>]*>)/;
+                if (games.test(html)) {
+                    html = html.replace(games, (_section, title, opening) => {
+                        const focusable = opening.includes(' tabindex=') ? opening
+                            : opening.replace('id="hub-games"', 'id="hub-games" tabindex="-1"');
+                        return multiplayer + '\n\n    ' + focusable + '\n      ' + title;
+                    });
+                } else {
+                    html = insert(html, '    <div class="arcade-grid-heading">', multiplayer + '\n', filename);
+                }
                 html = html.replace('    /* ---------- Card grid ---------- */',
                     '    /* ---------- Card grid ---------- */\n'
                     + '    #hub-games { scroll-margin-block: .75rem; }\n'
