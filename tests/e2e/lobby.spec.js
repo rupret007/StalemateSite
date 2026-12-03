@@ -41,7 +41,7 @@ test('no preview key: shut, noindex, no socket; preview key leaves the address b
     expect(page.url()).not.toContain('preview=');
 });
 
-test('blank nick by default, dice fills a fun one, StaleBot says hi, rooms start with one tap, nick remembered', async ({ browser }) => {
+test('blank nick by default, dice fills a fun one, Hang Out welcomes the guest, rooms start with one tap, nick remembered', async ({ browser }) => {
     const ctx = await browser.newContext();
     const page = await ctx.newPage();
     await page.goto(lobbyUrl());
@@ -59,7 +59,8 @@ test('blank nick by default, dice fills a fun one, StaleBot says hi, rooms start
     await expect(page.locator('[data-gate-status]')).toContainText('reserved');
     await page.fill('[data-nick]', 'GhostRider');
     await page.click('[data-enter]');
-    await expect(buffer(page)).toContainText('StaleBot');
+    await expect(buffer(page)).toContainText('Hang Out');
+    await expect(buffer(page)).toContainText('welcome to #lobby');
     await expect(buffer(page)).toContainText('welcome to #lobby');
     await page.click('[data-start="bobross"]');
     await expect(page.locator('[data-tabs]')).toContainText('#bobross-');

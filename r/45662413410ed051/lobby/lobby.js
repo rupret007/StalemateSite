@@ -1567,7 +1567,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         case 'line': pushLine(m.ch, m); break;
         case 'event': pushLine(m.ch, { ...m, event: true }); break;
         case 'notice':
-            line(app.active, { notice: true, from: m.from, text: m.text, kind: m.kind });
+            line(app.active, { notice: true, from: m.from === 'StaleBot' ? 'Hang Out' : m.from, text: m.text, kind: m.kind });
             if (m.reportId || (gameOpenPending && m.gameOpenRequest === gameOpenPending.request)) break;
             if (m.kind === 'error') {
                 const failedGameJoin = !!joiningGameRoom && !joiningRoomInvite;
@@ -1588,7 +1588,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
                 } else if (!failedGameJoin) toast(m.text);
             }
             break;
-        case 'denied': if (personPreferencePending) { personPreferencePending = null; personSheetStatus('That preference was not confirmed. Check the current person and try again.'); } if (pendingKeep) clearKeep(); roomApi?.cancelPendingCam?.(); line(app.active, { notice: true, from: 'StaleBot', text: m.text, kind: 'error' }); break;
+        case 'denied': if (personPreferencePending) { personPreferencePending = null; personSheetStatus('That preference was not confirmed. Check the current person and try again.'); } if (pendingKeep) clearKeep(); roomApi?.cancelPendingCam?.(); line(app.active, { notice: true, from: 'Hang Out', text: m.text, kind: 'error' }); break;
         case 'list': app.rooms = m.rooms; drawRooms(); if (m.show) show('rooms'); break;
         case 'delete': for (const c of [...app.chans.values(), ...app.pms.values()]) c.lines = c.lines.filter((l) => !m.ids.includes(l.id)); $$('[data-id]').forEach((li) => { if (m.ids.includes(li.dataset.id)) li.remove(); }); break;
         case 'pm-request': pmRequest(m); break;
