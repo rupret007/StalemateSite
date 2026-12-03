@@ -809,9 +809,9 @@ export class HangoutLobby {
         this.state.waitUntil?.(task);
         return task;
     }
-    async refreshPrivateReports(notify = true) {
+    async refreshPrivateReports(notify = true, { recover = false } = {}) {
         if (!this.privateReportQueue) return;
-        const cleanup = await this.privateReportQueue.prune();
+        const cleanup = await this.privateReportQueue.prune({ recover });
         const result = await this.privateReportQueue.snapshot();
         this.privateReportState = result.ok
             ? { storage: cleanup.ok ? result.storage : 'unavailable', reports: result.reports }
@@ -990,7 +990,7 @@ export class HangoutLobby {
                     await this.maintainArcade();
                     if (mediaEnabled(this.env)) await this.gameMedia.maintain().catch(() => {});
                     this.privateQueueActor = { kind: 'maintenance' };
-                    try { await this.refreshPrivateReports(); } finally { this.privateQueueActor = null; }
+                    try { await this.refreshPrivateReports(true, { recover: true }); } finally { this.privateQueueActor = null; }
                     due = await this.authority.due(); await schedule();
                 } catch { this.storageFailed(); await retryAlarm(); }
             });
@@ -1023,7 +1023,7 @@ export class HangoutLobby {
             await this.engine.tick(); await this.pruneLogs();
             await this.maintainArcade();
             if (mediaEnabled(this.env)) await this.gameMedia.maintain().catch(() => {});
-            await this.refreshPrivateReports();
+            await this.refreshPrivateReports(true, { recover: true });
             await this.scheduleLegacyAlarm(undefined, true);
         });
         await this.moderationAlerts?.deliver();

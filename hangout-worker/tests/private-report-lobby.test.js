@@ -267,6 +267,61 @@ describe('private Room → durable Lobby queue → restricted staff review', () 
         expect(notices(staff.socket).some(text => /Private report dismissed\./.test(text))).toBe(false);
     });
 
+    it('restores staff review on a scheduled alarm after a disposition write fails', async () => {
+        const h = harness(), staff = await lobbyVisitor(h, { role: 'moderator', admin: true }), reporter = await roomVisitor(h);
+        const ack = await submit(h, reporter), put = h.lobbyState.storage.put;
+        let failing = true;
+        vi.spyOn(h.lobbyState.storage, 'put').mockImplementation((key, value) => failing && key === 'private-reports-v1'
+            ? Promise.reject(new Error('Synthetic disposition storage outage')) : put(key, value));
+
+        await cmd(h, staff, 'resolve', ack.id);
+        await settle(h);
+        expect(latestAdmin(staff.socket).state.privateReports.storage).toBe('unavailable');
+        expect(privateActions(h)).toEqual([]);
+
+        failing = false;
+        await h.lobby().alarm();
+        await settle(h);
+        expect(latestAdmin(staff.socket).state.privateReports)
+            .toMatchObject({ storage: 'ready', reports: [{ id: ack.id, excerpt: QUOTE }] });
+        await cmd(h, staff, 'resolve', ack.id);
+        await settle(h);
+        expect(latestAdmin(staff.socket).state.privateReports.reports).toEqual([]);
+        expect(privateActions(h)).toHaveLength(1);
+    });
+
+    it('serializes two signed-in reviewers and confirms the actual disposition to both', async () => {
+        const h = harness(), reporter = await roomVisitor(h);
+        const first = await lobbyVisitor(h, { role: 'moderator', admin: true, nick: 'FirstReviewer' });
+        const second = await lobbyVisitor(h, { role: 'owner', admin: true, nick: 'SecondReviewer' });
+        const ack = await submit(h, reporter), put = h.lobbyState.storage.put;
+        const entered = deferred(), release = deferred();
+        let hold = true;
+        vi.spyOn(h.lobbyState.storage, 'put').mockImplementation(async (key, value) => {
+            if (key === 'private-reports-v1' && hold) {
+                hold = false;
+                entered.resolve();
+                await release.promise;
+            }
+            return put(key, value);
+        });
+
+        const resolved = cmd(h, first, 'resolve', ack.id);
+        await entered.promise;
+        const dismissed = cmd(h, second, 'dismiss', ack.id);
+        try {
+            expect(h.lobbyState.values.get('private-reports-v1').receipts[0].status).toBe('pending');
+            expect(privateActions(h)).toEqual([]);
+        } finally { release.resolve(); }
+        await Promise.all([resolved, dismissed]);
+        await settle(h);
+        expect(h.lobbyState.values.get('private-reports-v1').receipts[0].status).toBe('resolved');
+        expect(privateActions(h)).toEqual([expect.objectContaining({ by: 'FirstReviewer', action: 'private-report-resolve' })]);
+        expect(notices(first.socket)).toContain('Private report resolved. No chat was deleted or participant punished.');
+        expect(notices(second.socket)).toContain('Private report was already resolved. No new action was taken.');
+        for (const staff of [first, second]) expect(latestAdmin(staff.socket).state.privateReports.reports).toEqual([]);
+    });
+
     for (const first of ['resolve', 'dismiss']) it(`keeps the actual ${first} disposition on an opposite duplicate without a false modlog`, async () => {
         const h = harness(), staff = await lobbyVisitor(h, { role: 'moderator', admin: true }), reporter = await roomVisitor(h);
         const ack = await submit(h, reporter);
