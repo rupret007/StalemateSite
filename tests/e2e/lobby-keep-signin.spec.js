@@ -188,7 +188,7 @@ test('canceling a verified Keep return consumes the intent without registration 
         await expect(app.host.locator('[data-keep-prompt]')).toBeHidden(); expect(await kept(app.witness, app.room)).toBe(false);
         await expect(app.host.locator('[data-roomtools]')).toBeFocused();
         await app.host.reload(); await enter(app.host, 'KeepHost375');
-        await expect(app.host.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(app.host.locator('[data-chat-context]')).toHaveText('#lobby');
         await expect(app.host.locator('[data-keep-prompt]')).toBeHidden();
         expect(await app.host.evaluate(() => window.__keepSent.filter(frame => ['join', 'register'].includes(frame.name)))).toEqual([]);
         expect(await kept(app.witness, app.room)).toBe(false);
@@ -199,7 +199,7 @@ test('a return whose stored timestamp expired during verification cannot rejoin 
     const app = await scenario(browser, baseURL, 390, { expired: true });
     try {
         await app.begin(); await app.finish();
-        await expect(app.host.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(app.host.locator('[data-chat-context]')).toHaveText('#lobby');
         await expect(app.host.locator('[data-keep-prompt]')).toBeHidden();
         expect(await app.host.evaluate(() => window.__keepSent.filter(frame => ['join', 'register'].includes(frame.name)))).toEqual([]);
         expect(await kept(app.witness, app.room)).toBe(false);
@@ -212,11 +212,11 @@ test('a closed and recreated room refuses the original return instance', async (
         await app.grantWitness(); await app.begin();
         await app.witness.click('[data-roomtools]'); app.witness.once('dialog', dialog => dialog.accept());
         await app.witness.getByRole('button', { name: 'Close room', exact: true }).click();
-        await expect(app.witness.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(app.witness.locator('[data-chat-context]')).toHaveText('#lobby');
         await command(app.witness, `/join ${app.room}`); await expect(app.witness.locator('[data-chat-context]')).toHaveText(app.room);
         expect(await app.witness.evaluate(room => window.__lobby.chans.get(room).keepRef, app.room)).not.toBe(app.ref);
         await app.finish(); await expect(app.host.locator('[data-buffer]')).toContainText('That room changed or closed while you signed in.');
-        await expect(app.host.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(app.host.locator('[data-chat-context]')).toHaveText('#lobby');
         await expect(app.host.locator('[data-keep-prompt]')).toBeHidden();
         expect(await app.host.evaluate(() => window.__keepSent.filter(frame => frame.name === 'register'))).toEqual([]);
         expect(await kept(app.witness, app.room)).toBe(false);

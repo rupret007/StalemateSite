@@ -14,6 +14,8 @@ import { validPublicReportOrigin } from './lobby-incident-sources.mjs';
 
 export const BOT = 'StaleBot';
 export const LOBBY = '#stalemate';
+export const LOBBY_LABEL = '#lobby';
+const channelLabel = name => name === LOBBY ? LOBBY_LABEL : name;
 // A stored report is queued evidence. These strings must not say a moderator
 // received it, is present, or is reading it now.
 // Keep the durable row compatible with releases that validate its exact keys.
@@ -583,6 +585,9 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
     const hosts = (c, room) => !!room && (owns(c, room) || room.ops.has(c.dev) || !!c.account && room.cohosts.has(c.account));
     const capabilities = (c) => ({ moderate: !c.safetyOnly && isStaff(c), configure: !c.safetyOnly && isBand(c), register: !c.safetyOnly && !!c.account });
     const ch = (name) => channels.get(lc(name));
+    // Preserve existing rooms with this name. New joins to the public name
+    // resolve to the existing shared lobby instead of creating a second one.
+    const commandRoom = name => ch(name) || (lc(name) === LOBBY_LABEL ? ch(LOBBY) : undefined);
     const isNamedParticipant = (c) => !!c.nick && (!c.dashboardOnly || c.channels.size > 0);
     const byNick = (nick, { includePanel = false } = {}) => {
         const wanted = lc(String(nick || '').replace(/^[@+]/, ''));
@@ -1171,7 +1176,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             participationMedia.delete(c.id);
         }
         c.cams.delete(lc(chan.name));
-        event(chan, quitting ? `${nickOf(c)} has quit (${why || 'Quit'})` : `${nickOf(c)} has left ${chan.name}${why ? ` (${why})` : ''}`);
+        event(chan, quitting ? `${nickOf(c)} has quit (${why || 'Quit'})` : `${nickOf(c)} has left ${channelLabel(chan.name)}${why ? ` (${why})` : ''}`);
         sendChan(chan, { presence: true });
         if (chan.kind !== 'lobby' && chan.members.size === 0) {
             rememberSafetyFields(chan, 'emptySince');
@@ -1185,14 +1190,14 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         if (chan.members.has(c.id)) return true;
         if (chan.kind !== 'lobby' && !chan.members.size && [...channels.values()].filter((r) => r.kind !== 'lobby' && r.members.size).length >= L.roomsListed) return bot(c, 'All 30 active room slots are busy. Try again shortly.', 'error');
         if (!isBand(c)) {
-            if (!owns(c, chan) && banned(chan.bans, c)) return bot(c, `You're banned from ${chan.name}.`, 'error'), false;
+            if (!owns(c, chan) && banned(chan.bans, c)) return bot(c, `You're banned from ${channelLabel(chan.name)}.`, 'error'), false;
             if (!owns(c, chan) && (chan.kicks[c.dev] || 0) > now()) return bot(c, `Kicked from ${chan.name} recently. Give it a few minutes.`, 'error'), false;
             if (!openAdmission(chan) && chan.modes.locked && !hosts(c, chan)) return bot(c, `${chan.name} is locked right now.`, 'error'), false;
             if (!openAdmission(chan) && chan.modes.i && !gameInvitation && !chan.invites.has(c.dev) && !hosts(c, chan)) return bot(c, `${chan.name} is invite-only (+i). Ask an @ to /invite you.`, 'error'), false;
             if (!openAdmission(chan) && chan.modes.k && key !== chan.modes.k && !hosts(c, chan)) return bot(c, `${chan.name} needs a key (+k): /join ${chan.name} key`, 'error'), false;
             if (chan.members.size >= chan.modes.l - (chan.owner && !owns(c, chan) && !membersOf(chan).some((m) => owns(m, chan)) ? 1 : 0)) {
                 onFull?.();
-                bot(c, `${chan.name} is full (+l ${chan.modes.l}).`, 'error');
+                bot(c, `${channelLabel(chan.name)} is full (+l ${chan.modes.l}).`, 'error');
                 return false;
             }
         }
@@ -1211,8 +1216,8 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         // The bounded moderation context above is not a visitor backlog.
         out(c, { t: 'join', ch: chanView(chan, c), act, ...(act?.video ? { ts: now() } : {}),
             ...(created ? { created: true } : {}), ...(roomLinkRetry ? { roomLinkRetry } : {}) });
-        event(chan, `${nickOf(c)} has joined ${chan.name}`);
-        if (chan.kind === 'lobby') bot(c, `welcome to #stalemate, ${c.nick}. Use the flag beside a message to report it.`);
+        event(chan, `${nickOf(c)} has joined ${channelLabel(chan.name)}`);
+        if (chan.kind === 'lobby') bot(c, `welcome to ${LOBBY_LABEL}, ${c.nick}. Use the flag beside a message to report it.`);
         else if (chan.kind === 'jam') bot(c, `welcome to ${chan.name}. Music runs in the WebJam desktop app using Jamulus. Ethernet is recommended; actual delay and dropouts depend on the devices and network.`);
         else if (roomKind(chan) === 'game') bot(c, 'Chat starts when you join. Use the flag beside a message to report it.');
         else if (chan.kind === 'chat') bot(c, `welcome to ${chan.name}. The room host runs this conversation; site moderators handle abuse. Chat starts when you join. If this room has a call, you can choose whether to use audio or a camera.`);
@@ -1901,7 +1906,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             name = name.toLowerCase();
             if (name.startsWith('&')) return bot(c, 'Private rooms live outside the lobby and are end-to-end encrypted. Use “Start a private room”.', 'error');
             if (!/^#[a-z0-9-]{2,30}$/.test(name)) return bot(c, 'Room names look like #bobross-tuesday (letters, numbers, dashes).', 'error');
-            const existing = ch(name);
+            const existing = commandRoom(name);
             if (roomInstance !== undefined && (typeof roomInstance !== 'string' || !/^[a-f0-9]{32}$/.test(roomInstance) || !existing || existing.keepRef !== roomInstance))
                 return bot(c, 'That room changed or closed while you signed in. Choose a room to continue.', 'error');
             if (existing) return enter(c, existing, { key, ...roomLink });
@@ -1929,8 +1934,8 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             return out(c, { t: 'game-room-open', request, ok: !!opened, ...(opened ? { room: room.name, ref: room.keepRef } : reason ? { reason } : {}) });
         },
         part(c, chan, [maybe]) {
-            const target_ = maybe && ch(maybe) ? ch(maybe) : chan;
-            if (target_.kind === 'lobby' && !isBand(c)) return bot(c, 'You can’t part #stalemate, but you can /quit.', 'error');
+            const target_ = commandRoom(maybe) || chan;
+            if (target_.kind === 'lobby' && !isBand(c)) return bot(c, `You can’t leave ${LOBBY_LABEL} without quitting Hang Out. Use /quit to disconnect.`, 'error');
             return leave(c, target_);
         },
         quit(c, _chan, args) {
@@ -2043,7 +2048,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             const mins = Math.round((now() - t.since) / MIN);
             const visible = [...t.channels].filter((name) => { const room = ch(name); return room && visibleRoom(c, room); });
             const away = t.away === 'away' || badLink(t.away, true) ? ' · away' : t.away ? ` · away: ${t.away}` : '';
-            return bot(c, `${t.nick}${isBand(t) ? ' ⭐ BAND' : ''} · on ${visible.join(' ')} · here ${mins}m${away}`);
+            return bot(c, `${t.nick}${isBand(t) ? ' ⭐ BAND' : ''} · on ${visible.map(channelLabel).join(' ')} · here ${mins}m${away}`);
         },
         away(c, _chan, args) {
             const note = args.join(' ');
@@ -2065,10 +2070,10 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         },
         unignore(c, _chan, [n], _roomInstance, _messageResult, boundPeer) { if (boundPeer) c.ignoredPeerIds.delete(boundPeer.id); else c.ignores.delete(lc(n)); bot(c, `Unignored ${String(boundPeer?.nick || n || '').slice(0, 20)}.`); return personPreferences(c); },
         list(c) { return out(c, { t: 'list', rooms: directory(c), show: true }); },
-        names(c, chan, [maybe]) { const room = maybe && ch(maybe) ? ch(maybe) : chan; if (!visibleRoom(c, room)) return bot(c, 'That room is unavailable.', 'error'); return bot(c, `${room.name}: ${names(room).map((n) => `${n.prefix}${n.nick}`).join(' ')}`); },
+        names(c, chan, [maybe]) { const room = commandRoom(maybe) || chan; if (!visibleRoom(c, room)) return bot(c, 'That room is unavailable.', 'error'); return bot(c, `${channelLabel(room.name)}: ${names(room).map((n) => `${n.prefix}${n.nick}`).join(' ')}`); },
         topic(c, chan, args) {
             if (!visibleRoom(c, chan) || args.length && !chan.members.has(c.id) && !isOp(c, chan)) return bot(c, 'Join the room to view or change its topic.', 'error');
-            if (!args.length) return bot(c, `${chan.name} topic: ${roomTopic(chan) || '(none)'}`);
+            if (!args.length) return bot(c, `${channelLabel(chan.name)} topic: ${roomTopic(chan) || '(none)'}`);
             if (chan.modes.t && !isOp(c, chan) || (chan.kind === 'lobby' && !isBand(c))) { log(nickOf(c), 'denied', '/topic', 'not op', chan.name); return out(c, { t: 'denied', cmd: 'topic', text: '* /topic: only @ can set the topic (+t).' }); }
             requireParticipation(c, 'publicArtifact');
             const listed = publiclyListed(chan);
@@ -2189,7 +2194,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             const on = m[1] === '+';
             const k = m[2];
             if (openAdmission(chan) && (k === 'i' || k === 'k')) return bot(c, 'Demo rooms are open to guests.', 'error');
-            if (chan.kind === 'lobby' && ['k', 'i'].includes(k)) return bot(c, 'Use /lobby lock|readonly for #stalemate.', 'error');
+            if (chan.kind === 'lobby' && ['k', 'i'].includes(k)) return bot(c, `Use /lobby lock|readonly for ${LOBBY_LABEL}.`, 'error');
             if (roomKind(chan) === 'game' && k === 'i' && !on) return bot(c, 'Game Night stays invite-only. Use Invite players to bring someone in.', 'error');
             if (k === 'k') { if (on && !/^[A-Za-z0-9]{3,20}$/.test(arg || '')) return bot(c, '+k needs a 3-20 letter key.', 'error'); chan.modes.k = on ? arg : ''; }
             else if (k === 'l') { const n = Number(arg); const cap = chan.kind === 'lobby' ? L.lobbyMax : L.roomMax; chan.modes.l = on && Number.isInteger(n) && n > 0 ? Math.min(n, cap) : cap; }
@@ -2283,7 +2288,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             return pushList();
         },
         close(c, chan) {
-            if (chan.kind === 'lobby') return bot(c, '#stalemate can’t be closed. Use /lobby lock.', 'error');
+            if (chan.kind === 'lobby') return bot(c, `${LOBBY_LABEL} can’t be closed. Use /lobby lock.`, 'error');
             if (chan.owner && !owns(c, chan) && !isStaff(c)) return bot(c, 'Only the owner or site moderators can close a registered room.', 'error');
             return closeRoom(chan, c.nick, isBand(c) ? 'closed by the band' : 'closed by the host');
         },
@@ -2435,7 +2440,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
     }
 
     function setRank(c, chan, n, set, on, flag, boundPeer) {
-        if (chan.kind === 'lobby') return bot(c, 'In #stalemate authenticated site staff are the ops. Use this inside a room.', 'error');
+        if (chan.kind === 'lobby') return bot(c, `In ${LOBBY_LABEL}, site moderators manage the chat. Use this command in an activity room.`, 'error');
         const t = boundPeer || target(c, n); if (!t) return undefined;
         if (!chan.members.has(t.id)) return bot(c, `${t.nick} isn't in ${chan.name}.`, 'error');
         if (chan.owner && set === 'ops' && !owns(c, chan) && !isBand(c)) return bot(c, 'Only the owner manages co-hosts.', 'error');
@@ -2535,7 +2540,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         if (!chan || !chan.members.has(c.id)) return bot(c, 'Join the room first.', 'error');
         if (on && roomInstance !== undefined && chan.keepRef !== roomInstance) return bot(c, 'The camera room changed. Choose the current room again.', 'error');
         if (!on) { c.cams.delete(lc(chan.name)); out(c, { t: 'cam', ch: chan.name, on: false }); return sendChan(chan); }
-        if (chan.kind === 'lobby') return bot(c, 'No cameras in #stalemate. Start or join an activity room.', 'error');
+        if (chan.kind === 'lobby') return bot(c, `No cameras in ${LOBBY_LABEL}. Start or join an activity room.`, 'error');
         if (chan.kind === 'chat') return bot(c, 'Cameras belong in activity rooms. Start or join one to turn yours on.', 'error');
         if (net.shield) return bot(c, 'Shield is on: cameras are off everywhere for now.', 'error');
         if (!chan.modes.C) return bot(c, `Cameras are off in ${chan.name} (-C).`, 'error');

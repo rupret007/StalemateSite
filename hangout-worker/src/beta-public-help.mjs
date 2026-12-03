@@ -33,7 +33,7 @@ export async function publicBetaHelp(request, env) {
             .replace(/<link\b[^>]*>/gi, '').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
             .replace('</head>', '<link rel="stylesheet" href="/beta/help.css"></head>')
             .replace(/<b data-contact>[\s\S]*?<\/b>/, contact)
-            .replace('<a class="btn" href="../lobby/">Back to #stalemate</a>', '<a class="btn" href="/">Back to Hang Out</a>');
+            .replace('<a class="btn" href="../lobby/">Back to #lobby</a>', '<a class="btn" href="/">Back to Hang Out</a>');
         return response(request, page);
     } catch {
         return response(request, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hang Out · Help unavailable</title><link rel="stylesheet" href="/beta/help.css"></head><body><main class="terms"><h1>House rules are temporarily unavailable</h1><p>Please try again later. The community may still require a private invitation.</p><p>For moderation, appeals or privacy requests: ${contact}</p><p>Do not send invitation links, room keys, passwords or login codes.</p><p><a class="btn" href="/">Back to Hang Out</a></p></main></body></html>`, 503);

@@ -34,6 +34,8 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         });
     }
     const Discovery = window.HangoutDiscovery;
+    // The shared lobby retains its original protocol identifier.
+    const channelLabel = name => name === '#stalemate' ? Discovery.LOBBY_LABEL : name === Discovery.LOBBY_LABEL ? '#lobby (room)' : name;
     const params = new URLSearchParams(location.search);
     const readTab = key => { try { return sessionStorage.getItem(key); } catch { return null; } };
     const writeTab = (key, value) => { try { sessionStorage.setItem(key, value); } catch { /* Tab storage is optional for ordinary chat. */ } };
@@ -2115,11 +2117,11 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             if (c.kind === 'game') {
                 const label = gameRooms.length === 1 ? 'Game Night' : `Game Night ${gameRooms.indexOf(c) + 1}`;
                 mk(c.name, label, c.unread, c.mentions, c.name);
-            } else mk(c.name, `${KIND_ICON[c.kind] === '#' ? '' : `${KIND_ICON[c.kind]} `}${c.name}`, c.unread, c.mentions);
+            } else mk(c.name, `${KIND_ICON[c.kind] === '#' ? '' : `${KIND_ICON[c.kind]} `}${channelLabel(c.name)}`, c.unread, c.mentions);
         }
         for (const [ref, p] of app.pms) mk(`pm:${ref}`, `✉ ${p.nick}${p.open ? '' : ' (closed)'}`, p.unread, p.mentions);
         if (focusKey) $$('[role="tab"]', nav).find((b) => b.dataset.channelKey === focusKey)?.focus({ preventScroll: true });
-        document.title = `${totalUnread ? `(${totalUnread}) ` : ''}#stalemate · Hang Out`;
+        document.title = `${totalUnread ? `(${totalUnread}) ` : ''}${Discovery.LOBBY_LABEL} · Hang Out`;
     }
     $('[data-tabs]').addEventListener('keydown', (e) => {
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
@@ -3690,7 +3692,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const c = store(key);
         const isPm = key.startsWith('pm:');
         const pmLabel = c?.nick || (sessionEnded && endedPmLabel?.key === key ? endedPmLabel.nick : 'unconfirmed visitor');
-        $('[data-chat-context]').textContent = isPm ? `PM · ${pmLabel}` : key;
+        $('[data-chat-context]').textContent = isPm ? `PM · ${pmLabel}` : channelLabel(key);
         $('[data-topic]').textContent = isPm ? `Private chat with ${pmLabel}${c?.open ? '' : ' · replies unconfirmed; draft kept'} · not end-to-end encrypted · report shares selected text · tap their name to block` : c ? `${c.topic || ''}` : '';
         const room = !isPm && c && c.kind !== 'lobby';
         if (inviteContext && (inviteContext !== c || connectionState !== 'connected' || !amOp(c))) closeInviteDialog();
@@ -3749,7 +3751,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const names = (connected && !app.sharingStopped && c?.names) || [];
         const peopleHeading = $('[data-people-title]');
         const peopleRoom = $('[data-people-room]'), peopleCount = $('[data-people-count]');
-        peopleRoom.textContent = isPm ? 'Private conversation' : c?.name || '';
+        peopleRoom.textContent = isPm ? 'Private conversation' : channelLabel(c?.name || '');
         peopleRoom.hidden = !peopleRoom.textContent;
         peopleCount.hidden = !connected || !c || isPm || app.sharingStopped;
         peopleCount.textContent = peopleCount.hidden ? '' : `${c.count || names.length} here`;
@@ -3830,7 +3832,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         if (listHadFocus && document.activeElement !== list) list.focus({ preventScroll: true });
         const open = $('[data-channel-roster-open]');
         open.textContent = `People · ${channel.count || nicks.length}`;
-        open.setAttribute('aria-label', `${open.textContent} in ${channel.name}`);
+        open.setAttribute('aria-label', `${open.textContent} in ${channelLabel(channel.name)}`);
     }
 
     function drawRooms() {
@@ -4621,10 +4623,12 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         if (!app.band && (app.netLock === 'readonly' || app.budget === 'readonly') && !text.startsWith('/')) return toast('Chat is paused. Your draft is still here.');
         // Joining an existing tab selects it without replaying a server join or clearing its history.
         const joined = /^\/join\s+(#[a-z0-9-]{2,30})$/i.exec(text);
-        if (joined && app.chans.has(joined[1].toLowerCase())) {
+        const requested = joined?.[1].toLowerCase();
+        const joinedKey = requested === Discovery.LOBBY_LABEL && !app.chans.has(requested) ? '#stalemate' : requested;
+        if (joinedKey && app.chans.has(joinedKey)) {
             input.value = '';
             drafts.delete(app.active);
-            switchTo(joined[1].toLowerCase());
+            switchTo(joinedKey);
             return;
         }
         const ordinary = !text.startsWith('/') || text.startsWith('//');

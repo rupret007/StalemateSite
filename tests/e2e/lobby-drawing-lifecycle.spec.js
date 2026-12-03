@@ -161,7 +161,7 @@ test('a background canvas clears and receives new paint while the lobby stays vi
         await join(observer, second);
         expect((await state(observer)).strokes.map(stroke => stroke.id)).toEqual([oldId]);
         await observer.locator('[data-tabs] [data-channel-key="#stalemate"]').click();
-        await expect(observer.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(observer.locator('[data-chat-context]')).toHaveText('#lobby');
         const lobbyBefore = await state(observer), beforeClear = received.get(observer).length;
         await painter.locator('[data-act-clear]').click();
         await expect.poll(() => received.get(observer).slice(beforeClear).some(frame => frame.ch === second && frame.kind === 'clear')).toBe(true);
@@ -181,7 +181,7 @@ test('a background canvas clears and receives new paint while the lobby stays vi
         // A real part removes membership/cache. A later live update cannot
         // recreate it, and only an explicit rejoin obtains a fresh snapshot.
         await observer.locator('[data-leave]').click();
-        await expect(observer.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(observer.locator('[data-chat-context]')).toHaveText('#lobby');
         const departedId = await paint(painter, second, 0.8, 0.9);
         expect(received.get(observer).some(frame => frame.ch === second && frame.kind === 'stroke' && frame.stroke.id === departedId)).toBe(false);
         expect(await observer.evaluate(name => __lobby.chans.has(name), second)).toBe(false);

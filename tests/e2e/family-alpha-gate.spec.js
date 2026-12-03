@@ -400,7 +400,7 @@ test('invite-only Game Night keeps the full Chess board and room chat one tap ap
         await expect(guest.getByRole('button', { name: 'e4, White pawn' })).toBeVisible();
         await expect(board).toBeInViewport({ ratio: 1 });
         await expect(savedSeat).toBeHidden();
-        await guest.getByRole('tab', { name: '#stalemate', exact: true }).tap();
+        await guest.getByRole('tab', { name: '#lobby', exact: true }).tap();
         await expect(sound).toBeHidden();
         expect(fixture.errors()).toEqual([]);
     } finally { await fixture.close(); }

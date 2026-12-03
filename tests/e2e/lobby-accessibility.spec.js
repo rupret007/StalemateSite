@@ -138,7 +138,7 @@ for (const width of [375, 390]) test(`mobile keyboard section shortcuts focus th
         await expect(page.locator('[data-people-title]')).toBeFocused();
         await expect(page.locator('nav [data-show="people"]')).toHaveAttribute('aria-current', 'true');
         await section(page, 'chat');
-        await expect(page.getByRole('tab', { name: '#stalemate' })).toBeFocused();
+        await expect(page.getByRole('tab', { name: '#lobby' })).toBeFocused();
         await section(page, 'rooms');
         await expect(startHeading).toBeFocused();
         await expect(page.locator('nav [data-show="rooms"]')).toHaveAttribute('aria-current', 'true');
@@ -233,8 +233,8 @@ for (const width of [390, 1280]) test(`leaving Paint along with the keyboard ret
         const leave = page.getByRole('button', { name: 'Leave', exact: true });
         await tabTo(page, leave);
         await page.keyboard.press('Enter');
-        await expect(page.locator('[data-chat-context]')).toHaveText('#stalemate');
-        await expect(page.getByRole('tab', { name: '#stalemate', exact: true })).toBeFocused();
+        await expect(page.locator('[data-chat-context]')).toHaveText('#lobby');
+        await expect(page.getByRole('tab', { name: '#lobby', exact: true })).toBeFocused();
         expect(visitor.errors).toEqual([]);
     } finally { await visitor.close(); }
 });
@@ -756,7 +756,7 @@ for (const width of [375, 390]) {
             await expect(fallback).toBeFocused(); await expect(fallback).toBeInViewport();
             await expect(fallback).toHaveValue('active');
             await expect(visitor.page.locator('dialog[open]')).toHaveCount(0);
-            await expect(visitor.page.locator('[data-chat-context]')).toHaveText('#stalemate');
+            await expect(visitor.page.locator('[data-chat-context]')).toHaveText('#lobby');
             expect(visitor.errors).toEqual([]); expect(host.errors).toEqual([]);
         } finally { await visitor.close(); await host.close(); }
     });

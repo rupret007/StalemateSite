@@ -203,7 +203,7 @@ test('guests see the conditional AI disclosure and its exclusions before enterin
     await expect(page.getByRole('heading', { name: 'How AI review works' })).toBeVisible();
     await expect(page.locator('.terms')).toContainText('not a public chat archive');
     await page.mouse.wheel(0, 10000);
-    await expect(page.getByRole('link', { name: 'Back to #stalemate', exact: true })).toBeInViewport();
+    await expect(page.getByRole('link', { name: 'Back to #lobby', exact: true })).toBeInViewport();
 });
 
 test('community moderators see review actions without band configuration controls', async ({ page, baseURL }) => {

@@ -50,7 +50,7 @@ for (const cancellation of ['camera off', 'leave room', 'Leave without a relay r
             const room = await page.evaluate(() => __lobby.active);
             await page.locator('[data-leave]').click();
             await expect.poll(() => leaveCommand).toMatchObject({ t: 'cmd', name: 'part', ch: room, args: [room] });
-            await expect(page.locator('[data-chat-context]')).toHaveText('#stalemate');
+            await expect(page.locator('[data-chat-context]')).toHaveText('#lobby');
             expect(await page.evaluate(name => __lobby.chans.has(name), room)).toBe(true);
             await expect.poll(() => page.evaluate(() => __lobbyRoom.state.ch)).toBeNull();
         } else {

@@ -60,7 +60,7 @@ test('blank nick by default, dice fills a fun one, StaleBot says hi, rooms start
     await page.fill('[data-nick]', 'GhostRider');
     await page.click('[data-enter]');
     await expect(buffer(page)).toContainText('StaleBot');
-    await expect(buffer(page)).toContainText('welcome to #stalemate');
+    await expect(buffer(page)).toContainText('welcome to #lobby');
     await page.click('[data-start="bobross"]');
     await expect(page.locator('[data-tabs]')).toContainText('#bobross-');
     await expect(page.locator('[data-modes]')).toContainText('Bob Ross paint-along');
@@ -109,7 +109,7 @@ test('three fans + a band op: chat, /me, slap button, filters, PM accept-first, 
     await admin.goto(adminUrl());
     await admin.click('[data-enter]');
     await expect(admin.locator('[data-panel]')).toBeVisible();
-    await a.locator('[data-tabs] button', { hasText: '#stalemate' }).click();
+    await a.locator('[data-tabs] button', { hasText: '#lobby' }).click();
     await a.locator('[data-buffer] li', { hasText: 'large trout' }).hover();
     await a.locator('[data-buffer] li', { hasText: 'large trout' }).locator('.flag').click();
     await admin.click('[data-tab="queue"]');

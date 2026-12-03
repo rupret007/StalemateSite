@@ -4,6 +4,7 @@
     'use strict';
     const $ = (s, el = document) => el.querySelector(s);
     const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+    const channelLabel = name => name === '#stalemate' ? '#lobby' : name === '#lobby' ? '#lobby (room)' : name;
     const params = new URLSearchParams(location.search);
     const resumeSignin = params.get('signed-in') === '1';
     const isLocal = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
@@ -201,7 +202,7 @@
         for (const review of reviews) {
             const li = el('li');
             li.dataset.aiReviewId = review.id;
-            li.append(el('b', `${review.from || 'Unknown nickname'} in ${review.ch || 'Unknown channel'}`));
+            li.append(el('b', `${review.from || 'Unknown nickname'} in ${channelLabel(review.ch || 'Unknown channel')}`));
             const timestamp = Number.isFinite(review.at) ? new Date(review.at).toLocaleString() : 'Time unavailable';
             li.append(el('span', `${timestamp} · Model: ${typeof review.model === 'string' && review.model ? review.model : 'Unspecified'}`, 'small'));
             li.append(el('p', review.text, 'ai-evidence'));
@@ -423,8 +424,8 @@
         for (const r of orderedReports) {
             const li = el('li');
             li.dataset.queueId = r.id;
-            const heading = r.roomReport ? `Room report · ${r.ch}` : r.personReport ? `Participant report about ${r.from} in ${r.ch}`
-                : `${r.from} in ${r.ch} · ${r.count} report${r.count > 1 ? 's' : ''}${r.hidden ? ' · auto-hidden' : ''}`;
+            const heading = r.roomReport ? `Room report · ${channelLabel(r.ch)}` : r.personReport ? `Participant report about ${r.from} in ${channelLabel(r.ch)}`
+                : `${r.from} in ${channelLabel(r.ch)} · ${r.count} report${r.count > 1 ? 's' : ''}${r.hidden ? ' · auto-hidden' : ''}`;
             li.append(el('b', heading));
             if (r.safetyConcern === true) li.append(el('span', 'Safety concern flagged by a reporter', 'state'));
             const timing = reportTiming(r);
@@ -457,7 +458,7 @@
         }
         held.replaceChildren();
         for (const h of s.held) {
-            const li = el('li'); li.append(el('b', `${h.from} in ${h.ch} · ${h.reason}`), el('span', h.text));
+            const li = el('li'); li.append(el('b', `${h.from} in ${channelLabel(h.ch)} · ${h.reason}`), el('span', h.text));
             li.dataset.queueId = h.id;
             const acts = el('div', undefined, 'acts');
             const releaseBlocked = h.releaseBlock === 'room-unavailable' || h.releaseBlock === 'public-link-policy';
@@ -486,7 +487,7 @@
 
         const users = $('[data-users]'); users.replaceChildren();
         for (const u of s.users) {
-            const li = el('li'); li.append(el('b', `${u.role === 'moderator' ? 'MOD ' : u.role !== 'fan' ? '⭐ ' : ''}${u.nick}${u.muted ? ' (muted)' : ''}${u.away ? ' 💤' : ''}`), el('span', u.channels.join(' '), 'small'));
+            const li = el('li'); li.append(el('b', `${u.role === 'moderator' ? 'MOD ' : u.role !== 'fan' ? '⭐ ' : ''}${u.nick}${u.muted ? ' (muted)' : ''}${u.away ? ' 💤' : ''}`), el('span', u.channels.map(channelLabel).join(' '), 'small'));
             if (u.role === 'fan') {
                 const acts = el('div', undefined, 'acts');
                 const lobby = s.rooms.find(room => room.name === '#stalemate');
@@ -533,7 +534,7 @@
             lists.append(div);
         }
         const log = $('[data-modlog]'); log.replaceChildren();
-        for (const e of s.modlog.slice().reverse()) log.append(el('li', `${new Date(e.at).toLocaleString()} · ${e.by} · ${e.action} ${e.target}${e.reason ? ` · ${e.reason}` : ''}${e.ch ? ` · ${e.ch}` : ''}`));
+        for (const e of s.modlog.slice().reverse()) log.append(el('li', `${new Date(e.at).toLocaleString()} · ${e.by} · ${e.action} ${e.target}${e.reason ? ` · ${e.reason}` : ''}${e.ch ? ` · ${channelLabel(e.ch)}` : ''}`));
     }
 
     function bars(box, rows) {

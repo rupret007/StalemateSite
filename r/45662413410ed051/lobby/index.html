@@ -11,7 +11,7 @@
     <meta name="hangout-relay" content="">
     <meta name="hangout-turn" content="">
     <meta name="hangout-turnstile" content="">
-    <title>#stalemate · Hang Out</title>
+    <title>#lobby · Hang Out</title>
     <link rel="icon" href="../../../assets/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="lobby.css">
     <link rel="stylesheet" href="arcade-cards.css">
@@ -252,7 +252,7 @@
             <div class="activity-links">
                 <button class="activity-link" type="button" data-room-browse>Browse open rooms</button>
             </div>
-            <button class="channel-home" type="button" data-lobby-home><b>#stalemate</b><span data-lobby-count>The main conversation</span></button>
+            <button class="channel-home" type="button" data-lobby-home><b>#lobby</b><span data-lobby-count>The main conversation</span></button>
             <section class="presence" aria-label="Lobby presence">
                 <h2 data-presence-title>Getting connected</h2>
                 <p data-presence-detail>Everyone starts in the same conversation.</p>
@@ -283,7 +283,7 @@
             <div class="empty" data-rooms-empty>
                 <p data-room-empty-message role="status">No rooms open right now.</p>
             </div>
-            <details class="room-details"><summary data-room-details-heading>About hosting &amp; keeping a room</summary><p class="small" data-room-details-keeping>Temporary rooms close after 10 minutes empty. Sign in with email to keep its name across visits. Registered rooms expire after 90 days without an owner or verified co-host visit. You can stay in #stalemate while a room is open. Cameras are always optional.</p><p class="small" data-room-details-temporary hidden>Rooms close after 10 minutes empty. Share the room link while it is open. Cameras are always optional.</p><a class="private private-invite" data-private href="../">↗ Legacy encrypted private room</a></details>
+            <details class="room-details"><summary data-room-details-heading>About hosting &amp; keeping a room</summary><p class="small" data-room-details-keeping>Temporary rooms close after 10 minutes empty. Sign in with email to keep its name across visits. Registered rooms expire after 90 days without an owner or verified co-host visit. You can stay in #lobby while a room is open. Cameras are always optional.</p><p class="small" data-room-details-temporary hidden>Rooms close after 10 minutes empty. Share the room link while it is open. Cameras are always optional.</p><a class="private private-invite" data-private href="../">↗ Legacy encrypted private room</a></details>
         </aside>
 
         <section class="pane chat" id="chat-pane" data-pane="chat" aria-label="Chat">
@@ -571,7 +571,7 @@
                 <input data-text maxlength="300" autocomplete="off" placeholder="Type a message" aria-label="Message">
                 <button class="btn" data-send type="submit">Send</button>
             </form>
-            <div class="chat-status"><span data-chat-context>#stalemate</span><span title="The last 300 lines received in this channel during this session. No earlier messages are replayed.">Session scrollback · /help</span></div>
+            <div class="chat-status"><span data-chat-context>#lobby</span><span title="The last 300 lines received in this channel during this session. No earlier messages are replayed.">Session scrollback · /help</span></div>
         </section>
 
         <aside class="pane people" id="people-pane" data-pane="people" aria-labelledby="people-title">

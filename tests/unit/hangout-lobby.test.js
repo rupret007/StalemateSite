@@ -309,9 +309,34 @@ describe('getting in is one tap', () => {
     it('nick + 13+ joins #stalemate with a StaleBot welcome and the room list', () => {
         const a = join('Sk8rKid');
         expect(got(a).some((m) => m.t === 'join' && m.ch.name === LOBBY)).toBe(true);
-        expect(notices(a)).toMatch(/welcome to #stalemate, Sk8rKid/);
+        expect(notices(a)).toMatch(/welcome to #lobby, Sk8rKid/);
         expect(got(a).some((m) => m.t === 'list')).toBe(true);
     });
+    it('uses the public #lobby name without creating a second lobby or changing its membership identity', () => {
+        const first = join('FirstVisitor'), second = join('SecondVisitor');
+        cmd(first, 'join', ['#lobby']);
+        cmd(second, 'names', ['#LOBBY']);
+        expect([...L._debug.channels.keys()]).toEqual([LOBBY]);
+        expect([...L._debug.channels.get(LOBBY).members]).toEqual([first.id, second.id]);
+        expect(notices(second)).toMatch(/#lobby: .*FirstVisitor.*SecondVisitor/);
+    });
+
+    it('keeps an older activity room named #lobby distinct from the public lobby alias', async () => {
+        const host = join('LegacyHost');
+        cmd(host, 'join', ['#legacy-activity']);
+        const snapshot = L.roomSnapshot();
+        const oldRef = snapshot.rooms[0].keepRef;
+        snapshot.rooms[0].name = '#lobby';
+
+        boot();
+        await L.restoreRooms(snapshot);
+        const visitor = join('ReturningVisitor');
+        cmd(visitor, 'join', ['#lobby']);
+        expect(got(visitor).filter(frame => frame.t === 'join').map(({ ch }) => [ch.name, ch.kind]))
+            .toEqual([[LOBBY, 'lobby'], ['#lobby', 'chat']]);
+        expect(L._debug.channels.get('#lobby').keepRef).toBe(oldRef);
+    });
+
     it('refuses without the 13+ tick and refuses taken nicks', () => {
         const id = 'x1';
         L.connect({ id, dev: 'd', iph: 'i' });
@@ -344,9 +369,9 @@ describe('classic IRC commands', () => {
         cmd(b, 'names');
         cmd(b, 'topic');
         cmd(b, 'help');
-        expect(notices(b)).toMatch(/Alfa · on #stalemate/);
+        expect(notices(b)).toMatch(/Alfa · on #lobby/);
         expect(notices(b)).toMatch(/away: getting tacos/);
-        expect(notices(b)).toMatch(/#stalemate: .*Alfa/);
+        expect(notices(b)).toMatch(/#lobby: .*Alfa/);
         expect(notices(b)).toMatch(/\/slap/);
         cmd(b, 'list');
         expect(got(b).some((m) => m.t === 'list' && m.show)).toBe(true);
@@ -364,7 +389,7 @@ describe('classic IRC commands', () => {
         cmd(b, 'part', ['#bobross-friday']);
         expect(room.members.size).toBe(1);
         cmd(b, 'part');
-        expect(notices(b)).toMatch(/can’t part #stalemate/);
+        expect(notices(b)).toMatch(/can’t leave #lobby without quitting Hang Out/);
     });
     it('/ignore hides someone locally; /quit leaves', () => {
         const a = join('Alpha');
@@ -385,7 +410,7 @@ describe('chat starts when a visitor joins', () => {
         const admission = got(late).find((frame) => frame.t === 'join');
         expect(admission).not.toHaveProperty('history');
         expect(JSON.stringify(got(late))).not.toContain('words before anyone else arrived');
-        expect(got(late).filter((frame) => frame.t === 'event').map((frame) => frame.text)).not.toContain('EarlyGuest has joined #stalemate');
+        expect(got(late).filter((frame) => frame.t === 'event').map((frame) => frame.text)).not.toContain('EarlyGuest has joined #lobby');
         later(4000);
         say(host, 'words arriving live');
         expect(lines(late)).toContain('words arriving live');
@@ -807,7 +832,7 @@ describe('cameras: allowed in open rooms, off by default, 18+ gate', () => {
         cmd(a, 'mode', ['-C'], '#bobross-cams');
         expect(got(b).some((m) => m.t === 'cam' && m.on === false)).toBe(true);
         L.message(b.id, JSON.stringify({ t: 'cam', ch: LOBBY, on: true, adult18: true }));
-        expect(notices(b)).toMatch(/No cameras in #stalemate/);
+        expect(notices(b)).toMatch(/No cameras in #lobby/);
     });
 });
 

@@ -324,8 +324,8 @@ test('Stalemate and Rad Dad guests can report a shared room and staff can close 
         const current = moderator.locator('[data-rooms] li').filter({ hasText: room });
         await expect(current).toBeFocused();
         await current.getByRole('button', { name: 'Close', exact: true }).click();
-        await expect(guest.locator('[data-chat-context]')).toHaveText('#stalemate');
-        await expect(host.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(guest.locator('[data-chat-context]')).toHaveText('#lobby');
+        await expect(host.locator('[data-chat-context]')).toHaveText('#lobby');
         await moderator.locator('[data-tab="queue"]').click();
         await expect(row).toContainText('Room closed or changed.');
         await row.getByRole('button', { name: 'Dismiss' }).click();
@@ -398,7 +398,7 @@ test('signed-in guests can report a participant from a restricted room across bo
         const current = staff.locator('[data-rooms] li').filter({ hasText: room });
         await expect(current).toBeFocused();
         await current.getByRole('button', { name: 'Close', exact: true }).click();
-        await expect(witness.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(witness.locator('[data-chat-context]')).toHaveText('#lobby');
         await staff.locator('[data-tab="queue"]').click();
         await expect(row).toContainText('Room closed or changed.');
     } finally { await app.close(); }

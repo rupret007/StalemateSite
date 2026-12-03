@@ -287,7 +287,7 @@ test('watch source changes wait for one player and a canceled room cannot start 
         // Leave while both source requests share the pending API load. Neither
         // old request may construct or play a hidden room after it resolves.
         await host.click('[data-leave]');
-        await expect(host.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(host.locator('[data-chat-context]')).toHaveText('#lobby');
         releaseApi();
         await expect.poll(() => host.evaluate(() => !!window.YT)).toBe(true);
         expect(await host.evaluate(() => window.__ytLog.length)).toBe(0);

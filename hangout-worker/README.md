@@ -160,7 +160,8 @@ panel. [Cloudflare verified destinations](https://developers.cloudflare.com/emai
    account. Confirm **Reports** and **Private-room reports** open, and confirm
    private-report storage reads Ready.
 3. Read the Discord status below **Reports**. While alerts are off, reviewers
-   check the queue directly. Both brands use the same protected queue.
+   check the queue directly. Both brands use the same protected queue and
+   their guests join the same public `#lobby`.
 
 ### Prepare Discord delivery
 

@@ -35,7 +35,7 @@ test('phone visitors chat and draw together, retain drafts on reconnect, and get
         await page.fill('[data-text]', 'My unsent phone draft');
         await page.evaluate(() => __lobby.ws.close());
         await expect.poll(() => page.evaluate(() => __lobby.ws?.readyState)).toBe(1);
-        await expect(page.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(page.locator('[data-chat-context]')).toHaveText('#lobby');
         await expect(page.locator('[data-buffer]')).not.toContainText('Hello from this phone');
         await page.evaluate((channel) => __lobby.cmd('join', [channel]), channel);
         await expect(page.locator('[data-chat-context]')).toHaveText(channel);

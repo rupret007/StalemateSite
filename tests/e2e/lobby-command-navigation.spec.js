@@ -36,7 +36,7 @@ test('slash join focuses existing channels without clearing connected history or
         await expect(page.locator('[data-buffer]')).toContainText('A message in my connected studio session');
 
         await type(page, '/JOIN #STALEMATE');
-        await expect(page.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(page.locator('[data-chat-context]')).toHaveText('#lobby');
         await expect(page.locator('[data-text]')).toHaveValue('Unsent lobby draft');
         await expect(page.locator('[data-buffer]')).toContainText('A message in my connected lobby session');
 
@@ -58,7 +58,7 @@ test('slash join for an unjoined restricted channel still requires server admiss
         await expect.poll(() => host.evaluate(() => window.__lobby.chans.get('#command-private')?.modes.i)).toBe(true);
         await type(guest, '/join #command-private');
         await expect(guest.locator('[data-buffer]')).toContainText('invite-only');
-        await expect(guest.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(guest.locator('[data-chat-context]')).toHaveText('#lobby');
         await expect(guest.locator('[data-channel-key="#command-private"]')).toHaveCount(0);
     } finally {
         await host.context().close();

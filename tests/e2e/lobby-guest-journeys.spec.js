@@ -88,7 +88,7 @@ for (const width of [375, 390]) {
             expect(await guest.evaluate(() => window.copiedInvites)).toEqual([INVITE]);
             await expect(guest.locator('[data-toast]')).toContainText('Open WebJam, choose Join');
             await expect(outsider.locator('[data-jam-copy]')).toBeHidden();
-            await expect(outsider.locator('[data-chat-context]')).toHaveText('#stalemate');
+            await expect(outsider.locator('[data-chat-context]')).toHaveText('#lobby');
             expect(await outsider.evaluate(() => document.body.textContent)).not.toContain(INVITE);
             await contained(guest, guest.locator('[data-send]'));
             await guest.screenshot({ path: testInfo.outputPath(`jam-handoff-${width}.png`) });
@@ -170,7 +170,7 @@ test('the local preview can explicitly rejoin without sending an old private dra
         await guest.locator('[data-reconnect]').click();
         await expect(guest.locator('[data-connection]')).toHaveText('Connected');
         await expect(guest.locator('[data-session-ended]')).toBeHidden();
-        await expect(guest.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(guest.locator('[data-chat-context]')).toHaveText('#lobby');
         await expect(guest.locator('[data-text]')).toHaveValue('');
         expect(fixture.admissions.get('ReturningGuest')).toBe(2);
         expect(fixture.inbound.some(frame => frame.text === 'An unsent private draft' || frame.args?.includes('An unsent private draft'))).toBe(false);

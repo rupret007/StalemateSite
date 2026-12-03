@@ -187,8 +187,9 @@ authority for those copies.
 
 - Keep one authoritative community origin/service and its existing Durable
   Object namespaces. Preserve the `LOBBY` binding and `idFromName('stalemate')`,
-  the compatibility lobby name `#stalemate`, and stable room IDs. Brand entry
-  badges must not become separate namespaces, membership databases or bans.
+  the compatibility lobby identifier `#stalemate`, and stable room IDs. Both
+  sites display the existing shared room as `#lobby`. Brand entry badges identify
+  the entrance. Both brands share membership, moderation and bans.
 - Preserve `ROOMS`, `QUOTA`, `TURN_BUDGET` and `BETA_SESSIONS` bindings and their
   existing classes/storage. Quota and beta-session registry paths use the
   existing `global` object IDs. Do not delete/recreate namespaces or rewrite

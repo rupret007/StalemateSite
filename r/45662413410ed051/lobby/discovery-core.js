@@ -11,6 +11,7 @@
         jam: Object.freeze({ label: 'Jam together', description: 'Meet musicians and share a WebJam invite. Audio needs a host and a supported WebJam setup.' }),
         game: Object.freeze({ label: 'Game Night', description: 'Multiplayer with friends or computers.' })
     });
+    const LOBBY_LABEL = '#lobby';
     const ROOM_NAME = /^#[a-z0-9-]{2,30}$/i;
     const NICK = /^[A-Za-z][A-Za-z0-9_\-[\]{}^`|]{2,19}$/;
     const NICK_CHARACTER = /[A-Za-z0-9_\-[\]{}^`|]/;
@@ -85,7 +86,7 @@
             if (person.away === false) available += 1;
             if (person.band === true) band += 1;
         }
-        const headline = others ? `${others} other visitor${others === 1 ? '' : 's'} in #stalemate` : 'It is quiet in #stalemate';
+        const headline = others ? `${others} other visitor${others === 1 ? '' : 's'} in ${LOBBY_LABEL}` : `It is quiet in ${LOBBY_LABEL}`;
         const detail = others
             ? `${available} not marked away${band ? ` · ${band} band member${band === 1 ? '' : 's'} present` : ''}.`
             : 'Say hello or start a room.';
@@ -95,7 +96,7 @@
     // Equipment-free on purpose. A jam needs a WebJam host, so it cannot be the
     // activity shown for a gathering someone can join with nothing to bring.
     const EQUIPMENT_FREE = Object.freeze({
-        chat: 'Talk in #stalemate. A camera, microphone, and instrument are optional and stay off unless you choose them.',
+        chat: `Talk in ${LOBBY_LABEL}. A camera, microphone, and instrument are optional and stay off unless you choose them.`,
         draw: 'Draw on paper. A camera is not required.',
         write: 'Write one line together in chat. Nothing to install.',
         listen: 'Read along, or listen if you want. Headphones are optional.',
@@ -354,7 +355,7 @@
     }
 
     const api = Object.freeze({
-        ACTIVITY, EQUIPMENT_FREE, describeRooms, summarizeLobby, isMention, describeVisit, visitView, calendarReminder, icsText
+        LOBBY_LABEL, ACTIVITY, EQUIPMENT_FREE, describeRooms, summarizeLobby, isMention, describeVisit, visitView, calendarReminder, icsText
     });
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     if (root) root.HangoutDiscovery = api;

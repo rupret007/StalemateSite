@@ -141,7 +141,7 @@ for (const type of ['participant', 'message']) test(`a visitor can leave from an
         ch: name, args: [name], roomInstance: ROOM_INSTANCE
     });
     fixture.publish({ t: 'part', ch: name });
-    await expect(page.locator('[data-chat-context]')).toHaveText('#stalemate');
+    await expect(page.locator('[data-chat-context]')).toHaveText('#lobby');
     await expect(note).toHaveValue('My synthetic concern before leaving');
     await expect(dialog.getByLabel('Reason', { exact: true })).toHaveValue('threat');
     expect(fixture.reports).toEqual([]);

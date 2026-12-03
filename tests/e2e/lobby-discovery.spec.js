@@ -101,7 +101,7 @@ test('guests host named chat channels with live-only history and can hand off ro
         await expect(visitor.locator('[data-buffer]')).toContainText('while we are both here');
 
         await visitor.click('[data-leave]');
-        await expect(visitor.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(visitor.locator('[data-chat-context]')).toHaveText('#lobby');
         await host.fill('[data-text]', 'This message arrives while you are away');
         await host.press('[data-text]', 'Enter');
         await expect(host.locator('[data-buffer]')).toContainText('while you are away');
@@ -216,7 +216,7 @@ test('IRC conversation leads into an existing room; drafts and mentions survive 
         await roomTab.click();
         await expect(visitor.locator('[data-text]')).toHaveValue('A drawing idea I haven’t sent yet');
         await expect(visitor.locator('[data-buffer] .mention')).toContainText('tiny monster');
-        await expect(visitor).toHaveTitle('#stalemate · Hang Out');
+        await expect(visitor).toHaveTitle('#lobby · Hang Out');
         await expect(visitor.locator('[data-cam]')).toHaveAttribute('aria-pressed', 'false');
         await expect(visitor.locator('[data-lobby-welcome]')).toHaveCount(0);
     } finally { await host.context().close(); await visitor.context().close(); }
@@ -261,7 +261,7 @@ test('offline sends keep the draft; reconnect clears stale membership and preser
 test('a quiet visit shows no invented gathering and leaves the chat ready to type', async ({ browser }) => {
     const page = await guest(browser, 'QuietGuest');
     try {
-        await expect(page.locator('[data-presence-title]')).toHaveText('It is quiet in #stalemate');
+        await expect(page.locator('[data-presence-title]')).toHaveText('It is quiet in #lobby');
         await expect(page.locator('[data-lobby-count]')).toHaveText('1 here · chat');
         await expect(page.locator('[data-lobby-welcome]')).toHaveCount(0);
         await expect(page.locator('[data-gathering-activity]')).toContainText('Nothing scheduled yet');

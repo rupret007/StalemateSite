@@ -147,7 +147,7 @@ describe('open-demo room links', () => {
         expect(window.location.hash).toBe(hash);
         ws.receive(result);
         expect(window.location.hash).toBe('');
-        expect(window.document.querySelector('[data-chat-context]').textContent).toBe('#stalemate');
+        expect(window.document.querySelector('[data-chat-context]').textContent).toBe('#lobby');
     });
 
     it('accepts an untagged initial link result from an older open-room relay', async () => {
@@ -156,7 +156,7 @@ describe('open-demo room links', () => {
         expect(linkRequest(ws)).toMatch(/^[a-f0-9]{32}$/);
         ws.receive({ t: 'room-invite-result', room, ref, accepted: false });
         expect(window.location.hash).toBe('');
-        expect(window.document.querySelector('[data-chat-context]').textContent).toBe('#stalemate');
+        expect(window.document.querySelector('[data-chat-context]').textContent).toBe('#lobby');
     });
 
     it('continues sending exact room links to older open-demo servers', async () => {

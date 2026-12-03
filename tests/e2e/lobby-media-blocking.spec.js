@@ -691,7 +691,7 @@ for (const [width, height] of [[375, 667], [390, 667], [375, 812], [390, 812]]) 
                 // asynchronous room/session retirement can occur while this row is focused.
                 document.querySelector('[data-leave]').click();
             });
-            await expect(owner.locator('[data-chat-context]')).toHaveText('#stalemate');
+            await expect(owner.locator('[data-chat-context]')).toHaveText('#lobby');
             await expect(strip).toBeHidden(); await expect(owner.locator('[data-act-camera-summary]')).toBeHidden();
             await expect(strip.locator('[data-act-camera-count]')).toHaveText('Cameras (0)');
             await expect(region.locator('figure')).toHaveCount(0);
@@ -761,7 +761,7 @@ test('camera presentation resets last-tile focus and self-only leave without rec
         await camera(owner); await expect(region.locator('figure')).toHaveCount(1);
         await expect.poll(() => region.locator('video').evaluate(video => video.videoWidth > 0 && video.currentTime > 0)).toBe(true);
         await region.focus(); await save(); await owner.evaluate(() => document.querySelector('[data-leave]').click());
-        await expect(owner.locator('[data-chat-context]')).toHaveText('#stalemate'); await reset(2); // Second deliberate enable only.
+        await expect(owner.locator('[data-chat-context]')).toHaveText('#lobby'); await reset(2); // Second deliberate enable only.
         await command(owner, `/join ${room}`); await expect(owner.locator('[data-act-video]')).toBeVisible();
         await expect(strip).toBeHidden(); await expect(region.locator('figure')).toHaveCount(0);
         await expect(strip.locator('[data-act-camera-count]')).toHaveText('Cameras (0)');
@@ -1003,7 +1003,7 @@ test('switching between room tabs retires the camera locally and for other guest
         const remoteVideo = guest.getByLabel('Camera from CameraTabOwner', { exact: true });
         await expect.poll(() => remoteVideo.evaluate(video => video.videoWidth > 0 && video.currentTime > 0)).toBe(true);
         await owner.locator('[data-channel-key="#stalemate"]').click();
-        await expect(owner.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(owner.locator('[data-chat-context]')).toHaveText('#lobby');
         expect(await owner.evaluate(() => __lobbyRoom.state.stream)).toBeNull();
         await owner.locator('[data-channel-key="' + ch + '"]').click();
         await expect(owner.locator('[data-cam]')).toHaveText('Turn on camera');

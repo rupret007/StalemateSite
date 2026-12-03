@@ -334,7 +334,7 @@ for (const width of [375, 390]) test(`host can share desktop and browser invitat
         expect(await guest.evaluate(() => window.browserOpens)).toHaveLength(1);
         expect(await guest.evaluate(() => window.audioRequests)).toBe(0);
         await guest.locator('[data-jam-web]').evaluate(button => { window.oldBrowserJoin = button.onclick; });
-        await guest.locator('[data-tabs] [role="tab"]').filter({ hasText: '#stalemate' }).click();
+        await guest.locator('[data-tabs] [role="tab"]').filter({ hasText: '#lobby' }).click();
         await guest.evaluate(() => window.oldBrowserJoin());
         expect(await guest.evaluate(() => window.browserOpens)).toHaveLength(1);
         await guest.locator('[data-tabs] [role="tab"]').filter({ hasText: channel }).click();
