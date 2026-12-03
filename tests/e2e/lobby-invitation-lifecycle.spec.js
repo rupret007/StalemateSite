@@ -475,7 +475,7 @@ test('replacement, clear, room changes and disconnect suppress delayed clipboard
         await fallback(guest, FIRST); await share(host, SECOND);
         await expect(guest.locator('[data-jam-copy-value]')).toHaveValue('');
         await guest.evaluate(() => { window.clipboardMode = 'delayed'; }); await guest.click('[data-jam-copy]');
-        await select(guest, '#stalemate'); await select(guest, '#jam-race');
+        await select(guest, '#lobby'); await select(guest, '#jam-race');
         await guest.evaluate(() => window.rejectClipboard());
         await expect(guest.locator('[data-jam-copy-value]')).toHaveValue('');
         await guest.click('[data-jam-copy]'); await share(host, FIRST);
@@ -1568,7 +1568,7 @@ test('a standalone share link works in a tab already connected to Hang Out', asy
 
         // The second paste switches to the existing exact room without
         // reconnecting or sending a redundant join request.
-        await select(guest, '#stalemate');
+        await select(guest, '#lobby');
         await openSameTab();
         await expect(guest.locator('[data-chat-context]')).toHaveText(room);
         await expect.poll(() => guest.evaluate(() => location.hash)).toBe('');
@@ -1792,7 +1792,7 @@ test('a new room link supersedes a late retry before hashchange runs', async ({ 
             __lobby.ws.onmessage({ data });
             return document.querySelector('[data-chat-context]').textContent;
         }, { hash: latest.hash, data: priorJoin });
-        expect(immediatelyActive).toBe('#stalemate');
+        expect(immediatelyActive).toBe('#lobby');
         await expect.poll(() => fixture.inbound.filter(frame => frame.nick === 'NewLinkVisitor' && frame.name === 'part'))
             .toEqual([expect.objectContaining({ ch: first, roomInstance: prior.ref })]);
         held.release();
