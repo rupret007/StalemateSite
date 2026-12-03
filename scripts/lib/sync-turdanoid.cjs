@@ -8,7 +8,7 @@ const { versionArcadeAssets } = require('./arcade-asset-versions.cjs');
 
 const ROOT = path.resolve(__dirname, '../..');
 const UPSTREAM = 'https://github.com/rupret007/Turdanoid.git';
-const PIN = '407974a55c67703e0b9f658706ad9c1cdd35c4b7';
+const PIN = 'cd109710cddea873a61b3932018b9be61f85a94d';
 const LEGACY_FOCUS_PIN = 'f9604242ac9fd2cbd28e94a524570ddbc228bd5c';
 const SOLO_PAGES = new Set(['TurdAnoid.html', 'turdtris.html', 'turdjack.html', 'crapeights.html',
     'turdrummy.html', 'turdspades.html', 'turdomania.html', 'chess.html', 'turdrush.html']);
@@ -127,14 +127,19 @@ function transform(stage) {
       </div>
       ${gameNightLink}
     </section>`;
-            const heading = '    <div class="arcade-grid-heading">';
             const hubActions = /    <div class="arcade-hub-actions">\n([\s\S]*?)\n    <\/div>\n/;
             const actions = html.match(hubActions);
             if (actions) {
                 html = html.replace("injectSkipLink(document, 'hub-games')", "injectSkipLink(document, 'hub-multiplayer', 'Skip to play options')");
                 fs.copyFileSync(path.join(ROOT, 'scripts/arcade-hub.css'), path.join(stage, 'assets/arcade-hub.css'));
-                html = insert(html, heading, multiplayer + '\n', filename);
                 html = html.replace(hubActions, '');
+                const games = /    (<div class="arcade-grid-heading">[^\n]+<\/div>)[\n ]+(<section class="games" id="hub-games")( aria-labelledby="arcade-games-heading">)/;
+                if (!games.test(html)) throw new Error('Upstream game section changed');
+                html = html.replace(games, multiplayer + '\n\n    $2 tabindex="-1"$3\n      $1');
+                html = html.replace('    /* ---------- Card grid ---------- */',
+                    '    /* ---------- Card grid ---------- */\n'
+                    + '    #hub-games { scroll-margin-block: .75rem; }\n'
+                    + '    #hub-games > .arcade-grid-heading { grid-column: 1 / -1; margin-bottom: 0; }');
                 const footer = '    <p class="footer-note">';
                 html = insert(html, footer,
                     '    <div class="arcade-hub-actions" role="group" aria-label="Progress and shortcuts">\n' +

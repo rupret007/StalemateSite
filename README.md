@@ -68,10 +68,12 @@ These events measure actual visits and actions. Retention improvements require u
 
 The Arcade offers nine games, including Royal Flush Chess against the computer or two players sharing one device, Turd Rush, and Turdomania with difficulty choices, new boards, and undo. Site-specific branding and analytics live in `scripts/stalemate-overlay/`, `scripts/stalemate-strip.css`, and `scripts/play-track.js`. Edit the source files for changes to the generated `play/` directory. Reusable gameplay, shared art, and the playlist player live in the [Turdanoid repository](https://github.com/rupret007/Turdanoid).
 
-The default import uses Turdanoid `407974a55c67703e0b9f658706ad9c1cdd35c4b7`, as recorded in `play/VENDORED.txt`. This revision is available in the local canonical Turdanoid repository until its source branch is published. Import the committed revision from that repository:
+Production packages the checked-in `play/` tree. To reproduce a release, check out its StalemateSite commit and run `npm run package:pages`. The default Turdanoid import uses the base revision in `play/VENDORED.txt`. The site's Git history includes additional arcade fixes on top of that base.
+
+To evaluate a new import, use a separate worktree. Compare the generated tree with the current release and carry over any applicable Stalemate fixes before committing.
 
 ```bash
-bash scripts/sync-turdanoid.sh --source ../Turdanoid 407974a55c67703e0b9f658706ad9c1cdd35c4b7
+bash scripts/sync-turdanoid.sh --source ../Turdanoid cd109710cddea873a61b3932018b9be61f85a94d
 # Or fetch a reviewed remote branch, tag, or SHA:
 scripts/sync-turdanoid.sh <branch-tag-or-SHA>
 cat play/VENDORED.txt
@@ -80,7 +82,7 @@ npm run test:e2e
 npm run package:pages
 ```
 
-The importer records the full resolved upstream revision in `play/VENDORED.txt`, copies the shared playlist audio, applies site security/branding/analytics, and removes upstream test files. Chessground, chess.js, Stockfish and the Spatial artwork retain their separate notices and corresponding source under `play/assets/chess/`; see its `credits.html`. Repeating synchronization with the same committed source should preserve the generated result. Validate with the Node 24 runtime used by this site's CI; review the generated diff before committing.
+The importer records the full resolved upstream revision in `play/VENDORED.txt`, copies the shared playlist audio, applies site security/branding/analytics, and removes upstream test files. Chessground, chess.js, Stockfish and the Spatial artwork retain their separate notices and corresponding source under `play/assets/chess/`; see its `credits.html`. Validate with the Node 24 runtime used by this site’s CI.
 
 ## Hang Out homepage entry
 
