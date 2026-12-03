@@ -9,6 +9,7 @@
 // shell marker is added the same way lobby-invitation-lifecycle.spec.js adds it.
 // tests/runtime/arcade-transport.mjs runs the same code inside workerd.
 const { randomBytes, randomUUID } = require('node:crypto');
+const path = require('node:path');
 const { test, expect } = require('@playwright/test');
 const { hangoutRelayWsBase } = require('../../scripts/lib/e2e-test-server.cjs');
 
@@ -79,7 +80,15 @@ async function gameNight(browser, baseURL) {
         people.set(nick, person);
         const context = await browser.newContext({ viewport, hasTouch: true });
         contexts.push(context);
-        await context.route('**/*', route => new URL(route.request().url()).origin === new URL(baseURL).origin ? route.continue() : route.abort());
+        const origin = new URL(baseURL).origin;
+        await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+        // Game Night serves the Worker's pinned browser modules. Ordinary site
+        // tests still get the solo Arcade from the public site's play directory.
+        const arcadeAssets = path.resolve(__dirname, '../../hangout-worker/arcade-browser');
+        await context.route(url => url.origin === origin && /^\/play\/(?:games|assets)\//.test(url.pathname), route => {
+            const assetPath = new URL(route.request().url()).pathname.slice('/play/'.length);
+            return route.fulfill({ path: path.join(arcadeAssets, assetPath) });
+        });
         await context.route(url => url.pathname === LOBBY, async route => {
             const response = await route.fetch();
             await route.fulfill({ response, body: (await response.text()).replace('<head>', '<head><script src="/beta/bootstrap.js"></script>') });

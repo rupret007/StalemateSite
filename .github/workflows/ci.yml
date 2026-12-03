@@ -17,6 +17,15 @@ jobs:
           - job: test
             group: desktop
             projects: chromium webkit-community chromium-android
+            shard: '1/3'
+          - job: test (desktop 2/3)
+            group: desktop-2
+            projects: chromium webkit-community chromium-android
+            shard: '2/3'
+          - job: test (desktop 3/3)
+            group: desktop-3
+            projects: chromium webkit-community chromium-android
+            shard: '3/3'
           - job: test (iPhone SE)
             group: iphone-se
             projects: webkit-iphone-se
@@ -73,12 +82,16 @@ jobs:
         shell: bash
         env:
           TEST_PROJECTS: ${{ matrix.projects }}
+          TEST_SHARD: ${{ matrix.shard }}
         run: |
           read -r -a projects <<< "$TEST_PROJECTS"
           args=()
           for project in "${projects[@]}"; do
             args+=("--project=$project")
           done
+          if [[ -n "$TEST_SHARD" ]]; then
+            args+=("--shard=$TEST_SHARD")
+          fi
           npm run test:e2e -- "${args[@]}"
 
       - name: Build the shared-community entry toolkit

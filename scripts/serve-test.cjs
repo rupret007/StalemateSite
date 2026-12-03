@@ -99,6 +99,9 @@ async function main() {
     const relayFor = (namespace) => {
         if (!hangoutRelays.has(namespace)) hangoutRelays.set(namespace, createHangoutRelay({
             previewKey: 'local-preview-key-0001',
+            // The full browser matrix reuses this loopback relay across rooms.
+            // Keep the production Worker's connection allowance separate.
+            connectionsPerDay: 800,
             devAdminKey: process.env.HANGOUT_DEV_ADMIN_KEY || 'local-dev-admin-key-0001',
             origins: origin,
             lobbyLimits: { pmMinLobbyMs: 1500,
