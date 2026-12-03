@@ -1,3 +1,7 @@
+.chess-page .chess-board-skip { display: none; }
+.chess-page:has(#game:not([hidden])) .chess-setup-skip { display: none; }
+.chess-page:has(#game:not([hidden])) .chess-board-skip { display: block; }
+
 /* Keep play and setup controls in reach on short phone viewports. */
 @media (max-width: 740px) and (max-height: 740px),
        (max-width: 960px) and (max-height: 520px) and (orientation: landscape) {

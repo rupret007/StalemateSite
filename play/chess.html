@@ -12,7 +12,7 @@
 <script src="assets/suite-loading.js"></script>
 <link rel="stylesheet" href="assets/turdsuite.css?v=ed33f4ac3050c248">
 <link rel="stylesheet" href="assets/arcade.css">
-<link rel="stylesheet" href="assets/chess/chess.css?v=2a8f00843ce4b40a">
+<link rel="stylesheet" href="assets/chess/chess.css?v=d3eb818638a3df78">
 <link rel="stylesheet" href="assets/chess/chessground.base.css" data-game-required>
 <link rel="stylesheet" href="assets/chess/chess-board.css?v=4293280becec962a" data-game-required>
 <script src="games/table-continue-core.js?v=58739a85c54171bf"></script>
@@ -29,7 +29,8 @@
 </head>
 <!-- New chess page and source modules: GPL-3.0-or-later. See assets/chess/credits.html. -->
 <body class="arcade chess-page" data-arcade-game="chess" data-suite-no-difficulty="1" data-suite-no-back="1" data-suite-no-bg="1">
-<a class="chess-skip" href="#board">Skip to chessboard</a>
+<a class="chess-skip chess-setup-skip" href="#new-game">Skip to match setup</a>
+<a class="chess-skip chess-board-skip" href="#board">Skip to chessboard</a>
 <main class="chess-shell">
 <noscript><p>Chess needs JavaScript to play on your device. <a href="./">Return to the arcade</a>.</p></noscript>
 <header class="chess-header">
@@ -39,7 +40,7 @@
 </header>
 <section id="setup" class="chess-card chess-setup" aria-labelledby="setup-title">
 <div class="setup-copy"><div id="setup-art" class="setup-art" aria-hidden="true"></div><p class="chess-kicker">ONE BOARD. BIG PLANS.</p><h2 id="setup-title">Your next move?</h2><p>Challenge the computer or share a board with a friend. No clock. No sign-in.</p><button id="continue" type="button" class="primary" hidden>Continue game</button><p id="saved-description" class="subtle"></p></div>
-<form id="new-game">
+<form id="new-game" tabindex="-1">
 <fieldset id="mode" class="mode-picker"><legend>Choose your match</legend><div class="mode-choices">
 <label class="mode-choice"><input type="radio" name="mode" value="computer" checked><span class="mode-art" data-mode-art="computer" aria-hidden="true"></span><strong>1 player</strong><span class="mode-caption">Versus the computer</span></label>
 <label class="mode-choice"><input type="radio" name="mode" value="local"><span class="mode-art" data-mode-art="local" aria-hidden="true"></span><strong>2 players</strong><span class="mode-caption">Share this device</span></label>

@@ -269,3 +269,24 @@ for (const [width, height] of [[320, 568], [640, 375], [812, 375]]) {
         await expect(page.locator('#moves button')).toHaveCount(1);
     });
 }
+
+test('Chess skip link targets the visible setup or board', async ({ page }) => {
+    await page.goto('/play/chess.html');
+    const setupSkip = page.getByRole('link', { name: 'Skip to match setup', exact: true });
+    const boardSkip = page.getByRole('link', { name: 'Skip to chessboard', exact: true });
+    await expect(setupSkip).toHaveAttribute('href', '#new-game');
+    await expect(boardSkip).toHaveCount(0);
+    await setupSkip.focus();
+    await expect(setupSkip).toBeInViewport({ ratio: 1 });
+    await setupSkip.press('Enter');
+    await expect(page.locator('#new-game')).toBeFocused();
+
+    await page.getByRole('radio', { name: /2 players/ }).check();
+    await page.locator('#new-game button[type=submit]').click();
+    await expect(setupSkip).toHaveCount(0);
+    await expect(boardSkip).toHaveAttribute('href', '#board');
+    await boardSkip.focus();
+    await expect(boardSkip).toBeInViewport({ ratio: 1 });
+    await boardSkip.press('Enter');
+    await expect(page.locator('#board')).toBeFocused();
+});

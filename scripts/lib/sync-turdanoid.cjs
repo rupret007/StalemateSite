@@ -158,6 +158,11 @@ function transform(stage) {
       </nav>
     </footer>`);
         }
+        if (filename === 'chess.html') {
+            html = html.replace("<a class=\"chess-skip\" href=\"#board\">Skip to chessboard</a>",
+                "<a class=\"chess-skip chess-setup-skip\" href=\"#new-game\">Skip to match setup</a>\n<a class=\"chess-skip chess-board-skip\" href=\"#board\">Skip to chessboard</a>")
+                .replace("<form id=\"new-game\">", "<form id=\"new-game\" tabindex=\"-1\">");
+        }
         if (filename === 'TurdAnoid.html') {
             html = insert(html, '</head>', '<link rel="stylesheet" href="stalemate/stalemate-overlay.css">', filename);
             html = insert(html, '</body>', '<script src="../countdown.js"></script>\n<script src="stalemate/stalemate-overlay.js"></script>', filename);
