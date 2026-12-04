@@ -1719,6 +1719,30 @@ html:has(body.home-page) {
     }
 }
 
+@media (min-width: 720px) {
+    .home-page .site-header__inner {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        grid-template-areas:
+            "brand brand music"
+            "navigation social action";
+        gap: 0.2rem clamp(0.35rem, 1vw, 0.8rem);
+    }
+
+    .home-page .header-tools { display: contents; }
+    .home-page .site-header .brand { grid-area: brand; justify-self: start; }
+    .home-page .site-header .music-toggle { grid-area: music; justify-self: end; }
+    .home-page .site-header .site-nav { grid-area: navigation; }
+    .home-page .site-header .social-nav { grid-area: social; }
+    .home-page .site-header .header-cta {
+        grid-area: action;
+        min-height: 44px;
+        padding: 0.4rem 0.75rem;
+        font-size: 0.8rem;
+        text-align: center;
+    }
+}
+
 @media (max-width: 719px) {
     .home-page .site-nav {
         flex-wrap: wrap;

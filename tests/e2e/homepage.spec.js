@@ -434,3 +434,32 @@ test('the compact band header keeps the full wordmark and music control apart', 
         }
     }
 });
+
+test('desktop header leaves room for the page and keeps all navigation usable', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.goto('/');
+    const header = page.locator('.site-header');
+    const headerHeight = await header.evaluate(element => element.getBoundingClientRect().height);
+    expect(headerHeight).toBeLessThanOrEqual(155);
+
+    for (const fontSize of ['100%', '125%']) {
+        await page.locator('html').evaluate((element, size) => { element.style.fontSize = size; }, fontSize);
+        const controls = await header.locator('a, button').evaluateAll(elements => elements.map(element => {
+            const { left, right, top, bottom, width, height } = element.getBoundingClientRect();
+            const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+            return { title: element.innerText, left, right, height, bottom, onControl: element.contains(hit), edge: innerWidth };
+        }));
+        for (const control of controls) {
+            expect(control.height, control.title).toBeGreaterThanOrEqual(44);
+            expect(control.left, control.title).toBeGreaterThanOrEqual(0);
+            expect(control.right, control.title).toBeLessThanOrEqual(control.edge);
+            expect(control.onControl, control.title).toBe(true);
+        }
+    }
+    await header.getByRole('link', { name: 'Listen', exact: true }).click();
+    await expect(page.locator('#listen')).toBeFocused();
+    await expect.poll(() => page.evaluate(() => {
+        const panel = document.getElementById('listen');
+        return panel.getBoundingClientRect().top - document.querySelector('.site-header').getBoundingClientRect().bottom;
+    })).toBeGreaterThanOrEqual(-1);
+});
