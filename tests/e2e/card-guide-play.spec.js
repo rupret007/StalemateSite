@@ -41,3 +41,74 @@ for (const { game, path, dialog, card, button, ready } of guides) {
         await expect(page.locator(ready).first()).toBeVisible();
     });
 }
+
+test.describe('Rummy coach in phone landscape', () => {
+    test.use({
+        viewport: { width: 568, height: 320 },
+        screen: { width: 568, height: 320 },
+        hasTouch: true
+    });
+
+    test('keeps Next and Skip fully tappable without scrolling', async ({ page }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await page.goto('/play/turdrummy.html');
+        await page.locator('#startRoundBtn').press('Enter');
+
+        const next = page.locator('#coachNextBtn');
+        const skip = page.locator('#coachSkipBtn');
+        await expect(next).toBeFocused();
+        for (const button of [next, skip]) {
+            const target = await button.evaluate(element => {
+                const { left, top, width, height } = element.getBoundingClientRect();
+                const x = left + width / 2;
+                const y = top + height / 2;
+                const hittable = [top + 2, y, top + height - 2]
+                    .every(point => element.contains(document.elementFromPoint(x, point)));
+                return { x, y, width, height, hittable };
+            });
+            expect(target.width).toBeGreaterThanOrEqual(44);
+            expect(target.height).toBeGreaterThanOrEqual(44);
+            expect(target.hittable).toBe(true);
+            await page.touchscreen.tap(target.x, target.y);
+        }
+
+        await expect(page.locator('#coachCard')).toBeHidden();
+        const draw = page.locator('#drawStockBtn');
+        await expect(draw).toBeEnabled();
+    });
+
+    test('keyboard can skip the coach and draw without tabbing back to the game', async ({ page }) => {
+        await page.goto('/play/turdrummy.html');
+        await page.locator('#startRoundBtn').press('Enter');
+        await expect(page.locator('#coachNextBtn')).toBeFocused();
+
+        await expect(page.locator('#drawStockBtn')).toBeEnabled();
+        await page.locator('#coachSkipBtn').press('Enter');
+        await expect(page.locator('#coachCard')).toBeHidden();
+        await expect(page.locator('#drawStockBtn')).toBeFocused();
+
+        await page.keyboard.press('Enter');
+        await expect(page.locator('#playerHand .card-button')).toHaveCount(11);
+    });
+
+    test('keeps keyboard focus at the table while the computer goes first', async ({ page }) => {
+        await page.clock.install({ time: new Date('2026-12-04T20:00:00Z') });
+        await page.clock.pauseAt(new Date('2026-12-04T20:00:01Z'));
+        await page.goto('/play/turdrummy.html');
+        await page.locator('#startRoundBtn').press('Enter');
+        await expect(page.locator('#coachNextBtn')).toBeFocused();
+        await expect(page.locator('#drawStockBtn')).toBeDisabled();
+
+        await page.locator('#coachSkipBtn').press('Enter');
+        await expect(page.locator('#coachCard')).toBeHidden();
+        await expect(page.locator('#roundActions')).toBeFocused();
+
+        await page.clock.runFor(1200);
+        await expect(page.locator('#drawStockBtn')).toBeEnabled();
+        await page.keyboard.press('Tab');
+        await expect(page.locator('#drawStockBtn')).toBeFocused();
+
+        await page.keyboard.press('Enter');
+        await expect(page.locator('#playerHand .card-button')).toHaveCount(11);
+    });
+});
