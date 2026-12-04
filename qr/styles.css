@@ -13,8 +13,8 @@
     font-weight: 700;
     text-underline-offset: .2em;
 }
-.qr-deck { display: grid; gap: 1.25rem; align-items: center; padding: 1.25rem; }
-@media (min-width: 720px) { .qr-deck { grid-template-columns: minmax(180px, 280px) 1fr; } }
+.qr-deck { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; align-items: center; padding: 1.25rem; }
+@media (min-width: 720px) { .qr-deck { grid-template-columns: minmax(180px, 280px) minmax(0, 1fr); } }
 .qr-deck__board {
     aspect-ratio: 1;
     width: min(100%, 200px);
@@ -26,7 +26,8 @@
 }
 .qr-deck h2 { font-family: var(--display); font-size: clamp(2.2rem, 9vw, 4rem); margin: 0.25rem 0; text-transform: uppercase; }
 .qr-deck audio[controls] { width: 100%; max-width: 20rem; }
-.qr-deck__play { min-height: 56px; min-width: 12rem; font-size: 1.25rem; }
+.qr-deck .button { max-width: 100%; text-align: center; white-space: normal; overflow-wrap: anywhere; }
+.qr-deck__play { min-height: 56px; min-width: min(12rem, 100%); font-size: 1.25rem; }
 .qr-deck__status { margin-block: .6rem 0; color: var(--blue-bright); }
 .qr-deck__status:empty { margin: 0; }
 .qr-games { padding-block: clamp(1.5rem, 4vw, 3rem); }

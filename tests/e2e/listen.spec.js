@@ -480,3 +480,22 @@ test('the Arcade music button shows Pause Manic while the track is playing', asy
     await expect(control).toHaveAttribute('aria-pressed', 'false');
     await expect(control).toHaveText('Listen to Manic');
 });
+
+test('QR playback and lyric video controls fit a 320px phone with enlarged text', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/qr/');
+    await page.addStyleTag({ content: 'html { font-size: 175% !important; }' });
+    await page.evaluate(() => document.fonts.ready);
+
+    const controls = [
+        page.getByRole('button', { name: 'Play Manic' }),
+        page.getByRole('link', { name: 'Watch the lyric video' })
+    ];
+    for (const control of controls) {
+        await expect(control).toBeVisible();
+        const bounds = await control.boundingBox();
+        expect(bounds.x).toBeGreaterThanOrEqual(0);
+        expect(bounds.x + bounds.width).toBeLessThanOrEqual(320);
+        expect(bounds.height).toBeGreaterThanOrEqual(44);
+    }
+});
