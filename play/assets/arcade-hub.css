@@ -121,6 +121,32 @@ body.arcade :is(.footer-note, .site-footer--play) a {
   text-underline-offset: .2em;
 }
 
+.arcade-mode-jump { display: none; }
+#hub-games:target > .arcade-grid-heading {
+  display: grid;
+  grid-template: "title switch" "hint switch" / minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 3px 10px;
+}
+#hub-games:target .arcade-grid-heading h2 { grid-area: title; overflow-wrap: anywhere; }
+#hub-games:target .arcade-grid-heading p { grid-area: hint; margin: 0; }
+#hub-games:target .arcade-mode-jump {
+  grid-area: switch;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid #6b9c94;
+  border-radius: 8px;
+  background: #20332f;
+  color: #bcf6d2;
+  font: 700 .85rem/1.2 system-ui, sans-serif;
+  text-decoration: none;
+}
+#hub-games:target .arcade-mode-jump:hover { background: #31473c; }
+#hub-games:target .arcade-mode-jump:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+
 .arcade-multiplayer {
   display: flex;
   align-items: center;

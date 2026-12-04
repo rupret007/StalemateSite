@@ -31,6 +31,8 @@ test('Back to games moves focus to the solo grid and its first game', async ({ p
     await expect(page).toHaveURL(/#hub-games$/);
     await expect(games).toBeFocused();
     await page.keyboard.press('Tab');
+    await expect(games.getByRole('link', { name: 'Multiplayer', exact: true })).toBeFocused();
+    await page.keyboard.press('Tab');
     await expect(games.locator('.game-card').first()).toBeFocused();
 });
 
@@ -42,7 +44,15 @@ for (const path of ['/', '/qr/']) test(`Play solo starts at the solo grid from $
     await expect(page).toHaveURL(/\/play\/#hub-games$/);
     await expect(page.getByRole('region', { name: 'Single-player games' })).toBeFocused();
     await expect(page.getByRole('heading', { name: 'Single-player games' })).toBeInViewport({ ratio: 1 });
-    await expect(page.getByRole('region', { name: 'Play with friends' })).not.toBeInViewport();
+    const multiplayer = page.getByRole('region', { name: 'Play with friends' });
+    await expect(multiplayer).not.toBeInViewport();
+    const switchMode = page.getByRole('region', { name: 'Single-player games' }).getByRole('link', { name: 'Multiplayer', exact: true });
+    await expect(switchMode).toBeInViewport({ ratio: 1 });
+    expect((await switchMode.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await switchMode.click();
+    await expect(page).toHaveURL(/#hub-multiplayer$/);
+    await expect(multiplayer).toBeFocused();
+    await expect(multiplayer.getByRole('link', { name: 'Play multiplayer' })).toBeInViewport({ ratio: 1 });
 });
 
 
