@@ -202,7 +202,13 @@ async function room(fixture, nicks, hostViewport) {
     await start.click();
     await expect(host.getByRole('region', { name: /Game Night/ })).toBeVisible();
     await expect(host.getByRole('combobox', { name: 'Switch game', exact: true })).toBeVisible();
-    await expect(host.getByText('Open Games to pick a game, then invite friends or fill available seats with computers.', { exact: true })).toBeVisible();
+    const compact = await host.evaluate(() => matchMedia('(max-width: 560px) and (orientation: portrait)').matches);
+    if (compact) {
+        await expect(host.getByRole('heading', { name: 'Choose a game', exact: true })).toBeVisible();
+        await expect(host.getByText('Play with friends or add computer players.', { exact: true })).toBeVisible();
+    } else {
+        await expect(host.getByText('Open Games to pick a game, then invite friends or fill available seats with computers.', { exact: true })).toBeVisible();
+    }
     for (const [index, guest] of guests.entries()) await invite(host, guest, nicks[index + 1]);
     return pages;
 }
@@ -1251,10 +1257,15 @@ for (const game of Object.values(GAMES)) {
                         }
                     }
                 };
-                const controls = ['.tabs button', '[data-roomtools]', '[data-room-chat-toggle]', '[data-arcade-game]',
-                    '[data-leave]', '[data-game-sound]', '[data-game-invite]', '[data-game-share]'];
+                const optionsSelector = '[data-game-room-options] > summary';
+                const controls = ['.tabs button', optionsSelector, '[data-room-chat-toggle]', '[data-arcade-game]',
+                    '[data-game-sound]', '[data-game-invite]', '[data-game-share]'];
                 if (game.game === 'chess') controls.push('.arcade-chess-square');
                 await checkControls(controls);
+                const options = host.locator(optionsSelector);
+                await options.tap();
+                await checkControls(['[data-roomtools]', '[data-leave]']);
+                await options.tap();
                 // Launch ball only shows while a ball waits, so check its phone floor directly.
                 if (game.game === 'turdanoid') expect(await host.locator('[data-brick-serve]').evaluate(serve =>
                     parseFloat(getComputedStyle(serve).minHeight))).toBeGreaterThanOrEqual(44);
