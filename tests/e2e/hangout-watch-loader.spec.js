@@ -124,8 +124,7 @@ for (const surface of ['private', 'channel']) {
         await room.load(VIDEO);
         await expect.poll(room.host.attempts).toBe(1);
         await expect(room.host.page.locator(room.status)).toBeVisible();
-        await expect(room.host.page.locator(room.status)).toContainText('YouTube couldn’t load');
-        await expect(room.host.page.locator(room.status)).toContainText('Couldn’t reach YouTube');
+        await expect(room.host.page.locator(room.status)).toHaveText('YouTube couldn’t load. Check your connection, then retry.');
         await expect(room.host.page.locator(room.tap)).toBeVisible();
         await expect(room.host.page.locator(room.tap)).toHaveText('Retry video');
         await room.host.page.click(room.tap);

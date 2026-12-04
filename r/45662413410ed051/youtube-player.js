@@ -22,7 +22,7 @@
         let next;
         switch (error?.videoReason) {
         case 'api-unavailable': case 'api-timeout':
-            next = 'Couldn’t reach YouTube. Check your connection, then retry.'; break;
+            next = 'Check your connection, then retry.'; break;
         case 'player-timeout':
             next = 'The video player didn’t finish connecting. Retry video when you’re ready.'; break;
         case 'unavailable': case 'embed-restricted':

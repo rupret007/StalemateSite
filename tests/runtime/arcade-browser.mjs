@@ -17,6 +17,14 @@ const runProcess = promisify(execFile);
 const isMatchView = frame => frame.t === 'snapshot' || frame.t === 'match-state';
 const pageEngine = page => page.context().browser().browserType().name();
 
+async function roomLeave(page) {
+    const options = page.locator('[data-game-room-options]:not([open]) > summary');
+    if (await options.isVisible()) await options.click();
+    const leave = page.getByRole('button', { name: 'Leave', exact: true });
+    await expect(leave).toBeVisible();
+    return leave;
+}
+
 export async function runArcadeBrowser(engine, origin, invitation, evidence, entrances, media, relay = false, options = {}) {
     const mixed = options.previousClient || options.previousWorker ? options : null;
     const launch = name => ({ chromium, webkit })[name].launch({
@@ -271,7 +279,7 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
                 }
                 await captureArcadeInvite(friend, viewport, '02-seated');
                 console.log(`Passed ${engine} ${viewport.width}x${viewport.height} ${label} invitation, one guest tap to the same table.`);
-                await friend.locator('[data-leave]').click();
+                await (await roomLeave(friend)).click();
                 await expect(friend.locator('[data-game-night]')).toBeHidden();
                 if (phone) {
                     await host.getByRole('button', { name: 'Open Chess match' }).click();
@@ -284,7 +292,7 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
                     await accept.tap();
                     await expect(friend.getByText('This game invitation no longer has an open seat. Ask the host for a fresh invitation.')).toBeVisible();
                     await expect(host.locator('[data-chess-status]')).toContainText('Waiting for an opponent');
-                    await friend.locator('[data-leave]').click();
+                    await (await roomLeave(friend)).click();
                     await expect(friend.locator('[data-game-night]')).toBeHidden();
                     await host.getByRole('button', { name: 'Close waiting match' }).click();
                 } else {
@@ -911,7 +919,7 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
                 await context.request.post(origin + '/beta/game-night/invitation/leave', { headers: { Origin: origin }, data: { sessionRef: '0'.repeat(64) } });
                 assert.equal((await context.request.get(origin + '/beta/state?game-guest=1')).status(), 200, 'an obsolete tab cannot close a different invitation');
                 if (!phone) await guest.route('**/beta/game-night/invitation/leave', route => route.fulfill({ status: 503 }), { times: 1 });
-                await guest.locator('[data-leave]').click();
+                await (await roomLeave(guest)).click();
                 await expect(guest.locator('[data-game-night]')).toBeHidden();
                 if (!phone) await guest.getByRole('button', { name: 'Retry closing invitation', exact: true }).click();
                 await expect.poll(async () => (await context.request.get(origin + '/beta/state?game-guest=1')).status()).toBe(401);
@@ -969,7 +977,7 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
                 await expect(friend.locator('[data-chess-status]')).toHaveText('You’re Black · White to move', { timeout: 15000 });
                 if (phone) assert.equal(interrupted, 4, 'the seat reconnects automatically after four interruptions');
                 await captureArcadeInvite(friend, viewport, 'guest-retry-02-seated');
-                await friend.locator('[data-leave]').click();
+                await (await roomLeave(friend)).click();
                 await expect(friend.locator('[data-game-night]')).toBeHidden();
                 console.log(`Passed ${engine} ${viewport.width}x${viewport.height} Game Night Join retry after a temporary server error.`);
             } finally { await context.close(); }
@@ -1108,7 +1116,7 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
             await expect(status(friend)).toContainText('1/2 ready for a rematch');
             await friend.getByRole('button', { name: 'Accept Spades rematch' }).click();
             await expect(cards(friend)).toHaveCount(13);
-            await friend.locator('[data-leave]').click();
+            await (await roomLeave(friend)).click();
             await expect(friend.locator('[data-game-night]')).toBeHidden();
             console.log(`Passed ${engine} 2-player TurdSpades, one tap to the original table, two computer partners, a scored round, reload and two-player rematch.`);
         } finally {
@@ -1279,7 +1287,7 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
             await refresh(second);
             const leaving = first.player.waitForResponse(response =>
                 new URL(response.url()).pathname === '/beta/game-night/invitation/leave' && response.ok());
-            await first.player.locator('[data-leave]').tap();
+            await (await roomLeave(first.player)).tap();
             await leaving;
             await expect(first.player.locator('[data-game-night]')).toBeHidden();
             await refresh(second);
@@ -3713,7 +3721,7 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
             /^3\/4 seated.*Stay here to watch when the next hand starts\.$/);
         await expect(page.getByRole('button', { name: /^Join / })).toHaveCount(0);
         const lobbyAddress = new URL(page.url());
-        await page.locator('[data-leave]').tap();
+        await (await roomLeave(page)).tap();
         await expect(page.locator('[data-session-reason]')).toHaveText('You left Game Night. Ask your host for a fresh invitation.');
         assert.equal((await extra.request.get(origin + '/beta/state' + lobbyAddress.search)).status(), 401);
         await page.reload();
@@ -3895,10 +3903,11 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
             await flag.tap();
             const preservedFocus = await report.getByRole('button', { name: 'Cancel' }).evaluate(cancel => new Promise(resolve => {
                 const dialog = cancel.closest('dialog');
-                const leave = document.querySelector('[data-leave]');
-                dialog.addEventListener('close', () => resolve(document.activeElement === leave), { once: true });
+                const nextControl = document.querySelector('[data-game-room-options]:not([hidden]) > summary')
+                    || document.querySelector('[data-leave]');
+                dialog.addEventListener('close', () => resolve(document.activeElement === nextControl), { once: true });
                 cancel.click();
-                leave.focus();
+                nextControl.focus();
             }));
             assert.equal(preservedFocus, true, 'the queued dialog close event respects a later focus change');
             await flag.tap();
@@ -3920,7 +3929,7 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
             await submitCallReport(b, 'Synthetic report after a peer was blocked.');
             console.log('Passed Chromium phone report consent, accessible cancel and focus, durable acknowledgement, continued audio and reporting a recently blocked peer.');
         }
-        const leaveRoom = b.locator('[data-leave]');
+        const leaveRoom = await roomLeave(b);
         await leaveRoom.focus();
         await leaveRoom.press('Enter');
         try {

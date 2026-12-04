@@ -147,6 +147,32 @@ try {
     const root = await mf.dispatchFetch(origin);
     assert.equal(root.status, 200, await root.text());
     browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+    const { page: chatPhone } = await visitor(browser, origin, 'CompactChat', true);
+    try {
+        await chatPhone.setViewportSize({ width: 320, height: 568 });
+        await chatPhone.locator('.phonetabs [data-show="rooms"]').click();
+        await chatPhone.getByRole('button', { name: 'Hang Out', exact: true }).click();
+        await chatPhone.getByRole('textbox', { name: 'Room name' }).fill('compact-chat');
+        await chatPhone.getByRole('button', { name: 'Open room', exact: true }).click();
+        const setup = chatPhone.getByRole('form', { name: 'Join room call' });
+        const message = chatPhone.getByRole('textbox', { name: 'Message', exact: true });
+        const send = chatPhone.getByRole('button', { name: 'Send', exact: true });
+        for (const height of [568, 640]) {
+            await chatPhone.setViewportSize({ width: 320, height });
+            await expect(setup.getByRole('button', { name: 'Chat only' })).toBeInViewport({ ratio: 1 });
+            await expect(message).toBeInViewport({ ratio: 1 });
+            await expect(send).toBeInViewport({ ratio: 1 });
+        }
+        await message.fill('Typing while call setup is open.');
+        await send.click();
+        await expect(chatPhone.getByRole('log', { name: 'Conversation' })).toContainText('Typing while call setup is open.');
+        await setup.getByRole('button', { name: 'Chat only' }).click();
+        await expect(setup).toBeHidden();
+        assert.deepEqual(await chatPhone.evaluate(() => window.testMediaCaptures), []);
+        console.log('PASS Compact Hang Out keeps chat and the call opt-in usable together.');
+    } finally {
+        await chatPhone.context().close();
+    }
     const [host, guest] = await Promise.all([visitor(browser, origin, 'PaintHost'), visitor(browser, origin, 'PaintGuest', true)]);
     let holdingMute = false, earlyEnable = false, guestMediaRoute;
     const heldRosters = [];
