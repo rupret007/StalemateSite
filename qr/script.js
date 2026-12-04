@@ -113,7 +113,10 @@
         var musicAllowed = !pref || pref.isOn();
         // Reload and history return should stay quiet, including on WebKit
         // where attaching a source can fetch media even with preload="none".
-        if (freshLanding && musicAllowed) start();
+        if (freshLanding && musicAllowed) {
+            audio.preload = 'auto';
+            start();
+        }
 
         if (freshLanding && !countScan()) {
             var tries = 0;
