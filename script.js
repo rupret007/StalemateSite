@@ -4,9 +4,63 @@
     'use strict';
     let initialized = false;
 
+    function bindLyricVideoRecovery() {
+        const player = document.querySelector('#manic-video');
+        const video = player?.querySelector('video');
+        const status = player?.querySelector('[data-lyric-video-status]');
+        const retry = player?.querySelector('[data-lyric-video-retry]');
+        if (!video || !status || !retry) return;
+
+        function showFailure() {
+            status.hidden = false;
+            status.textContent = 'The lyric video could not load. Try again or play the audio below.';
+            retry.hidden = false;
+            retry.removeAttribute('aria-disabled');
+        }
+
+        // When the native player uses <source>, the failure can land on that element.
+        video.addEventListener('error', showFailure, true);
+        video.addEventListener('playing', () => {
+            if (document.activeElement === retry) video.focus({ preventScroll: true });
+            retry.hidden = true;
+            retry.removeAttribute('aria-disabled');
+            status.textContent = '';
+            status.hidden = true;
+        });
+        retry.addEventListener('click', () => {
+            if (retry.getAttribute('aria-disabled') === 'true') return;
+            retry.setAttribute('aria-disabled', 'true');
+            status.textContent = 'Opening the lyric video.';
+            video.load();
+            video.play().catch(error => {
+                if (error?.name === 'AbortError') {
+                    status.textContent = 'The video paused. Retry video to play it again.';
+                    retry.removeAttribute('aria-disabled');
+                } else showFailure();
+            });
+        });
+        if (video.error) showFailure();
+    }
+
     function start() {
         if (initialized) return;
         initialized = true;
+        bindLyricVideoRecovery();
+
+        const archive = document.querySelector('details#shows');
+        if (archive) {
+            const openLinkedArchive = () => {
+                if (window.location.hash === '#shows' && !archive.hidden) archive.open = true;
+            };
+            openLinkedArchive();
+            window.addEventListener('hashchange', openLinkedArchive);
+            document.querySelectorAll('a[href="#shows"]').forEach(link => {
+                link.addEventListener('click', event => {
+                    // A repeated click can keep the same hash after the visitor closes the archive.
+                    if (event.button === 0 && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) openLinkedArchive();
+                });
+            });
+        }
 
         document.querySelectorAll('[data-listen-load]').forEach((button) => {
             const row = button.closest('[data-listen-track]');

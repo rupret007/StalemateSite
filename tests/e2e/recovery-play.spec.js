@@ -73,3 +73,27 @@ test('QR keyboard jumps focus the main content and Listen destinations', async (
     await expect(page.locator('#manic')).toBeFocused();
     await expect(page).toHaveURL(/#manic$/);
 });
+
+test('a failed lyric video offers a focused retry and the audio alternative', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    const media = page.locator('#manic-video');
+    const video = media.locator('video');
+    let fail = true;
+    await page.route(url => url.pathname.endsWith('/assets/manic.mp4'), route => {
+        return fail ? route.fulfill({ status: 503, body: 'Temporary media failure' }) : route.continue();
+    });
+    await page.goto('/#manic-video');
+    const retry = media.getByRole('button', { name: 'Retry video', exact: true });
+    await expect(retry).toBeHidden();
+    await video.evaluate(element => { element.play().catch(() => {}); });
+    const status = media.locator('[data-lyric-video-status]');
+    await expect(status).toHaveAttribute('role', 'status');
+    await expect(status).toHaveText('The lyric video could not load. Try again or play the audio below.');
+    await expect(media.getByRole('button', { name: 'Play Manic audio' })).toBeVisible();
+    fail = false;
+    await retry.focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => video.evaluate(element => element.currentTime)).toBeGreaterThan(0);
+    await expect(retry).toBeHidden();
+    await expect(video).toBeFocused();
+});

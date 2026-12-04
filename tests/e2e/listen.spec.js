@@ -279,7 +279,7 @@ test('the QR audio player distinguishes blocked autoplay from a blocked Play tap
 
 test('Manic teaser and stalemate.band share metadata', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('.hero-video__teaser')).toContainText('Manic is just the first');
+    await expect(page.locator('.hero-video__teaser[data-show-copy]')).toContainText('Manic is just the first');
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://stalemate.band/');
     await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', 'https://stalemate.band/');
     await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', 'https://stalemate.band/assets/og.png');
@@ -303,7 +303,7 @@ test('the keychain lyric video link focuses the visible player on a compact phon
     ).toBeGreaterThanOrEqual(0);
 });
 
-test('the QR Past shows link lands on the expandable show archive', async ({ page }) => {
+test('the QR Past shows link opens the show archive and keeps it collapsible', async ({ page }) => {
     await page.clock.setFixedTime(new Date('2026-11-01T12:00:00-06:00'));
     await page.setViewportSize({ width: 320, height: 568 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -314,8 +314,12 @@ test('the QR Past shows link lands on the expandable show archive', async ({ pag
     await expect(archive).toBeFocused();
     const summary = archive.locator('summary');
     await expect(summary).toBeInViewport({ ratio: 1 });
+    const showTime = archive.getByText('Saturday, Oct 24, 2026 · 4:45 PM Central');
+    await expect(showTime).toBeVisible();
     await summary.click();
-    await expect(archive.getByText('Saturday, Oct 24, 2026 · 4:45 PM Central')).toBeVisible();
+    await expect(showTime).toBeHidden();
+    await summary.click();
+    await expect(showTime).toBeVisible();
 });
 
 test('denied clipboard access focuses and selects the Stalemate address for manual copying', async ({ page }) => {
@@ -401,7 +405,7 @@ test('muted playback explains how to turn music on beside the control that was t
     const playManic = hero.getByRole('button', { name: 'Play Manic audio' });
     await playManic.click();
     const mutedMessage = /Site music is off.*Music toggle/;
-    const heroStatus = hero.getByRole('status');
+    const heroStatus = hero.locator('[data-site-play-status]');
     await expect(heroStatus).toHaveText(mutedMessage);
     await expect(heroStatus).toBeInViewport();
     await expect(playManic).toHaveAttribute('aria-describedby', await heroStatus.getAttribute('id'));

@@ -223,7 +223,7 @@ body::after {
   transform: translateY(0) scale(0.985);
 }
 
-.welcome-actions .btn:first-child,
+.welcome-actions button.btn:first-of-type,
 .overlay-card .btn {
   background: linear-gradient(180deg, #ffe4b8 0%, #ffcb87 45%, #e39a4a 100%);
   color: #3a2000;
@@ -233,7 +233,7 @@ body::after {
   text-transform: uppercase;
 }
 
-.welcome-actions .btn:first-child:hover,
+.welcome-actions button.btn:first-of-type:hover,
 .overlay-card .btn:hover {
   background: linear-gradient(180deg, #fff0d6 0%, #ffd79f 45%, #eba75a 100%);
   border-color: rgba(255, 230, 180, 0.9);
@@ -1067,6 +1067,8 @@ body.desktop-cabinet .status {
   margin-bottom: 5px;
 }
 
+.welcome-actions a.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; text-decoration: none; }
+
 .welcome-actions {
   margin-top: 10px;
   display: flex;
@@ -1244,7 +1246,7 @@ body.desktop-cabinet .status {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .welcome-actions .btn {
-    flex: 1 1 140px;
+    flex: 1 1 118px;
   }
   .control-btn {
     min-width: 78px;
@@ -1653,6 +1655,7 @@ body.desktop-cabinet .status {
     <p>Hold saves a piece for later. Clear rows to travel from bathroom to orbit. Run Menu also has Sprint 40L, Ultra 2-minute, movement tuning and music.</p>
     </div></details>
     <div class="welcome-actions">
+      <a class="btn subtle" href="./#hub-games">Back to Arcade</a>
       <button class="btn" id="attractPlay" type="button" onclick="startAttractMode()" disabled>Play</button>
       <button class="btn subtle" id="guideResume" type="button" onclick="hideWelcomeGuide()" hidden>Resume run</button>
     </div>

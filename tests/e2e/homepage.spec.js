@@ -371,7 +371,7 @@ test('sharing keeps keyboard focus and prevents duplicate native requests', asyn
 
 test('light section labels and pink actions stay legible on home and QR', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    for (const [path, names] of [['/', ['Stalemate Arcade', 'The band', 'Contact']], ['/qr/', ['Now playing', 'Keep going', 'Stay loud']]]) {
+    for (const [path, names] of [['/', ['Stalemate Arcade', 'The band', 'Contact']], ['/qr/', ['Stalemate • Punk rock', 'Keep going', 'Stay loud']]]) {
         await page.goto(path);
         const hotAction = path === '/'
             ? page.getByRole('link', { name: 'Open Stalemate Arcade' })
@@ -384,4 +384,22 @@ test('light section labels and pink actions stay legible on home and QR', async 
             await expect(label).toHaveCSS('color', 'rgb(23, 20, 16)');
         }
     }
+});
+
+
+test('the footer Past shows link opens the archive, including when the address already ends in #shows', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-11-01T12:00:00-06:00'));
+    await page.goto('/');
+    const pastShows = page.getByRole('navigation', { name: 'Footer navigation' }).getByRole('link', { name: 'Past shows', exact: true });
+    const archive = page.locator('details#shows');
+    await expect(archive).not.toHaveAttribute('open', '');
+    await pastShows.focus();
+    await page.keyboard.press('Enter');
+    await expect(archive).toBeFocused();
+    await expect(archive.locator('time')).toBeVisible();
+    await archive.locator('summary').press('Enter');
+    await expect(archive.locator('time')).toBeHidden();
+    await pastShows.focus();
+    await page.keyboard.press('Enter');
+    await expect(archive.locator('time')).toBeVisible();
 });

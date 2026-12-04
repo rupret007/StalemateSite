@@ -167,6 +167,13 @@ function transform(stage) {
       </nav>
     </footer>`);
         }
+        if (filename === 'turdtris.html') {
+            html = html.replace('      <button class="btn" id="attractPlay"',
+                '      <a class="btn subtle" href="./#hub-games">Back to Arcade</a>\n      <button class="btn" id="attractPlay"')
+                .replaceAll('.welcome-actions .btn:first-child', '.welcome-actions button.btn:first-of-type')
+                .replace('.welcome-actions {\n  margin-top: 10px;', '.welcome-actions a.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; text-decoration: none; }\n\n.welcome-actions {\n  margin-top: 10px;')
+                .replace('.welcome-actions .btn {\n    flex: 1 1 140px;', '.welcome-actions .btn {\n    flex: 1 1 118px;');
+        }
         if (filename === 'chess.html') {
             html = html.replace("<a class=\"chess-skip\" href=\"#board\">Skip to chessboard</a>",
                 "<a class=\"chess-skip chess-setup-skip\" href=\"#new-game\">Skip to match setup</a>\n<a class=\"chess-skip chess-board-skip\" href=\"#board\">Skip to chessboard</a>")
