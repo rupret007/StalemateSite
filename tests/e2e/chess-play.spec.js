@@ -290,3 +290,16 @@ test('Chess skip link targets the visible setup or board', async ({ page }) => {
     await boardSkip.press('Enter');
     await expect(page.locator('#board')).toBeFocused();
 });
+
+test('the Arcade skips chess modules until there is a saved game to check', async ({ page }) => {
+    const chessRequests = [];
+    page.on('request', request => {
+        const path = new URL(request.url()).pathname;
+        if (path.endsWith('/games/chess-core.js') || path.endsWith('/assets/chess/chess.js')) {
+            chessRequests.push(path);
+        }
+    });
+    await page.goto('/play/', { waitUntil: 'networkidle' });
+    await expect(page.locator('.game-card[href="chess.html"]')).toBeVisible();
+    expect(chessRequests).toEqual([]);
+});

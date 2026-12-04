@@ -732,10 +732,14 @@
     if (!LIVE_HUB_GAMES.includes(last)) last = '';
     const continuing = Suite.table.list();
     applyHubProgress(continuing, last);
-    // Chess owns its save format; importing its validator here leaves old table
-    // saves and their storage cap untouched. No engine is loaded by the hub.
+    // Check only for the chess-core save key. Chess still validates its own
+    // format, and first-time visitors need neither the validator nor its rules.
+    const storage = suiteStorage();
+    try {
+      if (!storage?.getItem('arcade_chess_save_v1')) return;
+    } catch (e) { return; }
     suiteImport('../games/chess-core.js?v=99a08f6ff639de1d').then(function (m) {
-      const game = m.loadGame(suiteStorage());
+      const game = m.loadGame(storage);
       if (game && !game.result) applyHubProgress(continuing.concat('chess.html'), last);
     }).catch(function () {});
   }
