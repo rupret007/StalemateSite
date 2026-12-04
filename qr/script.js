@@ -111,12 +111,8 @@
             ? performance.getEntriesByType('navigation')[0] : null;
         var freshLanding = !navigation || navigation.type === 'navigate';
         var musicAllowed = !pref || pref.isOn();
-        // Keep the song cued for visitors with music on.
-        if (musicAllowed) {
-            audio.preload = 'auto';
-            if (!audio.hasAttribute('src')) audio.src = audio.dataset.src;
-        }
-        // Reload and history return should stay quiet and should not count as scans.
+        // Reload and history return should stay quiet, including on WebKit
+        // where attaching a source can fetch media even with preload="none".
         if (freshLanding && musicAllowed) start();
 
         if (freshLanding && !countScan()) {

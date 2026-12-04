@@ -277,6 +277,32 @@ test('the QR audio player distinguishes blocked autoplay from a blocked Play tap
     await expect(play).toBeFocused();
 });
 
+test.describe('QR browser navigation', () => {
+    // The fixed clock removes Navigation Timing entries in Playwright.
+    test.use({ showTime: null });
+
+    test('reloading the QR page leaves Manic unloaded until Play', async ({ page }) => {
+        const audioRequests = [];
+        page.on('request', request => {
+            if (new URL(request.url()).pathname === '/play/stalemate/manic.m4a') audioRequests.push(request.url());
+        });
+        await page.goto('/qr/');
+        await page.reload();
+        const audio = page.locator('[data-qr-audio]');
+        const play = page.locator('[data-qr-play]');
+        await expect(play).toBeVisible();
+        expect(await audio.evaluate(element => [element.preload, element.getAttribute('src'), element.paused]))
+            .toEqual(['none', null, true]);
+        const alreadyRequested = audioRequests.length;
+        await Promise.all([
+            page.waitForRequest(request => new URL(request.url()).pathname === '/play/stalemate/manic.m4a'),
+            play.click()
+        ]);
+        await expect(play).toHaveAttribute('aria-pressed', 'true');
+        expect(audioRequests.length).toBeGreaterThan(alreadyRequested);
+    });
+});
+
 test('Manic teaser and stalemate.band share metadata', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('.hero-video__teaser[data-show-copy]')).toContainText('Manic is just the first');

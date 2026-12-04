@@ -127,13 +127,15 @@
                 if (on && !audio.hasAttribute('src')) audio.src = audio.dataset.src;
                 audio.hidden = !on;
             }
-            syncNativePlayer(!preference || preference.isOn());
+            document.addEventListener('DOMContentLoaded', function () {
+                syncNativePlayer(!preference || preference.isOn());
+            });
             window.addEventListener('stalemate-music-change', function (event) {
                 if (event.detail) syncNativePlayer(event.detail.on);
             });
         }());
     </script>
     <script src="../script.js?v=81654b5773d3bf8c" defer></script>
-    <script src="script.js?v=8240c49b348efcd4" defer></script>
+    <script src="script.js?v=619e104d808c02aa" defer></script>
 </body>
 </html>

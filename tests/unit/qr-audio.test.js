@@ -56,6 +56,7 @@ describe('QR audio recovery', () => {
         const page = boot(undefined, { navigationType });
         await settle();
         expect(page.audio.play).not.toHaveBeenCalled();
+        expect(page.audio.hasAttribute('src')).toBe(false);
         expect(page.w.goatcounter.count).not.toHaveBeenCalled();
     });
 
