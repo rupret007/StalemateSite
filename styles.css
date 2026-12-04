@@ -1442,13 +1442,17 @@ textarea:focus-visible {
 
 @media (max-width: 719px) {
     .site-header__inner {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto;
         gap: 0.35rem 0.5rem;
     }
 
     .site-header .brand {
         gap: 0.5rem;
+        max-width: 100%;
+    }
+
+    .site-header .brand__text {
+        min-width: 0;
+        overflow-wrap: anywhere;
     }
 
     .site-header .brand__mark {
@@ -1466,10 +1470,12 @@ textarea:focus-visible {
     }
 
     .site-header .header-tools > :is(.site-nav, .social-nav) {
-        grid-column: 1 / -1;
+        flex: 1 0 100%;
     }
 
     .music-toggle {
+        flex: none;
+        margin-inline-start: auto;
         font-size: 0.7rem;
         padding: 0.35rem 0.6rem;
     }

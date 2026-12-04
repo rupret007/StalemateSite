@@ -34,6 +34,21 @@
 .qr-links a { min-height: 44px; }
 
 
+@media (max-width: 719px) {
+    .qr-page .site-nav {
+        flex-wrap: wrap;
+        gap: 0 0.25rem;
+        margin-inline: 0;
+        overflow: visible;
+    }
+
+    .qr-page .site-nav a {
+        flex: 1 0 auto;
+        justify-content: center;
+        padding-inline: 0.3rem;
+    }
+}
+
 @media (max-width: 719px) and (orientation: portrait) {
     .qr-intro { padding-block: 1rem .75rem; }
     .qr-intro h1 { font-size: clamp(1.75rem, 8vw, 3rem); margin-block: .5rem .65rem; }

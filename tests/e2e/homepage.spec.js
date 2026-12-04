@@ -408,17 +408,29 @@ test('the compact band header keeps the full wordmark and music control apart', 
     await page.setViewportSize({ width: 320, height: 568 });
     for (const path of ['/', '/qr/', '/missing']) {
         await page.goto(path);
-        const fit = await page.locator('.site-header').evaluate(header => {
-            const wordmark = document.createRange();
-            wordmark.selectNodeContents(header.querySelector('.brand__text strong'));
-            const title = wordmark.getBoundingClientRect();
-            const music = header.querySelector('.music-toggle').getBoundingClientRect();
-            return {
-                gap: music.left - title.right,
-                tapHeight: music.height
-            };
-        });
-        expect(fit.gap, path).toBeGreaterThanOrEqual(5);
-        expect(fit.tapHeight, path).toBeGreaterThanOrEqual(44);
+        for (const zoom of [100, 125]) {
+            if (zoom > 100) await page.addStyleTag({ content: 'html { font-size: 125% !important; }' });
+            const fit = await page.locator('.site-header').evaluate(header => {
+                const wordmark = document.createRange();
+                wordmark.selectNodeContents(header.querySelector('.brand__text strong'));
+                const title = wordmark.getBoundingClientRect();
+                const music = header.querySelector('.music-toggle').getBoundingClientRect();
+                const clearance = [music.left - title.right, music.top - title.bottom, title.top - music.bottom];
+                const links = [...header.querySelectorAll('.site-nav a')];
+                return {
+                    gap: Math.max(...clearance),
+                    tapHeight: music.height,
+                    titleFits: title.left >= 0 && title.right <= innerWidth,
+                    linksFit: links.every(link => {
+                        const box = link.getBoundingClientRect();
+                        return box.left >= 0 && box.right <= innerWidth && box.height >= 44;
+                    })
+                };
+            });
+            expect(fit.gap, path + ' at ' + zoom + '%').toBeGreaterThanOrEqual(5);
+            expect(fit.tapHeight, path).toBeGreaterThanOrEqual(44);
+            expect(fit.titleFits, path).toBe(true);
+            expect(fit.linksFit, path).toBe(true);
+        }
     }
 });
