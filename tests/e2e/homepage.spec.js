@@ -1,3 +1,6 @@
+const { createHash } = require('node:crypto');
+const { readFileSync } = require('node:fs');
+const path = require('node:path');
 const { test, expect, tapHeight } = require('./fixtures');
 
 const PLACEHOLDER_COPY = /\bTBA\b|coming soon|\blorem\b|\bplaceholder\b|\byour\b|\benter\b/i;
@@ -269,7 +272,14 @@ test.describe('hero countdown after the set', () => {
 test('the GitHub Pages project prefix serves the same homepage', async ({ page }) => {
     await page.goto('/StalemateSite/');
     await expect(page.locator('#band-title')).toContainText('Stalemate');
-    await expect(page.locator('link[rel="stylesheet"][href="styles.css"]')).toHaveCount(1);
+    const stylesheet = page.locator('link[rel="stylesheet"][href^="styles.css"]');
+    await expect(stylesheet).toHaveCount(1);
+    const css = readFileSync(path.join(__dirname, '../../styles.css'));
+    const stamp = createHash('sha256').update(css).digest('hex').slice(0, 16);
+    await expect(stylesheet).toHaveAttribute('href', `styles.css?v=${stamp}`);
+    const response = await page.request.get(`/StalemateSite/styles.css?v=${stamp}`);
+    expect(response.status()).toBe(200);
+    expect((await response.body()).equals(css)).toBe(true);
 });
 
 test.describe('repeat show button', () => {
