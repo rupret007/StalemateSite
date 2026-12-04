@@ -119,11 +119,13 @@ function transform(stage) {
                 .replace(/\s*\/\* -+ Changelog -+ \*\/[\s\S]*?\.changelog li \{[^}]*\}/i, '')
                 .replace(/\n[ \t]*\.changelog \{[^}]*\}/gi, '')
                 .replace('Nine games. Pick your next round.', 'Nine single-player games. In Royal Flush Chess, choose 2 players to share one device.');
-            const gameNightLink = '<a class="arcade-hangout-link" href="https://stalemate-hangout-demo.jeffstory007.workers.dev/?via=stalemate&amp;game-night=1" aria-describedby="arcade-multiplayer-route">Open Hang Out <span aria-hidden="true">→</span></a>';
+            html = html.replace('No sign-in • works on phone and desktop', 'No sign-in required')
+                .replace('    .meta-row {\n', '    .meta-row {\n      align-items: center;\n');
+            const gameNightLink = '<a class="arcade-hangout-link" href="https://stalemate-hangout-demo.jeffstory007.workers.dev/?via=stalemate&amp;game-night=1" aria-describedby="arcade-multiplayer-route">Play multiplayer <span aria-hidden="true">→</span></a>';
             const multiplayer = `    <section class="arcade-multiplayer" id="hub-multiplayer" tabindex="-1" aria-labelledby="arcade-multiplayer-title">
       <div>
         <h2 id="arcade-multiplayer-title">Play with friends</h2>
-        <p id="arcade-multiplayer-route">In Hang Out, open <strong>Activities</strong> and choose <strong>Multiplayer</strong>.</p>
+        <p id="arcade-multiplayer-route">Choose a nickname, then start or join Game Night in Hang Out.</p>
       </div>
       ${gameNightLink}
     </section>`;

@@ -41,7 +41,7 @@ for (const prefix of ['', '/StalemateSite']) {
         await page.evaluate(() => document.fonts.ready.then(() => {}));
         await expect(page.getByRole('heading', { name: 'Single-player games' })).toBeInViewport({ ratio: 1 });
         await expect(page.locator('.subtitle')).toHaveText('Nine single-player games. In Royal Flush Chess, choose 2 players to share one device.');
-        const online = page.getByRole('region', { name: 'Play with friends' }).getByRole('link', { name: 'Open Hang Out', exact: true });
+        const online = page.getByRole('region', { name: 'Play with friends' }).getByRole('link', { name: 'Play multiplayer', exact: true });
         expect(tapHeight(await online.boundingBox())).toBeGreaterThanOrEqual(44);
         await online.click();
         await expect(page).toHaveURL(multiplayer);

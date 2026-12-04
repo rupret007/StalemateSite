@@ -81,7 +81,7 @@ describe('vendored /play/ copy', () => {
   it('hub links nine games including chess and Turdomania', () => {
     const hub = readFileSync(join(dir, 'index.html'), 'utf8');
     expect(hub).toContain('Nine single-player games. In Royal Flush Chess, choose 2 players to share one device.');
-    expect(hub).toContain('<a class="arcade-hangout-link" href="https://stalemate-hangout-demo.jeffstory007.workers.dev/?via=stalemate&amp;game-night=1" aria-describedby="arcade-multiplayer-route">Open Hang Out');
+    expect(hub).toContain('<a class="arcade-hangout-link" href="https://stalemate-hangout-demo.jeffstory007.workers.dev/?via=stalemate&amp;game-night=1" aria-describedby="arcade-multiplayer-route">Play multiplayer');
     expect(hub.indexOf('Play with friends')).toBeGreaterThan(-1);
     expect(hub.indexOf('Play with friends')).toBeLessThan(hub.indexOf('id="hub-games"'));
     expect(hub).toContain('href="turdomania.html"');

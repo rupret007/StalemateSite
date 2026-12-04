@@ -211,6 +211,7 @@ textarea:focus-visible {
 }
 
 .brand__text strong {
+    color: var(--cream);
     font-family: var(--display);
     font-size: 1.55rem;
     font-weight: 700;
@@ -496,6 +497,7 @@ textarea:focus-visible {
 }
 
 .hero h1 {
+    color: var(--cream);
     margin: 0 0 0.4rem;
     max-width: 100%;
     font-family: var(--display);

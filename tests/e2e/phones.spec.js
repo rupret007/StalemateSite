@@ -1,5 +1,18 @@
 const { test, expect, tapHeight } = require('./fixtures');
 
+test('the Stalemate wordmark has a solid light fill on phones', async ({ page }) => {
+    await page.goto('/');
+    // Give the surrounding text a dark color to exercise each wordmark's own fill.
+    await page.addStyleTag({ content: '.hero__copy, .brand__text { color: #000; }' });
+    for (const selector of ['#band-title', '.brand__text strong']) {
+        const colors = await page.locator(selector).evaluate(element => {
+            const style = getComputedStyle(element);
+            return [style.color, style.webkitTextFillColor];
+        });
+        expect(colors).toEqual(['rgb(244, 240, 230)', 'rgb(244, 240, 230)']);
+    }
+});
+
 test('phone homepage keeps the video-show hero usable without overflow', async ({ page }) => {
     await page.goto('/');
 

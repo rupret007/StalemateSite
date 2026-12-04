@@ -119,7 +119,7 @@ test('QR Arcade nav lands on play options so solo and Hang Out stay visible on p
     await link.click();
     await expect(page).toHaveURL(/\/play\/#hub-multiplayer$/);
     const multiplayer = page.getByRole('region', { name: 'Play with friends' });
-    await expect(multiplayer.getByRole('link', { name: 'Open Hang Out', exact: true })).toBeInViewport();
+    await expect(multiplayer.getByRole('link', { name: 'Play multiplayer', exact: true })).toBeInViewport();
     const cards = page.locator('#hub-games a.game-card');
     await expect(cards).toHaveCount(9);
     await expect(cards.first()).toBeInViewport();

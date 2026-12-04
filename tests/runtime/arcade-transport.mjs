@@ -962,7 +962,7 @@ async function previewEntrances(betaOrigin) {
             const linkStart = html.indexOf(publishedLink);
             if (linkStart >= 0) {
                 const attributesAndText = html.slice(linkStart + publishedLink.length);
-                const linkName = /^(?: aria-describedby="arcade-multiplayer-route")?>(Open Game Night|Open Hang Out)\b/.exec(attributesAndText)?.[1];
+                const linkName = /^(?: aria-describedby="arcade-multiplayer-route")?>(Open Game Night|Play multiplayer|Open Hang Out)\b/.exec(attributesAndText)?.[1];
                 assert.ok(linkName, `${brand} Arcade describes the multiplayer link`);
                 const destination = new URL('/beta/', betaOrigin);
                 destination.searchParams.set('via', brand);
