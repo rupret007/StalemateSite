@@ -1441,11 +1441,35 @@ textarea:focus-visible {
 }
 
 @media (max-width: 719px) {
+    .site-header__inner {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0.35rem 0.5rem;
+    }
+
+    .site-header .brand {
+        gap: 0.5rem;
+    }
+
+    .site-header .brand__mark {
+        width: 2rem;
+        height: 2rem;
+    }
+
+    .site-header .brand__text strong {
+        font-size: clamp(1rem, 4.25vw, 1.45rem);
+        letter-spacing: 0.08em;
+    }
+
+    .site-header .header-tools {
+        display: contents;
+    }
+
+    .site-header .header-tools > :is(.site-nav, .social-nav) {
+        grid-column: 1 / -1;
+    }
+
     .music-toggle {
-        position: fixed;
-        top: max(6px, env(safe-area-inset-top));
-        right: max(6px, env(safe-area-inset-right));
-        z-index: 120;
         font-size: 0.7rem;
         padding: 0.35rem 0.6rem;
     }

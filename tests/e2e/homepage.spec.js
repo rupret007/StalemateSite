@@ -403,3 +403,22 @@ test('the footer Past shows link opens the archive, including when the address a
     await page.keyboard.press('Enter');
     await expect(archive.locator('time')).toBeVisible();
 });
+
+test('the compact band header keeps the full wordmark and music control apart', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    for (const path of ['/', '/qr/', '/missing']) {
+        await page.goto(path);
+        const fit = await page.locator('.site-header').evaluate(header => {
+            const wordmark = document.createRange();
+            wordmark.selectNodeContents(header.querySelector('.brand__text strong'));
+            const title = wordmark.getBoundingClientRect();
+            const music = header.querySelector('.music-toggle').getBoundingClientRect();
+            return {
+                gap: music.left - title.right,
+                tapHeight: music.height
+            };
+        });
+        expect(fit.gap, path).toBeGreaterThanOrEqual(5);
+        expect(fit.tapHeight, path).toBeGreaterThanOrEqual(44);
+    }
+});
