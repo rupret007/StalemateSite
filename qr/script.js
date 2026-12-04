@@ -39,7 +39,7 @@
                 var errorName = error && error.name;
                 if (request !== generation || errorName === 'AbortError') return;
                 if (!audio.error && errorName === 'NotAllowedError') {
-                    if (status) status.textContent = 'Your phone wants a tap first. Hit play.';
+                    if (status) status.textContent = userInitiated ? 'Playback was blocked. Try Play Manic again.' : 'Press Play Manic to listen.';
                     render();
                 } else loadFailed();
             }

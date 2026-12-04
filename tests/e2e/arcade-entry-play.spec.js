@@ -36,9 +36,11 @@ test('Back to games moves focus to the solo grid and its first game', async ({ p
 
 
 for (const path of ['/', '/qr/']) test(`Play solo starts at the solo grid from ${path}`, async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
     await page.goto(path);
     await page.getByRole('link', { name: 'Play solo', exact: true }).click();
     await expect(page).toHaveURL(/\/play\/#hub-games$/);
     await expect(page.getByRole('region', { name: 'Single-player games' })).toBeFocused();
     await expect(page.getByRole('heading', { name: 'Single-player games' })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('region', { name: 'Play with friends' })).not.toBeInViewport();
 });

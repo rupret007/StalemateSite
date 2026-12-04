@@ -236,6 +236,47 @@ test('scanning the keychain on a compact portrait phone keeps Play Manic on the 
     }
 });
 
+test('the printed QR page links directly to its games and Hang Out choices', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/tap/?src=keychain');
+    await expect(page.locator('#qr-title')).toHaveCSS('-webkit-text-fill-color', 'rgb(244, 240, 230)');
+    await expect(page.locator('#manic-title')).toHaveCSS('-webkit-text-fill-color', 'rgb(244, 240, 230)');
+    const shortcut = page.getByRole('link', { name: 'Games & Hang Out', exact: true });
+    await expect(shortcut).toBeInViewport({ ratio: 1 });
+    await shortcut.focus();
+    await page.keyboard.press('Enter');
+    const choices = page.getByRole('region', { name: 'Games & Hang Out' });
+    await expect(choices).toBeFocused();
+    await expect(page).toHaveURL(/\/qr\/\?src=keychain#qr-games$/);
+    const solo = choices.getByRole('link', { name: 'Play solo', exact: true });
+    const hangOut = choices.getByRole('link', { name: 'Join Hang Out', exact: true });
+    await expect(solo).toBeInViewport({ ratio: 1 });
+    await expect(solo).toHaveAttribute('href', '../play/#hub-games');
+    await expect(hangOut).toBeInViewport({ ratio: 1 });
+    await expect(hangOut).toHaveAttribute('href', 'https://stalemate-hangout-demo.jeffstory007.workers.dev/?via=stalemate');
+});
+
+test('the QR audio player distinguishes blocked autoplay from a blocked Play tap', async ({ page }) => {
+    await page.addInitScript(() => {
+        window.qrPlayAttempts = 0;
+        const play = HTMLMediaElement.prototype.play;
+        HTMLMediaElement.prototype.play = function () {
+            if (!this.matches('[data-qr-audio]')) return play.call(this);
+            window.qrPlayAttempts += 1;
+            return Promise.reject(new DOMException('Blocked in the browser', 'NotAllowedError'));
+        };
+    });
+    await page.goto('/qr/');
+    await expect.poll(() => page.evaluate(() => window.qrPlayAttempts)).toBe(1);
+    const status = page.locator('[data-qr-status]');
+    await expect(status).toHaveText('Press Play Manic to listen.');
+    const play = page.getByRole('button', { name: 'Play Manic' });
+    await expect(play).toHaveAttribute('aria-pressed', 'false');
+    await play.click();
+    await expect(status).toHaveText('Playback was blocked. Try Play Manic again.');
+    await expect(play).toBeFocused();
+});
+
 test('Manic teaser and stalemate.band share metadata', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('.hero-video__teaser')).toContainText('Manic is just the first');

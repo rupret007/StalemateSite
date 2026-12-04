@@ -1,8 +1,18 @@
 /* Stalemate QR landing page. Shares ../styles.css tokens. */
+:where(.qr-page main) :is(h1, h2, p) { color: var(--cream); }
 .qr-intro { padding-block: calc(var(--header-height) + 2.5rem) 1.5rem; }
 .qr-intro h1 { font-family: var(--display); font-size: clamp(2.6rem, 11vw, 5.5rem); line-height: 0.95; text-transform: uppercase; margin: 0.5rem 0 1rem; }
 .qr-intro h1 span { color: var(--lime); }
 .qr-intro p { max-width: 38rem; font-size: 1.15rem; }
+.qr-intro__actions { margin-block: 0; }
+.qr-intro__actions a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--blue-bright);
+    font-weight: 700;
+    text-underline-offset: .2em;
+}
 .qr-deck { display: grid; gap: 1.25rem; align-items: center; padding: 1.25rem; }
 @media (min-width: 720px) { .qr-deck { grid-template-columns: minmax(180px, 280px) 1fr; } }
 .qr-deck__board {
@@ -15,10 +25,11 @@
     box-shadow: 8px 8px 0 var(--pink);
 }
 .qr-deck h2 { font-family: var(--display); font-size: clamp(2.2rem, 9vw, 4rem); margin: 0.25rem 0; text-transform: uppercase; }
-.qr-deck__credit { color: var(--muted); margin-top: 0; }
 .qr-deck audio[controls] { width: 100%; max-width: 20rem; }
 .qr-deck__play { min-height: 56px; min-width: 12rem; font-size: 1.25rem; }
-.qr-deck__status { min-height: 1.5em; color: var(--blue-bright); }
+.qr-deck__status { margin-block: .6rem 0; color: var(--blue-bright); }
+.qr-deck__status:empty { margin: 0; }
+.qr-games { padding-block: clamp(1.5rem, 4vw, 3rem); }
 .qr-links { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 0.75rem; }
 .qr-links a { min-height: 44px; }
 
@@ -28,6 +39,8 @@
     .qr-intro h1 { font-size: clamp(1.75rem, 8vw, 3rem); margin-block: .5rem .65rem; }
     .qr-intro p { font-size: 1rem; margin-block: 0; }
     .qr-player { padding-block: 0 1rem; }
+    .qr-games .qr-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .qr-games .qr-links a { width: 100%; padding-inline: .55rem; font-size: 1.05rem; text-align: center; transform: none; }
     .qr-deck { padding: 1rem; }
     .qr-deck__board { display: none; }
 }
