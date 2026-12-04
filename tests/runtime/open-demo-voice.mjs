@@ -556,6 +556,24 @@ try {
         await gameGuest.page.locator('[data-game-offer]').getByRole('button', { name: 'Join Game Night', exact: true }).click();
         await expect(gameGuest.page.locator('[data-chat-context]')).toHaveText(gameRoom);
         await invitePrompt(gameHost.page).getByRole('button', { name: 'Not now', exact: true }).click();
+        const phone = gameGuest.page;
+        const options = phone.locator('[data-game-room-options] > summary');
+        const audioSetup = phone.getByRole('form', { name: 'Join room audio' });
+        await expect(audioSetup).toBeHidden();
+        await expect(phone.getByRole('heading', { name: 'Choose a game' })).toBeInViewport({ ratio: 1 });
+        for (const selector of ['.arcade-chess > summary', '.arcade-spades > summary']) {
+            await expect(phone.locator(selector)).toBeInViewport({ ratio: 1 });
+        }
+        await expect(phone.locator('[data-report-room]')).toBeHidden();
+        await options.click();
+        await expect(phone.getByRole('button', { name: 'Report room' })).toBeInViewport({ ratio: 1 });
+        await expect(phone.getByRole('button', { name: 'Leave', exact: true })).toBeInViewport({ ratio: 1 });
+        await options.focus();
+        await phone.keyboard.press('Escape');
+        await expect(options).toBeFocused();
+        await expect(phone.locator('[data-report-room]')).toBeHidden();
+        await phone.getByRole('button', { name: 'Call', exact: true }).click();
+        await expect(audioSetup).toBeVisible();
         await Promise.all([joinVoice(gameHost.page, origin), joinVoice(gameGuest.page, origin)]);
         await Promise.all([expectReceivedVoice(gameHost.page), expectReceivedVoice(gameGuest.page)]);
         for (const { page } of [gameHost, gameGuest]) {

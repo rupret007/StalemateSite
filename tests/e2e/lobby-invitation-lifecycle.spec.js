@@ -744,8 +744,14 @@ test('Game Night keeps invitations actionable and offers a safe return after a d
         await guest.locator('[data-enter]').click();
         await offer.getByRole('button', { name: 'Return to room' }).press('Enter');
         await expect(roomTab).toBeFocused();
-        await guest.locator('[data-leave]').press('Enter');
+        const roomOptions = guest.getByText('Room options', { exact: true });
+        await expect(roomOptions).toBeVisible();
+        await roomOptions.press('Enter');
+        const leave = guest.getByRole('button', { name: 'Leave', exact: true });
+        await expect(leave).toBeVisible();
+        await leave.press('Enter');
         await expect(guest.getByRole('tab', { name: '#lobby', exact: true })).toBeFocused();
+        await expect(roomOptions).toBeHidden();
         await expect(offer).toBeHidden();
         expect(await guest.evaluate(() => sessionStorage.getItem('hangout-game-return'))).toBeNull();
     } finally {

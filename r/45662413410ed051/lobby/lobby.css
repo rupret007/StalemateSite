@@ -1925,3 +1925,111 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
     color: HighlightText;
   }
 }
+
+.game-choice-title { display: none; }
+
+@media (max-width: 560px) and (orientation: portrait) {
+  .roombar:has(> .game-room-options:not([hidden])) {
+    padding-block: 5px;
+    gap: 4px;
+  }
+  .roombar:has(> .game-room-options:not([hidden])) > :is([data-arcade-game], [data-call-toggle], [data-room-chat-toggle]) {
+    min-block-size: 44px;
+    padding-inline: 8px;
+  }
+  #chat-pane .roombar:has(> .game-room-options:not([hidden])) > .arcade-game-picker {
+    inline-size: 5.6rem;
+  }
+  .game-room-options { position: relative; margin-inline-start: auto; }
+  .game-room-options > summary {
+    min-height: 44px;
+    padding-inline: 8px;
+    white-space: nowrap;
+    border-radius: 6px;
+    list-style: none;
+  }
+  .game-room-options > summary::-webkit-details-marker { display: none; }
+  .game-room-options[open] > summary { background: var(--raised); border-color: var(--control-line); }
+  .game-room-options-panel {
+    position: absolute;
+    z-index: 5;
+    inset-block-start: calc(100% + 5px);
+    inset-inline-end: 0;
+    inline-size: min(12rem, calc(100vw - 20px));
+    display: grid;
+    gap: 4px;
+    padding: 6px;
+    border: 1px solid var(--control-line);
+    border-radius: 9px;
+    background: var(--raised);
+    box-shadow: 0 6px 20px #0009;
+  }
+  .game-room-options-panel .btn {
+    justify-content: flex-start;
+    min-height: 44px;
+    text-align: start;
+  }
+  .game-room-options-panel .room-report-label { display: inline; }
+  .game-room-options-panel .room-report-icon { display: none; }
+
+  #chat-pane[data-activity-view="stage"] > .game-night[data-choose-game] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    gap: 6px;
+    padding: 9px 10px 12px;
+  }
+  .game-night[data-choose-game] > :is(.game-heading, .game-actions, .game-call, .game-choice-title) {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+  .game-night[data-choose-game] > .game-choice-title {
+    display: block;
+    margin-top: 3px;
+    color: var(--cream);
+    font-size: 14px;
+  }
+  .game-night[data-choose-game] > .game-actions {
+    gap: 5px;
+  }
+  .game-night[data-choose-game] > .game-actions > .btn {
+    flex: 1 1 auto;
+    min-height: 44px;
+    padding-inline: 8px;
+  }
+  .game-night[data-choose-game] > .game-actions > [data-game-invite] {
+    border-color: #7e9c5b;
+    background: #293721;
+    color: var(--lime);
+  }
+  .game-night[data-choose-game] > :is(.arcade-card-table, .arcade-chess) {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .game-night[data-choose-game] > :is(.arcade-card-table, .arcade-chess) > summary {
+    display: flex;
+    align-items: center;
+    block-size: 100%;
+    min-height: 48px !important;
+    padding: 8px 9px;
+    border: 1px solid #52634f;
+    border-radius: 8px;
+    background: #233126;
+    color: var(--cream);
+    font-size: 13px;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+  .game-night[data-choose-game] > :is(.arcade-card-table, .arcade-chess) > summary::-webkit-details-marker {
+    display: none;
+  }
+  .game-night[data-choose-game] > :is(.arcade-card-table, .arcade-chess) > summary:hover {
+    border-color: var(--lime);
+    background: #31422b;
+  }
+  .game-night[data-choose-game] > .game-call:not(:has(> details:not([hidden]))) > [data-game-call-status]:empty {
+    display: none;
+  }
+}

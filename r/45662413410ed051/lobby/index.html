@@ -348,6 +348,10 @@
                     <span class="room-report-label">Report room</span><span class="room-report-icon" aria-hidden="true">⚑</span>
                 </button>
                 <button class="btn btn--small btn--ghost" type="button" data-leave>Leave</button>
+                <details class="game-room-options" data-game-room-options hidden>
+                    <summary class="btn btn--small btn--ghost">Room options</summary>
+                    <div class="game-room-options-panel" data-game-room-options-panel></div>
+                </details>
                 <span class="small host-status" data-host-status></span>
             </div>
             <form class="room-media-join" id="room-media-join" data-room-media-join aria-labelledby="room-media-title" hidden>
@@ -386,6 +390,7 @@
                     <a class="btn btn--small btn--ghost" data-game-open target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" hidden>Join on Discord</a>
                     <a class="btn btn--small" data-game-outside-open target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" hidden>Join game</a>
                 </div>
+                <h4 class="game-choice-title">Choose a game</h4>
                 <div class="game-call">
                     <section id="game-night-call" class="game-night-call" aria-labelledby="game-night-call-title" hidden>
                         <div class="game-call-heading">

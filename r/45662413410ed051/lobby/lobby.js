@@ -100,6 +100,16 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     const gameArcadeBrand = entrySource === 'rad-dad' ? entrySites['rad-dad'] : entrySites.stalemate;
     const externalArcade = $('[data-game-arcade-external]');
     const arcadePicker = $('[data-arcade-game]');
+    const compactGameScreen = window.matchMedia?.('(max-width: 560px) and (orientation: portrait)');
+    const gameRoomOptions = $('[data-game-room-options]');
+    const gameRoomOptionsSummary = gameRoomOptions.querySelector('summary');
+    const gameRoomOptionsPanel = $('[data-game-room-options-panel]');
+    const gameRoomActions = ['[data-roomtools]', '[data-room-share]', '[data-report-room]', '[data-leave]'].map(selector => {
+        const button = $(selector);
+        const home = document.createComment('Room action');
+        button.before(home);
+        return { button, home };
+    });
     const arcadeUrl = new URL('play/#hub-games', gameArcadeBrand.home).href;
     const activityGames = $('[data-activity-games]');
     const startGame = $('[data-start="game"]');
@@ -2760,8 +2770,42 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         for (const c of app.chans.values()) if (c.kind === 'game') { c.gameCall = ''; c.gameOutside = ''; }
         drawGameNight();
     }
+    function drawGameRoomOptions(room) {
+        const ref = room?.kind === 'game' && compactGameScreen?.matches ? room.keepRef : '';
+        if ((gameRoomOptions.dataset.room || '') === ref) return;
+        const focused = document.activeElement;
+        const movedFocus = gameRoomActions.some(({ button }) => button === focused);
+        gameRoomOptions.dataset.room = ref;
+        gameRoomOptions.open = false;
+        gameRoomOptions.hidden = !ref;
+        for (const { button, home } of gameRoomActions) {
+            if (ref) gameRoomOptionsPanel.append(button);
+            else home.after(button);
+        }
+        if (ref && movedFocus) gameRoomOptionsSummary.focus({ preventScroll: true });
+        else if (!ref && focused === gameRoomOptionsSummary && !arcadePicker.hidden) arcadePicker.focus({ preventScroll: true });
+    }
+    gameRoomOptions.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || !gameRoomOptions.open) return;
+        event.preventDefault();
+        event.stopPropagation();
+        gameRoomOptions.open = false;
+        gameRoomOptionsSummary.focus({ preventScroll: true });
+    });
+    document.addEventListener('pointerdown', event => {
+        if (gameRoomOptions.open && !gameRoomOptions.contains(event.target) && !$('dialog[open]')) {
+            gameRoomOptions.open = false;
+        }
+    });
+    compactGameScreen?.addEventListener?.('change', () => {
+        const c = currentGameNight();
+        drawGameRoomOptions(c);
+        drawGameWaiting(c);
+        drawRoomCall();
+    });
     function drawGameNight() {
         const c = currentGameNight();
+        drawGameRoomOptions(c);
         const jam = webJamChessSupported ? currentJam() : null;
         if (arcadeInvitation && c?.keepRef !== arcadeInvitation.ref && jam?.keepRef !== arcadeInvitation.ref) finishArcadeInvitation();
         const canCall = !gameGuest && discordLinksSupported && !shieldActive;
@@ -2844,6 +2888,8 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         }
         const waiting = room && !seat && !gameGuest && ![...arcadeTables.values()].some(table =>
             table.matchRef === room.keepRef || table.controller?.isOpen() && !table.controller.panel.hidden);
+        const canChoose = waiting && !arcadePicker.hidden && !arcadePicker.disabled;
+        $('[data-game-night]').toggleAttribute('data-choose-game', !!canChoose);
         let message = '';
         if (waiting && arcadePicker.disabled) {
             if (shieldActive) message = 'Games are paused while Shield is on.';
@@ -2851,7 +2897,9 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
                 ? 'Loading games…'
                 : 'The games couldn’t load. Refresh Hang Out and return to this room.';
         } else if (waiting && amOp(room)) {
-            if (betaShell && !arcadePicker.hidden) message = 'Open Games to pick a game, then invite friends or fill available seats with computers.';
+            if (betaShell && !arcadePicker.hidden) message = compactGameScreen?.matches
+                ? 'Play with friends or add computer players.'
+                : 'Open Games to pick a game, then invite friends or fill available seats with computers.';
         } else if (waiting) {
             if (!room.names.some(member => member.prefix === '@')) {
                 message = 'No room host is online. You can check the games or wait here.';
@@ -2878,7 +2926,8 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     const callOwnsCamera = c => c?.kind === 'game' || c?.kind === 'chat';
     const canStartActivityCamera = c => activityCameraRoom(c) && c.modes.C && !c.myCam && !roomApi?.cameraInUse?.(c.name);
     function drawMediaJoin(c) {
-        mediaJoin.hidden = !c || mediaOffer?.room !== c || !arcadeMedia?.supported;
+        const offerInToolbar = c?.kind === 'game' && mediaOffer?.automatic && compactGameScreen?.matches;
+        mediaJoin.hidden = !c || mediaOffer?.room !== c || !arcadeMedia?.supported || offerInToolbar;
         if (mediaJoin.hidden) return;
         mediaJoin.toggleAttribute('data-open-room', !!c.openAdmission);
         const hangOut = c.kind === 'chat';
