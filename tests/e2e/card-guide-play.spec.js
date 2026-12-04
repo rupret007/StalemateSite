@@ -77,6 +77,24 @@ test.describe('Rummy coach in phone landscape', () => {
         await expect(draw).toBeEnabled();
     });
 
+    test('keeps a readable coach at 440 by 280 and starts the next step at the top', async ({ page }) => {
+        await page.setViewportSize({ width: 440, height: 280 });
+        await page.goto('/play/turdrummy.html');
+        await page.locator('#startRoundBtn').press('Enter');
+        const coach = page.getByRole('group', { name: 'Coach instructions' });
+        const next = page.locator('#coachNextBtn');
+        await expect(next).toBeFocused();
+        expect((await coach.boundingBox()).height).toBeGreaterThanOrEqual(32);
+        const scroll = await coach.evaluate(element => {
+            element.scrollTop = element.scrollHeight;
+            return element.scrollTop;
+        });
+        expect(scroll).toBeGreaterThan(0);
+        await page.keyboard.press('Enter');
+        await expect(coach.getByRole('heading')).not.toHaveText('Start your turn');
+        await expect(coach).toHaveJSProperty('scrollTop', 0);
+    });
+
     test('keyboard can skip the coach and draw without tabbing back to the game', async ({ page }) => {
         await page.goto('/play/turdrummy.html');
         await page.locator('#startRoundBtn').press('Enter');
