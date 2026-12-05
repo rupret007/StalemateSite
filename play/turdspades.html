@@ -2016,28 +2016,33 @@ body.arcade[data-arcade-game="turdspades"] #trickPile .entry.winning strong {
       el.teamAV.textContent = `${state.scores[0]} (bags ${state.bags[0]})`;
       el.teamBV.textContent = `${state.scores[1]} (bags ${state.bags[1]})`;
       el.bidTrickV.textContent = `${bidA}/${trickA} vs ${bidB}/${trickB}`;
-      el.northMeta.textContent = `${state.hands[2].length} cards | bid ${formatBid(state.bids[2])} | tricks ${state.tricks[2]}`;
-      el.westMeta.textContent = `${state.hands[1].length} cards | bid ${formatBid(state.bids[1])} | tricks ${state.tricks[1]}`;
-      el.eastMeta.textContent = `${state.hands[3].length} cards | bid ${formatBid(state.bids[3])} | tricks ${state.tricks[3]}`;
-      el.youMeta.textContent = `bid ${formatBid(state.bids[0])} | tricks ${state.tricks[0]} | ${state.hands[0].length} cards`;
+      const handLabel = position => {
+        const count = state.hands[position].length;
+        return `${count} ${count === 1 ? 'card' : 'cards'}`;
+      };
+      for (const [line, position] of [[el.northMeta, 2], [el.westMeta, 1], [el.eastMeta, 3]]) {
+        line.textContent = `${handLabel(position)} | bid ${formatBid(state.bids[position])} | tricks ${state.tricks[position]}`;
+      }
+      el.youMeta.textContent = `bid ${formatBid(state.bids[0])} | tricks ${state.tricks[0]} | ${handLabel(0)}`;
       document.body.dataset.phase = state.phase;
-      document.getElementById('tsScoreStrip').innerHTML = `<span class="us">You + North <strong>${state.scores[0]}</strong><em>${trickA} / ${bidA} tricks · ${state.bags[0]} bags</em></span><span class="vs">to ${TARGET}</span><span class="them">West + East <strong>${state.scores[1]}</strong><em>${trickB} / ${bidB} tricks · ${state.bags[1]} bags</em></span>`;
+      document.getElementById('tsScoreStrip').innerHTML = `<span class="us">You + North <strong>${state.scores[0]}</strong><em>${trickA} / ${bidA} tricks · ${state.bags[0]} ${state.bags[0] === 1 ? 'bag' : 'bags'}</em></span><span class="vs">to ${TARGET}</span><span class="them">West + East <strong>${state.scores[1]}</strong><em>${trickB} / ${bidB} tricks · ${state.bags[1]} ${state.bags[1] === 1 ? 'bag' : 'bags'}</em></span>`;
       for (const [seat, player] of [['north', 2], ['west', 1], ['east', 3]]) {
         const badge = document.getElementById(`${seat}Count`);
         const bid = state.bids[player];
-        badge.textContent = `${state.hands[player].length} cards · Bid ${formatBid(bid)}`;
+        badge.textContent = `${handLabel(player)} · Bid ${formatBid(bid)}`;
         badge.dataset.compact = state.phase === 'bidding' ? (bid === null ? 'To bid' : `Bid ${formatBid(bid)}`)
           : `${state.tricks[player]} won`;
-        badge.setAttribute('aria-label', `${NAMES[player]}: ${state.hands[player].length} cards, bid ${formatBid(state.bids[player])}, ${state.tricks[player]} tricks`);
+        badge.setAttribute('aria-label', `${NAMES[player]}: ${handLabel(player)}, bid ${formatBid(state.bids[player])}, ${state.tricks[player]} ${state.tricks[player] === 1 ? 'trick' : 'tricks'}`);
       }
       document.getElementById('tableCaption').textContent = `Round ${state.round} · ♠ ${state.spadesBroken ? 'Trump is live' : 'Unbroken'}`;
       const selected = state.hands[0].find((c) => c.id === state.selected);
+      const playableCount = state.phase === 'play' && state.currentPlayer === 0 && !selected ? legalCards(0).length : 0;
       document.getElementById('handGuidance').textContent = state.phase === 'bidding'
         ? 'Count your winners. Mind the bags.'
         : state.phase !== 'play' ? 'Hand settled. Ready for another flush?'
         : selected ? `${cardText(selected)} selected · Play Selected to confirm`
         : state.currentPlayer !== 0 ? `${NAMES[state.currentPlayer]} is thinking…`
-        : `Your turn · ${legalCards(0).length} lit cards to play`;
+        : `Your turn · ${playableCount} playable ${playableCount === 1 ? 'card' : 'cards'}`;
       // Cosmetic only: expose turn + spades-broken state to CSS, and flash stat tiles whose value changed.
       document.body.classList.toggle('spades-broken', state.spadesBroken);
       document.body.dataset.turn = state.phase === 'bidding'

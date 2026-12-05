@@ -3649,7 +3649,8 @@ function updateScore() {
   if (mobileLevelProgressFillEl) mobileLevelProgressFillEl.style.width = `${progressPercent}%`;
   if (nextLevelPreviewEl) {
     if (runMode !== 'classic') {
-      nextLevelPreviewEl.textContent = runMode === 'sprint' ? `${Math.max(0, 40 - linesCleared)} lines left. Clear 40 as fast as you can. No garbage.` : 'Two minutes of active play. Stack for score; the clock stops while paused. No garbage.';
+      const remainingLines = Math.max(0, 40 - linesCleared);
+      nextLevelPreviewEl.textContent = runMode === 'sprint' ? `${remainingLines} ${remainingLines === 1 ? 'line' : 'lines'} left. Clear 40 as fast as you can. No garbage.` : 'Two minutes of active play. Stack for score; the clock stops while paused. No garbage.';
     } else if (level >= MAX_LEVEL) {
       nextLevelPreviewEl.textContent = `Level ${MAX_LEVEL} reached. The sewer run is complete.`;
     } else {

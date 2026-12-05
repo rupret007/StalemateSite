@@ -1353,7 +1353,7 @@ body.arcade[data-arcade-game="crapeights"] .suit-seal[data-wild] { outline: 2px 
       seat.querySelector('.opp-score').textContent = `${player.score} / ${MATCH_TARGET} pts`;
       seat.classList.toggle('active', roundActive && currentPlayer === index + 1);
       seat.classList.toggle('danger', player.hand.length <= 2);
-      seat.setAttribute('aria-label', `${player.name}, ${player.hand.length} cards, ${player.score} points${currentPlayer === index + 1 ? ', current turn' : ''}`);
+      seat.setAttribute('aria-label', `${player.name}, ${player.hand.length} ${player.hand.length === 1 ? 'card' : 'cards'}, ${player.score} ${player.score === 1 ? 'point' : 'points'}${currentPlayer === index + 1 ? ', current turn' : ''}`);
       const backs = ui.oppBacks[index];
       if (backs.dataset.count !== String(player.hand.length)) {
         backs.replaceChildren(); backs.dataset.count = String(player.hand.length); backs.setAttribute('aria-hidden', 'true');
@@ -1416,7 +1416,7 @@ body.arcade[data-arcade-game="crapeights"] .suit-seal[data-wild] { outline: 2px 
         if (el.dataset.prev !== undefined && el.dataset.prev !== el.textContent) el.classList.add('flash');
         el.dataset.prev = el.textContent;
       });
-      if (ui.drawMeta) ui.drawMeta.textContent = `${deck.length} cards`;
+      if (ui.drawMeta) ui.drawMeta.textContent = `${deck.length} ${deck.length === 1 ? 'card' : 'cards'}`;
       if (ui.selectionText) {
         const hand = players[0] ? players[0].hand : [];
         const selected = hand.find((c) => c.id === selectedCardId);
@@ -1904,7 +1904,7 @@ body.arcade[data-arcade-game="crapeights"] .suit-seal[data-wild] { outline: 2px 
       if (winnerIndex === 0) stats.roundsWon += 1;
       stats.bestRoundPoints = Math.max(stats.bestRoundPoints, points);
       let title = 'Round Over';
-      let summary = `${winner.name} wins round ${roundNumber} for ${points} points.`;
+      let summary = `${winner.name} wins round ${roundNumber} for ${points} ${points === 1 ? 'point' : 'points'}.`;
       let matchFinished = false;
       if (winner.score >= MATCH_TARGET) {
         matchFinished = true;

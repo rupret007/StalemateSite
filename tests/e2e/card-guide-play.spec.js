@@ -167,6 +167,15 @@ test.describe('Crapjack menu on a narrow phone', () => {
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await page.goto('/play/turdjack.html');
         await page.locator('#quickGuideBtn').tap();
+        // The shuffled opening deal can legitimately ask about insurance or even money.
+        await expect(page.locator('#statusText')).toContainText(
+            /Round live|Choose whether|Double blackjack|Blackjack!|Dealer blackjack/
+        );
+        const openingDecision = page.locator('#jackConfirmOverlay');
+        if (await openingDecision.isVisible()) {
+            await openingDecision.getByRole('button', { name: /^(No thanks|No — ride it)$/ }).tap();
+        }
+        await expect(openingDecision).toBeHidden();
         await page.evaluate(() => document.fonts.ready);
         const surface = page.locator('#jack-table');
         const summary = page.getByText('Crapjack menu', { exact: true });
