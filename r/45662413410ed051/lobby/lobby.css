@@ -1343,16 +1343,16 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
   .chat:has(.buffer :is(:focus-visible, .flag:focus)) .say,
   .chat:has(> .game-night:not([hidden]) > :is(.arcade-card-table, .arcade-chess)[open]) .say { position: static; }
   .say input { min-height: 36px; padding-block: 8px; scroll-margin-bottom: 8px; }
-  /* Send is shorter than its input. Leave room for the entire composer when
-     native focus scrolling brings the button into a deeply zoomed viewport. */
+  /* Leave room for the composer when native focus scrolling brings Send
+     into a deeply zoomed viewport. */
   .say .btn { min-height: 32px; padding: 6px 8px; margin: 3px; scroll-margin-block: 10px; }
   .toast { padding: 4px 12px; }
   .phonetabs { min-height: 44px; }
   .phonetabs button { min-height: 44px; }
 }
-/* Landscape touch users still need a full-size Send target in a game room. */
-@media (min-width: 540px) and (max-width: 980px) and (max-height: 450px) and (orientation: landscape) and (pointer: coarse) {
-  .chat:has(> .game-night:not([hidden])) .say [data-send] { min-width: 44px; min-height: 44px; }
+/* Keep Send tappable when orientation or the on-screen keyboard shrinks the viewport. */
+@media (any-pointer: coarse) {
+  .say [data-send] { min-height: 44px; }
 }
 @media (max-height: 450px) and (max-width: 980px) and (orientation: landscape) {
   /* Keep each board within one scroll pane so the composer cannot cover it. */

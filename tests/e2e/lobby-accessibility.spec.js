@@ -26,7 +26,9 @@ async function replaceText(page, value) {
     await page.keyboard.press('ControlOrMeta+A'); await page.keyboard.type(value);
 }
 async function guest(browser, baseURL, nickname, viewport, relayOverride, preparePage) {
-    const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, reducedMotion: 'reduce' });
+    const context = await browser.newContext({
+        viewport: { width: viewport.width, height: viewport.height }, hasTouch: !!viewport.hasTouch, reducedMotion: 'reduce'
+    });
     const page = await context.newPage(), errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.route(/youtube\.com|ytimg|googlevideo|goatcounter/, route => route.abort());
@@ -854,4 +856,29 @@ for (const width of [375, 390]) test(`short Jam instructions and manual invite c
         expect(await page.evaluate(expected => JSON.stringify({ local: { ...localStorage }, session: { ...sessionStorage } }).includes(expected), invitation)).toBe(false);
         await expect(page).toHaveURL(admittedURL); expect(popups).toBe(0); expect(visitor.errors).toEqual([]);
     } finally { await visitor.close(); }
+});
+
+
+test('a phone keeps Send full size when the keyboard shortens the chat viewport', async ({ browser, baseURL }) => {
+    const visitor = await guest(browser, baseURL, 'ShortTouch', { width: 390, height: 844, hasTouch: true });
+    const { page } = visitor;
+    try {
+        const field = page.locator('[data-text]'), button = page.locator('[data-send]');
+        const draft = 'Still easy to send on a shorter phone.';
+        expect(await page.evaluate(() => matchMedia('(any-pointer: coarse)').matches)).toBe(true);
+        await field.fill(draft);
+        for (const viewport of [{ width: 320, height: 400 }, { width: 390, height: 300 }]) {
+            await page.setViewportSize(viewport);
+            await expect(field).toHaveValue(draft);
+            await expect(button).toBeInViewport({ ratio: 1 });
+            const bounds = await button.boundingBox();
+            expect(bounds.height).toBeGreaterThanOrEqual(44);
+            expect(bounds.width).toBeGreaterThanOrEqual(44);
+        }
+        await button.tap();
+        await expect(page.locator('[data-buffer]')).toContainText(draft);
+        expect(visitor.errors).toEqual([]);
+    } finally {
+        await visitor.close();
+    }
 });
