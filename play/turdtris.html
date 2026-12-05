@@ -330,6 +330,8 @@ body::after {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 14px 30px rgba(0, 0, 0, 0.22);
 }
 
+.cabinet-hold > .hold-preview-action { display: none; }
+
 .cabinet-hold h2,
 .next-queue h2 {
   font-size: 0.78rem;
@@ -1144,6 +1146,21 @@ body.desktop-cabinet .status {
     text-align: center;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   }
+  #mobileHoldBox, .cabinet-hold { position: relative; }
+  .touch-buttons-hidden #mobileHoldBox { min-block-size: 46px; }
+  .hold-preview-action {
+    position: absolute;
+    inset: 0;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    border: 1px solid #8fceca;
+    border-radius: inherit;
+    background: transparent;
+    cursor: pointer;
+  }
+  .hold-preview-action[aria-disabled="true"] { border-color: transparent; cursor: default; }
+  .hold-preview-action:focus-visible { outline: 2px solid #f7dca5; outline-offset: 2px; }
   .mobile-preview-box span {
     display: block;
     color: #ffe4b5;
@@ -1489,6 +1506,7 @@ body.desktop-cabinet .status {
     text-align: center;
   }
   body.board-focus .main-stage .cabinet-hold { grid-column: 1; }
+  body.board-focus .main-stage .cabinet-hold > .hold-preview-action:not([hidden]) { display: block; }
   body.board-focus .main-stage .next-queue { grid-column: 3; }
   body.board-focus .main-stage :is(.cabinet-hold, .next-queue) h2 {
     margin: 0 0 3px;
@@ -1670,7 +1688,7 @@ body.desktop-cabinet .status {
       <li><strong>Hard Drop:</strong> Space</li>
       <li><strong>Hold Piece:</strong> <strong>C</strong></li>
       <li><strong>Pause:</strong> <strong>P</strong></li>
-      <li><strong>Phone board:</strong> tap to rotate; swipe left/right to move; drag down for soft drop; flick up or down quickly to hard drop. Use Run Menu to hide the touch buttons or change the gesture setting.</li>
+      <li><strong>Phone board:</strong> tap to rotate; swipe left/right to move; drag down for soft drop; flick up or down quickly to hard drop. Use Run Menu to hide the touch buttons or change the gesture setting. Tap the Hold preview to store a piece when the buttons are hidden.</li>
     </ul>
     <div class="guide-legend"><span><strong>Ghost outline</strong><br>Your landing spot.</span><span><strong>Landing meter</strong><br>Time left to slide or spin.</span><span><strong>4 rows</strong><br>A mighty TURDTRIS!</span></div>
     <p>Hold saves a piece for later. Clear rows to travel from bathroom to orbit. Run Menu also has Sprint 40L, Ultra 2-minute, movement tuning and music.</p>
@@ -1727,6 +1745,7 @@ body.desktop-cabinet .status {
     <aside class="cabinet-hold" aria-label="Hold piece">
       <h2>Hold</h2>
       <canvas width="120" height="80" id="hold"></canvas>
+      <button type="button" class="hold-preview-action" aria-label="Hold piece" hidden></button>
     </aside>
 
     <div class="game-grid board-column">
@@ -1837,6 +1856,7 @@ body.desktop-cabinet .status {
         <div class="mobile-preview-box" id="mobileHoldBox">
           <span>Hold</span>
           <canvas width="120" height="80" id="mobileHold" aria-label="Held piece"></canvas>
+          <button type="button" class="hold-preview-action" aria-label="Hold piece" hidden></button>
         </div>
         <div class="mobile-preview-box">
           <span>Next</span>
@@ -1979,6 +1999,7 @@ const FEEL_DANGER_HUD_RATIO = 0.55;
 const FEEL_SHAKE_DECAY = 0.86;
 const FEEL_LEVEL_FLASH_FRAMES = 28;
 const GESTURES_STORAGE_KEY = 'turdtrisGestures_v1';
+const TOUCH_BUTTONS_STORAGE_KEY = 'turdtrisTouchButtons_v1';
 let gesturesEnabled = true;
 let touchButtonsHidden = false;
 let levelFlash = 0;
@@ -3502,6 +3523,7 @@ function syncHoldControl() {
     holdBox.classList.toggle('is-used', used);
     holdBox.querySelector('span').textContent = label;
   }
+  for (const action of document.querySelectorAll('.hold-preview-action')) action.setAttribute('aria-disabled', String(used));
   const holdTitle = document.querySelector('.cabinet-hold h2');
   if (holdTitle) holdTitle.textContent = label;
 }
@@ -4065,15 +4087,27 @@ document.addEventListener('keyup', (e) => {
 
 const mobileControls = document.getElementById('mobileControls');
 const touchButtonsToggle = document.getElementById('touchButtonsToggle');
-touchButtonsToggle.addEventListener('click', () => {
-  touchButtonsHidden = !touchButtonsHidden;
-  clearHeldInput();
+const holdPreviewActions = document.querySelectorAll('.hold-preview-action');
+for (const action of holdPreviewActions) action.addEventListener('click', () => {
+  if (!touchButtonsHidden || onboardingOpen || paused || gameOver || !canHold) return;
+  unlockAudio();
+  holdCurrentPiece();
+  updateScore();
+});
+function syncTouchButtons() {
   document.body.classList.toggle('touch-buttons-hidden', touchButtonsHidden);
   document.getElementById('touchButtonsMain').hidden = touchButtonsHidden;
   document.getElementById('touchButtonsMeta').hidden = touchButtonsHidden;
+  for (const action of holdPreviewActions) action.hidden = !touchButtonsHidden;
   touchButtonsToggle.textContent = touchButtonsHidden ? 'Show touch buttons' : 'Hide touch buttons';
   touchButtonsToggle.setAttribute('aria-expanded', String(!touchButtonsHidden));
   updateGesturesButton();
+}
+touchButtonsToggle.addEventListener('click', () => {
+  touchButtonsHidden = !touchButtonsHidden;
+  clearHeldInput();
+  syncTouchButtons();
+  try { localStorage.setItem(TOUCH_BUTTONS_STORAGE_KEY, touchButtonsHidden ? 'hidden' : 'visible'); } catch (e) {}
   setHype(touchButtonsHidden ? 'Touch buttons hidden. Tap or swipe on the board.' : 'Touch buttons restored.', 90);
   updateScore();
 });
@@ -4244,8 +4278,9 @@ try {
 syncSettings();
 soundEnabled = loadSoundPref();
 gesturesEnabled = loadGesturesPref();
+try { touchButtonsHidden = localStorage.getItem(TOUCH_BUTTONS_STORAGE_KEY) === 'hidden'; } catch (e) {}
 updateSoundButtons();
-updateGesturesButton();
+syncTouchButtons();
 restartGame();
 document.getElementById('attractPlay').disabled = !window.TurdtrisModes;
 if (!(window.Suite && Suite.guide && Suite.guide.hasSeen('turdtris.html'))) {
