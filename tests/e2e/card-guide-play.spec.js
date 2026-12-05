@@ -49,6 +49,20 @@ test.describe('Rummy coach in phone landscape', () => {
         hasTouch: true
     });
 
+    test.beforeEach(async ({ page }) => {
+        await page.addInitScript(() => {
+            // Use a real shuffled hand that stays open after the computer's first turn.
+            const randomized = crypto.getRandomValues.bind(crypto);
+            let seed = 0x524d5931;
+            crypto.getRandomValues = values => {
+                if (!(values instanceof Uint32Array) || values.length !== 1) return randomized(values);
+                seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+                values[0] = seed;
+                return values;
+            };
+        });
+    });
+
     test('keeps Next and Skip fully tappable without scrolling', async ({ page }) => {
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await page.goto('/play/turdrummy.html');
