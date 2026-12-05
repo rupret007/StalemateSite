@@ -3,7 +3,7 @@ const { test, expect, tapHeight } = require('./fixtures');
 for (const prefix of ['', '/StalemateSite']) {
     test(`homepage Hang Out entry stays usable at ${prefix || '/'}`, async ({ page }) => {
         const destination = 'https://stalemate-hangout-demo.jeffstory007.workers.dev/?via=stalemate';
-        const multiplayer = destination + '&game-night=1';
+        const multiplayer = 'https://stalemate-hangout-demo.jeffstory007.workers.dev/multiplayer/?via=stalemate';
         await page.route(url => url.href === destination || url.href === multiplayer, route => route.fulfill({
             contentType: 'text/html',
             body: '<!doctype html><html lang="en"><title>Hang Out</title><h1>Pick a nickname</h1></html>'
