@@ -166,21 +166,24 @@ test.describe('Crapjack menu on a narrow phone', () => {
     test('shows session stats inside the menu without shrinking the table', async ({ page }) => {
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await page.goto('/play/turdjack.html');
-        await page.locator('#quickGuideBtn').tap();
-        // The shuffled opening deal can legitimately ask about insurance or even money.
-        await expect(page.locator('#statusText')).toContainText(
-            /Round live|Choose whether|Double blackjack|Blackjack!|Dealer blackjack/
-        );
-        const openingDecision = page.locator('#jackConfirmOverlay');
-        if (await openingDecision.isVisible()) {
-            await openingDecision.getByRole('button', { name: /^(No thanks|No — ride it)$/ }).tap();
-        }
-        await expect(openingDecision).toBeHidden();
+        await page.waitForFunction(() => Boolean(window.__turdjackDev));
+        await page.evaluate(() => window.__turdjackDev.prepare('split'));
+        await page.locator('#dealBtn, [data-mobile-action="deal"]').filter({ visible: true }).tap();
+        await expect(page.locator('#statusText')).toContainText('Round live');
+        await expect(page.locator('#jackConfirmOverlay')).toBeHidden();
         await page.evaluate(() => document.fonts.ready);
         const surface = page.locator('#jack-table');
         const summary = page.getByText('Crapjack menu', { exact: true });
         const stats = page.getByRole('group', { name: 'Session stats' });
         async function checkMenu(pushes) {
+            // Rotation changes the music footer before its observer updates the table's reserved space.
+            // Wait for this independent resize before measuring the effect of opening the menu.
+            await expect.poll(() => page.evaluate(() => {
+                const footerHeight = [...document.querySelectorAll('.stalemate-strip, #suite-music-status')]
+                    .reduce((height, part) => height + part.getBoundingClientRect().height, 0);
+                const reserved = document.documentElement.style.getPropertyValue('--mobile-footer');
+                return parseFloat(reserved) === footerHeight;
+            })).toBe(true);
             const before = await surface.boundingBox();
             await summary.tap();
             await expect(stats).toBeVisible();
@@ -202,8 +205,7 @@ test.describe('Crapjack menu on a narrow phone', () => {
             await expect(surface).toBeVisible();
         }
 
-        await checkMenu();
-        await page.waitForFunction(() => Boolean(window.__turdjackDev));
+        await checkMenu('0');
         await page.evaluate(() => window.__turdjackDev.prepare('push-19'));
         await page.locator('#dealBtn, [data-mobile-action="deal"]').filter({ visible: true }).tap();
         await page.locator('#standBtn, [data-mobile-action="stand"]').filter({ visible: true }).tap();
