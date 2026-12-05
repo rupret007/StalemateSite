@@ -69,3 +69,30 @@ test('Turdanoid keeps keyboard focus with the title, help, and live playfield', 
     await expect(start).toBeFocused();
     expect(await board.evaluate(node => node.inert)).toBe(true);
 });
+
+test.describe('Turdanoid landscape launch', () => {
+    test.use({ viewport: { width: 568, height: 320 }, hasTouch: true });
+
+    for (const viewport of [{ width: 568, height: 320 }, { width: 440, height: 280 }]) {
+        test(`keeps the bricks and paddle clear at ${viewport.width} by ${viewport.height}`, async ({ page }) => {
+            await page.setViewportSize(viewport);
+            await page.emulateMedia({ reducedMotion: 'reduce' });
+            await page.goto('/play/TurdAnoid.html');
+            await page.locator('#btnStart').tap();
+            const launch = page.getByRole('button', { name: 'Launch ball' });
+            await expect(launch).toBeVisible();
+            await expect.poll(() => launch.evaluate(button => {
+                const game = window.__turdanoid;
+                const canvas = document.querySelector('#game').getBoundingClientRect();
+                const action = button.getBoundingClientRect();
+                const firstBrick = canvas.top + game.bricks[0].y * canvas.height / game.H;
+                const hit = document.elementFromPoint(action.left + action.width / 2, action.top + action.height / 2);
+                return action.bottom <= firstBrick && action.height >= 44 && button.contains(hit);
+            })).toBe(true);
+
+            await launch.tap();
+            await expect(launch).toBeHidden();
+            await expect.poll(() => page.evaluate(() => window.__turdanoid.waitingLaunch)).toBe(false);
+        });
+    }
+});
