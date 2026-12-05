@@ -40,7 +40,11 @@ body.arcade .changelog { margin-top:20px; }
   .arcade-grid-heading { margin-bottom:6px; }
   .arcade-grid-heading h2 { font-size:1.3rem; line-height:1.1; }
   .arcade-grid-heading p { font-size:.7rem; margin:2px 0 0; }
-  body.arcade .games { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  body.arcade .games {
+    --hub-card-width: 7.875rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(var(--hub-card-width), calc((100% - 8px) / 2))), 1fr));
+    gap: 8px;
+  }
   body.arcade .game-card .cover { display:block; aspect-ratio: 32 / 15; max-height: 102px; }
   body.arcade .game-card .body { min-width: 0; flex-direction: column; align-items: stretch; gap: 4px; padding: 5px 8px 7px; }
   body.arcade .game-card .game-info { flex: 1; gap: 3px; }
@@ -63,11 +67,23 @@ body.arcade .changelog { margin-top:20px; }
     border-inline-end: 1px solid #52584c;
   }
 }
+@media (max-width: 600px) and (orientation: portrait) {
+  /* Let the wide card place its artwork above the text at larger font sizes. */
+  body.arcade .game-card[href="turdrush.html"] { display: flex; flex-direction: row; flex-wrap: wrap; }
+  body.arcade .game-card[href="turdrush.html"] .cover {
+    flex: 1 1 7rem;
+    width: 0;
+    aspect-ratio: 32 / 15;
+    border-inline-end: 0;
+  }
+  body.arcade .game-card[href="turdrush.html"] .body { flex: 1 1 8rem; }
+}
 @media (max-width: 480px) {
   .arcade-grid-heading { display: block; }
 }
 @media (max-width: 900px) and (max-height: 430px) and (orientation: landscape) {
   body.arcade .masthead { padding-top: 10px; }
+  body.arcade .games { --hub-card-width: 11rem; }
   body.arcade .game-card {
     display: grid;
     grid-template-columns: 36% minmax(0,1fr);
