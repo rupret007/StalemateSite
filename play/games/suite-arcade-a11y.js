@@ -544,7 +544,7 @@ export function createArcadeA11yToggle(doc, Suite) {
     btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     const chess = doc.body?.dataset.arcadeGame === 'chess';
     btn.classList.toggle('suite-arcade-a11y-toggle--palette', !chess);
-    btn.textContent = chess ? (on ? 'Contrast on' : 'High contrast') : 'Contrast';
+    btn.textContent = chess ? (on ? 'Contrast on' : 'High contrast') : '◐';
     btn.setAttribute(
       'aria-label',
       chess

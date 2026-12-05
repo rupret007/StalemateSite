@@ -98,3 +98,36 @@ test('Neon Arkanoid redraws its cached wall when a brick breaks', async ({ page 
     expect(outcome.remaining).toBe(outcome.count - 1);
     expect(outcome.nextScore).toBeGreaterThan(outcome.score);
 });
+
+test('Neon Arkanoid touch labels stay inside their controls at 200% text', async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ baseURL, hasTouch: true, viewport: { width: 320, height: 568 } });
+    try {
+        const origin = new URL(baseURL).origin;
+        await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+        const page = await context.newPage();
+        await page.goto('/play/neon-arkanoid.html');
+        await page.locator('html').evaluate(html => { html.style.fontSize = '200%'; });
+        await page.getByRole('button', { name: 'Quick Start', exact: true }).tap();
+        const palette = page.getByRole('button', { name: 'High contrast colors and suit patterns', exact: true });
+        const actions = page.locator('#mobileControls').getByRole('button');
+        await expect(actions).toHaveCount(3);
+        for (const button of [palette, ...await actions.all()]) {
+            await expect(button).toBeInViewport({ ratio: 1 });
+            expect(await button.evaluate(node => {
+                const face = node.getBoundingClientRect();
+                const range = document.createRange();
+                range.selectNodeContents(node);
+                const title = range.getBoundingClientRect();
+                return face.width >= 44 && face.height >= 44 &&
+                    title.left >= face.left && title.right <= face.right &&
+                    node.contains(document.elementFromPoint(face.x + face.width / 2, face.y + face.height / 2));
+            })).toBe(true);
+        }
+        await palette.tap();
+        await expect(palette).toHaveAttribute('aria-pressed', 'true');
+        await actions.getByText('Launch', { exact: true }).tap();
+        await expect.poll(() => page.evaluate(() => window.gameInstance.awaitingLaunch)).toBe(false);
+    } finally {
+        await context.close();
+    }
+});

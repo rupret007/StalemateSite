@@ -10,14 +10,14 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#102016">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
-  <link rel="stylesheet" href="assets/turdsuite.css?v=04550cc022b014c5">
+  <link rel="stylesheet" href="assets/turdsuite.css?v=5ce4464f0f9d1f6a">
 <link rel="stylesheet" href="assets/arcade.css">
   <script src="games/table-continue-core.js?v=4243bbb6509df430"></script>
   <script src="games/suite-progress-core.js?v=3c92de426327c7d1"></script>
   <script src="assets/suite-progress.js?v=cf46f758fae8dff1"></script>
   <script src="assets/suite-share.js?v=ad4aecc45730b022"></script>
   <script src="games/suite-dialog-focus.js"></script>
-  <script src="assets/turdsuite.js?v=6a7c611ebd865b86"></script>
+  <script src="assets/turdsuite.js?v=b80d364938611afd"></script>
   <!-- Bot strength follows turdsuite_difficulty_v1 / Suite.difficulty (see turdspades-client.js). -->
   <title>TurdSpades</title>
   <style>
@@ -650,7 +650,7 @@
     .bid-controls { display: grid; grid-template-columns: 44px 70px 44px auto auto; gap: 12px; align-items: center; justify-content: center; padding: 11px 0; }
     #bidDown, #bidUp {
       width: 44px; height: 44px; border-radius: 50%; padding: 0;
-      font-size: 1.4rem; font-weight: 900; line-height: 1; color: var(--gold-2);
+      font-size: clamp(20px, 1.4rem, 28px); font-weight: 900; line-height: 1; color: var(--gold-2);
       border-color: rgba(255,215,106,.48);
       background: radial-gradient(circle at 40% 35%, rgba(255,255,255,.12), transparent 55%), rgba(30,22,8,.9);
       box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 6px 14px rgba(0,0,0,.38);
@@ -1123,7 +1123,7 @@
   </style>
 <link rel="stylesheet" href="stalemate/play-music-pref.css">
 <script src="../js/music-preference.js?v=2314f22e47396343"></script>
-<link rel="stylesheet" href="assets/mobile-fit.css?v=d47593256f50980b">
+<link rel="stylesheet" href="assets/mobile-fit.css?v=3f8712619d0678ec">
 <script src="assets/mobile-fit.js?v=72999656504f6560" defer></script>
 <link rel="stylesheet" href="assets/suite-progress.css?v=90d3f1fc3aa82512">
 <link rel="stylesheet" href="assets/solo-play-finish.css?v=7a0db7ba5dd336f9">
@@ -1379,9 +1379,9 @@ body.arcade[data-arcade-game="turdspades"] #trickPile .entry.winning strong {
         <div class="partner-bid-bubble" id="partnerBidBubble" role="status"></div>
         <div class="bid-chips" id="bidChips" role="group" aria-label="Bid amount chips"></div>
         <div class="bid-controls">
-          <button class="btn" id="bidDown">-</button>
+          <button class="btn" id="bidDown" aria-label="Decrease bid">−</button>
           <div class="bid-v" id="bidV">4</div>
-          <button class="btn" id="bidUp">+</button>
+          <button class="btn" id="bidUp" aria-label="Increase bid">+</button>
           <button class="btn" id="bidNil" type="button" aria-pressed="false">Bid Nil</button>
           <button class="btn lock" id="lockBid">Lock Bid</button>
         </div>

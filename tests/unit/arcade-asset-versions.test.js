@@ -6,6 +6,13 @@ import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import versions from '../../scripts/lib/arcade-asset-versions.cjs';
 const { versionArcadeAssets } = versions;
+it('publishes the arcade hub stylesheet under the hash of its current bytes', () => {
+    const css = readFileSync(new URL('../../play/assets/arcade-hub.css', import.meta.url));
+    const html = readFileSync(new URL('../../play/index.html', import.meta.url), 'utf8');
+    const stamp = createHash('sha256').update(css).digest('hex').slice(0, 16);
+    expect(html).toContain(`href="assets/arcade-hub.css?v=${stamp}"`);
+});
+
 const roots = [];
 afterEach(() => roots.splice(0).forEach(root => rmSync(root, { recursive: true, force: true })));
 function fixture() {

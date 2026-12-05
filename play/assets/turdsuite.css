@@ -1235,11 +1235,11 @@ body > .suite-a11y-play-shell-slot.suite-a11y-body-slot .suite-arcade-a11y-toggl
   align-items: center;
   justify-content: center;
 }
-/* A stable name and pressed treatment fit the existing 44px control. */
+/* The compact high-contrast symbol fits inside the 44px control at any text size. */
 .suite-arcade-a11y-toggle--palette {
   inline-size: 44px;
   padding-inline: 1px;
-  font-size: .64rem;
+  font-size: clamp(18px, 1.25rem, 24px);
   letter-spacing: 0;
 }
 .suite-arcade-a11y-toggle--palette[aria-pressed="true"] {
