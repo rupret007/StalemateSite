@@ -381,6 +381,13 @@ test('invite-only Game Night keeps the full Chess board and room chat one tap ap
         await expect(roomChat).toHaveText('Back to game');
         await expect(guest.locator('[data-send]')).toBeInViewport();
         await expect(board).toBeHidden();
+        await guest.setViewportSize({ width: 650, height: 345 });
+        const landscapeSend = guest.locator('[data-send]');
+        await expect(landscapeSend).toBeInViewport({ ratio: 1 });
+        const landscapeTarget = await landscapeSend.boundingBox();
+        expect(landscapeTarget.width).toBeGreaterThanOrEqual(44);
+        expect(landscapeTarget.height).toBeGreaterThanOrEqual(44);
+        await guest.setViewportSize({ width: 320, height: 568 });
         await composer.fill('I can see the board.');
         await host.locator('[data-square="e2"]').click();
         await host.locator('[data-square="e4"]').click();

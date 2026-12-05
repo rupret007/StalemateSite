@@ -1350,6 +1350,10 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
   .phonetabs { min-height: 44px; }
   .phonetabs button { min-height: 44px; }
 }
+/* Landscape touch users still need a full-size Send target in a game room. */
+@media (min-width: 540px) and (max-width: 980px) and (max-height: 450px) and (orientation: landscape) and (pointer: coarse) {
+  .chat:has(> .game-night:not([hidden])) .say [data-send] { min-width: 44px; min-height: 44px; }
+}
 @media (max-height: 450px) and (max-width: 980px) and (orientation: landscape) {
   /* Keep each board within one scroll pane so the composer cannot cover it. */
   .chat:has(> .game-night:not([hidden]) :is(.arcade-chess, .arcade-tris, .arcade-mania, .arcade-rush-race, .arcade-brick-race)[open]
