@@ -542,17 +542,16 @@ export function createArcadeA11yToggle(doc, Suite) {
   function sync() {
     const on = Suite.isColorblindMode();
     btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    const chess = doc.body?.dataset.arcadeGame === 'chess';
+    btn.classList.toggle('suite-arcade-a11y-toggle--palette', !chess);
+    btn.textContent = chess ? (on ? 'Contrast on' : 'High contrast') : 'Contrast';
     btn.setAttribute(
       'aria-label',
-      on
-        ? 'Colorblind-safe colors on, tap to use standard colors'
-        : 'Colorblind-safe colors off, tap for high-contrast palettes and suit patterns'
+      chess
+        ? (on ? 'High contrast board on. Use standard board colors' : 'Use high contrast board colors')
+        : 'High contrast colors and suit patterns'
     );
-    const chess = doc.body?.dataset.arcadeGame === 'chess';
-    btn.textContent = chess ? (on ? 'Contrast on' : 'High contrast') : (on ? 'CB' : 'Clr');
-    if (chess) {
-      btn.setAttribute('aria-label', on ? 'High contrast board on. Use standard board colors' : 'Use high contrast board colors');
-    }
+    btn.title = on ? 'High contrast on' : 'High contrast off';
   }
   sync();
   btn.addEventListener('click', () => {

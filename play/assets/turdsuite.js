@@ -383,7 +383,7 @@
   let arcadeA11yReady = null;
   function bootArcadeA11y() {
     if (arcadeA11yReady) return arcadeA11yReady;
-    arcadeA11yReady = suiteImport('../games/suite-arcade-a11y.js').then(function (m) {
+    arcadeA11yReady = suiteImport('../games/suite-arcade-a11y.js?v=97e20240fb4e9809').then(function (m) {
       if (!m) return null;
       try {
         window.SuiteArcadeA11y = m;

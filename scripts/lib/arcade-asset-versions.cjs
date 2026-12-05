@@ -7,7 +7,7 @@ const { createHash } = require('node:crypto');
 const TARGETS = new Set([
     'assets/suite-progress.js', 'assets/suite-progress.css', 'assets/suite-share.js',
     'assets/arcade-hub.css', 'assets/suite-hub-stats.js', 'assets/mobile-fit.js', 'assets/mobile-fit.css',
-    'assets/chess/chess.css', 'assets/turdsuite.css',
+    'assets/chess/chess.css', 'assets/turdsuite.css', 'games/suite-arcade-a11y.js',
     'games/crapeights-rules.js', 'games/turdrummy-rules.js', 'games/arcade-deck.js',
     'games/turdtris-layout.js', 'games/turdspades-phone-hand.js',
     'games/turdtris-art.js', 'games/turdanoid-brick-sprite.js', 'games/turdanoid-sprites.js',

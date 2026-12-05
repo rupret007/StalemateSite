@@ -69,3 +69,22 @@ test('a split push and loss show each hand with the combined bankroll change', a
     await expect(result).toContainText('Net this round: -$10.');
     await expect(result).toBeInViewport({ ratio: 1 });
 });
+
+test('Crapjack settles blackjack without covering the dealer cards', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.addInitScript(() => {
+        window.jackSettlementOverlays = [];
+        const observer = new MutationObserver(() => {
+            for (const overlay of document.querySelectorAll('.suite-hype.show, #momentBanner.show')) {
+                if (!window.jackSettlementOverlays.includes(overlay.textContent)) window.jackSettlementOverlays.push(overlay.textContent);
+            }
+        });
+        observer.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+    });
+    const start = await deal(page, 'blackjack');
+    await expect(page.locator('#statusText')).toContainText('Blackjack! Paid $25 at 3:2.');
+    await expect(page.locator('#bankrollText')).toHaveText(formattedBankroll(start + 15));
+    await expect(page.locator('#dealerCards .playing-card')).toHaveCount(2);
+    await expect(page.locator('#dealerCards')).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => window.jackSettlementOverlays)).toEqual([]);
+});

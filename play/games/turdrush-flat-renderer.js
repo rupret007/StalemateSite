@@ -235,14 +235,6 @@ function paintFlatScenery(ctx) {
             ctx.fillStyle = '#e7c27a';
             ctx.beginPath(); ctx.arc(sx(side * 1.62, d), sy(d) - r * .25, r * .55, 0, TAU); ctx.fill();
         }
-        // Lane dashes halfway between lanes, 1.2 m every 4 m.
-        ctx.strokeStyle = '#f4ead2cc'; ctx.lineCap = 'round';
-        for (let ahead = 0; ahead < 90; ahead += 4) {
-            const near = depth(ahead), far = depth(ahead + 1.2);
-            ctx.lineWidth = Math.max(.8, 3 * near);
-            ctx.beginPath(); ctx.moveTo(sx(side * .5, near), sy(near)); ctx.lineTo(sx(side * .5, far), sy(far)); ctx.stroke();
-        }
-        ctx.lineCap = 'butt';
     }
     // Course labels switch on 28 m out. A brass sill marks that line across the
     // deck, and the reaction zone below it carries a faint warm wash.
@@ -385,6 +377,31 @@ function hazardSprite(document, kind, highContrast) {
     return sprite;
 }
 
+// Let the lane markings convey speed. The vault, camera and obstacle
+// silhouettes stay steady, and reduced motion holds the markings in place.
+function paintLaneMarks(ctx, mid, width, height, horizon, distance) {
+    const halfLane = width * .285 * .5;
+    ctx.save();
+    ctx.lineCap = 'round';
+    const phase = distance % 4;
+    for (let ahead = -4 - phase; ahead < 90; ahead += 4) {
+        const near = 1 / (1 + ahead / 18), far = 1 / (1 + (ahead + 1.2) / 18);
+        const nearY = horizon + height * .72 * near;
+        const farY = horizon + height * .72 * far;
+        if (farY > height) continue;
+        ctx.strokeStyle = '#f4ead2';
+        ctx.globalAlpha = Math.min(.73, near * .77);
+        ctx.lineWidth = Math.max(.85, 3 * near);
+        ctx.beginPath();
+        ctx.moveTo(mid - halfLane * near, nearY);
+        ctx.lineTo(mid - halfLane * far, farY);
+        ctx.moveTo(mid + halfLane * near, nearY);
+        ctx.lineTo(mid + halfLane * far, farY);
+        ctx.stroke();
+    }
+    ctx.restore();
+}
+
 // The same course stays readable on a device without WebGL 2.
 export function paintRushFlat(ctx, run, cue, reducedMotion, highContrast = false) {
     const { canvas } = ctx;
@@ -398,6 +415,7 @@ export function paintRushFlat(ctx, run, cue, reducedMotion, highContrast = false
         flatScenery.set(canvas, scenery);
     }
     ctx.drawImage(scenery, 0, 0);
+    paintLaneMarks(ctx, mid, w, h, horizon, reducedMotion ? 0 : run.distance);
     if (cue && cue.gap > 4) {
         const near = 1 / (1 + 2.5 / 18), far = 1 / (1 + cue.gap / 18);
         const nearX = mid + (cue.lane - 1) * w * .285 * near, nearY = horizon + h * .72 * near;
@@ -449,18 +467,20 @@ export function paintRushFlat(ctx, run, cue, reducedMotion, highContrast = false
     }
     const { player } = run;
     const x = mid + player.x / 2.4 * w * .285;
-    const y = h * .88 - player.y * 27;
+    // Match the taller solo scene without enlarging the collision model.
+    const scale = Math.min(1.3, Math.max(1, 1 + (h / w - .6) * .42));
+    const y = h * .88 - player.y * 27 * scale;
     const lift = Math.min(1, Math.max(0, player.y) / 2);
     ctx.globalAlpha = 1 - lift * .52;
     ctx.fillStyle = '#10212caa';
-    ctx.beginPath(); ctx.ellipse(x, h * .89, 22 - lift * 6, 5 - lift * 2, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(x, h * .89, (22 - lift * 6) * scale, (5 - lift * 2) * scale, 0, 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = 1;
     const pose = player.slide ? 'slide' : player.y > .08 ? 'jump' : reducedMotion ? 'idle' : 'run';
     const frame = pose === 'run' ? Math.floor(run.distance * 2.4) % runningSteps.length : 0;
-    const body = player.slide ? 10 : 21;
-    ctx.drawImage(runnerSprite(canvas.ownerDocument, pose, frame), x - 27, y - 57, 54, 59);
+    const body = (player.slide ? 10 : 21) * scale;
+    ctx.drawImage(runnerSprite(canvas.ownerDocument, pose, frame), x - 27 * scale, y - 57 * scale, 54 * scale, 59 * scale);
     if (run.player.shield) {
         ctx.strokeStyle = '#8effd7'; ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.ellipse(x, y - body, 21, body + 3, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(x, y - body, 21 * scale, body + 3 * scale, 0, 0, Math.PI * 2); ctx.stroke();
     }
 }

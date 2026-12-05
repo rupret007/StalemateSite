@@ -1235,6 +1235,19 @@ body > .suite-a11y-play-shell-slot.suite-a11y-body-slot .suite-arcade-a11y-toggl
   align-items: center;
   justify-content: center;
 }
+/* A stable name and pressed treatment fit the existing 44px control. */
+.suite-arcade-a11y-toggle--palette {
+  inline-size: 44px;
+  padding-inline: 1px;
+  font-size: .64rem;
+  letter-spacing: 0;
+}
+.suite-arcade-a11y-toggle--palette[aria-pressed="true"] {
+  background: #32473f;
+  color: #f2ffed;
+  border-color: #bde5c5;
+  box-shadow: inset 0 0 0 2px #142c26;
+}
 .suite-arcade-a11y-toggle:hover,
 .suite-arcade-a11y-toggle:focus-visible {
   border-color: rgba(158, 255, 200, 0.65);

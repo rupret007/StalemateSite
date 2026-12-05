@@ -10,14 +10,14 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#0f1914">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
-  <link rel="stylesheet" href="assets/turdsuite.css?v=ed33f4ac3050c248">
+  <link rel="stylesheet" href="assets/turdsuite.css?v=04550cc022b014c5">
 <link rel="stylesheet" href="assets/arcade.css">
   <script src="games/table-continue-core.js?v=4243bbb6509df430"></script>
   <script src="games/suite-progress-core.js?v=3c92de426327c7d1"></script>
   <script src="assets/suite-progress.js?v=cf46f758fae8dff1"></script>
   <script src="assets/suite-share.js?v=ad4aecc45730b022"></script>
   <script src="games/suite-dialog-focus.js"></script>
-  <script src="assets/turdsuite.js?v=1f24955b22fa153d"></script>
+  <script src="assets/turdsuite.js?v=6a7c611ebd865b86"></script>
   <title>Crapjack 21</title>
   <style>
     :root {
@@ -1375,6 +1375,16 @@
     .status[data-badge]:not([data-badge=""])::after {
       opacity: 1;
       transform: translateY(0) rotate(3deg);
+    }
+
+    /* Settlement stays on the status rail so the cards remain readable. */
+    .status[data-moment][data-badge]::after {
+      transform: none;
+    }
+
+    .status[data-moment="blackjack"] {
+      border-inline-start-color: #f9deb3;
+      box-shadow: inset 0 1px #ffebbf6b, inset 0 -1px #87552473;
     }
 
     .status[data-tone="win"] {
@@ -4524,19 +4534,12 @@ body.arcade[data-arcade-game="crapjack"] .status[data-tone="push"] { outline: 1p
       ui.statusText.textContent = text;
       ui.statusText.dataset.tone = statusMood.tone;
       ui.statusText.dataset.badge = statusMood.badge;
+      ui.statusText.removeAttribute('data-moment');
       pulseStatus();
       if (statusMood.badge === 'SPLIT RESULTS') {
         announceDealerLive(text);
         return;
       }
-      try {
-        const note = String(text || '').toLowerCase();
-        if (!window.Suite) return;
-        if (note.includes('blackjack') && !note.includes('dealer')) { Suite.hype('BLACKJACK!');  }
-        else if (note.includes('bust')) { Suite.hype(Suite.quip('bust') || 'BUSTED');  }
-        else if (statusMood.tone === 'win') { Suite.toast('💰 ' + (Suite.quip('win_s') || 'NICE')); }
-        else if (statusMood.tone === 'loss' && note.includes('dealer')) { Suite.toast('💩 ' + (Suite.quip('lose_s') || 'oof')); }
-      } catch (e) {}
       if (turdjackKit && turdjackKit.afterStatus) turdjackKit.afterStatus(text);
     }
 
@@ -5458,7 +5461,7 @@ body.arcade[data-arcade-game="crapjack"] .status[data-tone="push"] { outline: 1p
         .catch(() => {});
 
       if (!window.__TURDJACK_SKIP_KIT__) {
-        import('./games/turdjack-page-kit.js?v=d36643080fe94fbc')
+        import('./games/turdjack-page-kit.js?v=8c9adcdafc5db7c9')
           .then((m) => {
             turdjackKit = m.installTurdjackKit(window);
             updateHud();

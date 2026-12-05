@@ -298,8 +298,6 @@ export function installTurdjackKit(win) {
     const banner = doc.getElementById('momentBanner');
     if (!banner || !kind) {return;}
     showMomentBannerUi(banner, momentBannerCopy, kind, reducedMotion);
-    if (kind === 'blackjack') {audio.play('fanfare');}
-    if (kind === 'bust') {audio.play('bust');}
     if (kind === 'split' || kind === 'double') {audio.play('chip');}
   }
 
@@ -457,13 +455,15 @@ export function installTurdjackKit(win) {
         ? roundResultAnnouncement(raw)
         : raw;
       announceLive(doc, liveMsg);
+      const moment = momentKindFromStatus(raw);
+      if (moment) {doc.getElementById('statusText')?.setAttribute('data-moment', moment);}
       if (!fx) {return;}
       fx.burstFromStatus(text);
       if (lower.includes('bust') || (lower.includes('blackjack') && !lower.includes('dealer'))) {
         fx.shakeTable(table);
       }
-      const moment = momentKindFromStatus(text);
-      if (moment) {showMomentBanner(moment);}
+      if (moment === 'blackjack') {audio.play('fanfare');}
+      if (moment === 'bust') {audio.play('bust');}
       if (lower.includes('bust') && !lower.includes('dealer bust')) {
         bustCrumble(lower.includes('hand 2') ? 'split' : 'player');
       }

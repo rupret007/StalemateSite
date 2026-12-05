@@ -1,6 +1,6 @@
 import { TUNING, createRun, startRun, pauseRun, resumeRun, act, advance, classifyRushSwipe, queueRushSwipe, rushSwipeAction } from './turdrush-core.js?v=fa8a8ce86510b759';
 import { TurdRushRenderer, rushHazardCue, paintRushHazardCue, paintRushHitCue } from './turdrush-renderer.js?v=fba89306e3d4002e';
-import { paintRushFlat } from './turdrush-flat-renderer.js?v=812bc3da1d96b59a';
+import { paintRushFlat } from './turdrush-flat-renderer.js?v=f4cc9671211c3d8a';
 
 const $ = id => document.getElementById(id);
 const suite = globalThis.Suite;
