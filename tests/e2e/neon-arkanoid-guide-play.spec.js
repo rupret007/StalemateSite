@@ -75,3 +75,26 @@ test('Neon Arkanoid holds the court still with reduced motion and keeps its phon
     await page.getByRole('button', { name: 'Launch', exact: true }).click();
     await expect.poll(() => page.evaluate(() => window.gameInstance.awaitingLaunch)).toBe(false);
 });
+
+test('Neon Arkanoid redraws its cached wall when a brick breaks', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/play/neon-arkanoid.html');
+    await expect(page.getByRole('button', { name: 'Quick Start', exact: true })).toBeFocused();
+    await page.keyboard.press('Escape');
+    const outcome = await page.evaluate(() => {
+        const game = window.gameInstance;
+        const index = game.blocks.findIndex(block => block.type === 'normal');
+        if (index < 0) throw new Error('The starting level has no standard brick');
+        const { x, y, health } = game.blocks[index];
+        const measured = () => Array.from(game.ctx.getImageData(Math.round(x + 5), Math.round(y + 4), 1, 1).data);
+        game.render();
+        const before = measured(), count = game.blocks.length;
+        const score = game.score;
+        game.damageBlock(index, 'ball', health);
+        game.render();
+        return { before, after: measured(), count, remaining: game.blocks.length, score, nextScore: game.score };
+    });
+    expect(outcome.after).not.toEqual(outcome.before);
+    expect(outcome.remaining).toBe(outcome.count - 1);
+    expect(outcome.nextScore).toBeGreaterThan(outcome.score);
+});

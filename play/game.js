@@ -33,6 +33,8 @@ class Game {
         this.motion = window.matchMedia('(prefers-reduced-motion: reduce)');
         this.courtArtwork = document.createElement('canvas');
         this.brickArtwork = new Map();
+        this.wallArtwork = document.createElement('canvas');
+        this.wallDirty = true;
 
         this.config = {
             baseBallSpeed: NEON_BALANCE.launch.baseBallSpeed,
@@ -270,6 +272,7 @@ class Game {
 
     clearCombatState() {
         this.blocks = [];
+        this.wallDirty = true;
         this.powerUpDrops = [];
         this.projectiles = [];
         this.floatTexts = [];
@@ -1371,6 +1374,7 @@ class Game {
         if (!block) return;
 
         block.health -= damage;
+        if (block.type !== 'moving') this.wallDirty = true;
 
         if (block.health > 0) {
             this.playSound('armor');
@@ -1847,17 +1851,35 @@ class Game {
         return sprite;
     }
 
-    drawBlocks() {
-        for (const block of this.blocks) {
-            const healthRatio = this.clamp(block.health / block.maxHealth, 0, 1);
-            this.ctx.drawImage(this.blockFace(block), block.x - 1, block.y - 1);
-            if (healthRatio < 1) {
-                this.ctx.fillStyle = 'rgba(10, 14, 24, 0.72)';
-                this.ctx.fillRect(block.x + 3, block.y + block.height - 6, block.width - 6, 3);
-                this.ctx.fillStyle = '#ff718e';
-                this.ctx.fillRect(block.x + 3, block.y + block.height - 6, (block.width - 6) * healthRatio, 3);
-            }
+    drawBlock(block, paint) {
+        const healthRatio = this.clamp(block.health / block.maxHealth, 0, 1);
+        paint.drawImage(this.blockFace(block), block.x - 1, block.y - 1);
+        if (healthRatio < 1) {
+            paint.fillStyle = 'rgba(10, 14, 24, 0.72)';
+            paint.fillRect(block.x + 3, block.y + block.height - 6, block.width - 6, 3);
+            paint.fillStyle = '#ff718e';
+            paint.fillRect(block.x + 3, block.y + block.height - 6, (block.width - 6) * healthRatio, 3);
+        }
+    }
 
+    drawBlocks() {
+        const wall = this.wallArtwork, { width, height } = this.canvas;
+        if (wall.width !== width || wall.height !== height) {
+            wall.width = width;
+            wall.height = height;
+            this.wallDirty = true;
+        }
+        if (this.wallDirty) {
+            const paint = wall.getContext('2d');
+            paint.clearRect(0, 0, width, height);
+            for (const block of this.blocks) {
+                if (block.type !== 'moving') this.drawBlock(block, paint);
+            }
+            this.wallDirty = false;
+        }
+        this.ctx.drawImage(wall, 0, 0);
+        for (const block of this.blocks) {
+            if (block.type === 'moving') this.drawBlock(block, this.ctx);
         }
     }
 
@@ -2142,8 +2164,8 @@ class Game {
     render() {
         if (!this.ctx) return;
 
-        this.drawBackground();
         this.ctx.save();
+        this.drawBackground();
         if (this.screenShake > 0) {
             const x = (Math.random() - 0.5) * 6;
             const y = (Math.random() - 0.5) * 6;
