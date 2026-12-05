@@ -3628,6 +3628,14 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         dismissNewRoomInvite();
         shareRoomButton.focus({ preventScroll: true });
     });
+    $('#chat-pane').addEventListener('input', event => {
+        // When a host starts editing an activity link, move the initial
+        // invite prompt out of the way before they press Share or Load.
+        if (newRoomInvite && event.target.matches('[data-jam-link], [data-jam-native-address], [data-act-url], [data-game-link], [data-game-outside-link]') &&
+            newRoomInvite === store(app.active)) {
+            dismissNewRoomInvite();
+        }
+    });
     function dismissNewRoomInvite() {
         if (!newRoomInvite) return;
         newRoomInvite = null;
@@ -4708,13 +4716,6 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         // Reveal the first steps immediately, including while a toast uses
         // workspace height. Keep native keyboard focus on the summary.
         panel.scrollTop += help.getBoundingClientRect().top - panel.getBoundingClientRect().top - 8;
-    });
-    $('[data-jam]').addEventListener('focusin', event => {
-        // Once the host starts editing, keep a guest's arrival from shifting
-        // the Share button by dismissing the new-room prompt up front.
-        if (event.target.matches('[data-jam-link], [data-jam-native-address]') && newRoomInvite === currentJam()) {
-            dismissNewRoomInvite();
-        }
     });
     $('[data-jam-form]').addEventListener('submit', (e) => {
         e.preventDefault();

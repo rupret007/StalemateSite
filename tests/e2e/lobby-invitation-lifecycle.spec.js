@@ -1852,3 +1852,45 @@ test('a busy phone invite list keeps sharing usable and refreshes a reconnected 
         expect(attempts[0].personPeer).not.toBe(attempts[1].personPeer);
     } finally { await fixture.close(); }
 });
+
+test('Watch sharing stays under the pointer as a guest enters', async ({ browser, baseURL }) => {
+    const fixture = await community(browser, baseURL, { openRooms: true, roomShare: true });
+    try {
+        const viewport = { width: 1280, height: 800 };
+        const host = await fixture.visitor('EditingHost', viewport);
+        const guest = await fixture.visitor('JoiningGuest', viewport);
+        await host.locator('[data-start="watch"]').click();
+        const prompt = host.locator('[data-new-room-invite]');
+        await expect(prompt).toBeVisible();
+        await prompt.getByRole('button', { name: 'Invite JoiningGuest', exact: true }).click();
+        const offer = guest.locator('[data-game-offer]').getByRole('button', { name: 'Join room', exact: true });
+        await expect(offer).toBeVisible();
+        const field = host.locator('[data-act-url]');
+        await field.focus();
+        await expect(prompt).toBeVisible();
+        const video = 'Dws9G6UFyUQ';
+        await field.fill(video);
+        const invitePeople = host.locator('[data-room-share]');
+        await expect(invitePeople).toBeVisible();
+        const load = host.locator('[data-act-submit]');
+        await load.scrollIntoViewIfNeeded();
+        const box = await load.boundingBox();
+        await host.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await host.mouse.down();
+        try {
+            await offer.click();
+            await expect(guest.locator('[data-activity]')).toBeVisible();
+            await expect(prompt).toBeHidden();
+        } finally {
+            await host.mouse.up();
+        }
+        await expect.poll(() => guest.evaluate(() => window.__lobbyRoom.state.room.video?.source.id)).toBe(video);
+        const later = await fixture.visitor('LateGuest', viewport);
+        await invitePeople.click();
+        const sheet = host.getByRole('dialog', { name: 'Invite to this room' });
+        await sheet.getByRole('button', { name: 'Invite LateGuest', exact: true }).click();
+        await expect(later.locator('[data-game-offer]').getByRole('button', { name: 'Join room', exact: true })).toBeVisible();
+    } finally {
+        await fixture.close();
+    }
+});
