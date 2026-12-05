@@ -551,20 +551,23 @@ textarea:focus-visible {
     font: 800 1.1rem/1.2 var(--display);
     margin: 0;
 }
-.hero-activity p {
-    margin: .4rem 0 .75rem;
-    font-size: .9rem;
-    line-height: 1.45;
-}
 .hero-activity__actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: .65rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr));
+    gap: .55rem;
+    margin-block-start: .55rem;
 }
 .hero-activity__actions .button {
+    justify-content: center;
     min-height: 44px;
-    padding: .5rem .8rem;
-    font-size: .85rem;
+    padding: .45rem .6rem;
+    font-size: .9rem;
+    line-height: 1.2;
+    text-align: center;
+}
+@media (max-width: 520px) {
+    .hero-activity__actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .hero-activity__online { grid-column: 1 / -1; }
 }
 
 .hero-show {

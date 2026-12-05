@@ -10,8 +10,10 @@ for (const prefix of ['', '/StalemateSite']) {
         }));
         await page.goto(`${prefix}/`);
 
-        const spotlight = page.getByRole('region', { name: 'Hang Out and Arcade are here' });
-        const join = spotlight.getByRole('link', { name: 'Join Hang Out', exact: true });
+        const spotlight = page.getByRole('region', { name: 'Hang Out & Arcade' });
+        const join = spotlight.getByRole('link', { name: 'Hang Out', exact: true });
+        await expect(spotlight.getByRole('link', { name: 'Play with friends', exact: true })).toHaveAttribute('href',
+            'https://stalemate-hangout-demo.jeffstory007.workers.dev/multiplayer/?via=stalemate&from=home');
         await expect(join).toBeVisible();
         await expect(join).toHaveAttribute('href', destination);
         await expect(spotlight.getByRole('link', { name: 'Play solo', exact: true })).toHaveAttribute('href', 'play/#hub-games');
