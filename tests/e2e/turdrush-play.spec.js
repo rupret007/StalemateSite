@@ -108,14 +108,20 @@ test('Turd Rush keeps the current run if its graphics context is lost', async ({
 
 test('Turd Rush preserves an active run when sustained slow 3D selects the lighter artwork', async ({ page, browserName }) => {
     test.skip(browserName !== 'chromium', 'Exercise adaptive quality on a native WebGL renderer.');
+    await page.setViewportSize({ width: 640, height: 480 });
     await page.addInitScript(() => {
         window.rushTestFrameInterval = 31;
-        let lastFrame = 0;
-        window.requestAnimationFrame = callback => window.setTimeout(() => {
-            lastFrame = performance.now();
-            callback(lastFrame);
-        }, Math.max(0, window.rushTestFrameInterval - (performance.now() - lastFrame)));
-        window.cancelAnimationFrame = handle => window.clearTimeout(handle);
+        const nativeRequestFrame = window.requestAnimationFrame.bind(window);
+        let previousFrame;
+        let simulatedTime = performance.now();
+        // Give every callback in a frame the same test timestamp, independent of CI load.
+        window.requestAnimationFrame = callback => nativeRequestFrame(nativeTime => {
+            if (nativeTime !== previousFrame) {
+                previousFrame = nativeTime;
+                simulatedTime += window.rushTestFrameInterval;
+            }
+            callback(simulatedTime);
+        });
     });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/play/turdrush.html');
