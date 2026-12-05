@@ -130,3 +130,32 @@ test.describe('Rummy coach in phone landscape', () => {
         await expect(page.locator('#playerHand .card-button')).toHaveCount(11);
     });
 });
+
+test.describe('Rummy coach in phone portrait', () => {
+    test.use({
+        viewport: { width: 375, height: 667 },
+        screen: { width: 375, height: 667 },
+        hasTouch: true
+    });
+
+    test('keeps the full opening hand above the action dock while coaching', async ({ page }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await page.goto('/play/turdrummy.html');
+        await page.locator('#startRoundBtn').tap();
+        await expect(page.locator('#coachNextBtn')).toBeVisible();
+
+        const hand = page.locator('#playerHand .card');
+        await expect(hand).toHaveCount(10);
+        await expect.poll(() => hand.evaluateAll(cards => {
+            const dock = document.querySelector('.action-dock').getBoundingClientRect();
+            return cards.filter(card => {
+                const { bottom, left, top, width, height } = card.getBoundingClientRect();
+                return bottom > dock.top || width < 44 || height < 44
+                    || !card.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+            }).length;
+        })).toBe(0);
+
+        await page.locator('#coachSkipBtn').tap();
+        await expect(page.locator('#coachCard')).toBeHidden();
+    });
+});
