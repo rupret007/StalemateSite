@@ -30,6 +30,10 @@ class Game {
         this.ctx = this.canvas.getContext('2d');
         if (!this.ctx) throw new Error('Could not get 2D context');
 
+        this.motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+        this.courtArtwork = document.createElement('canvas');
+        this.brickArtwork = new Map();
+
         this.config = {
             baseBallSpeed: NEON_BALANCE.launch.baseBallSpeed,
             speedPerLevel: NEON_BALANCE.launch.speedPerLevel,
@@ -1719,7 +1723,7 @@ class Game {
     }
 
     spawnFloatText(text, x, y, color) {
-        this.floatTexts.push({ text, x, y, vy: -0.6, life: 64, color });
+        this.floatTexts.push({ text, x, y, anchorY: y, vy: -0.6, life: 64, color });
         if (this.floatTexts.length > 18) this.floatTexts.splice(0, this.floatTexts.length - 18);
     }
 
@@ -1754,31 +1758,44 @@ class Game {
         }
     }
     drawBackground() {
-        const t = this.frame * 0.005;
-        const gradient = this.ctx.createLinearGradient(0, 0, this.canvas.width, this.canvas.height);
-        gradient.addColorStop(0, `hsl(${210 + Math.sin(t) * 10}, 48%, 10%)`);
-        gradient.addColorStop(0.5, `hsl(${245 + Math.cos(t * 0.9) * 12}, 42%, 14%)`);
-        gradient.addColorStop(1, `hsl(${190 + Math.sin(t * 1.2) * 8}, 55%, 9%)`);
+        const { width, height } = this.canvas;
+        const court = this.courtArtwork;
+        if (court.width !== width || court.height !== height) {
+            court.width = width;
+            court.height = height;
+            const paint = court.getContext('2d');
+            const enamel = paint.createLinearGradient(0, 0, width, height);
+            enamel.addColorStop(0, '#14243a');
+            enamel.addColorStop(.5, '#14282d');
+            enamel.addColorStop(1, '#0e141e');
+            paint.fillStyle = enamel;
+            paint.fillRect(0, 0, width, height);
+            paint.beginPath();
+            for (let x = 0; x <= width; x += 40) {
+                paint.moveTo(x, 0);
+                paint.lineTo(x, height);
+            }
+            for (let y = 0; y <= height; y += 40) {
+                paint.moveTo(0, y);
+                paint.lineTo(width, y);
+            }
+            paint.strokeStyle = '#a7dbec19';
+            paint.lineWidth = 1;
+            paint.stroke();
 
-        this.ctx.fillStyle = gradient;
-        this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
-
-        this.ctx.strokeStyle = 'rgba(126, 245, 220, 0.08)';
-        this.ctx.lineWidth = 1;
-
-        for (let x = 0; x <= this.canvas.width; x += 40) {
-            this.ctx.beginPath();
-            this.ctx.moveTo(x, 0);
-            this.ctx.lineTo(x, this.canvas.height);
-            this.ctx.stroke();
+            // The ball and paddle have a quiet floor under the brick colours.
+            const floor = paint.createLinearGradient(0, height - 96, 0, height);
+            floor.addColorStop(0, '#0c182900');
+            floor.addColorStop(1, '#090f18bd');
+            paint.fillStyle = floor;
+            paint.fillRect(0, height - 96, width, 96);
+            paint.strokeStyle = '#68b9b080';
+            paint.strokeRect(5.5, 5.5, width - 11, height - 11);
+            paint.strokeStyle = '#e6bf7855';
+            paint.strokeRect(8.5, 8.5, width - 17, height - 17);
         }
-
-        for (let y = 0; y <= this.canvas.height; y += 40) {
-            this.ctx.beginPath();
-            this.ctx.moveTo(0, y);
-            this.ctx.lineTo(this.canvas.width, y);
-            this.ctx.stroke();
-        }
+        this.ctx.drawImage(court, 0, 0);
+        if (this.motion.matches) return;
 
         for (let i = 0; i < this.ambientParticles.length; i++) {
             const p = this.ambientParticles[i];
@@ -1790,35 +1807,50 @@ class Game {
         }
     }
 
+    blockFace(block) {
+        const { width, height, color, type } = block;
+        const key = `${width}:${height}:${color}:${type}`;
+        if (this.brickArtwork.has(key)) return this.brickArtwork.get(key);
+
+        const sprite = document.createElement('canvas');
+        sprite.width = Math.ceil(width) + 2;
+        sprite.height = Math.ceil(height) + 2;
+        const paint = sprite.getContext('2d');
+        this.drawRoundedRect(1, 1, width, height, 5, paint);
+        paint.fillStyle = color;
+        paint.fill();
+        const finish = paint.createLinearGradient(0, 1, 0, height + 1);
+        finish.addColorStop(0, '#ffffff70');
+        finish.addColorStop(.29, '#ffffff0c');
+        finish.addColorStop(.7, '#1223321f');
+        finish.addColorStop(1, '#090e20a8');
+        paint.fillStyle = finish;
+        paint.fill();
+        paint.lineWidth = type === 'elite' ? 2 : 1;
+        paint.strokeStyle = type === 'explosive' ? '#ffe2bb' : '#f4ffffa8';
+        paint.stroke();
+
+        if (type === 'explosive' || type === 'elite') {
+            const x = 1 + width / 2, y = 1 + height / 2;
+            this.drawRoundedRect(x - 8, y - 7, 16, 14, 3, paint);
+            paint.fillStyle = '#142031e0';
+            paint.fill();
+            paint.fillStyle = '#fff8e6';
+            paint.font = 'bold 11px Arial';
+            paint.textAlign = 'center';
+            paint.textBaseline = 'middle';
+            paint.fillText(type === 'explosive' ? 'X' : 'E', x, y + .5);
+        }
+        this.brickArtwork.set(key, sprite);
+        // Keep the cache bounded across the legacy game's varied wall sizes.
+        if (this.brickArtwork.size > 128) this.brickArtwork.delete(this.brickArtwork.keys().next().value);
+        return sprite;
+    }
+
     drawBlocks() {
-        for (let i = 0; i < this.blocks.length; i++) {
-            const block = this.blocks[i];
+        for (const block of this.blocks) {
             const healthRatio = this.clamp(block.health / block.maxHealth, 0, 1);
-
-            this.ctx.save();
-            this.ctx.fillStyle = block.color;
-            this.ctx.globalAlpha = 0.85;
-            this.drawRoundedRect(block.x, block.y, block.width, block.height, 6);
-            this.ctx.fill();
-
-            this.ctx.lineWidth = block.type === 'elite' ? 3 : 2;
-            this.ctx.strokeStyle = block.type === 'explosive' ? '#ffd0c8' : 'rgba(255, 255, 255, 0.55)';
-            this.ctx.shadowBlur = block.type === 'moving' ? 20 : 12;
-            this.ctx.shadowColor = block.color;
-            this.ctx.stroke();
-
-            if (block.type === 'explosive') {
-                this.ctx.fillStyle = 'rgba(255, 245, 210, 0.85)';
-                this.ctx.font = 'bold 12px Arial';
-                this.ctx.textAlign = 'center';
-                this.ctx.fillText('X', block.x + block.width / 2, block.y + block.height / 2 + 4);
-            } else if (block.type === 'elite') {
-                this.ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-                this.ctx.font = 'bold 11px Arial';
-                this.ctx.textAlign = 'center';
-                this.ctx.fillText('E', block.x + block.width / 2, block.y + block.height / 2 + 4);
-            }
-
+            this.ctx.drawImage(this.blockFace(block), block.x - 1, block.y - 1);
             if (healthRatio < 1) {
                 this.ctx.fillStyle = 'rgba(10, 14, 24, 0.72)';
                 this.ctx.fillRect(block.x + 3, block.y + block.height - 6, block.width - 6, 3);
@@ -1826,7 +1858,6 @@ class Game {
                 this.ctx.fillRect(block.x + 3, block.y + block.height - 6, (block.width - 6) * healthRatio, 3);
             }
 
-            this.ctx.restore();
         }
     }
 
@@ -1837,7 +1868,7 @@ class Game {
         const s = waldo.size;
         const x = waldo.x;
         const y = waldo.y;
-        const stripeAlpha = 0.7 + Math.sin(waldo.blink) * 0.2;
+        const stripeAlpha = this.motion.matches ? .86 : 0.7 + Math.sin(waldo.blink) * 0.2;
 
         this.ctx.save();
         this.ctx.translate(x, y);
@@ -1921,7 +1952,7 @@ class Game {
     drawBalls() {
         for (let i = 0; i < this.balls.length; i++) {
             const ball = this.balls[i];
-            for (let j = 0; j < ball.trail.length; j++) {
+            for (let j = 0; !this.motion.matches && j < ball.trail.length; j++) {
                 const point = ball.trail[j];
                 const alpha = (j + 1) / ball.trail.length * 0.35;
                 const radius = Math.max(1, ball.radius * (j + 1) / ball.trail.length * 0.9);
@@ -1947,7 +1978,7 @@ class Game {
             const drop = this.powerUpDrops[i];
             this.ctx.save();
             this.ctx.translate(drop.x, drop.y);
-            this.ctx.rotate(drop.rotation);
+            if (!this.motion.matches) this.ctx.rotate(drop.rotation);
             this.ctx.fillStyle = drop.data.color;
             this.ctx.shadowBlur = 12;
             this.ctx.shadowColor = drop.data.color;
@@ -2004,7 +2035,7 @@ class Game {
             this.ctx.fillStyle = this.hexToRgba(text.color || '#ffffff', alpha);
             this.ctx.font = 'bold 16px Arial';
             this.ctx.textAlign = 'center';
-            this.ctx.fillText(text.text, text.x, text.y);
+            this.ctx.fillText(text.text, text.x, this.motion.matches ? text.anchorY : text.y);
         }
     }
 
@@ -2111,22 +2142,22 @@ class Game {
     render() {
         if (!this.ctx) return;
 
+        this.drawBackground();
         this.ctx.save();
         if (this.screenShake > 0) {
             const x = (Math.random() - 0.5) * 6;
             const y = (Math.random() - 0.5) * 6;
-            this.ctx.translate(x, y);
+            if (!this.motion.matches) this.ctx.translate(x, y);
             this.screenShake--;
         }
 
-        this.drawBackground();
         this.drawBlocks();
         this.drawWaldo();
         this.drawPaddle();
         this.drawBalls();
         this.drawPowerUps();
         this.drawProjectiles();
-        this.drawParticles();
+        if (!this.motion.matches) this.drawParticles();
         this.drawFloatTexts();
         this.drawHUDOverlay();
 
@@ -2172,19 +2203,19 @@ class Game {
         }
     }
 
-    drawRoundedRect(x, y, width, height, radius) {
+    drawRoundedRect(x, y, width, height, radius, paint = this.ctx) {
         const r = Math.min(radius, width / 2, height / 2);
-        this.ctx.beginPath();
-        this.ctx.moveTo(x + r, y);
-        this.ctx.lineTo(x + width - r, y);
-        this.ctx.quadraticCurveTo(x + width, y, x + width, y + r);
-        this.ctx.lineTo(x + width, y + height - r);
-        this.ctx.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
-        this.ctx.lineTo(x + r, y + height);
-        this.ctx.quadraticCurveTo(x, y + height, x, y + height - r);
-        this.ctx.lineTo(x, y + r);
-        this.ctx.quadraticCurveTo(x, y, x + r, y);
-        this.ctx.closePath();
+        paint.beginPath();
+        paint.moveTo(x + r, y);
+        paint.lineTo(x + width - r, y);
+        paint.quadraticCurveTo(x + width, y, x + width, y + r);
+        paint.lineTo(x + width, y + height - r);
+        paint.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
+        paint.lineTo(x + r, y + height);
+        paint.quadraticCurveTo(x, y + height, x, y + height - r);
+        paint.lineTo(x, y + r);
+        paint.quadraticCurveTo(x, y, x + r, y);
+        paint.closePath();
     }
 
     hexToRgba(hex, alpha) {

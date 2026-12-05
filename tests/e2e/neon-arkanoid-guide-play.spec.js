@@ -41,3 +41,37 @@ test('Neon Arkanoid keeps keyboard focus inside the guide and restores game inpu
     await expect(guide).toBeHidden();
     await expect(opener).toBeFocused();
 });
+
+test('Neon Arkanoid holds the court still with reduced motion and keeps its phone controls readable', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/play/neon-arkanoid.html');
+    const guide = page.locator('#howToPlay');
+    await expect(guide.getByRole('button', { name: 'Quick Start', exact: true })).toBeFocused();
+    await page.keyboard.press('Escape');
+    const field = page.locator('#gameCanvas');
+    await expect(field).toBeInViewport({ ratio: 1 });
+    const contrast = page.locator('#suite-arcade-a11y-toggle');
+    await expect(contrast).toBeVisible();
+    expect(await contrast.evaluate(button => {
+        const text = document.createRange();
+        text.selectNodeContents(button);
+        const label = text.getBoundingClientRect(), face = button.getBoundingClientRect();
+        return face.width >= 44 && face.height >= 44 && label.left >= face.left && label.right <= face.right;
+    })).toBe(true);
+    const frame = () => page.evaluate(() => window.gameInstance.frame);
+    const sample = () => field.evaluate(canvas => {
+        const data = canvas.getContext('2d').getImageData(44, 275, 360, 120).data;
+        let hash = 2166136261;
+        for (const value of data) hash = Math.imul(hash ^ value, 16777619);
+        return hash;
+    });
+    const before = await frame();
+    const quiet = await sample();
+    await expect.poll(frame).toBeGreaterThan(before + 12);
+    expect(await sample()).toBe(quiet);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await expect.poll(sample).not.toBe(quiet);
+    await page.getByRole('button', { name: 'Launch', exact: true }).click();
+    await expect.poll(() => page.evaluate(() => window.gameInstance.awaitingLaunch)).toBe(false);
+});
