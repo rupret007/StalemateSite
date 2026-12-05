@@ -10,7 +10,10 @@
 export function stackShoeForDealOrder(shoe, dealOrder) {
   if (!Array.isArray(shoe) || !Array.isArray(dealOrder)) {return;}
   for (let i = dealOrder.length - 1; i >= 0; i--) {
-    shoe.push(dealOrder[i]);
+    const next = dealOrder[i];
+    const index = shoe.findIndex(({ rank, suit }) => rank === next.rank && suit === next.suit);
+    if (index !== -1) shoe.splice(index, 1);
+    shoe.push(next);
   }
 }
 

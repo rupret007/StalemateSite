@@ -793,9 +793,11 @@
     if (decisionStreak === null || hotStreak === null || coldStreak === null) {
       return null;
     }
+    const roundInsuranceLoss = finiteInt(snapshot.roundInsuranceLoss, 0, Math.floor(currentBet / 2));
     return {
       kind: 'turdjack',
       v: CONTINUE_VERSION,
+      ...(roundInsuranceLoss === null ? {} : { roundInsuranceLoss }),
       pendingDecision,
       ...(snapshot.dealerResolving === undefined ? {} : { dealerResolving }),
       bankroll,

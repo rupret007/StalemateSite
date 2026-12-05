@@ -9,7 +9,7 @@ import {
  * @param {Window} win
  * @param {{
  *   prepareBetting: () => void,
- *   createFreshShoe: (decks?: number) => void,
+ *   createFreshShoe: () => void,
  *   getShoe: () => Array<{ rank: string, suit: string }>,
  *   setBet: (amount: number) => void,
  *   deal: () => void,
@@ -33,7 +33,7 @@ export function attachTurdjackDev(win, api) {
       if (!order) {throw new Error(`Unknown scenario: ${scenario}`);}
       api.dismissGuide();
       api.prepareBetting();
-      api.createFreshShoe(1);
+      api.createFreshShoe();
       stackShoeForDealOrder(api.getShoe(), order);
       api.setBet(10);
       const book = scenarioPlaybook(scenario);

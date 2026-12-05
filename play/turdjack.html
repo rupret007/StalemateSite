@@ -12,7 +12,7 @@
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="assets/turdsuite.css?v=ed33f4ac3050c248">
 <link rel="stylesheet" href="assets/arcade.css">
-  <script src="games/table-continue-core.js?v=58739a85c54171bf"></script>
+  <script src="games/table-continue-core.js?v=4243bbb6509df430"></script>
   <script src="games/suite-progress-core.js?v=3c92de426327c7d1"></script>
   <script src="assets/suite-progress.js?v=cf46f758fae8dff1"></script>
   <script src="assets/suite-share.js?v=ad4aecc45730b022"></script>
@@ -3324,6 +3324,7 @@ body.arcade[data-arcade-game="crapjack"] .status[data-tone="push"] { outline: 1p
     let currentBet = 0;
     let lastBet = Math.max(MIN_BET, readNumber(STORAGE.lastBet, MIN_BET));
     let splitBet = 0;
+    let roundInsuranceLoss = 0;
     let roundActive = false;
     let dealerResolving = false;
     let pendingDecision = null;
@@ -3795,6 +3796,7 @@ body.arcade[data-arcade-game="crapjack"] .status[data-tone="push"] { outline: 1p
         bankroll,
         currentBet,
         splitBet,
+        roundInsuranceLoss,
         lastBet,
         playerHand: playerHand.map(copyJackCard),
         dealerHand: dealerHand.map(copyJackCard),
@@ -3850,6 +3852,7 @@ body.arcade[data-arcade-game="crapjack"] .status[data-tone="push"] { outline: 1p
       bankroll = snap.bankroll;
       currentBet = snap.currentBet;
       splitBet = snap.splitBet;
+      roundInsuranceLoss = Number.isFinite(snap.roundInsuranceLoss) ? Math.max(0, snap.roundInsuranceLoss) : 0;
       lastBet = snap.lastBet;
       playerHand = snap.playerHand.map(copyJackCard);
       dealerHand = snap.dealerHand.map(copyJackCard);
@@ -4524,12 +4527,15 @@ body.arcade[data-arcade-game="crapjack"] .status[data-tone="push"] { outline: 1p
       setMobileActionState('smart', dealerResolving || !!pendingDecision);
     }
 
-    function setStatus(text) {
+    function setStatus(text, statusMood = statusBadgeAndTone(text)) {
       ui.statusText.textContent = text;
-      const statusMood = statusBadgeAndTone(text);
       ui.statusText.dataset.tone = statusMood.tone;
       ui.statusText.dataset.badge = statusMood.badge;
       pulseStatus();
+      if (statusMood.badge === 'SPLIT RESULTS') {
+        announceDealerLive(text);
+        return;
+      }
       try {
         const note = String(text || '').toLowerCase();
         if (!window.Suite) return;
@@ -4627,6 +4633,7 @@ body.arcade[data-arcade-game="crapjack"] .status[data-tone="push"] { outline: 1p
       if (progressMeta) progressMeta.startBankroll = bankroll;
       clearCardProgressResult();
       lastBet = currentBet;
+      roundInsuranceLoss = 0;
       bankroll -= currentBet;
       roundActive = true;
       firstDecisionOpen = true;
@@ -4761,7 +4768,7 @@ body.arcade[data-arcade-game="crapjack"] .status[data-tone="push"] { outline: 1p
           bankroll += currentBet;
           stats.pushes = (stats.pushes || 0) + 1;
           recordMomentum(0, 0, 1);
-          setStatus(`Double blackjack. Absolute toilet stalemate.${insuranceNote}`);
+          setStatus(`Double blackjack. Push. $${currentBet} bet returned. Bankroll unchanged.${insuranceNote}`);
           logHistory(`Push on double blackjack. Bet $${currentBet}.`);
           playSfx('push');
         } else if (pBJ) {
@@ -4786,6 +4793,7 @@ body.arcade[data-arcade-game="crapjack"] .status[data-tone="push"] { outline: 1p
         completeJackProgress({ wins: pBJ && !dBJ ? 1 : 0, losses: dBJ && !pBJ ? 1 : 0,
           pushes: pBJ && dBJ ? 1 : 0, natural: pBJ, wager: settlementWager });
       } else {
+        roundInsuranceLoss = insuranceBet;
         const roundIntro = insuranceBet > 0
           ? `No dealer blackjack. Insurance burned for $${insuranceBet}.`
           : insuranceNote;
@@ -5036,8 +5044,10 @@ body.arcade[data-arcade-game="crapjack"] .status[data-tone="push"] { outline: 1p
 
       const resolveRound = () => {
       if (!dealerResolving || !roundActive) return;
+      const bankrollBeforePayout = bankroll;
+      const handWagers = hands.reduce((sum, entry) => sum + entry.bet, 0);
       const settlementWager = Number.isFinite(progressMeta?.startBankroll)
-        ? progressMeta.startBankroll - bankroll : hands.reduce((sum, entry) => sum + entry.bet, 0);
+        ? progressMeta.startBankroll - bankrollBeforePayout : handWagers + roundInsuranceLoss;
       const dealer = handValue(dealerHand);
       const notes = [];
       let roundWins = 0;
@@ -5079,14 +5089,21 @@ body.arcade[data-arcade-game="crapjack"] .status[data-tone="push"] { outline: 1p
         bankroll += entry.bet;
         stats.pushes = (stats.pushes || 0) + 1;
         roundPushes++;
-        notes.push(`${entry.label} pushes at ${player}.`);
+        notes.push(`${entry.label} pushes at ${player}. $${entry.bet} bet returned.`);
       });
 
       if (allBusted) {
         notes.push('Dealer chills. No draw needed.');
       }
 
+      const insuranceLost = Math.max(roundInsuranceLoss, settlementWager - handWagers);
+      if (insuranceLost > 0) notes.push(`Insurance lost $${insuranceLost}.`);
+
       recordMomentum(roundWins, roundLosses, roundPushes);
+      if (roundPushes > 0) {
+        const net = bankroll - bankrollBeforePayout - settlementWager;
+        notes.push(net === 0 ? 'Bankroll unchanged.' : `Net this round: ${net > 0 ? '+' : '-'}$${Math.abs(net)}.`);
+      }
       completeJackProgress({ wins: roundWins, losses: roundLosses, pushes: roundPushes,
         hands: hands.length, wager: settlementWager });
       if (hotStreak >= 3) notes.push(`Heater x${hotStreak}.`);
@@ -5099,7 +5116,8 @@ body.arcade[data-arcade-game="crapjack"] .status[data-tone="push"] { outline: 1p
       splitBet = 0;
       activeHandIndex = 0;
       const finalNote = notes.join(' ');
-      setStatus(finalNote);
+      const mixedSplit = roundPushes > 0 && (roundWins > 0 || roundLosses > 0);
+      setStatus(finalNote, mixedSplit ? { tone: 'neutral', badge: 'SPLIT RESULTS' } : undefined);
       logHistory(finalNote);
       if (roundWins > roundLosses) playSfx('win');
       else if (roundLosses > roundWins) {
@@ -5394,8 +5412,8 @@ body.arcade[data-arcade-game="crapjack"] .status[data-tone="push"] { outline: 1p
               dealerHoleHidden = true;
               currentBet = 0;
             },
-            createFreshShoe(decks) {
-              createShoe(decks || 1);
+            createFreshShoe() {
+              createShoe(rules.decks || 4);
             },
             getShoe: () => shoe,
             setBet(amount) {
@@ -5566,12 +5584,15 @@ body.arcade[data-arcade-game="crapjack"] .status[data-tone="push"] { outline: 1p
     // Wrap setStatus to pick a mood/quip based on status text and tone.
     if (typeof setStatus === 'function') {
       const _origSetStatus = setStatus;
-      setStatus = function(text) {
-        _origSetStatus(text);
+      setStatus = function(text, statusMood) {
+        _origSetStatus(text, statusMood);
         try {
           const t = String(text || '').toLowerCase();
           if (!t) return;
-          if (t.includes('blackjack') && !t.includes('dealer')) {
+          if (statusMood?.badge === 'SPLIT RESULTS') {
+            bossMood('😐', null);
+            bubble.classList.remove('show');
+          } else if (t.includes('blackjack') && !t.includes('dealer')) {
             bossMood('😤','shake'); bossSay(pickQuip('blackjack'), 2600);
           } else if (t.includes('bust') && !t.includes('dealer bust')) {
             bossMood('😏','bounce'); bossSay(pickQuip('bust'), 2400);
