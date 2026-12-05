@@ -92,10 +92,37 @@ function runnerSprite(document, pose, frame) {
 // The flat view paints the same culvert as the 3D renderer (stone vault, sleeper
 // deck, brass rails with checker strips, paper lanterns, arched supports),
 // using the course's own projection: lane units across, metres ahead in depth.
-function paintFlatScenery(ctx) {
+function paintFlatScenery(ctx, highContrast) {
     const { width: w, height: h } = ctx.canvas, mid = w / 2, horizon = h * .16, TAU = Math.PI * 2;
     const lane = w * .285, reach = h * .72, bottom = (h - horizon) / reach;
     const sx = (units, d) => mid + units * lane * d, sy = d => horizon + reach * d;
+    if (highContrast) {
+        // A quiet portal around the same three lanes leaves the foreground
+        // obstacle silhouettes and action signs at full contrast.
+        ctx.fillStyle = '#11191f';
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#344654';
+        ctx.lineWidth = Math.max(2, w * .022);
+        ctx.beginPath();
+        ctx.ellipse(mid, h * .6, w * .42, h * .56, 0, Math.PI, TAU);
+        ctx.stroke();
+        ctx.fillStyle = '#25323e';
+        ctx.beginPath();
+        ctx.moveTo(mid, horizon);
+        ctx.lineTo(sx(1.85, bottom), h);
+        ctx.lineTo(sx(-1.85, bottom), h);
+        ctx.closePath();
+        ctx.fill();
+        ctx.lineWidth = Math.max(2, w * .004);
+        for (const edge of [-1.85, -.5, .5, 1.85]) {
+            ctx.strokeStyle = Math.abs(edge) > 1 ? '#cdd8df' : '#738794';
+            ctx.beginPath();
+            ctx.moveTo(mid, horizon);
+            ctx.lineTo(sx(edge, bottom), h);
+            ctx.stroke();
+        }
+        return;
+    }
     const depth = ahead => 1 / (1 + ahead / 18);
     const lift = (metres, d) => sy(d) - h * .52 * d * metres / 3.7;
     const vault = ctx.createRadialGradient(mid, horizon, 6, mid, horizon * 1.6, h * 1.05);
@@ -407,21 +434,22 @@ export function paintRushFlat(ctx, run, cue, reducedMotion, highContrast = false
     const { canvas } = ctx;
     const { width: w, height: h } = canvas, mid = w / 2, horizon = h * .16;
     let scenery = flatScenery.get(canvas);
-    if (scenery?.width !== w || scenery?.height !== h) {
-        scenery = canvas.ownerDocument.createElement('canvas');
-        scenery.width = w;
-        scenery.height = h;
-        paintFlatScenery(scenery.getContext('2d'));
+    if (!scenery || scenery.image.width !== w || scenery.image.height !== h || scenery.highContrast !== highContrast) {
+        const image = canvas.ownerDocument.createElement('canvas');
+        image.width = w;
+        image.height = h;
+        paintFlatScenery(image.getContext('2d'), highContrast);
+        scenery = { image, highContrast };
         flatScenery.set(canvas, scenery);
     }
-    ctx.drawImage(scenery, 0, 0);
+    ctx.drawImage(scenery.image, 0, 0);
     paintLaneMarks(ctx, mid, w, h, horizon, reducedMotion ? 0 : run.distance);
     if (cue && cue.gap > 4) {
         const near = 1 / (1 + 2.5 / 18), far = 1 / (1 + cue.gap / 18);
         const nearX = mid + (cue.lane - 1) * w * .285 * near, nearY = horizon + h * .72 * near;
         const farX = mid + (cue.lane - 1) * w * .285 * far, farY = horizon + h * .72 * far;
         const nearHalf = w * .08 * near, farHalf = w * .08 * far;
-        const paint = RUSH_SIGNAL_COLOR[cue.action];
+        const paint = highContrast ? '#fff' : RUSH_SIGNAL_COLOR[cue.action];
         ctx.save();
         ctx.beginPath();
         ctx.moveTo(nearX - nearHalf, nearY);

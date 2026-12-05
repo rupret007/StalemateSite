@@ -138,3 +138,35 @@ test('Turd Rush preserves an active run when sustained slow 3D selects the light
     await page.keyboard.press('ArrowRight');
     await expect.poll(() => page.evaluate(() => __turdrush.state.player.lane)).toBe(2);
 });
+
+test('Turd Rush follows device contrast changes during the same run', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Exercise Chromium’s forced system palette emulation.');
+    await page.addInitScript(() => {
+        const getContext = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (kind, ...options) {
+            return kind === 'webgl2' ? null : getContext.call(this, kind, ...options);
+        };
+    });
+    await page.emulateMedia({ reducedMotion: 'reduce', forcedColors: 'none' });
+    await page.goto('/play/turdrush.html');
+    const body = page.locator('body');
+    const field = page.locator('#rush-canvas');
+    const quiet = [17, 25, 31];
+    const art = () => field.evaluate(canvas => Array.from(
+        canvas.getContext('2d').getImageData(5, Math.round(canvas.height * .65), 1, 1).data
+    ).slice(0, 3));
+    await expect(body).toHaveAttribute('data-rush-renderer', '2d');
+    await expect.poll(art).not.toEqual(quiet);
+    await page.locator('#rush-start').click();
+    const distance = () => page.evaluate(() => __turdrush.state.distance);
+    const before = await distance();
+    await page.emulateMedia({ forcedColors: 'active', colorScheme: 'dark' });
+    await expect(body).toHaveAttribute('data-rush-contrast', 'on');
+    await expect.poll(art).toEqual(quiet);
+    await expect(field).toBeFocused();
+    await page.emulateMedia({ forcedColors: 'none' });
+    await expect(body).toHaveAttribute('data-rush-contrast', 'off');
+    await expect.poll(art).not.toEqual(quiet);
+    await expect(body).toHaveAttribute('data-rush-phase', 'running');
+    await expect.poll(distance).toBeGreaterThan(before);
+});

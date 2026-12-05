@@ -1,12 +1,14 @@
 import { TUNING, createRun, startRun, pauseRun, resumeRun, act, advance, classifyRushSwipe, queueRushSwipe, rushSwipeAction } from './turdrush-core.js?v=fa8a8ce86510b759';
 import { TurdRushRenderer, rushHazardCue, paintRushHazardCue, paintRushHitCue } from './turdrush-renderer.js?v=ca53b5655998ef50';
-import { paintRushFlat } from './turdrush-flat-renderer.js?v=3fe71f513dc34178';
+import { paintRushFlat } from './turdrush-flat-renderer.js?v=303b0329177e09dd';
 
 const $ = id => document.getElementById(id);
 const suite = globalThis.Suite;
 const controls = [...document.querySelectorAll('[data-rush-action]')];
 const panels = ['rush-intro', 'rush-paused', 'rush-results', 'rush-unavailable'];
 const motion = globalThis.matchMedia('(prefers-reduced-motion: reduce)');
+const systemContrast = globalThis.matchMedia('(forced-colors: active), (prefers-contrast: more)');
+const highContrastEnabled = () => systemContrast.matches || !!suite?.isColorblindMode?.();
 const share = globalThis.SuiteShare?.create({ host: $('rush-share'), game: 'turdrush' });
 const format = value => Math.max(0, Math.floor(value)).toLocaleString('en-US');
 let state = createRun(seed()), renderer = null, previousTime = 0, raf = 0;
@@ -69,9 +71,13 @@ function muteLabel() {
   $('rush-mute').setAttribute('aria-label', muted ? 'Sound off. Unmute game sounds' : 'Sound on. Mute game sounds');
 }
 function hud() {
-  const highContrast = !!suite?.isColorblindMode?.();
-  const ready = typeof suite?.setColorblindMode === 'function';
-  if (ready !== contrastReady) { contrastReady = ready; $('rush-contrast').disabled = !ready; }
+  const highContrast = highContrastEnabled();
+  const ready = !systemContrast.matches && typeof suite?.setColorblindMode === 'function';
+  if (ready !== contrastReady) {
+    contrastReady = ready;
+    $('rush-contrast').disabled = !ready;
+    $('rush-contrast').title = systemContrast.matches ? 'Enabled by your device settings' : '';
+  }
   if (highContrast !== lastContrast) {
     lastContrast = highContrast;
     document.body.dataset.rushContrast = highContrast ? 'on' : 'off';
@@ -245,7 +251,8 @@ function frame(time) {
     finish();
     if ($('rush-again').disabled && time - overAt >= 550) { $('rush-again').disabled = false; $('rush-again').focus({ preventScroll: true }); }
   }
-  const settingsChanged = contrastReady !== (typeof suite?.setColorblindMode === 'function') || lastContrast !== !!suite?.isColorblindMode?.();
+  const settingsChanged = contrastReady !== (!systemContrast.matches && typeof suite?.setColorblindMode === 'function') ||
+    lastContrast !== highContrastEnabled();
   const cue = wasRunning || renderDirty || settingsChanged ? hud() : null;
   const preview = state.phase === 'ready' && !motion.matches && !$('rush-guide').open;
   if (wasRunning || renderDirty || (preview && time - lastDrawTime >= 1000 / 15)) {
@@ -328,6 +335,7 @@ globalThis.addEventListener('orientationchange', () => pause('Your screen turned
 globalThis.addEventListener('resize', resize);
 globalThis.visualViewport?.addEventListener('resize', resize);
 motion.addEventListener('change', () => { if (renderer) { renderer.reducedMotion = motion.matches; renderDirty = true; } });
+systemContrast.addEventListener('change', () => { renderDirty = true; });
 globalThis.addEventListener('pagehide', event => {
   pause(); suite?.stopSounds?.(); gesture = null;
   if (!event.persisted) { globalThis.cancelAnimationFrame(raf); renderer?.dispose?.(); }
@@ -341,7 +349,7 @@ function useFlatView() {
   const context = flat.getContext('2d', { alpha: false });
   if (!context) {return false;}
   const focused = document.activeElement === previous;
-  const highContrast = renderer?.highContrast ?? !!suite?.isColorblindMode?.();
+  const highContrast = renderer?.highContrast ?? highContrastEnabled();
   const previousFrames = renderer?.renderedFrames || 0;
   renderer?.dispose?.();
   previous.replaceWith(flat);
