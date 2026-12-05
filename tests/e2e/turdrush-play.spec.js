@@ -37,3 +37,71 @@ for (const width of [390, 420, 440]) {
         await expect(page.locator('#rush-resume')).toBeVisible();
     });
 }
+
+test('Turd Rush keeps its course and controls when WebGL is unavailable', async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.addInitScript(() => {
+        const getContext = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (kind, ...options) {
+            return kind === 'webgl2' ? null : getContext.call(this, kind, ...options);
+        };
+    });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/play/turdrush.html');
+    await expect(page.locator('#rush-start')).toBeEnabled();
+    await expect(page.locator('#rush-unavailable')).toBeHidden();
+    const field = page.locator('#rush-canvas');
+    await expect(field).toBeInViewport({ ratio: 1 });
+    expect(await field.evaluate(canvas => {
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return false;
+        const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        const palette = new Set();
+        for (let i = 0; i < pixels.length; i += 4 * 67) {
+            if (pixels[i + 3] === 255) palette.add((pixels[i] << 16) + (pixels[i + 1] << 8) + pixels[i + 2]);
+        }
+        return palette.size >= 64;
+    })).toBe(true);
+    await page.locator('#rush-start').click();
+    await expect(field).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect.poll(() => page.evaluate(() => __turdrush.state.player.lane)).toBe(0);
+    await expect.poll(() => page.evaluate(() => __turdrush.state.player.x)).toBe(-2.4);
+    await page.locator('[data-rush-action=right]').click();
+    await expect.poll(() => page.evaluate(() => __turdrush.state.player.lane)).toBe(1);
+    await page.locator('[data-rush-action=jump]').click();
+    await expect.poll(() => page.evaluate(() => __turdrush.state.player.y)).toBeGreaterThan(0);
+    await page.locator('#rush-pause').click();
+    await expect(page.locator('#rush-resume')).toBeVisible();
+    const distance = await page.evaluate(() => __turdrush.state.distance);
+    await page.locator('#rush-resume').click();
+    await expect.poll(() => page.evaluate(() => __turdrush.state.distance)).toBeGreaterThan(distance);
+    expect(errors).toEqual([]);
+});
+
+test('Turd Rush keeps the current run if its graphics context is lost', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Exercise the browser’s real WEBGL_lose_context extension in Chromium.');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/play/turdrush.html');
+    const body = page.locator('body');
+    await expect(body).toHaveAttribute('data-rush-renderer', '3d');
+    await page.locator('#rush-start').click();
+    await expect.poll(() => page.evaluate(() => __turdrush.state.distance)).toBeGreaterThan(0);
+    const field = page.locator('#rush-canvas');
+    const before = await field.evaluate(canvas => {
+        const context = canvas.getContext('webgl2');
+        const extension = context.getExtension('WEBGL_lose_context');
+        if (!extension) throw new Error('The native context-loss extension is unavailable');
+        const distance = __turdrush.state.distance;
+        extension.loseContext();
+        return distance;
+    });
+    await expect(body).toHaveAttribute('data-rush-renderer', '2d');
+    await expect(body).toHaveAttribute('data-rush-phase', 'running');
+    await expect(field).toBeFocused();
+    expect(await field.evaluate(canvas => Boolean(canvas.getContext('2d')))).toBe(true);
+    await expect.poll(() => page.evaluate(() => __turdrush.state.distance)).toBeGreaterThan(before);
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => page.evaluate(() => __turdrush.state.player.lane)).toBe(2);
+});

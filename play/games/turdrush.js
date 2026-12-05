@@ -1,5 +1,6 @@
 import { TUNING, createRun, startRun, pauseRun, resumeRun, act, advance, classifyRushSwipe, queueRushSwipe, rushSwipeAction } from './turdrush-core.js?v=fa8a8ce86510b759';
 import { TurdRushRenderer, rushHazardCue, paintRushHazardCue, paintRushHitCue } from './turdrush-renderer.js?v=fba89306e3d4002e';
+import { paintRushFlat } from './turdrush-flat-renderer.js?v=812bc3da1d96b59a';
 
 const $ = id => document.getElementById(id);
 const suite = globalThis.Suite;
@@ -139,7 +140,7 @@ function begin() {
   if (state.phase === 'over' && globalThis.performance.now() - overAt < 550) {return;}
   soundGeneration++;
   state = createRun(seed());
-  renderer.resetRun();
+  renderer.resetRun?.();
   startRun(state);
   runId = globalThis.SuiteProgress?.newRunId('turdrush') || null;
   recorded = false; result = null; previousTime = 0; gesture = null; pendingSwipe = null;
@@ -290,27 +291,34 @@ for (const button of controls) {
   });
   button.addEventListener('click', event => { if (event.detail === 0) {input(button.dataset.rushAction);} });
 }
-const canvas = $('rush-canvas');
-canvas.addEventListener('pointerdown', event => {
+function startSwipe(event) {
   if (state.phase !== 'running' || gesture || event.button !== 0 || event.isPrimary === false) {return;}
   event.preventDefault(); gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, consumed: false };
-  canvas.setPointerCapture?.(event.pointerId);
-});
+  event.currentTarget.setPointerCapture?.(event.pointerId);
+}
 function swipe(event) {
   if (!gesture || gesture.id !== event.pointerId || gesture.consumed || state.phase !== 'running') {return;}
   const action = classifyRushSwipe(event.clientX - gesture.x, event.clientY - gesture.y);
   if (action) {swipeInput(action, gesture); gesture.consumed = true;}
 }
-canvas.addEventListener('pointermove', swipe);
-canvas.addEventListener('pointerup', event => { swipe(event); if (gesture?.id === event.pointerId) {gesture = null;} });
+function finishSwipe(event) {
+  swipe(event);
+  if (gesture?.id === event.pointerId) {gesture = null;}
+}
 function cancelSwipe(event) {
   if (gesture?.id !== event.pointerId) {return;}
   const owner = gesture;
   gesture = null;
   if (pendingSwipe?.owner === owner) {pendingSwipe = null;}
 }
-canvas.addEventListener('pointercancel', cancelSwipe);
-canvas.addEventListener('lostpointercapture', cancelSwipe);
+function bindField(canvas) {
+  canvas.addEventListener('pointerdown', startSwipe);
+  canvas.addEventListener('pointermove', swipe);
+  canvas.addEventListener('pointerup', finishSwipe);
+  canvas.addEventListener('pointercancel', cancelSwipe);
+  canvas.addEventListener('lostpointercapture', cancelSwipe);
+}
+bindField($('rush-canvas'));
 globalThis.addEventListener('blur', () => pause('You stepped away. Tap Keep running when you are ready.'));
 document.addEventListener('visibilitychange', () => { if (document.hidden) {pause('Welcome back. Tap Keep running when you are ready.');} });
 globalThis.addEventListener('orientationchange', () => pause('Your screen turned. Tap Keep running when you are ready.'));
@@ -319,12 +327,61 @@ globalThis.visualViewport?.addEventListener('resize', resize);
 motion.addEventListener('change', () => { if (renderer) { renderer.reducedMotion = motion.matches; renderDirty = true; } });
 globalThis.addEventListener('pagehide', event => {
   pause(); suite?.stopSounds?.(); gesture = null;
-  if (!event.persisted) { globalThis.cancelAnimationFrame(raf); renderer?.dispose(); }
+  if (!event.persisted) { globalThis.cancelAnimationFrame(raf); renderer?.dispose?.(); }
 });
 suite?.setSoundSettingsPause?.(() => { pause('Sound settings are open. Your run is waiting.'); return null; });
 
+// A canvas that already owned a WebGL context cannot be reused for 2D.
+function useFlatView() {
+  const previous = $('rush-canvas');
+  const flat = previous.cloneNode(false);
+  const context = flat.getContext('2d', { alpha: false });
+  if (!context) {return false;}
+  const focused = document.activeElement === previous;
+  const highContrast = renderer?.highContrast ?? !!suite?.isColorblindMode?.();
+  const previousFrames = renderer?.renderedFrames || 0;
+  renderer?.dispose?.();
+  previous.replaceWith(flat);
+  bindField(flat);
+  gesture = null;
+  pendingSwipe = null;
+  renderer = {
+    reducedMotion: motion.matches,
+    highContrast,
+    renderedFrames: previousFrames,
+    resize() {
+      const { width, height } = flat.getBoundingClientRect();
+      if (!width || !height) {return false;}
+      const pixels = Math.min(2048, Math.max(1, Math.round(640 * height / width)));
+      if (flat.width === 640 && flat.height === pixels) {return false;}
+      flat.width = 640;
+      flat.height = pixels;
+      return true;
+    },
+    render(run, _delta, _events, cue) {
+      paintRushFlat(context, run, cue, this.reducedMotion, this.highContrast);
+      this.renderedFrames++;
+    }
+  };
+  document.body.dataset.rushRenderer = '2d';
+  renderer.resize();
+  renderDirty = true;
+  if (focused) {flat.focus({ preventScroll: true });}
+  return true;
+}
+
 try {
-  renderer = new TurdRushRenderer(canvas, { reducedMotion: motion.matches, onLost: () => unavailable('The 3D view lost its connection to your device. Try again to start a fresh run. Your arcade records are safe.') });
+  try {
+    renderer = new TurdRushRenderer($('rush-canvas'), {
+      reducedMotion: motion.matches,
+      onLost: () => {
+        if (!useFlatView()) {unavailable('The game view stopped. Reload to try again. Your arcade records are safe.');}
+      }
+    });
+    document.body.dataset.rushRenderer = '3d';
+  } catch (error) {
+    if (!useFlatView()) {throw error;}
+  }
   available = true; renderer.render(state); $('rush-start').disabled = false; $('rush-start').textContent = 'Let’s run →';
   const layoutObserver = new globalThis.ResizeObserver(resize);
   layoutObserver.observe($('rush-arena'));
@@ -334,10 +391,10 @@ try {
   showPanel('rush-intro'); gates(); muteLabel(); hud();
   raf = globalThis.requestAnimationFrame(frame);
 } catch {
-  unavailable('This browser could not start the 3D game. Try another browser or return to the arcade. Your records are safe.');
+  unavailable('This browser could not start the game view. Try another browser or return to the arcade. Your records are safe.');
 }
 globalThis.__turdrush = {
   get state() { return JSON.parse(JSON.stringify(state)); },
-  get diagnostics() { return { available, reducedMotion: motion.matches, highContrast: renderer?.highContrast || false, drawCalls: renderer?.renderer.info.render.calls || 0, triangles: renderer?.renderer.info.render.triangles || 0, geometries: renderer?.renderer.info.memory.geometries || 0, renderedFrames: renderer?.renderedFrames || 0, pixelRatio: renderer?.pixelRatio || 0 }; }
+  get diagnostics() { return { available, reducedMotion: motion.matches, highContrast: renderer?.highContrast || false, drawCalls: renderer?.renderer?.info.render.calls || 0, triangles: renderer?.renderer?.info.render.triangles || 0, geometries: renderer?.renderer?.info.memory.geometries || 0, renderedFrames: renderer?.renderedFrames || 0, pixelRatio: renderer?.pixelRatio || 0 }; }
 };
 globalThis.SuiteLoading?.ready();
