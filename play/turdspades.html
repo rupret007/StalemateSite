@@ -1126,7 +1126,7 @@
 <link rel="stylesheet" href="assets/mobile-fit.css?v=d47593256f50980b">
 <script src="assets/mobile-fit.js?v=416dda43ea8b6567" defer></script>
 <link rel="stylesheet" href="assets/suite-progress.css?v=90d3f1fc3aa82512">
-<link rel="stylesheet" href="assets/solo-play-finish.css?v=c2908bc9bd421042">
+<link rel="stylesheet" href="assets/solo-play-finish.css?v=7a0db7ba5dd336f9">
 <style>
 /* Team labels, lead and high card are readable over the same small trick. */
 body[data-arcade-game="turdspades"] #trickPile .entry.lead {
@@ -1189,23 +1189,7 @@ body[data-arcade-game="turdspades"] #trickMeta { font-variant-numeric: tabular-n
   }
 }
 
-/* A blue cloth league table with paired seat rails and a brass trick inlay. */
-body.arcade[data-arcade-game="turdspades"] .table.table-arena {
-  background:
-    radial-gradient(ellipse at 49% 49%, #7bafe36b, transparent 64%),
-    repeating-linear-gradient(100deg, #b3dcff14 0 1px, transparent 1px 7px),
-    url("assets/table-art/felt-noise.svg"),
-    linear-gradient(146deg, #253c5a, #132d46 65%, #142031);
-  box-shadow: inset 0 0 0 3px #151f31, inset 0 0 0 5px #9ac0e176,
-    inset 0 0 0 8px #243a57, inset 0 10px 26px #0b182eab, 0 10px 22px #061221ab;
-}
-body.arcade[data-arcade-game="turdspades"] .trick::before {
-  background:
-    radial-gradient(ellipse at 50% 55%, #79a9ca5e, #2a4b6b7d 65%, #122c435e 100%),
-    repeating-linear-gradient(164deg, #bce3ff0f 0 1px, transparent 1px 5px);
-  border-color: #e6cb9aab;
-  box-shadow: inset 0 0 0 3px #16293cb8, inset 0 0 0 5px #e0bc773b, 0 2px 6px #071827aa;
-}
+/* Seat rails distinguish the two partnerships. */
 body.arcade[data-arcade-game="turdspades"] :is(.seat-north, .seat-you) { --partner-glaze: #81ddb4; }
 body.arcade[data-arcade-game="turdspades"] :is(.seat-west, .seat-east) { --partner-glaze: #ffb680; }
 body.arcade[data-arcade-game="turdspades"] .zone:has(> .ts-seat-ring) {

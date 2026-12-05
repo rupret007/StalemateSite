@@ -22,23 +22,16 @@ body.arcade:is([data-arcade-game="crapjack"], [data-arcade-game="turdrummy"], [d
 
 body.arcade :is(.hud, .rush-hud, .chess-game) { font-variant-numeric: tabular-nums; }
 
-/* Turdanoid cabinet. Keep the in-canvas art clear and detail the readouts around it.
-   The bezel follows the canvas corners: steel edge, dark gasket, steel lip. */
+/* Turdanoid uses dark steel around the bright ball, bricks and launch control. */
 body.arcade[data-arcade-game="turdanoid"] #playShell {
   border-radius: 18px;
-  box-shadow: 0 0 0 1px #86aba3, 0 0 0 3px #13232a, 0 0 0 4px #4f6f69, 0 14px 38px #000a;
+  box-shadow: 0 0 0 1px #65847e, 0 0 0 3px #13232a, 0 10px 25px #0007;
 }
-/* Side gutters become riveted, brushed-steel cabinet plates. */
+/* The side panels stay matte so the game and its live score lead. */
 body.arcade[data-arcade-game="turdanoid"] .side-art {
   border-color: #5d8079;
-  background:
-    radial-gradient(circle at 10px 10px, #b9d6cc 0 1.5px, #22353a 2px, transparent 3px),
-    radial-gradient(circle at calc(100% - 10px) 10px, #b9d6cc 0 1.5px, #22353a 2px, transparent 3px),
-    radial-gradient(circle at 10px calc(100% - 10px), #b9d6cc 0 1.5px, #22353a 2px, transparent 3px),
-    radial-gradient(circle at calc(100% - 10px) calc(100% - 10px), #b9d6cc 0 1.5px, #22353a 2px, transparent 3px),
-    repeating-linear-gradient(90deg, #ffffff06 0 1px, transparent 1px 4px),
-    linear-gradient(165deg, #2b4144, #15242a 55%, #111c21);
-  box-shadow: inset 0 1px 0 #c6eadb40, inset 0 -3px 0 #0b161b, 0 16px 40px #0007;
+  background: linear-gradient(165deg, #25363e, #151f29 75%);
+  box-shadow: inset 0 1px #c6eadb24, 0 9px 22px #0006;
 }
 body.arcade[data-arcade-game="turdanoid"] .side-title { color: #bcd6cb; }
 /* The launch pill is the single brass action: a dark keyline and a bright
@@ -55,9 +48,9 @@ body.arcade[data-arcade-game="turdanoid"] .overlay .stat {
 }
 body.arcade[data-arcade-game="turdanoid"] .overlay .stat .l { color: #c3dbd1; }
 body.arcade[data-arcade-game="turdanoid"] .hud .col:not(.critical) {
-  border-color: #699b91;
-  background: linear-gradient(158deg, #25444a 0%, #13282f 50%, #142228 100%);
-  box-shadow: inset 0 1px 0 #b3ecda50, inset 0 -3px 0 #0d1c22, 0 4px 14px #020b0eb3;
+  border-color: #547772;
+  background: linear-gradient(158deg, #263942, #18262e 72%);
+  box-shadow: inset 0 1px #b3ecda2d, 0 3px 8px #020b0e69;
 }
 body.arcade[data-arcade-game="turdanoid"] .hud .col.center {
   border-color: #987f5b;
@@ -136,14 +129,11 @@ body.arcade[data-arcade-game="turdtris"].desktop-cabinet .main-stage {
   }
 }
 
-/* The well is a lit neon tube: a solid cyan ring outside a dark gasket,
-   with a static soft bloom. Nothing is drawn over the playfield canvas. */
+/* A narrow cyan edge frames the well and leaves brighter accents for pieces. */
 body.arcade[data-arcade-game="turdtris"] .board-wrap {
-  border-color: #7fd8d4;
-  background: repeating-linear-gradient(125deg, #d2ffe60c 0 1px, transparent 1px 5px),
-              linear-gradient(140deg, #43625e, #182d35 34%, #111e28 66%, #2d5552);
-  box-shadow: inset 0 1px 2px #b4dfd568, inset 0 0 0 1px #0d171c,
-              0 0 0 3px #0d161a, 0 0 0 4px #75d2d7, 0 0 20px #4fd0d040, 0 12px 34px #0008;
+  border-color: #75b0b4;
+  background: linear-gradient(145deg, #273f46, #151f2c 80%);
+  box-shadow: inset 0 1px #b4dfd52e, 0 0 0 3px #101923, 0 9px 22px #0006;
 }
 body.arcade[data-arcade-game="turdtris"] .well-caption { color: #b7ece0; }
 body.arcade[data-arcade-game="turdtris"] #game:focus-visible { outline: 3px solid #93ffe0; outline-offset: -3px; }
@@ -162,10 +152,10 @@ body.arcade[data-arcade-game="turdtris"] .cabinet-hold {
 body.arcade[data-arcade-game="turdtris"] :is(.cabinet-hold, .next-queue) h2 { color: #a6f3e2; }
 body.arcade[data-arcade-game="turdtris"] :is(.cabinet-hold canvas, .next-queue-slots canvas) {
   background: #0c171c;
-  box-shadow: inset 0 0 0 1px #75d2d74d, inset 0 6px 14px #0008;
+  box-shadow: inset 0 0 0 1px #75d2d740;
 }
 body.arcade[data-arcade-game="turdtris"] .next-queue-slots canvas:first-child {
-  box-shadow: inset 0 0 0 2px #8ee8c7, 0 0 12px #8ee8c733;
+  box-shadow: inset 0 0 0 2px #8ee8c7;
 }
 body.arcade[data-arcade-game="turdtris"] .mobile-preview-box:not(.is-used) {
   border-color: #5b878a;
@@ -220,21 +210,15 @@ body.arcade[data-arcade-game="turdrush"][data-rush-contrast="on"]:has(#rush-haza
 
 /* Each solo card game has its own felt. Shared paper retains the game's suit and state cues. */
 body.arcade[data-arcade-game="crapjack"] .table {
-  background: radial-gradient(ellipse at 49% 4%, #ddb06d29, transparent 64%),
-              url("./table-art/felt-noise.svg"),
-              linear-gradient(154deg, #52302e, #381c28 54%, #241820);
+  background: radial-gradient(ellipse at 48% 18%, #563643, #291f27 85%);
+  box-shadow: inset 0 0 0 1px #9a75626b, inset 0 0 0 3px #352832, 0 6px 18px #100a1266;
 }
-body.arcade[data-arcade-game="crapjack"] .felt-inlay { border-color: #d9a7675c; }
-/* Crapjack 21: oxblood felt inside a walnut rail with a brass bead. */
-body.arcade[data-arcade-game="crapjack"] .table {
-  box-shadow: inset 0 0 0 2px #2b1518, inset 0 0 0 3px #c9955a80, inset 0 0 48px #0008,
-              0 0 0 2px #3a1f1c, 0 0 0 3px #8a5e3a, 0 12px 30px #0009;
-}
+body.arcade[data-arcade-game="crapjack"] .felt-inlay { border-color: #d9a76737; }
 /* The hand being played carries a brass bar on its leading edge as well
    as the warm border, so it reads without relying on the glow. */
 body.arcade[data-arcade-game="crapjack"] .hand.active-hand {
   border-color: #f0c870;
-  box-shadow: inset 4px 0 0 #f0c870, inset 0 0 0 1px #f0c87033, 0 0 18px #f0b45a29;
+  box-shadow: inset 4px 0 0 #f0c870, inset 0 0 0 1px #f0c87033;
 }
 body.arcade[data-arcade-game="crapjack"] .hand.active-hand .hand-title strong { color: #ffe7b0; }
 /* A split hand waiting its turn steps back behind the brass-barred hand.
@@ -333,13 +317,10 @@ body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] .status[da
 
 /* TurdRummy: deep teal baize, dark rail and a pale jade bead. */
 body.arcade[data-arcade-game="turdrummy"] .table {
-  background: radial-gradient(ellipse at 47% 22%, #6ddcc322, transparent 64%),
-              url("./table-art/felt-noise.svg"),
-              linear-gradient(154deg, #266458, #173e3c 49%, #102928);
-  box-shadow: inset 0 0 0 2px #0f2624, inset 0 0 0 3px #b5e1ca59, inset 0 18px 40px #0006,
-              0 0 0 2px #163633, 0 0 0 3px #6fa99566, 0 12px 30px #0009;
+  background: radial-gradient(ellipse at 48% 18%, #24544b, #142b2b 85%);
+  box-shadow: inset 0 0 0 1px #729b8f75, inset 0 0 0 3px #183330, 0 6px 18px #0a151766;
 }
-body.arcade[data-arcade-game="turdrummy"] .table::before { border-color: #b5e1ca5c; }
+body.arcade[data-arcade-game="turdrummy"] .table::before { border-color: #b5e1ca28; }
 body.arcade[data-arcade-game="turdrummy"] .pile-body .card::before { border-color: #4771656b; }
 /* Your turn: cards only become buttons when you may act, so the hand band
    gains a mint top edge and a brighter title. The pile you may draw from
@@ -424,21 +405,18 @@ body.arcade[data-arcade-game="turdrummy"] #playerHand .card[data-drawn="discard"
 }
 
 body.arcade[data-arcade-game="turdspades"] .table.table-arena {
-  background: radial-gradient(ellipse at 50% 38%, #8fbfdc2e, transparent 60%),
-              url("./table-art/felt-noise.svg"),
-              linear-gradient(145deg, #284957, #1b3547 56%, #172534);
+  background: radial-gradient(ellipse at 48% 18%, #304963, #1a2838 85%);
+  box-shadow: inset 0 0 0 1px #879fb775, inset 0 0 0 3px #202f41, 0 6px 18px #0a151a66;
 }
 body.arcade[data-arcade-game="turdspades"] .trick {
   border-color: #91bcc455;
   background: radial-gradient(ellipse at 50% 20%, #4c72913d, transparent 70%), #0c1c28aa;
 }
-/* The open trick lies on its own mat: pale slate leather with a stitched
-   edge, lighter than the navy felt, so the four cards read as one live
-   group. Only the mat is drawn here; the seat slots keep their geometry. */
+/* A quiet slate mat groups the live trick without competing with the cards. */
 body.arcade[data-arcade-game="turdspades"] .trick::before {
-  background: radial-gradient(ellipse at 50% 36%, #5b879e, #3d677e 58%, #2b4e63);
-  border: 1.5px dashed #e3eef2a6;
-  box-shadow: 0 0 0 3px #2b4e63, 0 0 0 4px #9fc0cf59, inset 0 2px 10px #0007;
+  background: radial-gradient(ellipse at 50% 42%, #3d5870, #253b50 85%);
+  border: 1px solid #849eb773;
+  box-shadow: inset 0 1px 6px #192c3d66;
   opacity: 1;
 }
 body.arcade[data-arcade-game="turdspades"] .trick > :is(.head, .table-caption) { position: relative; }
@@ -544,11 +522,6 @@ body.arcade[data-arcade-game="turdspades"] :is(.seat-west, .seat-east) .ts-trick
 body.arcade[data-arcade-game="turdspades"] .ts-avatar {
   box-shadow: 0 0 0 1px #b5cace, 0 3px 8px #06121d99;
 }
-/* TurdSpades: midnight-navy club felt inside a gunmetal rail with a steel bead. */
-body.arcade[data-arcade-game="turdspades"] .table.table-arena {
-  box-shadow: inset 0 0 0 2px #0f1d29, inset 0 0 0 3px #a9c3cf55, inset 0 0 70px #0007,
-              0 0 0 2px #1a2a36, 0 0 0 3px #8ca9b866, 0 12px 30px #0009;
-}
 /* Whose turn: the acting bot's avatar takes a heavy gold ring (thicker,
    not only brighter); on your turn or bid, "Your Hand" becomes a solid
    mint tab. The spread ring pads the tab without moving the row. */
@@ -574,18 +547,12 @@ body.arcade[data-arcade-game="turdspades"] #youCards .card:focus-visible {
 }
 
 body.arcade[data-arcade-game="crapeights"] #playTable {
-  background: var(--ce-felt-inlay) center 45% / 560px 300px no-repeat,
-              radial-gradient(ellipse at 45% 26%, #c2a0ff2b, transparent 58%),
-              url("./table-art/felt-noise.svg"),
-              linear-gradient(154deg, #443263, #2d234a 49%, #221b37);
+  background: radial-gradient(ellipse at 48% 18%, #45405f, #262239 85%);
+  border-color: #413754;
+  box-shadow: inset 0 0 0 1px #9283af7a, inset 0 0 0 3px #302941, 0 6px 18px #0d0b1866;
 }
 body.arcade[data-arcade-game="crapeights"] .opp-card:not(.active) { border-color: #d5c0ed59; }
 body.arcade[data-arcade-game="crapeights"] .hud-card:not(.hot):not([data-turn="you"]) { border-color: #c2a8e258; }
-/* Crappy Eights: aubergine felt in a plum-lacquer rail with a lilac bead. */
-body.arcade[data-arcade-game="crapeights"] #playTable {
-  border-color: #33264f;
-  box-shadow: inset 0 0 0 2px #c4a5f64d, inset 0 0 65px #110a22aa, 0 18px 40px #0005;
-}
 /* Your move: the hand rail gains a mint top edge and a brighter title,
    matching the mint ring on playable cards. */
 body.arcade[data-arcade-game="crapeights"]:has(.hud-card[data-turn="you"]) .hand-wrap {

@@ -53,9 +53,9 @@ main.tm { display: contents; }
 #board [role="row"] { display: contents; }
 #boardWrap #board {
   background:
-    linear-gradient(90deg, #c59e7333 1px, transparent 1px) 0 0 / var(--cell) var(--cell),
-    linear-gradient(#c59e7333 1px, transparent 1px) 0 0 / var(--cell) var(--cell),
-    radial-gradient(ellipse at 50% 18%, #353040, #181720 76%);
+    linear-gradient(90deg, #c59e731f 1px, transparent 1px) 0 0 / var(--cell) var(--cell),
+    linear-gradient(#c59e731f 1px, transparent 1px) 0 0 / var(--cell) var(--cell),
+    radial-gradient(ellipse at 50% 18%, #302934, #1b1720 86%);
 }
 #board:focus-visible { box-shadow: 0 0 0 3px var(--accent-2); }
 .tile {
@@ -70,15 +70,15 @@ main.tm { display: contents; }
 html:not(.suite-colorblind) body[data-arcade-game="turdomania"] #board .tile {
   background:
     linear-gradient(var(--tile-veil, transparent), var(--tile-veil, transparent)),
-    radial-gradient(ellipse at 25% 6%, #fff3bf70, transparent 63%),
+    radial-gradient(ellipse at 28% 0%, #fff3d936, transparent 72%),
     linear-gradient(155deg, var(--tile-face, var(--k)), var(--tile-base, var(--k)));
 }
-#board .tile[data-kind="0"] { --tile-face: #c48758; --tile-base: #6f453e; }
-#board .tile[data-kind="1"] { --tile-face: #eec35f; --tile-base: #a47525; }
-#board .tile[data-kind="2"] { --tile-face: #83c483; --tile-base: #3e886c; }
-#board .tile[data-kind="3"] { --tile-face: #faf0d6; --tile-base: #b6b7c2; }
-#board .tile[data-kind="4"] { --tile-face: #ce8ea9; --tile-base: #9b4f77; }
-#board .tile[data-kind="5"] { --tile-face: #ffc37c; --tile-base: #cc883d; }
+#board .tile[data-kind="0"] { --tile-face: #b28166; --tile-base: #705147; }
+#board .tile[data-kind="1"] { --tile-face: #dabc69; --tile-base: #8e6d28; }
+#board .tile[data-kind="2"] { --tile-face: #8dbf96; --tile-base: #45735e; }
+#board .tile[data-kind="3"] { --tile-face: #e9e9df; --tile-base: #a8b2bc; }
+#board .tile[data-kind="4"] { --tile-face: #bb95b7; --tile-base: #755874; }
+#board .tile[data-kind="5"] { --tile-face: #dfa775; --tile-base: #99583c; }
 #board .tile[data-group-size]::after {
   content: "×" attr(data-group-size);
   position: absolute; inset: 2px 2px auto auto; pointer-events: none;
@@ -226,7 +226,7 @@ body.tm-hint-space .tm-start-hint[hidden] { display:block!important; visibility:
   body.turdomania .help { grid-area:help; margin:0; font-size:14px; line-height:1.5; }
 }
 </style>
-<link rel="stylesheet" href="assets/solo-play-finish.css?v=c2908bc9bd421042">
+<link rel="stylesheet" href="assets/solo-play-finish.css?v=7a0db7ba5dd336f9">
 <link rel="stylesheet" href="stalemate/solo-music-finish.css?v=0c2a6fee40a6d01f">
 </head>
 <body class="suite-ambient turdomania arcade" data-arcade-game="turdomania">

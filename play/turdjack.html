@@ -2795,7 +2795,7 @@
 <link rel="stylesheet" href="assets/mobile-fit.css?v=d47593256f50980b">
 <script src="assets/mobile-fit.js?v=416dda43ea8b6567" defer></script>
 <link rel="stylesheet" href="assets/suite-progress.css?v=90d3f1fc3aa82512">
-<link rel="stylesheet" href="assets/solo-play-finish.css?v=c2908bc9bd421042">
+<link rel="stylesheet" href="assets/solo-play-finish.css?v=7a0db7ba5dd336f9">
 <style>
 /* Give the current hand and its total a clear place above the controls. */
 body[data-arcade-game="crapjack"] .table[data-phase="playing"] .hand.active-hand {
@@ -2833,24 +2833,13 @@ body[data-arcade-game="crapjack"] .table[data-phase="playing"] :is(#hitBtn, #sta
   }
 }
 
-/* Oxblood felt, stamped brass at the betting rack, and a quieter dealer. */
-body.arcade[data-arcade-game="crapjack"] .table {
-  background:
-    radial-gradient(ellipse 80% 93% at 50% 3%, transparent 73%, #e6b36b68 73.5% 74%, transparent 74.5% 79%,
-      #e6b36b32 79.5% 80%, transparent 80.5%),
-    radial-gradient(ellipse at 47% 58%, #b360685e, transparent 69%),
-    url("assets/table-art/felt-noise.svg"),
-    linear-gradient(154deg, #4e2d39, #572936 56%, #321e2c);
-  box-shadow: inset 0 0 0 3px #2d1924, inset 0 0 0 5px #dbaf78a6,
-    inset 0 0 0 8px #613746, inset 0 12px 32px #170e18b0, 0 10px 24px #0c060dbd;
-}
+/* Match the betting rack and dealer tray to the table finish. */
 body.arcade[data-arcade-game="crapjack"] .hand.zone-dealer {
   background: radial-gradient(ellipse at 50% 45%, #3a2431, #271722 87%);
   box-shadow: inset 0 1px #d8b18b75, inset 0 6px 17px #1b071148;
 }
 body.arcade[data-arcade-game="crapjack"] :is(#playerHandWrap, #splitHandWrap) {
-  background: radial-gradient(ellipse at 49% 30%, #8a455e3d, transparent 75%),
-    linear-gradient(145deg, #542b40, #42293a 68%, #332432);
+  background: #372835;
 }
 body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] :is(.chip-rack, .mobile-felt-chip-rack) {
   background:

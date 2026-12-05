@@ -2415,7 +2415,7 @@
 <link rel="stylesheet" href="assets/mobile-fit.css?v=d47593256f50980b">
 <script src="assets/mobile-fit.js?v=416dda43ea8b6567" defer></script>
 <link rel="stylesheet" href="assets/suite-progress.css?v=90d3f1fc3aa82512">
-<link rel="stylesheet" href="assets/solo-play-finish.css?v=c2908bc9bd421042">
+<link rel="stylesheet" href="assets/solo-play-finish.css?v=7a0db7ba5dd336f9">
 <style>
 /* Give the active hand two rows where possible. The dock stays outside the
    scrolling table so every card remains tap-reachable in shorter windows. */
@@ -2500,33 +2500,18 @@ body[data-arcade-game="turdrummy"] #playerHand .card[data-drawn] .card-suit::aft
   }
 }
 
-/* Jade cloth meets a dark rail. The two wells are identifiable at a glance. */
-body.arcade[data-arcade-game="turdrummy"] .table {
-  background:
-    radial-gradient(ellipse at 51% 42%, #65c6ac5c, transparent 61%),
-    repeating-linear-gradient(132deg, #c7fff009 0 1px, transparent 1px 5px),
-    url("assets/table-art/felt-noise.svg"),
-    linear-gradient(165deg, #24534e, #123b37 57%, #132a28);
-  box-shadow:
-    inset 0 0 0 2px #13302c, inset 0 0 0 4px #99d9c17d,
-    inset 0 0 0 7px #255b4d, inset 0 16px 26px #071d1cbc, 0 9px 21px #041413ba;
-}
+/* Keep the stock and discard wells distinct from the hand. */
 body.arcade[data-arcade-game="turdrummy"] .zone--center {
-  background: radial-gradient(ellipse at 50% 55%, #52ac923d, #0d3837af 72%),
-    linear-gradient(145deg, #28605b, #163f3e);
+  background: #1c3e3a;
 }
 body.arcade[data-arcade-game="turdrummy"] .zone--hand {
-  background: linear-gradient(156deg, #345c4c, #1c3b34 88%);
+  background: #172f2c;
 }
 body.arcade[data-arcade-game="turdrummy"] .table-stage #stockWell {
-  background:
-    repeating-linear-gradient(135deg, #a1cfb816 0 1px, transparent 1px 7px),
-    linear-gradient(158deg, #294a41, #122b28);
+  background: #23443c;
 }
 body.arcade[data-arcade-game="turdrummy"] .table-stage #discardWell {
-  background:
-    radial-gradient(ellipse at 50% 76%, #bc9d6870 0 27%, transparent 74%),
-    linear-gradient(154deg, #534a37, #2d3430);
+  background: #3d382e;
 }
 body.arcade[data-arcade-game="turdrummy"] .table-stage #stockWell h2 {
   color: #1b382c;

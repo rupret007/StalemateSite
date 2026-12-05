@@ -262,25 +262,25 @@ function floorTexture() {
   const canvas = document.createElement('canvas'); canvas.width = 256; canvas.height = 256;
   const ctx = canvas.getContext('2d'); ctx.fillStyle = '#0b1520'; ctx.fillRect(0, 0, 256, 256);
   const tread = ctx.createLinearGradient(66, 0, 190, 0);
-  tread.addColorStop(0, '#223139');
-  tread.addColorStop(.46, '#354853');
-  tread.addColorStop(.76, '#2b3d47');
-  tread.addColorStop(1, '#202f39');
+  tread.addColorStop(0, '#26353e');
+  tread.addColorStop(.46, '#405563');
+  tread.addColorStop(.76, '#374b57');
+  tread.addColorStop(1, '#26353e');
   // One horizontal repeat is exactly one 2.4-unit lane (see repeat/offset
   // below), so the texture's side edges are the lane seams. A dark gutter with
   // a brass lip lands under each dash line and at both outer lane edges. The
   // centre tread stays even, which is where jump, slide and lane-change read;
   // rivets and drainage sit on the shoulders and fall to tone with distance.
   ctx.fillStyle = '#05070a'; ctx.fillRect(0, 0, 12, 256); ctx.fillRect(244, 0, 12, 256);
-  ctx.fillStyle = '#c4a574'; ctx.fillRect(12, 0, 3, 256); ctx.fillRect(241, 0, 3, 256);
+  ctx.fillStyle = '#94795d'; ctx.fillRect(12, 0, 3, 256); ctx.fillRect(241, 0, 3, 256);
   ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(15, 0, 2, 256); ctx.fillRect(239, 0, 2, 256);
   for (let y = 0; y < 4; y++) {
     const py = y * 64;
     ctx.fillStyle = '#15232b'; ctx.fillRect(17, py + 3, 46, 58); ctx.fillRect(193, py + 3, 46, 58);
     ctx.fillStyle = tread; ctx.fillRect(66, py + 3, 124, 58);
-    ctx.fillStyle = '#75a6b41d'; ctx.fillRect(106, py + 5, 42, 54);
+    ctx.fillStyle = '#8fb8cc13'; ctx.fillRect(106, py + 5, 42, 54);
     ctx.fillStyle = 'rgba(8,10,14,.6)'; ctx.fillRect(63, py + 3, 3, 58); ctx.fillRect(190, py + 3, 3, 58);
-    ctx.fillStyle = 'rgba(255,236,210,.18)'; ctx.fillRect(17, py + 2, 222, 2);
+    ctx.fillStyle = 'rgba(255,236,210,.1)'; ctx.fillRect(17, py + 2, 222, 2);
     ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(17, py + 59, 222, 3);
     if (y % 2 === 0) {
       ctx.fillStyle = 'rgba(12,10,8,.4)';
@@ -289,8 +289,8 @@ function floorTexture() {
     }
     for (const [rx, ry] of [[24, 12], [24, 52], [56, 12], [56, 52], [200, 12], [200, 52], [232, 12], [232, 52]]) {
       ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.beginPath(); ctx.arc(rx, py + ry + 1, 2.6, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#c4a574'; ctx.beginPath(); ctx.arc(rx, py + ry, 1.9, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#fff1d0'; ctx.fillRect(rx - 0.5, py + ry - 0.8, 1, 0.8);
+      ctx.fillStyle = '#9f896b'; ctx.beginPath(); ctx.arc(rx, py + ry, 1.9, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#d2baa0'; ctx.fillRect(rx - 0.5, py + ry - 0.8, 1, 0.8);
     }
   }
   const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
