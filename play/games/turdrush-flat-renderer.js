@@ -1,5 +1,5 @@
 // Original 2D court shared by the solo runner and the online fallback.
-import { RUSH_GATE_FRACTIONS, RUSH_HAZARD_ACTIONS, RUSH_SIGNAL_COLOR, rushHazardPlaque, rushLaneGateStamp } from './turdrush-renderer.js?v=fba89306e3d4002e';
+import { RUSH_GATE_FRACTIONS, RUSH_HAZARD_ACTIONS, RUSH_SIGNAL_COLOR, rushHazardPlaque, rushLaneGateStamp } from './turdrush-renderer.js?v=ca53b5655998ef50';
 
 const courseColors = { pick: '#ffe390', shield: '#8ff9bf', magnet: '#ff9ac3', beam: '#a5f2ef', crate: '#ffb679', barrier: '#ee7f9d' };
 const hazardLabelDistance = 28;

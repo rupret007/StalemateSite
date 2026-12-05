@@ -489,8 +489,9 @@ function hazard(kind) {
 }
 
 export class TurdRushRenderer {
-  constructor(canvas, { reducedMotion = false, onLost = () => {} } = {}) {
+  constructor(canvas, { reducedMotion = false, adaptiveFlat = false, onLost = () => {} } = {}) {
     this.canvas = canvas; this.reducedMotion = reducedMotion; this.onLost = onLost;
+    this.adaptiveFlat = adaptiveFlat;
     const context = canvas.getContext('webgl2', { alpha: false, antialias: true, powerPreference: 'high-performance' });
     if (!context) {throw new Error('WebGL 2 is unavailable');}
     this.renderer = new THREE.WebGLRenderer({ canvas, context, alpha: false, antialias: true, powerPreference: 'high-performance' });
@@ -583,6 +584,7 @@ export class TurdRushRenderer {
     this.contextLost = event => { event.preventDefault(); this.onLost(); };
     canvas.addEventListener('webglcontextlost', this.contextLost);
     this.calmApplied = false;
+    this.qualityWarmup = 1;
     this.resize();
   }
   resize() {
@@ -591,6 +593,9 @@ export class TurdRushRenderer {
     if (sizeKey === this.sizeKey) {return false;}
     this.sizeKey = sizeKey;
     this.minimumPixelRatio = width * height > 700000 ? 0.6 : 0.85;
+    this.qualityWarmup = Math.max(this.qualityWarmup, 0.35);
+    this.slowSeconds = 0;
+    this.slowSamples = 0;
     this.renderer.setPixelRatio(this.pixelRatio); this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.fov = this.camera.aspect < 0.7 ? 65 : this.camera.aspect > 1.6 ? 49 : 58;
@@ -614,12 +619,39 @@ export class TurdRushRenderer {
     }
     return pool[slot];
   }
-  render(state, dt = 0, events = [], cue = null) {
+  updateQuality(dt, playing) {
+    if (!playing || !dt || this.qualityWarmup > 0) {
+      if (playing) this.qualityWarmup = Math.max(0, this.qualityWarmup - Math.min(dt, 0.1));
+      this.slowSeconds = 0;
+      this.slowSamples = 0;
+      return true;
+    }
+    const atMinimum = this.pixelRatio <= this.minimumPixelRatio;
+    // Try smaller 3D buffers first. At their minimum, steady 30 fps is
+    // fine, but persistent longer frames make close dodge cues harder to use.
+    if (dt > (atMinimum ? 0.042 : 0.028)) {
+      this.slowSeconds += Math.min(dt, 0.18);
+      this.slowSamples++;
+    } else {
+      this.slowSeconds = Math.max(0, this.slowSeconds - dt * 2);
+      this.slowSamples = Math.max(0, this.slowSamples - 1);
+    }
+    if (atMinimum) {
+      return !this.adaptiveFlat || this.slowSeconds < 1.5 || this.slowSamples < 8;
+    }
+    if (this.slowSeconds >= 1 && this.slowSamples >= 3) {
+      this.pixelRatio = Math.max(this.minimumPixelRatio, this.pixelRatio * 0.75);
+      this.resize();
+    }
+    return true;
+  }
+  render(state, dt = 0, events = [], cue = null, playing = state.phase === 'running') {
     this.elapsed += Math.min(dt, 0.1);
     // High contrast drops the plates and lanterns for one flat slate field.
     const calm = !!this.highContrast;
     if (this.calmApplied !== calm) {
       this.calmApplied = calm;
+      this.qualityWarmup = Math.max(this.qualityWarmup, 0.35);
       this.floorMaterial.map = calm ? null : this.floorMap;
       this.floorMaterial.color.setHex(calm ? 0x343c46 : 0xffffff);
       this.floorMaterial.needsUpdate = true;
@@ -631,18 +663,7 @@ export class TurdRushRenderer {
       this.scene.fog.color.setHex(fog);
       this.renderer.setClearColor(fog);
     }
-    // Sample elapsed slow time, not100 frames: at2fps a frame-count gate
-    // takes50s to help. Three slow samples ignore a lone shader warm-up spike.
-    if (state.phase === 'running' && dt > 0.028) {
-      this.slowSeconds += Math.min(dt, 0.5); this.slowSamples++;
-    } else {
-      this.slowSeconds = Math.max(0, this.slowSeconds - dt * 2);
-      this.slowSamples = Math.max(0, this.slowSamples - 1);
-    }
-    if (this.slowSeconds >= 1 && this.slowSamples >= 3 && this.pixelRatio > this.minimumPixelRatio) {
-      this.pixelRatio = Math.max(this.minimumPixelRatio, this.pixelRatio * 0.75);
-      this.slowSeconds = 0; this.slowSamples = 0; this.resize();
-    }
+    if (!this.updateQuality(dt, playing && !document.hidden)) return false;
     const distance = state.distance, running = state.phase === 'running';
     this.laneSignal.visible = !!cue && running && cue.gap > 4;
     if (this.laneSignal.visible) {

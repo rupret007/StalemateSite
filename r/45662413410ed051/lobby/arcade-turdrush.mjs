@@ -2,7 +2,7 @@ import { gameNightCue } from './game-night-audio.mjs';
 import { canReplayWithComputers, createGameNightMatchClient, matchConnectionErrors, matchHiddenText, matchUnavailableText } from './game-night-match-client.mjs';
 import { classifyRushSwipe, TUNING } from '/play/games/turdrush-core.js';
 import { advanceRushRacer, RUSH_LIMIT_TICKS, RUSH_TICKS_PER_SECOND, rushRaceTick, unpackRushRacer } from '/play/games/turdrush-race.js';
-import { paintRushHazardCue, paintRushHitCue, RUSH_GATE_FRACTIONS, RUSH_HAZARD_ACTIONS, RUSH_SIGNAL_COLOR, rushHazardCue, rushHazardPlaque, rushLaneGateStamp, TurdRushRenderer } from '/play/games/turdrush-renderer.js?v=db06f1a9bfd9090a';
+import { paintRushHazardCue, paintRushHitCue, RUSH_GATE_FRACTIONS, RUSH_HAZARD_ACTIONS, RUSH_SIGNAL_COLOR, rushHazardCue, rushHazardPlaque, rushLaneGateStamp, TurdRushRenderer } from '/play/games/turdrush-renderer.js?v=ca53b5655998ef50';
 
 const keys = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'jump', w: 'jump', ' ': 'jump', ArrowDown: 'slide', s: 'slide' };
 const buttons = [['left', '←', 'Move left'], ['right', '→', 'Move right'], ['jump', '↑', 'Jump'], ['slide', '↓', 'Slide']];

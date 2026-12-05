@@ -1,6 +1,6 @@
 import { TUNING, createRun, startRun, pauseRun, resumeRun, act, advance, classifyRushSwipe, queueRushSwipe, rushSwipeAction } from './turdrush-core.js?v=fa8a8ce86510b759';
-import { TurdRushRenderer, rushHazardCue, paintRushHazardCue, paintRushHitCue } from './turdrush-renderer.js?v=fba89306e3d4002e';
-import { paintRushFlat } from './turdrush-flat-renderer.js?v=f4cc9671211c3d8a';
+import { TurdRushRenderer, rushHazardCue, paintRushHazardCue, paintRushHitCue } from './turdrush-renderer.js?v=ca53b5655998ef50';
+import { paintRushFlat } from './turdrush-flat-renderer.js?v=3fe71f513dc34178';
 
 const $ = id => document.getElementById(id);
 const suite = globalThis.Suite;
@@ -250,7 +250,10 @@ function frame(time) {
   const preview = state.phase === 'ready' && !motion.matches && !$('rush-guide').open;
   if (wasRunning || renderDirty || (preview && time - lastDrawTime >= 1000 / 15)) {
     const visualDelta = wasRunning ? dt : preview ? Math.min(0.1, (time - lastDrawTime) / 1000) : 0;
-    renderer.render(state, visualDelta, events, cue);
+    if (renderer.render(state, visualDelta, events, cue) === false) {
+      if (!useFlatView()) renderer.adaptiveFlat = false;
+      renderer.render(state, 0, events, cue);
+    }
     renderDirty = false; lastDrawTime = time;
   }
 }
@@ -374,6 +377,7 @@ try {
   try {
     renderer = new TurdRushRenderer($('rush-canvas'), {
       reducedMotion: motion.matches,
+      adaptiveFlat: true,
       onLost: () => {
         if (!useFlatView()) {unavailable('The game view stopped. Reload to try again. Your arcade records are safe.');}
       }

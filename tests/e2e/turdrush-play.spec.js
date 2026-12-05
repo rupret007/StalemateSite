@@ -105,3 +105,36 @@ test('Turd Rush keeps the current run if its graphics context is lost', async ({
     await page.keyboard.press('ArrowRight');
     await expect.poll(() => page.evaluate(() => __turdrush.state.player.lane)).toBe(2);
 });
+
+test('Turd Rush preserves an active run when sustained slow 3D selects the lighter artwork', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Exercise adaptive quality on a native WebGL renderer.');
+    await page.addInitScript(() => {
+        window.rushTestFrameInterval = 31;
+        let lastFrame = 0;
+        window.requestAnimationFrame = callback => window.setTimeout(() => {
+            lastFrame = performance.now();
+            callback(lastFrame);
+        }, Math.max(0, window.rushTestFrameInterval - (performance.now() - lastFrame)));
+        window.cancelAnimationFrame = handle => window.clearTimeout(handle);
+    });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/play/turdrush.html');
+    const body = page.locator('body');
+    const field = page.locator('#rush-canvas');
+    await expect(body).toHaveAttribute('data-rush-renderer', '3d');
+    await page.locator('#rush-start').click();
+    const diagnostics = () => page.evaluate(() => __turdrush.diagnostics);
+    const distance = () => page.evaluate(() => __turdrush.state.distance);
+    const opening = await diagnostics();
+    await expect.poll(async () => (await diagnostics()).renderedFrames).toBeGreaterThan(opening.renderedFrames + 38);
+    await expect(body).toHaveAttribute('data-rush-renderer', '3d');
+    const before = await distance();
+    await page.evaluate(() => { window.rushTestFrameInterval = 58; });
+    await expect.poll(async () => (await diagnostics()).pixelRatio).toBeLessThan(opening.pixelRatio);
+    await expect(body).toHaveAttribute('data-rush-renderer', '2d');
+    await expect(body).toHaveAttribute('data-rush-phase', 'running');
+    await expect(field).toBeFocused();
+    await expect.poll(distance).toBeGreaterThan(before);
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => page.evaluate(() => __turdrush.state.player.lane)).toBe(2);
+});
