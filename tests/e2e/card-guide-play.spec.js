@@ -184,7 +184,12 @@ test.describe('Crapjack menu on a narrow phone', () => {
             const before = await surface.boundingBox();
             await summary.tap();
             await expect(stats).toBeVisible();
-            if (pushes !== undefined) await expect(stats.locator('[data-jack-mirror="pushesText"]')).toHaveText(pushes);
+            if (pushes !== undefined) {
+                await expect(stats.locator('[data-jack-mirror="pushesText"]')).toHaveText(pushes);
+                const lastStat = stats.locator('[data-jack-mirror="disciplineText"]');
+                await lastStat.scrollIntoViewIfNeeded();
+                await expect(lastStat).toBeInViewport({ ratio: 1 });
+            }
             const after = await surface.boundingBox();
             expect(after.y).toBe(before.y);
             expect(after.height).toBe(before.height);
@@ -205,6 +210,11 @@ test.describe('Crapjack menu on a narrow phone', () => {
         await expect(page.locator('#statusText')).toHaveAttribute('data-badge', 'PUSH');
         await expect(page.locator('body')).toHaveClass(/jack-phone-compact-hud/);
         await checkMenu('1');
+        for (const viewport of [{ width: 393, height: 852 }, { width: 430, height: 932 }, { width: 568, height: 320 }]) {
+            await page.setViewportSize(viewport);
+            await expect(page.locator('.shell > .hud [data-jack-stat-tier="session"]').first()).toBeHidden();
+            await checkMenu('1');
+        }
 
     });
 });
