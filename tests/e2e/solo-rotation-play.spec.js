@@ -156,7 +156,11 @@ test('Spades keeps the whole hand above the dock in compact landscape', async ({
         localStorage.setItem('turdsuite_guides_seen_v1', JSON.stringify({ 'turdspades.html': true }));
     });
     await page.goto('/play/turdspades.html');
+    const bidPreview = page.locator('#tsFeltBid #bidContractPreview');
+    await expect(bidPreview).toBeVisible();
+    await expect(bidPreview).toHaveText(/North hasn’t bid yet|Team target: \d+ tricks?/);
     await page.locator('#lockBid').tap();
+    await expect(bidPreview).toBeHidden();
     await expect(page.locator('body')).toHaveAttribute('data-turn', 'you');
 
     const cards = page.locator('#youCards .card');

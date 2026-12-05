@@ -1124,7 +1124,7 @@
 <link rel="stylesheet" href="stalemate/play-music-pref.css">
 <script src="../js/music-preference.js?v=2314f22e47396343"></script>
 <link rel="stylesheet" href="assets/mobile-fit.css?v=d47593256f50980b">
-<script src="assets/mobile-fit.js?v=416dda43ea8b6567" defer></script>
+<script src="assets/mobile-fit.js?v=72999656504f6560" defer></script>
 <link rel="stylesheet" href="assets/suite-progress.css?v=90d3f1fc3aa82512">
 <link rel="stylesheet" href="assets/solo-play-finish.css?v=7a0db7ba5dd336f9">
 <style>
@@ -1152,6 +1152,30 @@ body[data-arcade-game="turdspades"] #trickMeta { font-variant-numeric: tabular-n
 @media (forced-colors: active) {
   body[data-arcade-game="turdspades"] #trickPile .entry.lead { outline-color: CanvasText; }
   body[data-arcade-game="turdspades"] #trickPile .entry.winning { outline-color: Highlight; }
+}
+
+/* In short landscape, the trick well has space for the current bid preview. */
+html[data-mobile-game="turdspades"] .ts-felt-bid {
+  position: absolute;
+  inset: 50% 4px auto;
+  transform: translateY(-50%);
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+html[data-mobile-game="turdspades"] .ts-felt-bid .bid-contract[aria-hidden="false"] {
+  display: block;
+  max-width: 100%;
+  padding: 4px 6px;
+  border: 1px solid #6f8f95;
+  border-radius: 6px;
+  background: #162831;
+  color: #e8e9d4;
+  font-size: .69rem;
+  text-align: center;
+}
+@media (forced-colors: active) {
+  html[data-mobile-game="turdspades"] .ts-felt-bid .bid-contract { border-color: CanvasText; }
 }
 
 /* Keep all 13 touch targets and the seat readouts clear of the dock. */
@@ -1275,7 +1299,7 @@ body.arcade[data-arcade-game="turdspades"] #trickPile .entry.winning strong {
         <p>Partnership spades with bag drama, smug bots, and absolutely no clean table talk.</p>
       </div>
       <details class="table-menu" id="tsTableMenu">
-      <summary>Table menu</summary>
+      <summary>Spades menu</summary>
       <div class="actions">
         <a href="./">&#x1F3E0; Hub</a>
         <button class="btn" id="helpBtn">&#x2753; Guide</button>
@@ -1325,6 +1349,7 @@ body.arcade[data-arcade-game="turdspades"] #trickPile .entry.winning strong {
         <div class="zone trick">
           <div class="head"><div class="name" id="trickTitle">Current Trick</div><div class="meta" id="trickMeta">No cards</div></div>
           <div class="trick-pile layout-seat" id="trickPile"></div>
+          <div class="ts-felt-bid" id="tsFeltBid"></div>
           <div class="table-caption" id="tableCaption">Round 1 · Spades unbroken</div>
         </div>
 
@@ -1999,8 +2024,10 @@ body.arcade[data-arcade-game="turdspades"] #trickPile .entry.winning strong {
       document.getElementById('tsScoreStrip').innerHTML = `<span class="us">You + North <strong>${state.scores[0]}</strong><em>${trickA} / ${bidA} tricks · ${state.bags[0]} bags</em></span><span class="vs">to ${TARGET}</span><span class="them">West + East <strong>${state.scores[1]}</strong><em>${trickB} / ${bidB} tricks · ${state.bags[1]} bags</em></span>`;
       for (const [seat, player] of [['north', 2], ['west', 1], ['east', 3]]) {
         const badge = document.getElementById(`${seat}Count`);
-        badge.textContent = `${state.hands[player].length} cards · ${formatBid(state.bids[player])}`;
-        badge.dataset.compact = `${state.hands[player].length}·${formatBid(state.bids[player])}`;
+        const bid = state.bids[player];
+        badge.textContent = `${state.hands[player].length} cards · Bid ${formatBid(bid)}`;
+        badge.dataset.compact = state.phase === 'bidding' ? (bid === null ? 'To bid' : `Bid ${formatBid(bid)}`)
+          : `${state.tricks[player]} won`;
         badge.setAttribute('aria-label', `${NAMES[player]}: ${state.hands[player].length} cards, bid ${formatBid(state.bids[player])}, ${state.tricks[player]} tricks`);
       }
       document.getElementById('tableCaption').textContent = `Round ${state.round} · ♠ ${state.spadesBroken ? 'Trump is live' : 'Unbroken'}`;
@@ -2026,6 +2053,15 @@ body.arcade[data-arcade-game="turdspades"] #trickPile .entry.winning strong {
       document.getElementById('tsRoundSummary').textContent = state.summary;
     }
 
+    const shortTouchTable = matchMedia('(max-width:640px) and (max-height:400px) and (orientation:landscape) and (pointer:coarse)');
+    const feltBid = document.getElementById('tsFeltBid');
+    function placeBidPreview() {
+      if (shortTouchTable.matches) feltBid.append(el.bidContractPreview);
+      else document.getElementById('bidExpectedHint').before(el.bidContractPreview);
+    }
+    shortTouchTable.addEventListener('change', placeBidPreview);
+    placeBidPreview();
+
     function renderControls() {
       const bidMode = state.phase === 'bidding' && state.bidTurn === 0;
       const playMode = state.phase === 'play' && state.currentPlayer === 0;
@@ -2041,9 +2077,10 @@ body.arcade[data-arcade-game="turdspades"] #trickPile .entry.winning strong {
       if (el.bidContractPreview) {
         if (bidMode) {
           const northBid = state.bids[2];
+          const total = state.bidChoice + (northBid ?? 0);
           const preview = northBid === null
-            ? 'Partner bid pending'
-            : `Team contract preview: <strong>${(state.bidChoice === 0 ? 0 : state.bidChoice) + (northBid === 0 ? 0 : northBid || 0)}</strong> tricks + bags drama`;
+            ? 'North hasn’t bid yet'
+            : `Team target: <strong>${total} ${total === 1 ? 'trick' : 'tricks'}</strong>`;
           el.bidContractPreview.innerHTML = preview;
           el.bidContractPreview.setAttribute('aria-hidden', 'false');
         } else {

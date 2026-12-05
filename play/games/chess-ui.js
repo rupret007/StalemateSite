@@ -206,14 +206,18 @@ function renderBoard() {
   $('bottom-player').parentElement.toggleAttribute('data-turn', turn === bottomColor);
   const until = reviewing ?? history.length;
   for (const [id, color] of [['top-captured', topColor], ['bottom-captured', bottomColor]]) {
-    const captured = history.slice(0, until).filter(move => move.color === color && move.captured).map(move => pieceName(move.captured));
-    // Compact, explicit text remains readable and works without a glyph font.
-    const counts = ['q', 'r', 'b', 'n', 'p'].map(type => {
-      const count = captured.filter(name => name === pieceName(type)).length;
-      return count ? `${count} ${pieceName(type)}${count > 1 ? 's' : ''}` : '';
-    }).filter(Boolean);
-    const detail = counts.length ? `Captured: ${counts.join(', ')}` : 'No captures yet';
-    $(id).innerHTML = `<span class="capture-detail">${detail}</span><span class="capture-short" aria-hidden="true">${captured.length} captured</span>`;
+    const captured = history.slice(0, until).filter(move => move.color === color && move.captured);
+    const counts = ['q', 'r', 'b', 'n', 'p'].map(type => ({
+      type, count: captured.filter(move => move.captured === type).length
+    })).filter(group => group.count);
+    const detail = counts.length ? 'Captured: ' + counts.map(({ type, count }) =>
+      `${count} ${pieceName(type)}${count > 1 ? 's' : ''}`).join(', ') : 'No captures yet';
+    const capturedColor = color === 'w' ? 'b' : 'w';
+    const tray = counts.map(({ type, count }) =>
+      `<span>${pieceSvg(type, capturedColor)}${count > 1 ? `<b>×${count}</b>` : ''}</span>`).join('');
+    const shelf = $(id);
+    shelf.classList.toggle('has-captures', counts.length > 0);
+    shelf.innerHTML = `<span class="capture-detail">${detail}</span><span class="capture-tray" aria-hidden="true">${tray}</span>`;
     $(id).title = detail;
     $(`${colorName(color).toLowerCase()}-captured-review`).textContent = `${colorName(color)} · ${detail}`;
   }

@@ -93,13 +93,22 @@ body.chess-page .chess-table{align-self:start;margin-block:0}
 /* WebKit's native menulist ignores the authored 44px minimum. Keep the
    native select behavior with an authored, scalable trigger and clear caret. */
 body.arcade.chess-page select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23d6e1e9' stroke-width='2'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;background-size:12px 8px;padding-right:34px}
-.capture-short,.capture-review{display:none}
+.capture-review,.capture-tray:empty{display:none}
+.has-captures .capture-detail{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.capture-tray{display:inline-flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:3px 5px;vertical-align:middle}
+.capture-tray>span{display:inline-flex;align-items:center;gap:1px;white-space:nowrap}
+.capture-tray svg{width:16px;height:16px;filter:drop-shadow(0 0 1px #f4e8c7ac)}
+.capture-tray b{color:#e4e8df;font-size:10px;line-height:1;font-variant-numeric:tabular-nums}
+@media(forced-colors:active){
+ .capture-tray svg{filter:none;forced-color-adjust:none}
+ .capture-tray b{color:CanvasText}
+}
 @media(min-width:420px) and (max-height:520px) and (orientation:landscape){
  body.chess-page .chess-game{grid-template-columns:minmax(210px,calc(100dvh - 112px)) minmax(240px,1fr)}
  .player-strip{min-height:24px;height:24px;gap:6px;white-space:nowrap}
  .player-level{display:none}
- .capture-detail{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
- .capture-short{display:inline}
+ .capture-tray{gap:2px}
+ .capture-tray svg{width:13px;height:13px}
  .capture-review{display:block;border-top:1px solid #415466;margin-top:10px;padding-top:8px;font-size:12px}
  .capture-review p{margin:4px 0}
  .chess-console .turn-card{padding:10px 12px}

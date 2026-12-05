@@ -303,3 +303,25 @@ test('the Arcade skips chess modules until there is a saved game to check', asyn
     await expect(page.locator('.game-card[href="chess.html"]')).toBeVisible();
     expect(chessRequests).toEqual([]);
 });
+
+test('shows captured Chess pieces in play, review and a recovered game', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await start(page, 'local');
+    for (const [from, to] of [['e2', 'e4'], ['d7', 'd5'], ['e4', 'd5'], ['c7', 'c6'], ['d5', 'c6']]) {
+        await move(page, from, to);
+    }
+    const shelf = page.locator('#bottom-captured');
+    await expect(shelf.locator('.capture-tray svg')).toHaveCount(1);
+    await expect(shelf.locator('.capture-tray b')).toHaveText('×2');
+    await expect(shelf.locator('.capture-detail')).toHaveText('Captured: 2 pawns');
+    const previous = page.locator('#previous');
+    if (!await previous.isVisible()) await page.locator('#moves-panel > summary').click();
+    await previous.click();
+    await expect(shelf.locator('.capture-detail')).toHaveText('Captured: 1 pawn');
+    await expect(shelf.locator('.capture-tray b')).toHaveCount(0);
+    await page.locator('#live').click();
+    await expect(shelf.locator('.capture-tray b')).toHaveText('×2');
+    await page.reload();
+    await page.locator('#continue').click();
+    await expect(shelf.locator('.capture-detail')).toHaveText('Captured: 2 pawns');
+});

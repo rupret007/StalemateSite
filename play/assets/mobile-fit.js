@@ -165,7 +165,7 @@
       const details = document.createElement('details');
       details.className = 'mobile-settings';
       const summary = document.createElement('summary');
-      summary.textContent = 'Table menu';
+      summary.textContent = 'Rummy menu';
       const panel = document.createElement('div');
       panel.className = 'mobile-settings-panel';
       details.append(summary, panel);

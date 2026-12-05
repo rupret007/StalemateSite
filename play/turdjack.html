@@ -376,6 +376,9 @@
 
     .mobile-menu-stats {
       display: none;
+      grid-column: 1 / -1;
+      order: 1;
+      min-width: 0;
       margin-top: 10px;
       padding-top: 8px;
       border-top: 1px solid rgba(142, 255, 194, 0.2);
@@ -444,7 +447,8 @@
       padding: 5px 8px;
     }
 
-    body.jack-table-first .mobile-menu summary {
+    body.jack-table-first .mobile-menu > details > summary {
+      white-space: nowrap;
       font-size: 0.68rem;
       letter-spacing: 0.06em;
     }
@@ -2793,7 +2797,7 @@
 <link rel="stylesheet" href="stalemate/play-music-pref.css">
 <script src="../js/music-preference.js?v=2314f22e47396343"></script>
 <link rel="stylesheet" href="assets/mobile-fit.css?v=d47593256f50980b">
-<script src="assets/mobile-fit.js?v=416dda43ea8b6567" defer></script>
+<script src="assets/mobile-fit.js?v=72999656504f6560" defer></script>
 <link rel="stylesheet" href="assets/suite-progress.css?v=90d3f1fc3aa82512">
 <link rel="stylesheet" href="assets/solo-play-finish.css?v=7a0db7ba5dd336f9">
 <style>
@@ -2916,7 +2920,7 @@ body.arcade[data-arcade-game="crapjack"] .status[data-tone="push"] { outline: 1p
         <li><strong>Clear Bet (Clear on phones):</strong> remove your bet before dealing</li>
       </ul>
       <p><strong>Keyboard (optional):</strong> N deal · H hit · S stand · D double · P split · X surrender · C clear bet.</p>
-      <p>Tip: find Table Setup and strategy hints in Table Intel (Table Menu → Intel → Strategy, history &amp; rules on phones).</p>
+      <p>Tip: find Table Setup and strategy hints in Table Intel (Crapjack menu → Intel → Strategy, history &amp; rules on phones).</p>
       <div class="welcome-actions">
         <button class="btn" id="quickGuideBtn">Quick Start</button>
         <button class="btn subtle" id="closeGuideBtn">Close Guide</button>
@@ -2960,7 +2964,7 @@ body.arcade[data-arcade-game="crapjack"] .status[data-tone="push"] { outline: 1p
       <span class="suite-a11y-header-slot" id="suite-arcade-a11y-mount"></span>
       <div class="mobile-menu">
         <details>
-          <summary>Table Menu</summary>
+          <summary>Crapjack menu</summary>
           <div class="mobile-menu-actions">
             <button class="btn subtle" onclick="location.href='./'">🏠 Hub</button>
             <button class="btn" type="button" onclick="document.getElementById('intelToggleBtn')?.click()">📋 Intel</button>
@@ -2968,16 +2972,16 @@ body.arcade[data-arcade-game="crapjack"] .status[data-tone="push"] { outline: 1p
             <button class="btn" onclick="newShoe()">🃏 New Shoe</button>
             <button class="btn" data-sound-toggle onclick="toggleSound()">🔊 Sound</button>
             <button class="btn danger" data-reset-bank onclick="resetBankroll()">↻ Reset Bank</button>
-          </div>
-          <div class="mobile-menu-stats hud" role="group" aria-label="Session stats">
-            <div class="card-stat"><div class="k">Hands</div><div class="v" data-jack-mirror="handsText">0</div></div>
-            <div class="card-stat"><div class="k">Wins</div><div class="v" data-jack-mirror="winsText">0</div></div>
-            <div class="card-stat"><div class="k">Losses</div><div class="v" data-jack-mirror="lossesText">0</div></div>
-            <div class="card-stat"><div class="k">Pushes</div><div class="v" data-jack-mirror="pushesText">0</div></div>
-            <div class="card-stat"><div class="k">Surrenders</div><div class="v" data-jack-mirror="surrendersText">0</div></div>
-            <div class="card-stat"><div class="k">Win Rate</div><div class="v" data-jack-mirror="winRateText">0%</div></div>
-            <div class="card-stat"><div class="k">Hi-Lo</div><div class="v" data-jack-mirror="runningCountText">0</div></div>
-            <div class="card-stat"><div class="k">Discipline</div><div class="v" data-jack-mirror="disciplineText">0%</div></div>
+            <div class="mobile-menu-stats hud" role="group" aria-label="Session stats">
+              <div class="card-stat"><div class="k">Hands</div><div class="v" data-jack-mirror="handsText">0</div></div>
+              <div class="card-stat"><div class="k">Wins</div><div class="v" data-jack-mirror="winsText">0</div></div>
+              <div class="card-stat"><div class="k">Losses</div><div class="v" data-jack-mirror="lossesText">0</div></div>
+              <div class="card-stat"><div class="k">Pushes</div><div class="v" data-jack-mirror="pushesText">0</div></div>
+              <div class="card-stat"><div class="k">Surrenders</div><div class="v" data-jack-mirror="surrendersText">0</div></div>
+              <div class="card-stat"><div class="k">Win Rate</div><div class="v" data-jack-mirror="winRateText">0%</div></div>
+              <div class="card-stat"><div class="k">Hi-Lo</div><div class="v" data-jack-mirror="runningCountText">0</div></div>
+              <div class="card-stat"><div class="k">Discipline</div><div class="v" data-jack-mirror="disciplineText">0%</div></div>
+            </div>
           </div>
         </details>
       </div>

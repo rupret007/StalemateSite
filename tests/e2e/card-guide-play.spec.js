@@ -159,3 +159,31 @@ test.describe('Rummy coach in phone portrait', () => {
         await expect(page.locator('#coachCard')).toBeHidden();
     });
 });
+
+test.describe('Crapjack menu on a narrow phone', () => {
+    test.use({ viewport: { width: 320, height: 568 }, hasTouch: true });
+
+    test('shows session stats inside the menu without shrinking the table', async ({ page }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await page.goto('/play/turdjack.html');
+        await page.locator('#quickGuideBtn').tap();
+        await page.evaluate(() => document.fonts.ready);
+        const surface = page.locator('#jack-table');
+        const summary = page.getByText('Crapjack menu', { exact: true });
+        const before = await surface.boundingBox();
+
+        await summary.tap();
+        await expect(page.getByRole('group', { name: 'Session stats' })).toBeVisible();
+        const after = await surface.boundingBox();
+        expect(after.y).toBe(before.y);
+        expect(after.height).toBe(before.height);
+        expect(await summary.evaluate(button => {
+            const { x, y, width, height } = button.getBoundingClientRect();
+            return height >= 44 && button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+        })).toBe(true);
+
+        await summary.tap();
+        await expect(page.getByRole('group', { name: 'Session stats' })).toBeHidden();
+        await expect(surface).toBeVisible();
+    });
+});
