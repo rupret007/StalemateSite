@@ -1,7 +1,4 @@
-const path = require('node:path');
 const { test, expect, tapHeight } = require('./fixtures');
-
-const ANDREA_M4A = path.join(__dirname, '..', '..', 'play', 'stalemate', 'andrea.m4a');
 
 const TRACKS = [
     ['Andrea', 'andrea', 'https://music.apple.com/us/album/andrea/1718463871?i=1718463872', '6GBydFSUtZ7wZ7pSAvbytw'],
@@ -86,8 +83,8 @@ test('blocked on-site audio keeps focused manual reload and the existing streami
     await page.route('**/play/stalemate/andrea.m4a', async route => {
         attempts += 1;
         if (attempts === 1) await route.abort('internetdisconnected');
-        else await route.fulfill({ path: ANDREA_M4A });
-    });
+        else await route.continue();
+    }, { times: 2 });
     await page.goto('/');
     const row = page.locator('[data-listen-track]').first();
     const button = row.locator('[data-site-play]');
@@ -116,8 +113,8 @@ test('turning off music during a stalled load keeps the play control ready', asy
     await page.route('**/play/stalemate/andrea.m4a', async route => {
         attempts += 1;
         if (attempts === 1) pending = route;
-        else await route.fulfill({ path: ANDREA_M4A });
-    });
+        else await route.continue();
+    }, { times: 2 });
     try {
         await page.goto('/');
         const row = page.locator('[data-listen-track]').first();
@@ -143,7 +140,9 @@ test('turning off music during a stalled load keeps the play control ready', asy
 test('stalled on-site audio cancels late load and offers only deliberate retries', async ({ page }) => {
     await page.clock.install();
     const attempts = [];
-    await page.route('**/play/stalemate/andrea.m4a', route => { attempts.push(route); });
+    // Intercept the two user starts. The real local server handles native
+    // byte-range fetches during playback after the retry.
+    await page.route('**/play/stalemate/andrea.m4a', route => { attempts.push(route); }, { times: 2 });
     try {
         await page.goto('/');
         const row = page.locator('[data-listen-track]').first();
@@ -165,7 +164,7 @@ test('stalled on-site audio cancels late load and offers only deliberate retries
         await expect.poll(() => attempts.length).toBe(2);
         await expect(button).toHaveAttribute('aria-disabled', 'true');
         await expect(status).toContainText('Opening');
-        await attempts[1].fulfill({ path: ANDREA_M4A });
+        await attempts[1].continue();
         await expect.poll(() => page.evaluate(() => {
             const el = document.getElementById('stalemate-site-player');
             return el && !el.paused;
