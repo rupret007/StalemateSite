@@ -4709,6 +4709,13 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         // workspace height. Keep native keyboard focus on the summary.
         panel.scrollTop += help.getBoundingClientRect().top - panel.getBoundingClientRect().top - 8;
     });
+    $('[data-jam]').addEventListener('focusin', event => {
+        // Once the host starts editing, keep a guest's arrival from shifting
+        // the Share button by dismissing the new-room prompt up front.
+        if (event.target.matches('[data-jam-link], [data-jam-native-address]') && newRoomInvite === currentJam()) {
+            dismissNewRoomInvite();
+        }
+    });
     $('[data-jam-form]').addEventListener('submit', (e) => {
         e.preventDefault();
         const c = currentJam(), input = $('[data-jam-link]');

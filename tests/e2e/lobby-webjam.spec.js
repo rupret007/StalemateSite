@@ -612,3 +612,34 @@ for (const openDemo of [false, true]) test(`Jam host shares a native server with
         await Promise.all(contexts.map(context => context.close()));
     }
 });
+
+test('a guest entering Jam cannot move the WebJam Share button during a press', async ({ browser, baseURL }) => {
+    const fixture = await browserRoom(browser, baseURL, true, { width: 1280, height: 800 });
+    try {
+        const host = await fixture.join('SharingHost');
+        const guest = await fixture.join('JoiningGuest');
+        await host.locator('[data-start="jam"]').click();
+        const prompt = host.locator('[data-new-room-invite]');
+        await expect(prompt).toBeVisible();
+        await prompt.getByRole('button', { name: 'Invite JoiningGuest', exact: true }).click();
+        const offer = guest.locator('[data-game-offer]').getByRole('button', { name: 'Join room', exact: true });
+        await expect(offer).toBeVisible();
+        await host.getByRole('textbox', { name: 'WebJam invitation', exact: true }).fill(WEB_INVITE);
+        const share = host.locator('[data-jam-form] button[type="submit"]');
+        await share.scrollIntoViewIfNeeded();
+        const box = await share.boundingBox();
+        await host.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await host.mouse.down();
+        try {
+            await offer.click();
+            await expect(guest.locator('[data-jam]')).toBeVisible();
+            await expect(prompt).toBeHidden();
+        } finally {
+            await host.mouse.up();
+        }
+        await expect(guest.locator('[data-jam-web]')).toBeVisible();
+        expect(fixture.external).toEqual([]);
+    } finally {
+        await fixture.close();
+    }
+});
