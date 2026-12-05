@@ -944,6 +944,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
                 && !removed && !app.kicked && ![1009, 4400, 4413, 4429, 4003, 4503, 4401, 1000].includes(e.code);
             const interruptedRetry = !opened && (retryMode === 'automatic' || retryFromNetworkPause) && app.me && e.code === 1006
                 && !timedOut && !app.kicked && !savedMessages.size;
+            if (networkDrop) arcadeMedia?.markInterrupted?.();
             setConnection(networkDrop || interruptedRetry ? 'reconnecting' : 'offline');
             if (roomApi) roomApi.onLeave();
             if (timedOut) {

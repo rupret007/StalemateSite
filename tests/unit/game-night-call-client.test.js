@@ -92,3 +92,29 @@ describe('call device entry carries an explicit camera age declaration', () => {
         expect(f.frames).toEqual([{ version: 1, action: 'tracks', audio: false, video: true, adult18: true }]);
     });
 });
+
+describe('an interrupted call preserves call controls for the same room', () => {
+    it('stops capture and offers a deliberate rejoin only for the original room instance', async () => {
+        const f = call();
+        const microphone = f.track('audio');
+        const toggle = f.dom.window.document.querySelector('[data-call-toggle]');
+        const room = { room: '#room-fixture', ref: 'b'.repeat(32), actor: 'returning-peer', hangOut: true };
+        f.mount.joinWithDevices(Promise.resolve([microphone]));
+        await vi.waitFor(() => expect(f.opened()).toBe(true));
+        f.roster();
+        expect(toggle.textContent).toBe('Call joined');
+
+        f.mount.markInterrupted();
+        f.mount.setRoom(null);
+        expect(microphone.stop).toHaveBeenCalledOnce();
+
+        f.mount.setRoom(room);
+        expect(toggle.textContent).toBe('Rejoin call');
+        expect(f.frames.filter(frame => frame.action === 'tracks')).toHaveLength(1);
+
+        f.mount.setRoom({ ...room, ref: 'c'.repeat(32) });
+        expect(toggle.textContent).not.toBe('Rejoin call');
+        f.mount.setRoom(room);
+        expect(toggle.textContent).not.toBe('Rejoin call');
+    });
+});

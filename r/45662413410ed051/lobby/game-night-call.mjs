@@ -56,16 +56,20 @@ export function mountGameNightCall(container, toggle, { quickMic, personActions,
     let recentSignature = '';
     let allowed = off(), canUseCamera = false, canManageCamera = false, pending = null;
     const supported = !!(navigator.mediaDevices?.getUserMedia && window.RTCPeerConnection);
-    let notice = '', entry = null;
+    let notice = '', entry = null, interruptedCall = null;
     let previousView = null;
 
+    const callWasInterrupted = () => !!scope && interruptedCall?.room === scope.room && interruptedCall?.ref === scope.ref;
+    function markInterrupted() {
+        if (joined && scope) interruptedCall = { room: scope.room, ref: scope.ref };
+    }
     const blockedAudio = () => [...peers.values()].filter(peer => !peer.audio.muted && peer.needsPlayback);
     function draw() {
         const connectionFailed = joined && [...peers.values()].some(peer => peer.connectionFailed);
         const waitingForDevices = joined && entry && !entry.ready;
         toggle.hidden = !scope;
         toggle.textContent = blockedAudio().length ? 'Play audio' : connectionFailed ? 'Call issue'
-            : joined ? 'Call joined' : entry ? 'Joining audio…' : 'Call';
+            : joined ? 'Call joined' : entry ? 'Joining audio…' : callWasInterrupted() ? 'Rejoin call' : 'Call';
         toggle.setAttribute('aria-expanded', String(!container.hidden));
         status.textContent = connectionFailed ? 'A call connection failed. Leave and rejoin the call to try again.'
             : notice || (waitingForDevices ? 'Starting selected devices…' : joined ? 'You’re in the call.' : 'Your mic and camera start off.');
@@ -584,7 +588,7 @@ export function mountGameNightCall(container, toggle, { quickMic, personActions,
     }
 
     function roster(frame) {
-        if (!joined) { clearTimeout(timer); joined = true; notice = ''; }
+        if (!joined) { clearTimeout(timer); joined = true; notice = ''; interruptedCall = null; }
         relayAvailable = frame.relay === true;
         reportsAvailable = frame.reports === true;
         drawRecentReports(reportsAvailable && Array.isArray(frame.recentReportPeers) ? frame.recentReportPeers : []);
@@ -663,7 +667,9 @@ export function mountGameNightCall(container, toggle, { quickMic, personActions,
             const connection = new WebSocket(url, [protocol, grant.ticket]);
             socket = connection;
             connection.addEventListener('close', () => {
-                if (socket === connection) stop('The call ended. Chat and games are still available.');
+                if (socket !== connection) return;
+                markInterrupted();
+                stop('The call ended. Chat and games are still available.');
             });
             connection.addEventListener('message', event => {
                 if (socket !== connection) return;
@@ -748,6 +754,7 @@ export function mountGameNightCall(container, toggle, { quickMic, personActions,
     join.addEventListener('click', connect);
     leave.addEventListener('click', () => {
         send('leave');
+        interruptedCall = null;
         stop('You left the call.');
         hideControls();
     });
@@ -755,9 +762,13 @@ export function mountGameNightCall(container, toggle, { quickMic, personActions,
     for (const kind of types) buttons[kind].addEventListener('click', () => switchTrack(kind));
     quickMic?.addEventListener('click', () => switchTrack('audio'));
     cameraPolicy.addEventListener('click', () => send('camera-policy', { on: !canUseCamera }));
-    window.addEventListener('pagehide', () => stop());
+    window.addEventListener('pagehide', () => {
+        interruptedCall = null;
+        stop();
+    });
     return {
         supported,
+        markInterrupted,
         joinWithDevices(capturedTracks, { manageCamera = false, adult18 = false } = {}) {
             if (!scope || socket || request || !supported) return false;
             const start = { tracks: [], ready: false, manageCamera, requestedCamera: false };
@@ -790,6 +801,7 @@ export function mountGameNightCall(container, toggle, { quickMic, personActions,
         setRoom(next) {
             if (scope?.room === next?.room && scope?.ref === next?.ref && scope?.actor === next?.actor) return;
             scope = next;
+            if (scope && !callWasInterrupted()) interruptedCall = null;
             previousView = null;
             container.hidden = true;
             stop(next && !supported ? 'This browser doesn’t support calls here.' : '');
