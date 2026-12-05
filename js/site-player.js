@@ -9,6 +9,7 @@
     });
 
     var LOAD_DEADLINE_MS = 10000;
+    var PLAYBACK_CONFIRMATION_SECONDS = 0.15;
     var audio = null;
     var currentId = null;
     var bound = false;
@@ -117,6 +118,7 @@
         loadAttempt = null;
         global.clearTimeout(attempt.timer);
         attempt.el.removeEventListener('error', attempt.onError);
+        attempt.el.removeEventListener('timeupdate', attempt.onProgress);
         if (attempt.button) attempt.button.removeAttribute('aria-disabled');
         attempt.status.hidden = true;
         attempt.status.textContent = '';
@@ -192,7 +194,9 @@
             status: status,
             el: el,
             timer: null,
-            onError: null
+            onError: null,
+            onProgress: null,
+            startSeconds: el.currentTime
         };
         loadAttempt = token;
 
@@ -200,12 +204,22 @@
             if (loadAttempt !== token) return;
             settleLoadFailure('The track could not be opened. Reload it or use the streaming links.', button);
         };
+        // WebKit can advance the media clock on resume without resolving play().
+        token.onProgress = function () {
+            if (loadAttempt === token && !el.paused && !el.ended && !el.seeking &&
+                    el.currentSrc && el.currentSrc === el.src &&
+                    el.currentTime >= token.startSeconds + PLAYBACK_CONFIRMATION_SECONDS) {
+                clearLoadAttempt();
+                syncButtons();
+            }
+        };
         token.timer = global.setTimeout(function () {
             if (loadAttempt !== token) return;
             settleLoadFailure('The track is taking longer than expected. Reload it or use the streaming links.', button);
         }, LOAD_DEADLINE_MS);
 
         el.addEventListener('error', token.onError);
+        el.addEventListener('timeupdate', token.onProgress);
         syncButtons();
     }
 

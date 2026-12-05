@@ -95,6 +95,53 @@ describe('site player', () => {
         }
     });
 
+    it('makes pause available when native playback advances without resolving play', async () => {
+        const win = loadPlayer(storage, '<button data-site-play="manic" type="button" data-site-play-label="Play Manic" data-site-pause-label="Pause Manic">Play Manic</button>');
+        try {
+            let rejectPlay;
+            win.HTMLMediaElement.prototype.play = () => new Promise((resolve, reject) => { rejectPlay = reject; });
+            const button = win.document.querySelector('button');
+            button.click();
+            const el = win.document.getElementById('stalemate-site-player');
+            let seconds = 0.04;
+            let seeking = false;
+            let currentSrc = el.src;
+            Object.defineProperties(el, {
+                paused: { get: () => false },
+                seeking: { get: () => seeking },
+                currentTime: { get: () => seconds },
+                currentSrc: { get: () => currentSrc },
+            });
+
+            const progress = () => el.dispatchEvent(new win.Event('timeupdate'));
+            progress();
+            expect(button.getAttribute('aria-disabled')).toBe('true');
+
+            seconds = 0.25;
+            seeking = true;
+            progress();
+            expect(button.getAttribute('aria-disabled')).toBe('true');
+
+            seeking = false;
+            currentSrc = 'https://stalemate.band/play/stalemate/andrea.m4a';
+            progress();
+            expect(button.getAttribute('aria-disabled')).toBe('true');
+
+            currentSrc = el.src;
+            progress();
+            expect(button.textContent).toBe('Pause Manic');
+            expect(button.getAttribute('aria-disabled')).toBeNull();
+            expect(button.getAttribute('aria-pressed')).toBe('true');
+
+            rejectPlay(new Error('Late playback promise'));
+            await new Promise(resolve => setImmediate(resolve));
+            expect(button.hasAttribute('data-site-play-reload')).toBe(false);
+            expect(button.getAttribute('aria-pressed')).toBe('true');
+        } finally {
+            win.close();
+        }
+    });
+
     it('keeps both controls usable when a track is replaced and an old request rejects', async () => {
         const win = loadPlayer(storage, '<button data-site-play="manic" type="button" data-site-play-label="Play Manic">Play Manic</button><button data-site-play="andrea" type="button" data-site-play-label="Play Andrea" aria-label="Play Andrea here">Play Andrea</button>');
         try {
