@@ -179,20 +179,32 @@ test.describe('Crapjack menu on a narrow phone', () => {
         await page.evaluate(() => document.fonts.ready);
         const surface = page.locator('#jack-table');
         const summary = page.getByText('Crapjack menu', { exact: true });
-        const before = await surface.boundingBox();
+        const stats = page.getByRole('group', { name: 'Session stats' });
+        async function checkMenu(pushes) {
+            const before = await surface.boundingBox();
+            await summary.tap();
+            await expect(stats).toBeVisible();
+            if (pushes !== undefined) await expect(stats.locator('[data-jack-mirror="pushesText"]')).toHaveText(pushes);
+            const after = await surface.boundingBox();
+            expect(after.y).toBe(before.y);
+            expect(after.height).toBe(before.height);
+            expect(await summary.evaluate(button => {
+                const { x, y, width, height } = button.getBoundingClientRect();
+                return height >= 44 && button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+            })).toBe(true);
+            await summary.tap();
+            await expect(stats).toBeHidden();
+            await expect(surface).toBeVisible();
+        }
 
-        await summary.tap();
-        await expect(page.getByRole('group', { name: 'Session stats' })).toBeVisible();
-        const after = await surface.boundingBox();
-        expect(after.y).toBe(before.y);
-        expect(after.height).toBe(before.height);
-        expect(await summary.evaluate(button => {
-            const { x, y, width, height } = button.getBoundingClientRect();
-            return height >= 44 && button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
-        })).toBe(true);
+        await checkMenu();
+        await page.waitForFunction(() => Boolean(window.__turdjackDev));
+        await page.evaluate(() => window.__turdjackDev.prepare('push-19'));
+        await page.locator('#dealBtn, [data-mobile-action="deal"]').filter({ visible: true }).tap();
+        await page.locator('#standBtn, [data-mobile-action="stand"]').filter({ visible: true }).tap();
+        await expect(page.locator('#statusText')).toHaveAttribute('data-badge', 'PUSH');
+        await expect(page.locator('body')).toHaveClass(/jack-phone-compact-hud/);
+        await checkMenu('1');
 
-        await summary.tap();
-        await expect(page.getByRole('group', { name: 'Session stats' })).toBeHidden();
-        await expect(surface).toBeVisible();
     });
 });
