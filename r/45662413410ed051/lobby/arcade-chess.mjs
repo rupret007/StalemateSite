@@ -73,7 +73,7 @@ export function mountArcadeChess(container, onMatch) {
     panel.innerHTML = markup;
     container.append(panel);
     preferChessArtwork(panel);
-    appendStyle(document, new URL('./arcade-chess.css?v=7b43856f0833cc25', import.meta.url));
+    appendStyle(document, new URL('./arcade-chess.css?v=9a23b3e676312ca0', import.meta.url));
     const $ = selector => panel.querySelector(selector);
     const primary = $('[data-chess-primary]'), computerButton = $('[data-chess-computer]'), startRematch = $('[data-chess-start-rematch]');
     const flex = $('[data-chess-flex]');

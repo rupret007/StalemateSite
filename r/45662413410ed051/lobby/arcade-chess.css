@@ -614,5 +614,5 @@
     .arcade-chess[data-chess-atlas] .chess-piece-figure {
         background: var(--chess-atlas-image) var(--chess-piece-column) var(--chess-piece-row) / 600% 200% no-repeat;
     }
-    .arcade-chess[data-chess-atlas] .chess-piece-figure > img { opacity: 0; }
+    .arcade-chess[data-chess-atlas] .chess-piece-figure > img { display: none; }
 }
