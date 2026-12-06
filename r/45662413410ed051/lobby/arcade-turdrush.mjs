@@ -2,7 +2,7 @@ import { gameNightCue } from './game-night-audio.mjs';
 import { canReplayWithComputers, createGameNightMatchClient, matchConnectionErrors, matchHiddenText, matchUnavailableText } from './game-night-match-client.mjs';
 import { classifyRushSwipe, TUNING } from '/play/games/turdrush-core.js';
 import { advanceRushRacer, RUSH_LIMIT_TICKS, RUSH_TICKS_PER_SECOND, rushRaceTick, unpackRushRacer } from '/play/games/turdrush-race.js';
-import { paintRushHazardCue, paintRushHitCue, RUSH_GATE_FRACTIONS, RUSH_HAZARD_ACTIONS, RUSH_SIGNAL_COLOR, rushHazardCue, rushHazardPlaque, rushLaneGateStamp, rushServiceBeacon, rushGroundContact, TurdRushRenderer } from '/play/games/turdrush-renderer.js?v=9312a9d15bd76bad';
+import { paintRushHazardCue, paintRushHitCue, RUSH_GATE_FRACTIONS, RUSH_HAZARD_ACTIONS, RUSH_SIGNAL_COLOR, rushHazardCue, rushHazardPlaque, rushLaneGateStamp, rushServiceBeacon, rushGroundContact, TurdRushRenderer } from '/play/games/turdrush-renderer.js?v=e8ee74e998f2f51a';
 
 const keys = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'jump', w: 'jump', ' ': 'jump', ArrowDown: 'slide', s: 'slide' };
 const buttons = [['left', '←', 'Move left'], ['right', '→', 'Move right'], ['jump', '↑', 'Jump'], ['slide', '↓', 'Slide']];
@@ -514,7 +514,7 @@ export function mountArcadeTurdRush(container, onMatch) {
     let flexible, reopenMode;
     let scope, model, canOpen, connection, connectionError, visual, receivedAt, renderer, fallback = false, raf = 0, previous = 0,
         lastSent = -Infinity, lastSync = -Infinity, retryAt = 0, pending, gesture, redraw = true;
-    let buffer = [], flights = [], slowFrames = 0;
+    let buffer = [], flights = [], slowFrames = 0, trackVisible = false;
     const serverNow = time => model.match.at + Math.max(0, time - receivedAt);
     const clearInputs = () => { buffer = []; flights = []; gesture = null; };
     const clearPending = () => { clearTimeout(pending); pending = null; };
@@ -550,6 +550,12 @@ export function mountArcadeTurdRush(container, onMatch) {
         paintRushHitCue(hitCue, { kind: racer.run.lastHit.kind, shielded: racer.status !== 'crashed', count: ++hitCount });
         hitTimer = setTimeout(clearHit, 1600);
     }
+    function resetFrameClock() {
+        previous = slowFrames = 0;
+        renderer?.resetQualitySamples();
+    }
+    document.addEventListener('visibilitychange', resetFrameClock);
+
     function fallbackView() {
         fallback = true;
         renderer?.dispose();
@@ -699,7 +705,7 @@ export function mountArcadeTurdRush(container, onMatch) {
         canvas.hidden = !render3d;
         flat.hidden = render3d;
         if (render3d && !renderer) {
-            try { renderer = new TurdRushRenderer(canvas, { reducedMotion: motion.matches, onLost: fallbackView }); }
+            try { renderer = new TurdRushRenderer(canvas, { reducedMotion: motion.matches, adaptiveFlat: true, onLost: fallbackView }); }
             catch { fallbackView(); canvas.hidden = true; flat.hidden = false; }
         }
         if (renderer && previous && !document.hidden) {
@@ -712,11 +718,26 @@ export function mountArcadeTurdRush(container, onMatch) {
             }
         }
         const resized = renderer?.resize();
-        if (redraw || resized || visual.tick !== oldTick) {
-            if (renderer) {
-                renderer.reducedMotion = motion.matches;
-                renderer.render(run, Math.max(0, (time - previous) / 1000), [], cue);
-            } else paintFlat(flat.getContext('2d'), run, cue);
+        const needsPaint = redraw || resized || visual.tick !== oldTick;
+        if (renderer) {
+            renderer.reducedMotion = motion.matches;
+            const dt = previous ? Math.max(0, (time - previous) / 1000) : 0;
+            const active = cueLive && trackVisible && !document.hidden;
+            const keep3D = needsPaint ? renderer.render(run, dt, [], cue, active)
+                : renderer.pixelRatio > renderer.minimumPixelRatio || renderer.updateQuality(dt, active);
+            if (keep3D === false) {
+                if (flat.getContext('2d')) {
+                    fallbackView();
+                    canvas.hidden = true;
+                    flat.hidden = false;
+                } else {
+                    renderer.adaptiveFlat = false;
+                    if (needsPaint) renderer.render(run, 0, [], cue, active);
+                }
+            }
+        }
+        if (needsPaint || redraw) {
+            if (!renderer) paintFlat(flat.getContext('2d'), run, cue);
             redraw = false;
         }
         table.dataset.renderer = renderer ? '3d' : '2d';
@@ -726,7 +747,12 @@ export function mountArcadeTurdRush(container, onMatch) {
 
     // Keep the logical sprite width and match the track's proportions.
     const flatResize = new ResizeObserver(([{ contentRect: { width, height } }]) => {
-        if (!width || !height) return;
+        const visible = width > 0 && height > 0;
+        if (visible !== trackVisible) {
+            trackVisible = visible;
+            resetFrameClock();
+        }
+        if (!visible) return;
         const pixels = Math.min(2048, Math.max(1, Math.round(flat.width * height / width)));
         if (flat.height === pixels) return;
         flat.height = pixels;

@@ -752,7 +752,7 @@ export class TurdRushRenderer {
     this.hazardBatches = new Map();
     this.hazardTransform = new THREE.Object3D();
     this.hazardInstanceMatrix = new THREE.Matrix4();
-    this.elapsed = 0; this.pixelRatio = Math.min(globalThis.devicePixelRatio || 1, 1.65); this.slowSeconds = 0; this.slowSamples = 0; this.renderedFrames = 0;
+    this.elapsed = 0; this.pixelRatio = Math.min(globalThis.devicePixelRatio || 1, 1.65); this.renderedFrames = 0;
     this.contextLost = event => { event.preventDefault(); this.onLost(); };
     canvas.addEventListener('webglcontextlost', this.contextLost);
     this.calmApplied = false;
@@ -766,8 +766,7 @@ export class TurdRushRenderer {
     this.sizeKey = sizeKey;
     this.minimumPixelRatio = width * height > 700000 ? 0.6 : 0.85;
     this.qualityWarmup = Math.max(this.qualityWarmup, 0.35);
-    this.slowSeconds = 0;
-    this.slowSamples = 0;
+    this.resetQualitySamples();
     this.renderer.setPixelRatio(this.pixelRatio); this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.fov = this.camera.aspect < 0.7 ? 65 : this.camera.aspect > 1.6 ? 49 : 58;
@@ -803,25 +802,39 @@ export class TurdRushRenderer {
       drawHazardParts(this.scene, batch.outline, transforms, this.highContrast ? visible.length : 0, combined);
     }
   }
+  resetQualitySamples() {
+    this.slowSeconds = 0;
+    this.slowSamples = 0;
+    this.cadenceSeconds = 0;
+    this.cadenceFrames = 0;
+    this.cadenceSlowFrames = 0;
+  }
   updateQuality(dt, playing) {
     if (!playing || !dt || this.qualityWarmup > 0) {
       if (playing) this.qualityWarmup = Math.max(0, this.qualityWarmup - Math.min(dt, 0.1));
-      this.slowSeconds = 0;
-      this.slowSamples = 0;
+      this.resetQualitySamples();
       return true;
     }
-    const atMinimum = this.pixelRatio <= this.minimumPixelRatio;
-    // Try smaller 3D buffers first. At their minimum, steady 30 fps is
-    // fine, but persistent longer frames make close dodge cues harder to use.
-    if (dt > (atMinimum ? 0.042 : 0.028)) {
+    if (this.pixelRatio <= this.minimumPixelRatio) {
+      if (!this.adaptiveFlat) return true;
+      // Accumulate a full play window. Alternating 33 and 50 ms frames
+      // average 24 fps even though the shorter intervals are fine.
+      const fallbackFps = 28;
+      this.cadenceSeconds += Math.min(dt, 0.18);
+      this.cadenceFrames++;
+      if (dt > 1 / fallbackFps) this.cadenceSlowFrames++;
+      if (this.cadenceSeconds < 2) return true;
+      const keep3D = this.cadenceFrames >= fallbackFps * this.cadenceSeconds || this.cadenceSlowFrames < 8;
+      this.resetQualitySamples();
+      return keep3D;
+    }
+    // Try smaller 3D buffers before considering the flat view.
+    if (dt > 0.028) {
       this.slowSeconds += Math.min(dt, 0.18);
       this.slowSamples++;
     } else {
       this.slowSeconds = Math.max(0, this.slowSeconds - dt * 2);
       this.slowSamples = Math.max(0, this.slowSamples - 1);
-    }
-    if (atMinimum) {
-      return !this.adaptiveFlat || this.slowSeconds < 1.5 || this.slowSamples < 8;
     }
     if (this.slowSeconds >= 1 && this.slowSamples >= 3) {
       this.pixelRatio = Math.max(this.minimumPixelRatio, this.pixelRatio * 0.75);
@@ -927,8 +940,7 @@ export class TurdRushRenderer {
     this.sparkMesh.count = 0;
     this.shake = 0;
     this.elapsed = 0;
-    this.slowSeconds = 0;
-    this.slowSamples = 0;
+    this.resetQualitySamples();
   }
   dispose() {
     this.canvas.removeEventListener('webglcontextlost', this.contextLost);
