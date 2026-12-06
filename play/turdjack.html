@@ -5508,7 +5508,7 @@ body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] .status[da
         .catch(() => {});
 
       if (!window.__TURDJACK_SKIP_KIT__) {
-        import('./games/turdjack-page-kit.js?v=8c9adcdafc5db7c9')
+        import('./games/turdjack-page-kit.js?v=ba2cb7792682908e')
           .then((m) => {
             turdjackKit = m.installTurdjackKit(window);
             updateHud();
@@ -5635,7 +5635,7 @@ body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] .status[da
           if (statusMood?.badge === 'SPLIT RESULTS') {
             bossMood('😐', null);
             bubble.classList.remove('show');
-          } else if (t.includes('blackjack') && !t.includes('dealer')) {
+          } else if (t.includes('blackjack') && !t.includes('dealer') && !t.startsWith('double blackjack. push:')) {
             bossMood('😤','shake'); bossSay(pickQuip('blackjack'), 2600);
           } else if (t.includes('bust') && !t.includes('dealer bust')) {
             bossMood('😏','bounce'); bossSay(pickQuip('bust'), 2400);

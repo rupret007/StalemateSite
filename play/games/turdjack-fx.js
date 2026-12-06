@@ -1,5 +1,19 @@
 /** Canvas table FX — confetti / flash; respects reduced motion. */
 
+import { blackjackStatusOverride } from './turdjack-moments.js?v=9a2a3514b1afe107';
+
+export function settlementBurstKind(statusText) {
+  const text = String(statusText || '').toLowerCase();
+  if (!text) {return null;}
+  const override = blackjackStatusOverride(text);
+  if (override) {return override === 'decision' ? null : override;}
+  if (text.includes('blackjack') && !text.includes('dealer')) {return 'blackjack';}
+  if (text.includes('bust') && !text.includes('dealer bust')) {return 'bust';}
+  if (text.includes('push')) {return 'push';}
+  if (text.includes('beats dealer') || text.includes('paid') || text.includes('dealer bust')) {return 'win';}
+  return null;
+}
+
 const PALETTES = {
   win: ['#ffd76a', '#8effc2', '#ffe08d', '#ffffff'],
   blackjack: ['#ffd76a', '#ff7ab6', '#8effc2', '#ffffff'],
@@ -92,23 +106,8 @@ export function createTableFx(canvas, options = {}) {
   }
 
   function burstFromStatus(text) {
-    const t = String(text || '').toLowerCase();
-    if (!t) {return;}
-    if (t.includes('blackjack') && !t.includes('dealer')) {
-      spawnBurst('blackjack');
-      return;
-    }
-    if (t.includes('bust') && !t.includes('dealer bust')) {
-      spawnBurst('bust');
-      return;
-    }
-    if (t.includes('push')) {
-      spawnBurst('push');
-      return;
-    }
-    if (t.includes('beats dealer') || t.includes('paid') || t.includes('dealer bust')) {
-      spawnBurst('win');
-    }
+    const kind = settlementBurstKind(text);
+    if (kind) {spawnBurst(kind);}
   }
 
   function shakeTable(tableEl) {

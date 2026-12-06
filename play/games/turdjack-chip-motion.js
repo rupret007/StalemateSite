@@ -1,4 +1,5 @@
 /** Chip payout / sweep cues from round status text (reduced-motion skips animation in page kit). */
+import { blackjackStatusOverride } from './turdjack-moments.js?v=9a2a3514b1afe107';
 
 /**
  * @param {string} statusText
@@ -6,7 +7,7 @@
  */
 export function chipSettlementKind(statusText) {
   const t = String(statusText || '').toLowerCase();
-  if (!t) {return null;}
+  if (!t || blackjackStatusOverride(t) === 'decision') {return null;}
 
   if (t.includes('insurance hit') || t.includes('even money locked')) {return 'pay'; }
   if (t.includes('blackjack! paid') || (t.includes('blackjack') && t.includes('paid'))) {return 'pay'; }

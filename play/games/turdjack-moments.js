@@ -1,5 +1,15 @@
 /** Table moment banners + bankroll tween helpers. */
 
+// These messages mention blackjack before the main bet is decided, or when
+// both naturals tie. Leave the actual wager and result to the game engine.
+export function blackjackStatusOverride(text) {
+  if (text.startsWith('choose whether to take even money.') || text.startsWith('no dealer blackjack.')) {
+    return 'decision';
+  }
+  if (text.startsWith('double blackjack. push:')) {return 'push';}
+  return null;
+}
+
 /**
  * @param {string} statusText
  * @returns {'blackjack'|'bust'|'push'|'insurance'|'win'|null}
@@ -7,6 +17,8 @@
 export function momentKindFromStatus(statusText) {
   const t = String(statusText || '').toLowerCase();
   if (!t) {return null;}
+  const override = blackjackStatusOverride(t);
+  if (override) {return override === 'decision' ? null : override;}
   if (t.includes('even money') || (t.includes('blackjack') && !t.includes('dealer'))) {
     return 'blackjack';
   }

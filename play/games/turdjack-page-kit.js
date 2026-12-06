@@ -4,7 +4,7 @@
 import { buildChipStackHtml } from './turdjack-chips.js';
 import { buildFeltInlay } from './turdjack-felt.js';
 import { createTurdjackAudio } from './turdjack-audio.js?v=26c990164039a5a6';
-import { createTableFx } from './turdjack-fx.js';
+import { createTableFx } from './turdjack-fx.js?v=cdd2082b97abb3e5';
 import { handMeterState, renderHandMeterHtml } from './turdjack-hand-meter.js';
 import {
   coachButtonIdForAction,
@@ -23,7 +23,7 @@ import {
   momentBannerCopy,
   bankrollTweenSteps,
   tableEdgeStreakLabel
-} from './turdjack-moments.js';
+} from './turdjack-moments.js?v=9a2a3514b1afe107';
 import {
   dismissMomentBanner,
   showMomentBannerUi,
@@ -33,7 +33,7 @@ import { formatHandTotalBadge, renderTotalBadgeHtml } from './turdjack-totals.js
 import {
   chipSettlementKind,
   shouldAnimateChipSettlement
-} from './turdjack-chip-motion.js';
+} from './turdjack-chip-motion.js?v=27a0d5675a276154';
 import {
   announceLive,
   dealerHitDelayMs,
@@ -459,7 +459,7 @@ export function installTurdjackKit(win) {
       if (moment) {doc.getElementById('statusText')?.setAttribute('data-moment', moment);}
       if (!fx) {return;}
       fx.burstFromStatus(text);
-      if (lower.includes('bust') || (lower.includes('blackjack') && !lower.includes('dealer'))) {
+      if (lower.includes('bust') || (moment === 'blackjack' && lower.includes('blackjack') && !lower.includes('dealer'))) {
         fx.shakeTable(table);
       }
       if (moment === 'blackjack') {audio.play('fanfare');}
