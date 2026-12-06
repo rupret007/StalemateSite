@@ -40,6 +40,7 @@ const FILES = [
     'assets/og.png',
     'assets/og.svg',
     'assets/table-art/felt-noise.svg',
+    'assets/table-art/felt-weave.webp',
     'assets/torn.svg'
 ];
 

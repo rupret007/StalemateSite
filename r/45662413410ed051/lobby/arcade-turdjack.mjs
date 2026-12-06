@@ -31,7 +31,8 @@ const markup = `
     <div class="jack-dealer" aria-label="Dealer hand" data-jack-dealer></div>
     <div data-jack-hands></div>
     <div class="arcade-card-actions" data-jack-wager hidden>
-        <label for="jack-chips">Play chips</label><select id="jack-chips"></select>
+        <label class="jack-wager-label" for="jack-chips"><span class="jack-stake-chip" aria-hidden="true" hidden></span>Play chips</label>
+        <select id="jack-chips"></select>
         <button class="btn btn--small" type="button" data-jack-action="wager">Ready</button>
     </div>
     <div class="arcade-card-actions jack-controls">
@@ -162,6 +163,14 @@ export function mountArcadeTurdJack(container, onMatch) {
         return seatName(position) + (computer ? ' (computer)' : '');
     }
 
+    const wagerChip = $('.jack-stake-chip');
+    function updateWagerChip() {
+        wagerChip.dataset.stake = chips.value;
+        wagerChip.hidden = !Number(chips.value);
+    }
+
+    chips.addEventListener('change', updateWagerChip);
+
     function renderMatch(match, seat) {
         table.dataset.phase = match.phase;
         const actions = match.actions, own = match.self, dealer = $('[data-jack-dealer]'), players = $('[data-jack-players]');
@@ -197,8 +206,13 @@ export function mountArcadeTurdJack(container, onMatch) {
             if (hand.outcome) {
                 const settlement = document.createElement('span');
                 settlement.className = 'jack-settlement';
-                settlement.textContent = names[hand.outcome] + ' · ' + hand.returned + ' returned';
-                info.append(' · ', settlement);
+                const outcome = document.createElement('span'), returned = document.createElement('span');
+                outcome.className = 'jack-settlement-outcome';
+                outcome.textContent = names[hand.outcome];
+                returned.className = 'jack-settlement-return';
+                returned.textContent = hand.returned + ' chips returned';
+                settlement.append(outcome, ' ', returned);
+                info.append(settlement);
             }
             row.append(info, ...hand.cards.map(card => face(document, card)));
             return row;
@@ -212,11 +226,12 @@ export function mountArcadeTurdJack(container, onMatch) {
                 chips.replaceChildren(...choices.map(value => {
                     const option = document.createElement('option');
                     option.value = value;
-                    option.textContent = value ? String(value) : 'Sit out';
+                    option.textContent = value ? value + ' chips' : 'Sit out';
                     return option;
                 }));
                 chips.value = choices.includes(Number(prior)) && prior ? prior : String(choices[1] ?? 0);
             }
+            updateWagerChip();
         }
         chips.disabled = connection !== 'ready' || pending;
         for (const button of controls) {

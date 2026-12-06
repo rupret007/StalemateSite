@@ -1,5 +1,5 @@
 // Original 2D court shared by the solo runner and the online fallback.
-import { RUSH_GATE_FRACTIONS, RUSH_HAZARD_ACTIONS, RUSH_SIGNAL_COLOR, rushHazardPlaque, rushLaneGateStamp } from './turdrush-renderer.js?v=ca53b5655998ef50';
+import { RUSH_GATE_FRACTIONS, RUSH_HAZARD_ACTIONS, RUSH_SIGNAL_COLOR, rushHazardPlaque, rushLaneGateStamp } from './turdrush-renderer.js?v=4505f11c59a12157';
 
 const courseColors = { pick: '#ffe390', shield: '#8ff9bf', magnet: '#ff9ac3', beam: '#a5f2ef', crate: '#ffb679', barrier: '#ee7f9d' };
 const hazardLabelDistance = 28;
@@ -434,16 +434,20 @@ export function paintRushFlat(ctx, run, cue, reducedMotion, highContrast = false
     const { canvas } = ctx;
     const { width: w, height: h } = canvas, mid = w / 2, horizon = h * .16;
     let scenery = flatScenery.get(canvas);
-    if (!scenery || scenery.image.width !== w || scenery.image.height !== h || scenery.highContrast !== highContrast) {
+    if (!scenery || scenery.image.width !== w || scenery.image.height !== h
+        || scenery.highContrast !== highContrast || scenery.reducedMotion !== reducedMotion) {
         const image = canvas.ownerDocument.createElement('canvas');
         image.width = w;
         image.height = h;
-        paintFlatScenery(image.getContext('2d'), highContrast);
-        scenery = { image, highContrast };
+        const background = image.getContext('2d');
+        paintFlatScenery(background, highContrast);
+        // Stationary lane marks belong in the backdrop in reduced motion.
+        if (reducedMotion) paintLaneMarks(background, mid, w, h, horizon, 0);
+        scenery = { image, highContrast, reducedMotion };
         flatScenery.set(canvas, scenery);
     }
     ctx.drawImage(scenery.image, 0, 0);
-    paintLaneMarks(ctx, mid, w, h, horizon, reducedMotion ? 0 : run.distance);
+    if (!reducedMotion) paintLaneMarks(ctx, mid, w, h, horizon, run.distance);
     if (cue && cue.gap > 4) {
         const near = 1 / (1 + 2.5 / 18), far = 1 / (1 + cue.gap / 18);
         const nearX = mid + (cue.lane - 1) * w * .285 * near, nearY = horizon + h * .72 * near;
@@ -488,7 +492,9 @@ export function paintRushFlat(ctx, run, cue, reducedMotion, highContrast = false
         ctx.drawImage(hazardSprite(canvas.ownerDocument, kind, highContrast), x - size * 1.05, y - size * 2, size * 2.1, size * 2.1);
         const action = RUSH_HAZARD_ACTIONS[kind];
         if (action && at - run.distance <= hazardLabelDistance) {
-            const plate = rushHazardPlaque(canvas.ownerDocument, action);
+            // Other lanes keep distinct symbols while the player's lane gets the word.
+            // This prevents three wide signs from crowding a small playfield.
+            const plate = rushHazardPlaque(canvas.ownerDocument, action, lane !== run.player.lane);
             const labelY = y - size * (kind === 'barrier' ? 2.1 : kind === 'beam' ? 1.7 : 1.14);
             ctx.drawImage(plate, x - plate.width / 2, labelY - plate.height + 4);
         }

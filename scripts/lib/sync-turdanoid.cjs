@@ -64,6 +64,9 @@ function stripTests(dir) {
 function transform(stage) {
     const overlaySource = path.join(ROOT, 'scripts/stalemate-overlay');
     const sharedFinish = fs.existsSync(path.join(stage, 'assets/solo-play-finish.css'));
+    fs.mkdirSync(path.join(stage, 'assets', 'table-art'), { recursive: true });
+    fs.copyFileSync(path.join(ROOT, 'assets/table-art/felt-weave.webp'),
+        path.join(stage, 'assets/table-art/felt-weave.webp'));
     const unusedFinish = sharedFinish ? 'solo-play-finish.css' : 'solo-music-finish.css';
     fs.cpSync(overlaySource, path.join(stage, 'stalemate'), {
         recursive: true,

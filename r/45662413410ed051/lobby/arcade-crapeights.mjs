@@ -36,7 +36,7 @@ const markup = `
     <div class="arcade-card-piles arcade-cards-piles">
         <div class="arcade-cards-pile">
             <span class="arcade-cards-pile-label" aria-hidden="true">Discard</span>
-            <div class="arcade-card-discard" aria-label="Discard" data-eights-discard><b class="arcade-cards-pile-face" data-eights-top></b><span data-eights-suit></span></div>
+            <div class="arcade-card-discard" aria-label="Discard" data-eights-discard><b class="arcade-cards-pile-face" data-eights-top></b><span data-eights-suit><span data-eights-call-label hidden></span> <span data-eights-match-label></span></span></div>
         </div>
         <div class="arcade-cards-pile">
             <span class="arcade-cards-pile-label" aria-hidden="true">Stock</span>
@@ -307,9 +307,11 @@ export function mountArcadeCrapeights(container, onMatch) {
         const call = match.top.rank === '8' ? 'wild' : match.action?.kind || 'match';
         const suitName = suits[match.activeSuit][1];
         discard.dataset.eightsCall = call;
-        const callLabel = call === 'wild' ? 'Wild' : call === 'skip' ? 'Skip' : call === 'draw-two' ? `+${match.action.count}` : '';
-        $('[data-eights-suit]').textContent = callLabel ? `${callLabel} · ${suitName} or ${match.top.rank}`
-            : `Match ${suitName} or ${match.top.rank}`;
+        const callLabel = call === 'wild' ? 'Wild suit' : call === 'skip' ? 'Skip' : call === 'draw-two' ? `Draw ${match.action.count}` : '';
+        const callText = $('[data-eights-call-label]');
+        callText.textContent = callLabel;
+        callText.hidden = !callLabel;
+        $('[data-eights-match-label]').textContent = `${callLabel ? '' : 'Match '}${suitName} or ${match.top.rank}`;
         const yourTurn = connected && !pending && seated && match.turn === model.seat;
         table.dataset.eightsMode = match.result || match.roundResult ? 'over' : !yourTurn ? 'wait'
             : selected !== null ? 'wild' : match.canPass ? 'pass' : match.hand.some(card => card.playable) ? 'match' : 'draw';
@@ -335,7 +337,12 @@ export function mountArcadeCrapeights(container, onMatch) {
         button.type = 'button';
         button.className = 'btn btn--small';
         button.dataset.eightsSuitChoice = suit;
-        button.textContent = `${symbol} ${label}`;
+        const glyph = document.createElement('span');
+        glyph.className = 'eights-suit-glyph';
+        glyph.setAttribute('aria-hidden', 'true');
+        glyph.textContent = symbol;
+        button.setAttribute('aria-label', `${symbol} ${label}`);
+        button.append(glyph, label);
         button.addEventListener('click', () => {
             if (selected === null) return;
             const card = selected;

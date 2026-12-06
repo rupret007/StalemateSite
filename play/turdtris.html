@@ -1657,7 +1657,7 @@ body.desktop-cabinet .status {
 <script src="../js/music-preference.js?v=2314f22e47396343"></script>
 <link rel="stylesheet" href="assets/mobile-fit.css?v=3f8712619d0678ec">
 <script src="assets/mobile-fit.js?v=72999656504f6560" defer></script>
-<link rel="stylesheet" href="assets/solo-play-finish.css?v=7a0db7ba5dd336f9">
+<link rel="stylesheet" href="assets/solo-play-finish.css?v=eb8bcdef0864f8c7">
 <link rel="stylesheet" href="stalemate/solo-music-finish.css?v=0c2a6fee40a6d01f">
 </head>
 <body class="suite-ambient suite-no-zoom board-focus arcade" data-arcade-game="turdtris">
@@ -3150,6 +3150,7 @@ function roundRectPath(ctx, x, y, w, h, r) {
 function drawTile(ctx, x, y, size, colorHex, alpha, opts) {
   if (window.TurdtrisArt) {
     tileDrawOptions.ghost = !!opts?.ghost;
+    tileDrawOptions.landing = !!opts?.landing;
     tileDrawOptions.flash = opts?.flash || 0;
     tileDrawOptions.spawnProgress = opts?.spawnProgress;
     tileDrawOptions.lockProgress = opts?.lockProgress;
@@ -3386,10 +3387,11 @@ function drawPlayfield() {
           if (drawY < 0) continue;
           const x = (pieceCol + col) * grid;
           const y = drawY * grid;
+          ghostDrawOptions.landing = !matrix[row + 1]?.[col];
           drawCell(x, y, pieceColors[name], 0.9, ghostDrawOptions);
 
-          // Mark the exposed feet of the landing footprint in the still frame.
-          if (!matrix[row + 1]?.[col]) {
+          // Keep the landing marker if the optional art module fails to load.
+          if (!window.TurdtrisArt && ghostDrawOptions.landing) {
             context.fillStyle = '#071b22';
             context.fillRect(x + 5, y + grid - 9, grid - 10, 8);
             context.fillStyle = '#a5fff1';
@@ -4443,7 +4445,7 @@ window.turdtrisRuntime = {
 import * as TurdtrisFx from './games/turdtris-fx.js';
 import * as TurdtrisPresentation from './games/turdtris-presentation.js';
 import * as TurdtrisModes from './games/turdtris-modes.js';
-import { createTurdtrisArt, themeForLevel } from './games/turdtris-art.js?v=34a2f4e6d191687f';
+import { createTurdtrisArt, themeForLevel } from './games/turdtris-art.js?v=bd43af69fe522a4a';
 import { createTurdtrisAudioPlayer, playTurdtrisSfx } from './games/turdtris-audio.js?v=48556fe58f015741';
 import { shouldUseBoardFocusLayout, boardCanvasCssWidth } from './games/turdtris-layout.js?v=6ffc0556076eb145';
 import * as TurdtrisQueue from './games/turdtris-queue.js';

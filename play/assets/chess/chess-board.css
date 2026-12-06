@@ -77,3 +77,16 @@ body.chess-page #board .square.dark[data-move-origin]:not(.legal, .selected, .ch
     forced-color-adjust: none;
   }
 }
+
+@media not all and (forced-colors: active) {
+  html:not(.suite-colorblind) body.arcade.chess-page[data-arcade-game="chess"] #board square.selected:not(.check) {
+    background: #bfe7b3;
+    box-shadow: inset 0 0 0 2px #163d33, inset 0 0 0 4px #f1ffe7;
+  }
+  html:not(.suite-colorblind) body.arcade.chess-page[data-arcade-game="chess"] #board square.last-from:not(.selected, .check, .hinted)::before {
+    inset: clamp(3px, 1vw, 5px);
+  }
+  html:not(.suite-colorblind) body.arcade.chess-page[data-arcade-game="chess"] #board square.last-to:not(.selected, .check, .hinted) {
+    box-shadow: inset 0 0 0 1px #172a2b, inset 0 0 0 3px #ffe1a2, inset 0 0 0 4px #172a2b;
+  }
+}

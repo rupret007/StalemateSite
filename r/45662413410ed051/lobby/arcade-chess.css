@@ -572,3 +572,38 @@
         forced-color-adjust: none;
     }
 }
+
+
+/* Baked ivory and slate, with a plain-color fallback and state marks above it. */
+@media not all and (forced-colors: active) {
+    html:not(.suite-colorblind) .arcade-chess #board {
+        --board-light: #eee3c7;
+        --board-dark: #385566;
+        --board-selection: #bfe7b3;
+        border-color: #dbb278;
+        box-shadow: 0 0 0 1px #34241b, 0 0 0 3px #3b2a21, 0 0 0 4px #ad8556, 0 7px 15px #070e14b3;
+    }
+    html:not(.suite-colorblind) .arcade-chess-square:not([data-check]) {
+        --square-material: url("/play/assets/chess/chess-stone.webp?v=d2e944e058a1cb61");
+        --square-material-x: 0%;
+        background-image: var(--square-mark, none), var(--square-sheen), var(--square-material);
+        background-position: center, center, var(--square-material-x) 0%;
+        background-size: 100%, 100%, 200% 200%;
+    }
+    html:not(.suite-colorblind) .arcade-chess-square[data-dark]:not([data-check]) {
+        --square-material-x: 100%;
+    }
+    html:not(.suite-colorblind) .arcade-chess-square[aria-pressed="true"]:not([data-check]) {
+        --square-material: none;
+        --square-sheen: radial-gradient(ellipse at 24% 15%, #f7ffeaa8, transparent 78%);
+        box-shadow: inset 0 0 0 2px #163d33, inset 0 0 0 4px #f1ffe7;
+    }
+    html:not(.suite-colorblind) .arcade-chess-square[data-last="from"]:not([data-check], [aria-pressed="true"])::before {
+        inset: clamp(3px, 1vw, 5px);
+    }
+    html:not(.suite-colorblind) .arcade-chess-square[data-last="to"]:not([data-check], [aria-pressed="true"])::before {
+        inset: 2px;
+        border-color: #ffe1a2;
+        box-shadow: 0 0 0 1px #172a2b, inset 0 0 0 1px #172a2b;
+    }
+}

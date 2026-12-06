@@ -19,6 +19,8 @@ function fixture() {
     const upstream = join(base, 'upstream');
     mkdirSync(join(root, 'scripts/lib'), { recursive: true });
     mkdirSync(join(root, 'scripts/stalemate-overlay'), { recursive: true });
+    mkdirSync(join(root, 'assets/table-art'), { recursive: true });
+    cpSync(join(sourceRoot, 'assets/table-art/felt-weave.webp'), join(root, 'assets/table-art/felt-weave.webp'));
     for (const file of ['scripts/sync-turdanoid.sh', 'scripts/lib/sync-turdanoid.cjs', 'scripts/lib/arcade-asset-versions.cjs', 'scripts/play-track.js', 'scripts/play-music-pref.js', 'scripts/play-music-pref.css', 'scripts/stalemate-strip.css', 'scripts/arcade-hub.css', 'scripts/chess-compact.css', 'scripts/chess-stockfish-loader.js']) {
         cpSync(join(sourceRoot, file), join(root, file));
     }

@@ -625,7 +625,7 @@
       margin: 0;
       background:
         var(--suite-felt-light),
-        url("assets/table-art/felt-noise.svg"),
+        url("assets/table-art/felt-weave.webp?v=a92888053034968d"),
         radial-gradient(ellipse 80% 60% at 50% 10%, rgba(120, 235, 170, 0.14), transparent 70%),
         linear-gradient(165deg, #1b5643 0%, var(--felt) 42%, var(--felt-2) 100%);
       min-height: min(72vh, 640px);
@@ -2551,6 +2551,7 @@
       .moment-banner,
       .moment-banner.show,
       .playing-card.deal-from-shoe,
+      #dealerCards .playing-card:nth-child(2):not(.back),
       #dealerCards .playing-card.hole-flip-reveal,
       .bet-circle.chips-pay-player .felt-chip,
       .bet-circle.chips-sweep-away .felt-chip,
@@ -2822,7 +2823,7 @@
 <link rel="stylesheet" href="assets/mobile-fit.css?v=3f8712619d0678ec">
 <script src="assets/mobile-fit.js?v=72999656504f6560" defer></script>
 <link rel="stylesheet" href="assets/suite-progress.css?v=90d3f1fc3aa82512">
-<link rel="stylesheet" href="assets/solo-play-finish.css?v=7a0db7ba5dd336f9">
+<link rel="stylesheet" href="assets/solo-play-finish.css?v=eb8bcdef0864f8c7">
 <style>
 /* Give the current hand and its total a clear place above the controls. */
 body[data-arcade-game="crapjack"] .table[data-phase="playing"] .hand.active-hand {
@@ -2922,6 +2923,34 @@ body.arcade[data-arcade-game="crapjack"] .status[data-tone="push"] { outline: 1p
   }
   body.arcade[data-arcade-game="crapjack"] .table[data-dealer-turn] .zone-dealer { outline-color: Highlight; }
 }
+
+/* Original ceramic faces over the existing CSS chips. The second and third
+   layers keep denominations readable if the artwork is missing or disabled. */
+body.arcade[data-arcade-game="crapjack"] .table :is(.chip-rack, .mobile-felt-chip-rack) .chip-btn {
+  --chip-face-slot: 0%;
+  background:
+    url("assets/turdjack-chip-faces.webp?v=bc5492305c17a346") var(--chip-face-slot) center / 500% 100% no-repeat,
+    radial-gradient(circle at 34% 28%, #ffffff80, transparent 42%),
+    radial-gradient(circle, var(--c1) 0 44%, #00000038 45% 46%, var(--c2) 47% 100%);
+  font-weight: 900;
+}
+body.arcade[data-arcade-game="crapjack"] .table :is(.chip-rack, .mobile-felt-chip-rack) .chip-btn[data-chip="25"] { --chip-face-slot: 50%; }
+body.arcade[data-arcade-game="crapjack"] .table :is(.chip-rack, .mobile-felt-chip-rack) .chip-btn[data-chip="50"] { --chip-face-slot: 75%; }
+body.arcade[data-arcade-game="crapjack"] .table :is(.chip-rack, .mobile-felt-chip-rack) .chip-btn[data-chip="100"] { --chip-face-slot: 100%; }
+body.arcade[data-arcade-game="crapjack"] .table :is(.chip-rack, .mobile-felt-chip-rack) .chip-btn::before { opacity: .18; }
+body.arcade[data-arcade-game="crapjack"] .table :is(.chip-rack, .mobile-felt-chip-rack) .chip-btn::after { opacity: .3; }
+body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] .status[data-tone="push"] {
+  background: repeating-linear-gradient(180deg, transparent 0 17px, #5a4a3a14 17px 18px),
+    linear-gradient(180deg, #fbf5e6, #eee2c8);
+  outline: 1px dashed #997751;
+}
+@media (forced-colors: active) {
+  body.arcade[data-arcade-game="crapjack"] .table :is(.chip-rack, .mobile-felt-chip-rack) .chip-btn {
+    background: ButtonFace;
+    color: ButtonText;
+  }
+  body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] .status[data-tone="push"] { outline-color: CanvasText; }
+}
 </style>
 <link rel="stylesheet" href="stalemate/solo-music-finish.css?v=0c2a6fee40a6d01f">
 </head>
@@ -3014,7 +3043,7 @@ body.arcade[data-arcade-game="crapjack"] .status[data-tone="push"] { outline: 1p
 
       <div class="hud">
         <div class="card-stat hot" data-jack-stat-tier="live"><div class="k">Bankroll</div><div class="v" id="bankrollText">$0</div></div>
-        <div class="card-stat" data-jack-stat-tier="live"><div class="k">Current Bet</div><div class="v" id="betText">$0</div></div>
+        <div class="card-stat" data-jack-stat-tier="live"><div class="k" id="betLabel">Next bet</div><div class="v" id="betText">$0</div></div>
         <div class="card-stat" data-jack-stat-tier="session"><div class="k">Hands</div><div class="v" id="handsText">0</div></div>
         <div class="card-stat" data-jack-stat-tier="session"><div class="k">Wins</div><div class="v" id="winsText">0</div></div>
         <div class="card-stat" data-jack-stat-tier="session"><div class="k">Losses</div><div class="v" id="lossesText">0</div></div>
@@ -3272,6 +3301,7 @@ body.arcade[data-arcade-game="crapjack"] .status[data-tone="push"] { outline: 1p
 
     const ui = {
       bankrollText: document.getElementById('bankrollText'),
+      betLabel: document.getElementById('betLabel'),
       betText: document.getElementById('betText'),
       handsText: document.getElementById('handsText'),
       winsText: document.getElementById('winsText'),
@@ -3599,7 +3629,10 @@ body.arcade[data-arcade-game="crapjack"] .status[data-tone="push"] { outline: 1p
       if (note.includes('surrender')) {
         return { tone: 'loss', badge: 'RETREAT' };
       }
-      if (note.includes('bust') || note.includes('flushed') || note.includes('loses to dealer')) {
+      if (note.includes('loses to dealer')) {
+        return { tone: 'loss', badge: 'DEALER WINS' };
+      }
+      if (note.includes('bust') || note.includes('flushed')) {
         return { tone: 'loss', badge: 'BUSTED' };
       }
       if (note.includes('deal') || note.includes('bet') || note.includes('insurance') || note.includes('shuffle') || note.includes('shoe')) {
@@ -4448,6 +4481,7 @@ body.arcade[data-arcade-game="crapjack"] .status[data-tone="push"] { outline: 1p
         tableEl.toggleAttribute('data-dealer-turn', dealerResolving);
       }
       ui.bankrollText.textContent = `$${bankroll}`;
+      ui.betLabel.textContent = roundActive ? 'Live bet' : 'Next bet';
       ui.betText.textContent = splitRound ? `$${currentBet} + $${splitBet}` : `$${currentBet}`;
       ui.handsText.textContent = String(stats.hands || 0);
       ui.winsText.textContent = String(stats.wins || 0);
@@ -4777,7 +4811,7 @@ body.arcade[data-arcade-game="crapjack"] .status[data-tone="push"] { outline: 1p
           bankroll += currentBet;
           stats.pushes = (stats.pushes || 0) + 1;
           recordMomentum(0, 0, 1);
-          setStatus(`Double blackjack. Push. $${currentBet} bet returned. Bankroll unchanged.${insuranceNote}`);
+          setStatus(`Double blackjack. Push: $${currentBet} bet returned.${insuranceNote}`);
           logHistory(`Push on double blackjack. Bet $${currentBet}.`);
           playSfx('push');
         } else if (pBJ) {
@@ -5076,7 +5110,7 @@ body.arcade[data-arcade-game="crapjack"] .status[data-tone="push"] { outline: 1p
           bankroll += entry.bet * 2;
           stats.wins = (stats.wins || 0) + 1;
           roundWins++;
-          notes.push(`${entry.label} wins $${entry.bet * 2} (dealer bust ${dealer}).`);
+          notes.push(`${entry.label} wins (dealer bust ${dealer}). $${entry.bet * 2} returned.`);
           return;
         }
 
@@ -5084,7 +5118,7 @@ body.arcade[data-arcade-game="crapjack"] .status[data-tone="push"] { outline: 1p
           bankroll += entry.bet * 2;
           stats.wins = (stats.wins || 0) + 1;
           roundWins++;
-          notes.push(`${entry.label} ${player} beats dealer ${dealer}.`);
+          notes.push(`${entry.label} ${player} beats dealer ${dealer}. $${entry.bet * 2} returned.`);
           return;
         }
 

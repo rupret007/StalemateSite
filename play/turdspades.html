@@ -275,7 +275,7 @@
       border: 1px solid rgba(255,255,255,.07);
       background:
         var(--suite-felt-light),
-        url("assets/table-art/felt-noise.svg"),
+        url("assets/table-art/felt-weave.webp?v=a92888053034968d"),
         radial-gradient(ellipse 80% 60% at 50% 35%, var(--felt-1), var(--felt-2) 55%, var(--felt-3) 100%);
       box-shadow: var(--suite-rail), inset 0 0 0 1px rgba(255,214,150,.14), inset 0 0 70px rgba(0,0,0,.35);
     }
@@ -514,7 +514,7 @@
       border-color: rgba(255,215,106,.28);
       background:
         radial-gradient(ellipse 70% 60% at 50% 45%, rgba(0,0,0,.06), rgba(0,0,0,.42)),
-        url("assets/table-art/felt-noise.svg"),
+        url("assets/table-art/felt-weave.webp?v=a92888053034968d"),
         linear-gradient(180deg, #0f3d30, #0a2c23);
       box-shadow: inset 0 8px 22px rgba(0,0,0,.55), inset 0 0 0 1px rgba(0,0,0,.35), inset 0 -1px 0 rgba(255,255,255,.05), 0 1px 0 rgba(255,255,255,.07);
       display: grid;
@@ -527,8 +527,8 @@
     .trick .name { color: var(--gold-2); }
     .trick .meta { color: #ffe9bf; border-color: rgba(255,215,106,.22); }
     .trick-pile::before{
-      content:"TURDANOID";position:absolute;left:50%;bottom:4px;transform:translateX(-50%);
-      font-size:.78rem;font-weight:900;letter-spacing:.5em;color:rgba(255,255,255,.07);pointer-events:none;white-space:nowrap;
+      content:"♠" / "";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+      font-size:5rem;line-height:1;font-weight:900;color:#b9dfed16;pointer-events:none;
     }
     .trick-pile {
       min-height: 140px;
@@ -1126,7 +1126,7 @@
 <link rel="stylesheet" href="assets/mobile-fit.css?v=3f8712619d0678ec">
 <script src="assets/mobile-fit.js?v=72999656504f6560" defer></script>
 <link rel="stylesheet" href="assets/suite-progress.css?v=90d3f1fc3aa82512">
-<link rel="stylesheet" href="assets/solo-play-finish.css?v=7a0db7ba5dd336f9">
+<link rel="stylesheet" href="assets/solo-play-finish.css?v=eb8bcdef0864f8c7">
 <style>
 /* Team labels, lead and high card are readable over the same small trick. */
 body[data-arcade-game="turdspades"] #trickPile .entry.lead {
@@ -1266,6 +1266,49 @@ body.arcade[data-arcade-game="turdspades"] #trickPile .entry.winning strong {
     outline-offset: 1px;
   }
 }
+/* Spades trick felt and public trump state. */
+body.arcade[data-arcade-game="turdspades"] .trick::before {
+  background:
+    radial-gradient(ellipse at 50% 36%, #83b0c734, transparent 72%),
+    url("assets/table-art/felt-weave.webp?v=a92888053034968d"),
+    linear-gradient(150deg, #294e61, #142c40 88%);
+  background-blend-mode: normal, soft-light, normal;
+  border: 1px solid #7998a6;
+  box-shadow: inset 0 0 0 4px #091e2b5c, inset 0 1px 12px #091e2ba8;
+}
+body.arcade[data-arcade-game="turdspades"] .trick-pile::before {
+  content: "♠" / "";
+  font-size: clamp(2.35rem, 12vh, 5rem);
+}
+body.arcade[data-arcade-game="turdspades"] .table-caption {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  line-height: 1;
+}
+body.arcade[data-arcade-game="turdspades"] .ts-trump {
+  padding: 2px 5px;
+  border: 1px dashed #7797aa;
+  border-radius: 4px;
+  background: #203748;
+  color: #e4edf5;
+  font-weight: 700;
+  white-space: nowrap;
+}
+body.arcade[data-arcade-game="turdspades"].spades-broken .ts-trump {
+  border-style: solid;
+  border-color: #f9db9e;
+  background: #493b23;
+  color: #ffe6ae;
+}
+@media (forced-colors: active) {
+  body.arcade[data-arcade-game="turdspades"] .trick::before { background: Canvas; border-color: CanvasText; }
+  body.arcade[data-arcade-game="turdspades"] .trick-pile::before { display: none; }
+  body.arcade[data-arcade-game="turdspades"] .ts-trump { color: CanvasText; border-color: CanvasText; }
+  body.arcade[data-arcade-game="turdspades"].spades-broken .ts-trump { color: CanvasText; border-color: Highlight; }
+}
 </style>
 <link rel="stylesheet" href="stalemate/solo-music-finish.css?v=0c2a6fee40a6d01f">
 </head>
@@ -1350,7 +1393,7 @@ body.arcade[data-arcade-game="turdspades"] #trickPile .entry.winning strong {
           <div class="head"><div class="name" id="trickTitle">Current Trick</div><div class="meta" id="trickMeta">No cards</div></div>
           <div class="trick-pile layout-seat" id="trickPile"></div>
           <div class="ts-felt-bid" id="tsFeltBid"></div>
-          <div class="table-caption" id="tableCaption">Round 1 · Spades unbroken</div>
+          <div class="table-caption" id="tableCaption"><span id="tableRound">Round 1</span><span class="ts-trump" id="tableTrump"><span aria-hidden="true">♠ </span><span id="tableTrumpText">Spades unbroken</span></span></div>
         </div>
 
         <div class="zone seat-east">
@@ -1986,7 +2029,10 @@ body.arcade[data-arcade-game="turdspades"] #trickPile .entry.winning strong {
         if (showLast) el.trickMeta.dataset.trickView = 'last';
         else delete el.trickMeta.dataset.trickView;
         el.trickMeta.textContent = showLast ? `${winner} won` : 'No cards';
-        el.trickPile.innerHTML = '<div class="entry">Waiting for lead...</div>';
+        el.trickPile.innerHTML = '<div class="entry"></div>';
+        el.trickPile.firstElementChild.textContent = state.phase === 'play'
+          ? (state.currentPlayer === 0 ? 'You lead' : `${NAMES[state.currentPlayer]} leads`)
+          : state.phase === 'bidding' ? 'Waiting for bids' : 'Waiting for next round';
         return;
       }
       const leadSuit = state.trick[0].card.suit;
@@ -2034,7 +2080,8 @@ body.arcade[data-arcade-game="turdspades"] #trickPile .entry.winning strong {
           : `${state.tricks[player]} won`;
         badge.setAttribute('aria-label', `${NAMES[player]}: ${handLabel(player)}, bid ${formatBid(state.bids[player])}, ${state.tricks[player]} ${state.tricks[player] === 1 ? 'trick' : 'tricks'}`);
       }
-      document.getElementById('tableCaption').textContent = `Round ${state.round} · ♠ ${state.spadesBroken ? 'Trump is live' : 'Unbroken'}`;
+      document.getElementById('tableRound').textContent = `Round ${state.round}`;
+      document.getElementById('tableTrumpText').textContent = state.spadesBroken ? 'Spades broken' : 'Spades unbroken';
       const selected = state.hands[0].find((c) => c.id === state.selected);
       const playableCount = state.phase === 'play' && state.currentPlayer === 0 && !selected ? legalCards(0).length : 0;
       document.getElementById('handGuidance').textContent = state.phase === 'bidding'

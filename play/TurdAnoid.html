@@ -59,7 +59,7 @@
   /* HUD — glass chips so the numbers read over any wall */
   .hud{position:absolute;left:10px;right:10px;top:max(10px,calc(var(--safe-top) + 6px));z-index:4;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;font-weight:700;letter-spacing:.02em;text-transform:uppercase;font-size:clamp(11px,2.6vw,14px);text-shadow:0 2px 8px rgba(0,0,0,.75);gap:8px}
   .hud .col{display:flex;flex-direction:column;gap:1px;padding:7px 12px 8px;border-radius:14px;background:linear-gradient(180deg,rgba(255,248,220,.12),rgba(255,255,255,.02)),var(--panel);border:1px solid var(--panel-border);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 0 0 1px rgba(232,197,106,.16),0 10px 24px rgba(0,0,0,.4);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);min-width:74px;pointer-events:auto}
-  .hud .lbl{font-size:.72em;color:var(--ta-muted,#9ab4aa);opacity:1;letter-spacing:.08em}
+  .hud .lbl{font-size:max(.72em,.625rem);line-height:1.1;color:var(--ta-muted,#9ab4aa);opacity:1;letter-spacing:.08em}
   .hud .val{font-size:1.45em;color:var(--accent);text-shadow:0 0 16px rgba(62,207,154,.4),0 2px 6px rgba(0,0,0,.75);font-variant-numeric:tabular-nums}
   .hud .right{text-align:right;margin-right:0}
   .hud .right .val{color:var(--gold);text-shadow:0 0 16px rgba(232,197,106,.4),0 2px 6px rgba(0,0,0,.75)}
@@ -246,7 +246,7 @@
     /* The HUD box already starts right of the back pill (left:68px). turdsuite.css
        also pads it by the pill reserve, which squeezed SCORE/LEVEL/LIVES together at 320px. */
     #playShell .hud{padding-left:2px !important}
-    .hud .lbl{display:block;position:static;width:auto;height:auto;overflow:visible;clip:auto;font-size:.66em;letter-spacing:.06em;text-shadow:0 1px 4px #000}
+    .hud .lbl{display:block;position:static;width:auto;height:auto;overflow:visible;clip:auto;letter-spacing:.06em;text-shadow:0 1px 4px #000}
   }
   @media (max-width:420px){
     .hud{font-size:clamp(11px,2.9vw,13px)}
@@ -282,7 +282,7 @@
 </style>
 <link rel="stylesheet" href="assets/mobile-fit.css?v=3f8712619d0678ec">
 <script src="assets/mobile-fit.js?v=72999656504f6560" defer></script>
-<link rel="stylesheet" href="assets/solo-play-finish.css?v=7a0db7ba5dd336f9">
+<link rel="stylesheet" href="assets/solo-play-finish.css?v=eb8bcdef0864f8c7">
 <link rel="stylesheet" href="stalemate/stalemate-overlay.css?v=64a5412cff0c3f1f">
 <meta property="og:title" content="Stalemate Arcade">
 <meta property="og:description" content="Nine free browser games, including chess. Music by Stalemate.">
@@ -438,7 +438,7 @@
 <script src="games/turdanoid-levels-core.js"></script>
 <script src="games/turdanoid-physics-core.js"></script>
 <script src="games/turdanoid-worlds-core.js"></script>
-<script src="games/turdanoid-sprites-core.js?v=ce51aa451950e965"></script>
+<script src="games/turdanoid-sprites-core.js?v=3ab8b2e196d53b9c"></script>
 <script src="games/turdanoid-brick-sprite-core.js"></script>
 <script src="games/turdanoid-shards-core.js"></script>
 <script src="games/turdanoid-boss-core.js"></script>
@@ -732,6 +732,7 @@ const FX = typeof TurdanoidFX !== 'undefined' ? TurdanoidFX : null;
 const BRICK_ART = typeof TurdanoidBrick !== 'undefined' ? TurdanoidBrick : null;
 const BRICK_SPRITE = typeof TurdanoidBrickSprite !== 'undefined' ? TurdanoidBrickSprite : null;
 const TSPRITE = typeof TurdanoidSprites !== 'undefined' ? TurdanoidSprites : null;
+const capsuleArt = TSPRITE?.loadCapsuleArt?.('assets/turdanoid-capsules.webp?v=58e02d76368e9701');
 const courtCues = TSPRITE?.createCourtCues?.();
 const TWORLDS = typeof TurdanoidWorlds !== 'undefined' ? TurdanoidWorlds : null;
 const TSHARDS = typeof TurdanoidShards !== 'undefined' ? TurdanoidShards : null;
@@ -4006,6 +4007,7 @@ function drawBall(b){
 function drawPowerup(p){
   if(TSPRITE){
     TSPRITE.paintCapsule(ctx, p, performance.now(), {
+      capsuleArt,
       reducedMotion: !!(reducedMotion && reducedMotion.matches)
     });
     return;

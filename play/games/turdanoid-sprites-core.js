@@ -610,6 +610,22 @@
     return { r: drawR, glaze: true };
   }
 
+  const capsuleOffsets = Object.freeze({ WL: 0, PC: 64, AF: 128 });
+
+  function loadCapsuleArt(src) {
+    if (typeof root.Image !== 'function') return null;
+    const atlas = new root.Image();
+    atlas.decoding = 'async';
+    atlas.src = src;
+    return atlas;
+  }
+
+  function paintCapsuleArt(ctx, atlas, cell, x, y, w, h) {
+    if (!atlas?.complete || atlas.naturalWidth !== 256 || atlas.naturalHeight !== 64) return false;
+    ctx.drawImage(atlas, cell, 0, 64, 64, x, y, w, h);
+    return true;
+  }
+
   function paintCapsule(ctx, powerup, nowMs, opts) {
     const t = tokens();
     const reduced = !!(opts && opts.reducedMotion);
@@ -678,10 +694,13 @@
     if (!reduced) {
       ctx.rotate(Math.sin((nowMs || 0) * 0.003 + (powerup.wob || 0)) * 0.1);
     }
-    ctx.font = 'bold 16px system-ui, "Apple Color Emoji", "Segoe UI Emoji"';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(powerup.e || '?', 0, 0);
+    const cell = capsuleOffsets[powerup.lab];
+    if (cell === undefined || !paintCapsuleArt(ctx, opts?.capsuleArt, cell, -13, -13, 26, 26)) {
+      ctx.font = 'bold 16px system-ui, "Apple Color Emoji", "Segoe UI Emoji"';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(powerup.e || '?', 0, 0);
+    }
     ctx.restore();
     const label = (powerup.bad ? '! ' : '') + (powerup.lab || '');
     const labelWidth = Math.max(32, Math.min(76, label.length * 6.5 + 10));
@@ -1350,6 +1369,8 @@
     createCourtCues,
     paintReturnRail,
     paintBall,
+    loadCapsuleArt,
+    paintCapsuleArt,
     paintCapsule,
     paintPipe,
     paintShard,

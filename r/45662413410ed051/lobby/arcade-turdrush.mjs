@@ -2,7 +2,7 @@ import { gameNightCue } from './game-night-audio.mjs';
 import { canReplayWithComputers, createGameNightMatchClient, matchConnectionErrors, matchHiddenText, matchUnavailableText } from './game-night-match-client.mjs';
 import { classifyRushSwipe, TUNING } from '/play/games/turdrush-core.js';
 import { advanceRushRacer, RUSH_LIMIT_TICKS, RUSH_TICKS_PER_SECOND, rushRaceTick, unpackRushRacer } from '/play/games/turdrush-race.js';
-import { paintRushHazardCue, paintRushHitCue, RUSH_GATE_FRACTIONS, RUSH_HAZARD_ACTIONS, RUSH_SIGNAL_COLOR, rushHazardCue, rushHazardPlaque, rushLaneGateStamp, TurdRushRenderer } from '/play/games/turdrush-renderer.js?v=ca53b5655998ef50';
+import { paintRushHazardCue, paintRushHitCue, RUSH_GATE_FRACTIONS, RUSH_HAZARD_ACTIONS, RUSH_SIGNAL_COLOR, rushHazardCue, rushHazardPlaque, rushLaneGateStamp, TurdRushRenderer } from '/play/games/turdrush-renderer.js?v=4505f11c59a12157';
 
 const keys = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'jump', w: 'jump', ' ': 'jump', ArrowDown: 'slide', s: 'slide' };
 const buttons = [['left', '←', 'Move left'], ['right', '→', 'Move right'], ['jump', '↑', 'Jump'], ['slide', '↓', 'Slide']];
@@ -468,7 +468,7 @@ function paintFlat(ctx, run, cue) {
         ctx.drawImage(hazardSprite(canvas.ownerDocument, kind), x - size * 1.05, y - size * 2, size * 2.1, size * 2.1);
         const action = RUSH_HAZARD_ACTIONS[kind];
         if (action && at - run.distance <= hazardLabelDistance) {
-            const plate = rushHazardPlaque(canvas.ownerDocument, action);
+            const plate = rushHazardPlaque(canvas.ownerDocument, action, lane !== run.player.lane);
             const labelY = y - size * (kind === 'barrier' ? 2.1 : kind === 'beam' ? 1.7 : 1.14);
             ctx.drawImage(plate, x - plate.width / 2, labelY - plate.height + 4);
         }

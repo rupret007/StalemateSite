@@ -42,7 +42,11 @@ const markup = `
         <label for="spades-bid">Your bid</label><select id="spades-bid"></select>
         <button class="btn btn--small" type="button" data-spades-action="bid">Bid for me</button>
     </div>
-    <p class="small arcade-card-hand-label" data-spades-hand-label></p>
+    <p class="small arcade-card-hand-label spades-hand-line">
+        <span data-spades-hand-label></span>
+        <span class="spades-partner" data-spades-partner hidden></span>
+        <span class="spades-trump" data-spades-trump hidden></span>
+    </p>
     <div class="arcade-card-hand" role="group" aria-label="Your hand" tabindex="-1" data-spades-hand></div>
     <div class="arcade-card-actions">
         <button class="btn btn--small" type="button" data-spades-action="next-round" hidden>Next round</button>
@@ -70,6 +74,7 @@ export function mountArcadeTurdSpades(container, onMatch) {
     const threeButton = $('[data-spades-three]');
     const flexButton = $('[data-spades-flex]'), flexStart = $('[data-spades-flex-start]');
     const table = $('[data-spades-table]'), seatsHost = $('[data-spades-seats]'), hand = $('[data-spades-hand]');
+    const handLabel = $('[data-spades-hand-label]'), partnerLabel = $('[data-spades-partner]'), trump = $('[data-spades-trump]');
     const bid = $('#spades-bid'), confirm = $('[data-spades-confirm]');
     const actions = [...panel.querySelectorAll('[data-spades-action]')];
     let scope = null, model = null, canOpen = false, partnersSupported = false, threeSupported = false, flexibleSupported = false, savedMode, connection = 'connecting', connectionError;
@@ -466,9 +471,16 @@ export function mountArcadeTurdSpades(container, onMatch) {
             }
         }
         bid.disabled = connection !== 'ready' || pending;
-        $('[data-spades-hand-label]').textContent = seat
-            ? `Your hand · ${match.hand.length} cards${match.phase === 'play' && match.spadesBroken ? ' · Spades broken' : ''}`
+        const handCount = match.hand.length;
+        handLabel.textContent = seat
+            ? `Your hand · ${handCount} ${handCount === 1 ? 'card' : 'cards'}`
             : 'Watching · hands are private';
+        const partner = seat ? seats[(seats.indexOf(seat) + 2) % seats.length] : null;
+        partnerLabel.hidden = !partner;
+        partnerLabel.textContent = partner ? `Partner: ${names[partner]}` : '';
+        trump.hidden = !seat || match.phase !== 'play';
+        trump.toggleAttribute('data-broken', match.spadesBroken);
+        trump.textContent = match.spadesBroken ? '♠ Spades broken' : '♠ Spades unbroken';
         for (const control of actions) {
             const action = control.dataset.spadesAction;
             control.hidden = !seat || (action === 'bid' ? !match.canBid

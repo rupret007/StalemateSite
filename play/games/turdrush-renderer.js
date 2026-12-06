@@ -111,32 +111,90 @@ export function rushLaneGateStamp(document, action) {
 
 // Reuse a compact label image as each 2D obstacle approaches. The palette
 // matches the corresponding on-track gate and input cue in both renderers.
+// Prebaked enamel action tiles. Procedural signs are usable immediately;
+// an available atlas upgrades the cached canvases after one image request.
+const rushActionTiles = new WeakMap();
+const actionTileCell = Object.freeze({ jump: 0, slide: 1, dodge: 2 });
+const actionTileSource = new URL('../assets/turdrush-action-tiles.webp?v=c633db6d0a06c1e7', import.meta.url).href;
+function actionAtlas(doc) {
+  const atlas = { canvas: null, loading: true, pending: [] };
+  const image = doc.createElement('img');
+  function settle() {
+    atlas.loading = false;
+    atlas.pending.length = 0;
+  }
+  image.addEventListener('load', async () => {
+    try {
+      await image.decode?.();
+      if (image.naturalWidth !== 192 || image.naturalHeight !== 64) return;
+      const canvas = doc.createElement('canvas');
+      canvas.width = 192;
+      canvas.height = 64;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(image, 0, 0);
+      // Some WebKit paths can report a loaded image before its pixels can
+      // be drawn. Leave the built-in signs intact unless every tile painted.
+      const centers = ctx.getImageData(32, 32, 129, 1).data;
+      if (Object.values(actionTileCell).some(cell => centers[cell * 64 * 4 + 3] === 0)) return;
+      atlas.canvas = canvas;
+    } catch {
+      // Artwork is optional and the illustrated vector signs are already visible.
+    } finally {
+      const paints = atlas.pending.splice(0);
+      settle();
+      if (atlas.canvas) for (const paint of paints) paint(atlas.canvas);
+    }
+  }, { once: true });
+  image.addEventListener('error', settle, { once: true });
+  image.src = actionTileSource;
+  return atlas;
+}
+function upgradeRushActionTile(ctx, action, x, y, size, background, updated) {
+  const doc = ctx.canvas.ownerDocument;
+  let atlas = rushActionTiles.get(doc);
+  if (!atlas) {
+    atlas = actionAtlas(doc);
+    rushActionTiles.set(doc, atlas);
+  }
+  const paint = image => {
+    ctx.fillStyle = background;
+    ctx.fillRect(x, y, size, size);
+    ctx.drawImage(image, actionTileCell[action] * 64, 0, 64, 64, x, y, size, size);
+    updated?.();
+  };
+  if (atlas.canvas) paint(atlas.canvas);
+  else if (atlas.loading) atlas.pending.push(paint);
+}
 const hazardPlaques = new WeakMap();
-export function rushHazardPlaque(document, action) {
+export function rushHazardPlaque(document, action, compact = false) {
   let plaques = hazardPlaques.get(document);
   if (!plaques) {plaques = new Map(); hazardPlaques.set(document, plaques);}
-  if (plaques.has(action)) return plaques.get(action);
+  const key = compact ? action + ':compact' : action;
+  if (plaques.has(key)) return plaques.get(key);
   const plate = document.createElement('canvas');
   const ctx = plate.getContext('2d');
   const label = action === 'dodge' ? 'DODGE' : RUSH_CUE_COPY[action].verb.toUpperCase();
   const face = '800 21px system-ui', ink = '#081820', accent = RUSH_SIGNAL_COLOR[action];
   ctx.font = face;
-  plate.width = Math.ceil(ctx.measureText(label).width) + 36;
-  plate.height = 28;
+  plate.width = compact ? 32 : Math.ceil(ctx.measureText(label).width) + 42;
+  plate.height = 32;
   ctx.fillStyle = ink;
   ctx.fillRect(0, 0, plate.width, plate.height);
   ctx.strokeStyle = accent;
   ctx.lineWidth = 2;
   ctx.strokeRect(2, 2, plate.width - 4, plate.height - 4);
   ctx.fillStyle = accent;
-  ctx.fillRect(3, 3, 24, plate.height - 6);
-  drawRushActionIcon(ctx, action, 15, 14, 18, ink);
-  ctx.fillStyle = '#fff7de';
-  ctx.font = face;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(label, 30, 15);
-  plaques.set(action, plate);
+  ctx.fillRect(3, 3, 26, 26);
+  drawRushActionIcon(ctx, action, 16, 16, 18, ink);
+  if (!compact) {
+    ctx.fillStyle = '#fff7de';
+    ctx.font = face;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, 33, 17);
+  }
+  upgradeRushActionTile(ctx, action, 3, 3, 26, ink);
+  plaques.set(key, plate);
   return plate;
 }
 
@@ -244,18 +302,29 @@ function labelTexture(text, color = '#fff5da', background = '#123e4b', w = 512, 
     // A solid action tile stays recognizable when the distant lettering
     // falls below a pixel. Match the controls without relying on color alone.
     const tileWidth = h * 1.15;
-    ctx.fillRect(16, 16, tileWidth, h - 32);
-    drawRushActionIcon(ctx, icon, 16 + tileWidth / 2, h / 2, h * 0.63, background);
+    const inset = Math.round(16 + (tileWidth - (h - 32)) / 2);
+    ctx.fillRect(inset, 16, h - 32, h - 32);
+    drawRushActionIcon(ctx, icon, 16 + tileWidth / 2, h / 2, h * 0.55, background);
     const start = 16 + tileWidth;
     ctx.fillText(text, (start + w - 16) / 2, h / 2 + 2, w - start - 38);
   } else {ctx.fillText(text, w / 2, h / 2 + 2, w - 40);}
-  const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace; signTextures.set(key, texture); return texture;
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  signTextures.set(key, texture);
+  if (icon) {
+    const size = h - 32;
+    const x = Math.round(16 + (h * 1.15 - size) / 2);
+    upgradeRushActionTile(ctx, icon, x, 16, size, background, () => { texture.needsUpdate = true; });
+  }
+  return texture;
 }
 function sign(parent, text, x, y, z, width, color, background, icon) {
-  const map = labelTexture(text, color, background, 512, 128, icon);
+  // Action plaques are taller in perspective so the atlas symbols read on a phone.
+  const aspect = icon ? 3 : 4;
+  const map = labelTexture(text, color, background, 128 * aspect, 128, icon);
   // Signs keep their authored colours: ACES at 1.25 exposure washed the
   // yellow/cream plates toward white and flattened the arrow contrast.
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, width / 4), new THREE.MeshBasicMaterial({ map, toneMapped: false }));
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, width / aspect), new THREE.MeshBasicMaterial({ map, toneMapped: false }));
   mesh.position.set(x, y, z); parent.add(mesh); return mesh;
 }
 function floorTexture() {
@@ -358,9 +427,7 @@ function checkerTexture() {
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping; texture.repeat.set(1, 25); return texture;
 }
 
-// A whole repeating set moves as one root. Common unit geometry/materials
-// become instanced draws rather than one GPU call per tile/pipe/scenery box.
-function instanceStatic(group) {
+function meshParts(group) {
   group.updateMatrixWorld(true);
   const inverse = new THREE.Matrix4().copy(group.matrixWorld).invert(), buckets = new Map();
   group.traverse(object => {
@@ -369,10 +436,17 @@ function instanceStatic(group) {
     if (!buckets.has(key)) {buckets.set(key, { geometry: object.geometry, material: object.material, transforms: [] });}
     buckets.get(key).transforms.push(new THREE.Matrix4().multiplyMatrices(inverse, object.matrixWorld));
   });
+  return [...buckets.values()];
+}
+
+// A whole repeating set moves as one root. Common unit geometry/materials
+// become instanced draws rather than one GPU call per tile/pipe/scenery box.
+function instanceStatic(group) {
+  const parts = meshParts(group);
   group.clear();
-  for (const bucket of buckets.values()) {
-    const instances = new THREE.InstancedMesh(bucket.geometry, bucket.material, bucket.transforms.length);
-    bucket.transforms.forEach((matrix, index) => instances.setMatrixAt(index, matrix));
+  for (const part of parts) {
+    const instances = new THREE.InstancedMesh(part.geometry, part.material, part.transforms.length);
+    part.transforms.forEach((matrix, index) => instances.setMatrixAt(index, matrix));
     instances.instanceMatrix.needsUpdate = true; instances.computeBoundingSphere(); group.add(instances);
   }
 }
@@ -420,8 +494,7 @@ function mascot() {
 
 function hazard(kind) {
   const group = new THREE.Group();
-  // Each hazard keeps its previous count of colour x geometry buckets, so the
-  // instanced draw-call budget is unchanged. Silhouettes separate by height
+  // Silhouettes separate by height
   // and openness at phone size: crate = low solid block with a bumpy top,
   // pipe = open striped gate, speaker = tall closed tower with two rings.
   // Lit brass trim: metal without an env map reads dark, so a modest emissive
@@ -446,7 +519,7 @@ function hazard(kind) {
     }
     for (const x of [-0.58, 0.58]) { box(group, COLORS.gold, x, 1.2, 0.535, 0.07, 2.1, 0.04, litBrass); ball(group, COLORS.ink, x, 0.12, 0, 0.17); }
     box(group, COLORS.gold, 0, 2.24, 0.535, 1.2, 0.06, 0.04, litBrass);
-    sign(group, 'DODGE', 0, 2.72, 0.12, 2.04, RUSH_SIGNAL_COLOR.dodge, '#112f2d', 'dodge');
+    sign(group, 'DODGE', 0, 2.78, 0.12, 2.04, RUSH_SIGNAL_COLOR.dodge, '#112f2d', 'dodge');
   } else if (kind === 'crate') {
     box(group, 0xd48643, 0, 0.43, 0, 1.66, 0.8, 1.05, { emissive: 0x683506, emissiveIntensity: 0.5 });
     // Dark hardwood frame: corner posts and rails outline a squat box.
@@ -458,7 +531,10 @@ function hazard(kind) {
       const roll = cylinder(group, COLORS.paper, (i - 1) * 0.44, 0.98, 0, 0.23, 0.28);
       cylinder(group, 0x9e7454, roll.position.x, 1.17, 0, 0.08, 0.012);
     }
-    sign(group, 'JUMP', 0, 0.43, 0.572, 1.56, RUSH_SIGNAL_COLOR.jump, '#2c2117', 'jump');
+    // The mascot can cover the face of a near crate. Raise the sign just above
+    // its lip; the two supports use the existing dark wood instance bucket.
+    for (const x of [-0.64, 0.64]) box(group, 0x3b2414, x, 1, 0.51, 0.11, 0.36, 0.1);
+    sign(group, 'JUMP', 0, 1.25, 0.572, 1.76, RUSH_SIGNAL_COLOR.jump, '#2c2117', 'jump');
   } else if (kind === 'beam') {
     for (const x of [-0.88, 0.88]) {
       cylinder(group, 0x6d6254, x, 1.0, 0, 0.13, 2);
@@ -469,7 +545,7 @@ function hazard(kind) {
     const pipe = cylinder(group, 0xefb750, 0, 1.53, 0, 0.25, 1.95, litBrass); pipe.rotation.z = Math.PI / 2;
     // Dense hazard banding: a striped bar with open floor beneath it.
     for (const x of [-0.56, -0.28, 0, 0.28, 0.56]) { const ring = cylinder(group, COLORS.ink, x, 1.53, 0, 0.31, 0.13); ring.rotation.z = Math.PI / 2; }
-    sign(group, 'SLIDE', 0, 1.96, 0.12, 2.02, RUSH_SIGNAL_COLOR.slide, '#35192b', 'slide');
+    sign(group, 'SLIDE', 0, 2.15, 0.12, 2.02, RUSH_SIGNAL_COLOR.slide, '#35192b', 'slide');
   } else if (kind === 'pick') {
     const shape = new THREE.Shape(); shape.moveTo(0, -0.36);
     shape.bezierCurveTo(-0.1, -0.31, -0.42, 0.12, -0.36, 0.31);
@@ -486,6 +562,55 @@ function hazard(kind) {
     for (const x of [-0.32, 0.32]) {box(group, COLORS.paper, x, 0.32, 0, 0.3, 0.22, 0.3);}
   }
   return group;
+}
+
+function makeHazardBatch(kind) {
+  const model = meshParts(hazard(kind));
+  const outline = new THREE.Group();
+  if (RUSH_HAZARD_ACTIONS[kind]) {
+    const height = kind === 'barrier' ? 2.95 : kind === 'crate' ? 1.2 : 2.3;
+    const middle = height / 2;
+    for (const side of [-1, 1]) {
+      box(outline, 0xffffff, side * 0.96, middle, 0.75, 0.08, height, 0.08);
+      box(outline, 0xffffff, 0, middle + side * height / 2, 0.75, 2.0, 0.08, 0.08);
+    }
+  }
+  return { model, outline: meshParts(outline), entities: [], transforms: [],
+    pickup: kind === 'pick' || kind === 'shield' || kind === 'magnet' };
+}
+
+function drawHazardParts(scene, parts, poses, count, combined) {
+  for (const part of parts) {
+    const perEntity = part.transforms.length;
+    const visible = count * perEntity;
+    if (!visible) {
+      if (part.instances) part.instances.visible = false;
+      continue;
+    }
+    if (!part.instances || visible > part.instances.instanceMatrix.count) {
+      if (part.instances) {
+        part.instances.removeFromParent();
+        part.instances.dispose();
+      }
+      const capacity = perEntity * 2 ** Math.ceil(Math.log2(count));
+      part.instances = new THREE.InstancedMesh(part.geometry, part.material, capacity);
+      part.instances.frustumCulled = false; // Entities are culled by course depth before batching.
+      part.instances.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      scene.add(part.instances);
+    }
+    const instances = part.instances;
+    for (let i = 0; i < count; i++) {
+      for (let j = 0; j < perEntity; j++) {
+        combined.multiplyMatrices(poses[i], part.transforms[j]);
+        instances.setMatrixAt(i * perEntity + j, combined);
+      }
+    }
+    instances.visible = true;
+    instances.count = visible;
+    instances.instanceMatrix.clearUpdateRanges();
+    instances.instanceMatrix.addUpdateRange(0, visible * 16);
+    instances.instanceMatrix.needsUpdate = true;
+  }
 }
 
 export class TurdRushRenderer {
@@ -505,6 +630,8 @@ export class TurdRushRenderer {
     this.floorMap = floorTexture(); this.checkerMap = checkerTexture();
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(9.8, 170), new THREE.MeshStandardMaterial({ map: this.floorMap, roughness: 0.76, metalness: 0.08 }));
     this.floorMaterial = floor.material;
+    // Opaque foreground establishes depth before the full-width floor shades.
+    floor.renderOrder = 1;
     floor.rotation.x = -Math.PI / 2; floor.position.set(0, -0.02, -66); this.scene.add(floor);
     for (const x of [-4.45, 4.45]) {
       box(this.scene, 0x3a3228, x, 0.11, -66, 0.35, 0.24, 170);
@@ -528,10 +655,10 @@ export class TurdRushRenderer {
     this.roofMap = vaultTexture();
     this.roofMaterial = new THREE.MeshBasicMaterial({ map: this.roofMap, side: THREE.DoubleSide, toneMapped: false });
     this.scene.add(new THREE.Mesh(roofGeometry, this.roofMaterial));
-    this.scenery = []; this.sceneryRoot = new THREE.Group(); this.scene.add(this.sceneryRoot);
+    this.sceneryRoot = new THREE.Group(); this.scene.add(this.sceneryRoot);
     const archGeometry = new THREE.TorusGeometry(5.45, 0.18, 7, 28, Math.PI);
     for (let i = 0; i < 10; i++) {
-      const group = new THREE.Group(); this.sceneryRoot.add(group); group.position.z = 12 - i * 16; this.scenery.push(group);
+      const group = new THREE.Group(); this.sceneryRoot.add(group); group.position.z = 12 - i * 16;
       for (const side of [-1, 1]) {
         box(group, i % 2 ? 0x283b48 : 0x324652, side * 5.7, 1.85, -5, 1.25, 3.7, 15.6);
         box(group, 0x241c16, side * 5.03, 0.32, -5, 0.14, 0.64, 15.6);
@@ -554,10 +681,10 @@ export class TurdRushRenderer {
       for (const side of [-1, 1]) {box(group, 0x8a7356, side * 5.45, 0.3, -12, 0.38, 0.6, 0.38);}
     }
     instanceStatic(this.sceneryRoot);
-    this.dashes = []; this.dashRoot = new THREE.Group(); this.scene.add(this.dashRoot);
+    this.dashRoot = new THREE.Group(); this.scene.add(this.dashRoot);
     for (let i = 0; i < 32; i++) {for (const x of [-1.2, 1.2]) {
       // Self-lit lane lines sit centred in the floor's lane-seam gutters.
-      const dash = box(this.dashRoot, 0xf3e6c4, x, 0.005, 8 - i * 4, 0.055, 0.008, 1.2, { emissive: 0xc8b48a, emissiveIntensity: 0.55 }); this.dashes.push({ dash, at: i * 4 });
+      box(this.dashRoot, 0xf3e6c4, x, 0.005, 8 - i * 4, 0.055, 0.008, 1.2, { emissive: 0xc8b48a, emissiveIntensity: 0.55 });
     }}
     instanceStatic(this.dashRoot);
     this.laneSignals = Object.fromEntries(Object.keys(RUSH_SIGNAL_COLOR)
@@ -579,8 +706,11 @@ export class TurdRushRenderer {
     this.bubbleRing = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.025, 5, 36), new THREE.MeshBasicMaterial({ color: COLORS.mint }));
     this.bubbleRing.position.y = 1; this.runner.group.add(this.bubbleRing); this.bubbleRing.visible = false;
     this.sparkMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 6, 4), new THREE.MeshBasicMaterial({ color: COLORS.gold }), 36);
-    this.sparkMesh.count = 0; this.scene.add(this.sparkMesh); this.sparks = []; this.sparkTransform = new THREE.Object3D();
-    this.pool = new Map(); this.elapsed = 0; this.pixelRatio = Math.min(globalThis.devicePixelRatio || 1, 1.65); this.slowSeconds = 0; this.slowSamples = 0; this.renderedFrames = 0;
+    this.sparkMesh.count = 0; this.sparkMesh.frustumCulled = false; this.scene.add(this.sparkMesh); this.sparks = []; this.sparkTransform = new THREE.Object3D();
+    this.hazardBatches = new Map();
+    this.hazardTransform = new THREE.Object3D();
+    this.hazardInstanceMatrix = new THREE.Matrix4();
+    this.elapsed = 0; this.pixelRatio = Math.min(globalThis.devicePixelRatio || 1, 1.65); this.slowSeconds = 0; this.slowSamples = 0; this.renderedFrames = 0;
     this.contextLost = event => { event.preventDefault(); this.onLost(); };
     canvas.addEventListener('webglcontextlost', this.contextLost);
     this.calmApplied = false;
@@ -602,22 +732,34 @@ export class TurdRushRenderer {
     this.camera.updateProjectionMatrix();
     return true;
   }
-  model(kind, slot) {
-    if (!this.pool.has(kind)) {this.pool.set(kind, []);}
-    const pool = this.pool.get(kind);
-    if (!pool[slot]) {
-      pool[slot] = hazard(kind); instanceStatic(pool[slot]); this.scene.add(pool[slot]);
-      if (['barrier', 'crate', 'beam'].includes(kind)) {
-        const edge = new THREE.Group(), height = kind === 'barrier' ? 2.95 : kind === 'crate' ? 1.2 : 2.3;
-        const middle = height / 2;
-        for (const side of [-1, 1]) {
-          box(edge, 0xffffff, side * 0.96, middle, 0.75, 0.08, height, 0.08);
-          box(edge, 0xffffff, 0, middle + side * height / 2, 0.75, 2.0, 0.08, 0.08);
-        }
-        instanceStatic(edge); pool[slot].add(edge); pool[slot].userData.contrastEdge = edge;
+  drawHazards(entities, distance, courseEnd) {
+    for (const batch of this.hazardBatches.values()) batch.entities.length = 0;
+    for (const entity of entities) {
+      const ahead = entity.at - distance;
+      if (ahead < -5 || ahead > 105 || courseEnd && entity.at > courseEnd) continue;
+      let batch = this.hazardBatches.get(entity.kind);
+      if (!batch) {
+        batch = makeHazardBatch(entity.kind);
+        this.hazardBatches.set(entity.kind, batch);
       }
+      batch.entities.push(entity);
     }
-    return pool[slot];
+    const pose = this.hazardTransform, combined = this.hazardInstanceMatrix;
+    for (const batch of this.hazardBatches.values()) {
+      const { entities: visible, transforms, pickup } = batch;
+      const spin = pickup && !this.reducedMotion;
+      pose.rotation.y = spin ? this.elapsed * 1.8 : 0;
+      for (let i = 0; i < visible.length; i++) {
+        const entity = visible[i];
+        const height = pickup ? 1 + (spin ? Math.sin(this.elapsed * 3 + entity.id) * 0.1 : 0) : 0;
+        pose.position.set((entity.lane - 1) * 2.4, height, distance - entity.at);
+        pose.updateMatrix();
+        if (!transforms[i]) transforms[i] = new THREE.Matrix4();
+        transforms[i].copy(pose.matrix);
+      }
+      drawHazardParts(this.scene, batch.model, transforms, visible.length, combined);
+      drawHazardParts(this.scene, batch.outline, transforms, this.highContrast ? visible.length : 0, combined);
+    }
   }
   updateQuality(dt, playing) {
     if (!playing || !dt || this.qualityWarmup > 0) {
@@ -693,24 +835,14 @@ export class TurdRushRenderer {
       const step = Math.min(dt, 0.1); spark.life -= step; spark.x += spark.vx * step; spark.y += spark.vy * step; spark.z += spark.vz * step; spark.vy -= step * 5;
       this.sparkTransform.position.set(spark.x, spark.y, spark.z); this.sparkTransform.scale.setScalar(Math.max(0.001, spark.life * 0.2)); this.sparkTransform.updateMatrix(); this.sparkMesh.setMatrixAt(sparkCount++, this.sparkTransform.matrix);
     }
-    this.sparkMesh.count = sparkCount; this.sparkMesh.instanceMatrix.needsUpdate = true; this.sparkMesh.frustumCulled = false;
+    this.sparkMesh.count = sparkCount;
+    if (sparkCount) this.sparkMesh.instanceMatrix.needsUpdate = true;
     this.floorMap.offset.y = distance / 3.54;
     this.checkerMap.offset.y = distance / 6.8;
     this.roofMap.offset.y = distance / 14;
     this.sceneryRoot.position.z = distance % 16;
     this.dashRoot.position.z = distance % 4;
-    const counts = {};
-    for (const entity of state.entities) {
-      const ahead = entity.at - distance;
-      if (ahead < -5 || ahead > 105) {continue;}
-      const slot = counts[entity.kind] || 0, model = this.model(entity.kind, slot); counts[entity.kind] = slot + 1;
-      model.visible = true; if (model.userData.contrastEdge) {model.userData.contrastEdge.visible = !!this.highContrast;} model.position.set((entity.lane - 1) * 2.4, 0, -ahead);
-      if (['pick', 'shield', 'magnet'].includes(entity.kind)) {
-        model.position.y = 1.0 + (this.reducedMotion ? 0 : Math.sin(this.elapsed * 3 + entity.id) * 0.1);
-        model.rotation.y = this.reducedMotion ? 0 : this.elapsed * 1.8;
-      }
-    }
-    for (const [kind, pool] of this.pool) {for (let i = counts[kind] || 0; i < pool.length; i++) {pool[i].visible = false;}}
+    this.drawHazards(state.entities, distance);
     const runner = this.runner, player = state.player, stride = running ? Math.sin(state.elapsed * 15) : this.reducedMotion ? 0 : Math.sin(this.elapsed * 2) * 0.06;
     runner.group.position.set(player.x, player.y, 0);
     runner.body.position.y = running && player.y === 0 && !player.slide ? Math.abs(stride) * 0.06 : 0;
@@ -750,6 +882,13 @@ export class TurdRushRenderer {
     const geometries = new Set(), textures = new Set([this.floorMap, this.roofMap]), mats = new Set();
     this.scene.traverse(object => { if (object.geometry) {geometries.add(object.geometry);} if (object.material) {for (const mat of Array.isArray(object.material) ? object.material : [object.material]) { mats.add(mat); if (mat.map) {textures.add(mat.map);} }} });
     for (const texture of Object.values(this.laneSignals)) textures.add(texture);
+    for (const batch of this.hazardBatches.values()) {
+      for (const part of [...batch.model, ...batch.outline]) {
+        if (part.instances) part.instances.dispose();
+        geometries.add(part.geometry);
+        mats.add(part.material);
+      }
+    }
     geometries.forEach(g => g.dispose()); textures.forEach(t => t.dispose()); mats.forEach(m => m.dispose()); this.renderer.dispose();
   }
 }

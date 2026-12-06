@@ -1,6 +1,44 @@
 /** Cached procedural art. Rendering never changes the board or scoring. */
 const TAU = Math.PI * 2;
 const SPRITE_SIZE = 64;
+// Original Godot 4.6.1 enamel and caustic, baked as one 96 × 48 alpha atlas.
+// Embedded in the versioned art module for zero extra requests or asset races.
+const ENAMEL_CELL = 48;
+const ENAMEL_URL = 'data:image/webp;base64,' +
+  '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';
 const PIECES = Object.freeze({
   I: '#72dbff', J: '#7f9dff', L: '#ffb274', O: '#ffe181',
   S: '#83f7ae', Z: '#ff8f99', T: '#d6a2ff', G: '#6f5d4f'
@@ -181,26 +219,26 @@ function paintMaterialMark(ctx, name) {
 
 // Three cached variants tell piece states apart by structure, not hue, so
 // they still separate under any colour-vision deficiency and at 8 CSS pixels:
-//   ghost   - dark hollow: almost no fill, dashed colour, long light corner ticks
-//   settled - solid enamel with a heavy dark foot and no bright outline
-//   active  - the same slab plus a thick light ring, and no dark foot
-function paintSprite(ctx, name, variant) {
+//   ghost   - open centre, broken corner brackets and a landing marker
+//   settled - enamel with a heavy dark foot
+//   active  - solid enamel enclosed by a continuous porcelain rim
+function paintSprite(ctx, name, variant, enamel) {
   const color = PIECES[name];
   ctx.lineJoin = 'round';
   if (variant === 'ghost') {
-    roundPath(ctx, 4, 4, 56, 56, 10);
-    ctx.fillStyle = color;
-    ctx.globalAlpha = 0.04; ctx.fill();
-    // The hollow frame is most of the cell. Thick strokes survive an 8px blit.
-    ctx.globalAlpha = 0.94; ctx.strokeStyle = '#02121a'; ctx.lineWidth = 10; ctx.stroke();
-    ctx.globalAlpha = 1; ctx.strokeStyle = color; ctx.lineWidth = 5; ctx.setLineDash([8, 5]); ctx.stroke();
+    roundPath(ctx, 5, 5, 54, 54, 10);
+    ctx.fillStyle = '#05171c';
+    ctx.globalAlpha = 0.24; ctx.fill();
+    ctx.globalAlpha = 0.96; ctx.strokeStyle = '#041216'; ctx.lineWidth = 9; ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = color; ctx.lineWidth = 3.5; ctx.setLineDash([3, 7]); ctx.stroke();
     ctx.setLineDash([]);
-    ctx.strokeStyle = 'rgba(255,252,246,0.98)'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+    ctx.strokeStyle = '#f7fff4'; ctx.lineWidth = 5; ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(10, 28); ctx.lineTo(10, 10); ctx.lineTo(28, 10);
-    ctx.moveTo(36, 10); ctx.lineTo(54, 10); ctx.lineTo(54, 28);
-    ctx.moveTo(54, 36); ctx.lineTo(54, 54); ctx.lineTo(36, 54);
-    ctx.moveTo(28, 54); ctx.lineTo(10, 54); ctx.lineTo(10, 36);
+    ctx.moveTo(10, 24); ctx.lineTo(10, 10); ctx.lineTo(24, 10);
+    ctx.moveTo(40, 10); ctx.lineTo(54, 10); ctx.lineTo(54, 24);
+    ctx.moveTo(54, 40); ctx.lineTo(54, 54); ctx.lineTo(40, 54);
+    ctx.moveTo(24, 54); ctx.lineTo(10, 54); ctx.lineTo(10, 40);
     ctx.stroke();
     ctx.lineCap = 'butt';
     return;
@@ -209,18 +247,24 @@ function paintSprite(ctx, name, variant) {
   ctx.fillStyle = '#0c1117';
   roundPath(ctx, 1, 2, 62, 62, 12); ctx.fill();
   const body = ctx.createLinearGradient(6, 4, 40, 60);
-  body.addColorStop(0, shade(color, active ? 46 : 28));
-  body.addColorStop(0.48, color);
-  body.addColorStop(1, shade(color, -73));
+  body.addColorStop(0, shade(color, active ? 49 : 25));
+  body.addColorStop(0.48, active ? color : shade(color, -8));
+  body.addColorStop(1, shade(color, active ? -53 : -79));
   ctx.fillStyle = body;
   roundPath(ctx, 3, 2, 58, 58, 11); ctx.fill();
   // A pressed enamel face with an upper shoulder and a darker base.
   const panel = ctx.createLinearGradient(11, 11, 53, 48);
-  panel.addColorStop(0, 'rgba(255,254,236,0.54)');
+  panel.addColorStop(0, 'rgba(255,254,236,0.43)');
   panel.addColorStop(0.48, 'rgba(255,248,236,0.08)');
   panel.addColorStop(1, 'rgba(4,12,17,0.27)');
   ctx.fillStyle = panel;
   roundPath(ctx, 11, 11, 42, 36, 7); ctx.fill();
+  if (enamel && name !== 'G') {
+    ctx.save();
+    ctx.globalAlpha = active ? 0.88 : 0.58;
+    ctx.drawImage(enamel, 0, 0, ENAMEL_CELL, ENAMEL_CELL, 7, 7, 50, 47);
+    ctx.restore();
+  }
   ctx.strokeStyle = 'rgba(255,252,240,0.50)';
   ctx.lineWidth = 2.5;
   ctx.beginPath(); ctx.moveTo(12, 26); ctx.lineTo(12, 13); ctx.lineTo(51, 13); ctx.stroke();
@@ -231,9 +275,9 @@ function paintSprite(ctx, name, variant) {
   roundPath(ctx, 3, 2, 58, 58, 11); ctx.stroke();
   if (active) {
     roundPath(ctx, 6, 5, 52, 52, 10);
-    ctx.strokeStyle = 'rgba(255,252,246,0.98)'; ctx.lineWidth = 8; ctx.stroke();
+    ctx.strokeStyle = '#f1fff4'; ctx.lineWidth = 6.4; ctx.stroke();
     roundPath(ctx, 13, 12, 38, 38, 7);
-    ctx.strokeStyle = 'rgba(12,8,6,0.9)'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.strokeStyle = 'rgba(12,8,6,0.9)'; ctx.lineWidth = 2.5; ctx.stroke();
   } else {
     ctx.fillStyle = 'rgba(8,6,4,0.66)';
     roundPath(ctx, 5, 46, 54, 14, 6); ctx.fill();
@@ -527,17 +571,23 @@ export function createTurdtrisArt(canvasFactory = () => document.createElement('
     return canvas;
   }
 
-  // Fixed resolution assets are warmed once. Resizing only changes drawImage
-  // destination sizes; a scene change or the first hard drop never rasterizes art.
+  const enamel = typeof Image === 'function' ? new Image() : null;
+  let enamelReady = false;
+
+  function paintSolids(ctx, name) {
+    ctx.save();
+    paintSprite(ctx, name, 'settled', enamelReady ? enamel : null);
+    ctx.restore();
+    ctx.save();
+    ctx.translate(SPRITE_SIZE, 0);
+    paintSprite(ctx, name, 'active', enamelReady ? enamel : null);
+    ctx.restore();
+  }
+
+  // Cache the procedural fallback immediately. Fold the optional enamel into
+  // those same sprites once after decoding, keeping settled cells at one blit.
   for (const name of PIECE_NAMES) {
-    // Pair the solid states on one canvas at native resolution.
-    sprites[name] = makeCanvas(2 * SPRITE_SIZE, SPRITE_SIZE, (ctx) => {
-      ctx.save();
-      paintSprite(ctx, name, 'settled');
-      ctx.restore();
-      ctx.translate(SPRITE_SIZE, 0);
-      paintSprite(ctx, name, 'active');
-    });
+    sprites[name] = makeCanvas(2 * SPRITE_SIZE, SPRITE_SIZE, (ctx) => paintSolids(ctx, name));
     ghosts[name] = makeCanvas(SPRITE_SIZE, SPRITE_SIZE, (ctx) => paintSprite(ctx, name, 'ghost'));
     trails[name] = makeCanvas(8, 256, (ctx) => {
       const streak = ctx.createLinearGradient(0, 0, 0, 256);
@@ -546,6 +596,26 @@ export function createTurdtrisArt(canvasFactory = () => document.createElement('
       ctx.fillStyle = streak; ctx.fillRect(0, 0, 8, 256);
     });
   }
+  if (enamel) {
+    enamel.addEventListener('load', () => {
+      if (enamel.naturalWidth !== 2 * ENAMEL_CELL || enamel.naturalHeight !== ENAMEL_CELL) return;
+      enamelReady = true;
+      for (const name of PIECE_NAMES) {
+        if (name === 'G') continue;
+        const sprite = sprites[name], ctx = sprite.getContext('2d');
+        ctx.clearRect(0, 0, sprite.width, sprite.height);
+        paintSolids(ctx, name);
+      }
+    }, { once: true });
+    enamel.src = ENAMEL_URL;
+  }
+  const landing = makeCanvas(SPRITE_SIZE, SPRITE_SIZE, (ctx) => {
+    ctx.beginPath();
+    ctx.moveTo(11, 45); ctx.lineTo(11, 55); ctx.lineTo(53, 55); ctx.lineTo(53, 45);
+    ctx.lineJoin = ctx.lineCap = 'round';
+    ctx.lineWidth = 12; ctx.strokeStyle = '#062127'; ctx.stroke();
+    ctx.lineWidth = 7; ctx.strokeStyle = '#a5fff1'; ctx.stroke();
+  });
   for (const theme of THEMES) {
     backgrounds[theme.index] = makeCanvas(320, 640, (ctx) => paintBackground(ctx, theme));
   }
@@ -589,6 +659,8 @@ export function createTurdtrisArt(canvasFactory = () => document.createElement('
       ctx.fillStyle = '#e5fff7'; roundPath(ctx, -size / 2 + 2, -size / 2 + 2, size - 4, size - 4, size / 6); ctx.fill();
     }
     ctx.restore();
+    // Keep the landing edge opaque independently of the projection tint.
+    if (opts.ghost && opts.landing) ctx.drawImage(landing, x, y, size, size);
   }
 
   function drawBackground(ctx, { level = 1, time = 0, danger = 0, reducedMotion = false, width = 320, height = 640 } = EMPTY_OPTIONS) {
@@ -650,8 +722,12 @@ export function createTurdtrisArt(canvasFactory = () => document.createElement('
       const spread = Math.max(0, width * (1 - p));
       const left = center - spread / 2;
       ctx.globalAlpha = Math.sin(p * Math.PI) * 0.78;
-      ctx.fillStyle = '#389f9c';
+      ctx.fillStyle = '#247d7a';
       ctx.fillRect(left, centerY - size * .34, spread, size * .68);
+      if (enamelReady) {
+        ctx.drawImage(enamel, ENAMEL_CELL, 0, ENAMEL_CELL, ENAMEL_CELL,
+          left, centerY - size * .58, spread, size * 1.16);
+      }
       ctx.fillStyle = '#effff5';
       const edge = Math.max(1, size * .055);
       ctx.fillRect(left, centerY - size * .36, spread, edge);

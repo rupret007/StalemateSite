@@ -12,6 +12,7 @@ const { randomBytes, randomUUID } = require('node:crypto');
 const path = require('node:path');
 const { test, expect } = require('@playwright/test');
 const { hangoutRelayWsBase } = require('../../scripts/lib/e2e-test-server.cjs');
+const { ownsArcadePresentation } = require('../../scripts/lib/arcade-presentation-overlay.cjs');
 
 const PHONE = { width: 390, height: 844 };
 const LOBBY = '/r/45662413410ed051/lobby/';
@@ -87,6 +88,7 @@ async function gameNight(browser, baseURL) {
         const arcadeAssets = path.resolve(__dirname, '../../hangout-worker/arcade-browser');
         await context.route(url => url.origin === origin && /^\/play\/(?:games|assets)\//.test(url.pathname), route => {
             const assetPath = new URL(route.request().url()).pathname.slice('/play/'.length);
+            if (ownsArcadePresentation(assetPath)) return route.continue();
             return route.fulfill({ path: path.join(arcadeAssets, assetPath) });
         });
         await context.route(url => url.pathname === LOBBY, async route => {

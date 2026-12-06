@@ -141,7 +141,7 @@
       background:
         var(--suite-felt-light,radial-gradient(circle at 50% 0%,rgba(255,255,255,.12),transparent 44%)),
         var(--ce-felt-inlay) center 45% / 560px 300px no-repeat,
-        url("assets/table-art/felt-noise.svg"),
+        url("assets/table-art/felt-weave.webp?v=a92888053034968d"),
         radial-gradient(ellipse 80% 60% at 50% 40%,#1a5a44,transparent 100%),
         linear-gradient(160deg,#154536,#0f3c30 60%,#0b3227);
       box-shadow:inset 0 0 0 1px rgba(255,215,106,.12),inset 0 0 60px rgba(0,0,0,.28),var(--suite-rail,0 0 0 5px #4a2f18,0 0 0 9px #2b1a0c);
@@ -454,7 +454,7 @@
         background:
           var(--suite-felt-light,radial-gradient(circle at 50% 0%,rgba(255,255,255,.12),transparent 44%)),
           var(--ce-felt-inlay) center 44% / 360px 193px no-repeat,
-          url("assets/table-art/felt-noise.svg"),
+          url("assets/table-art/felt-weave.webp?v=a92888053034968d"),
           radial-gradient(ellipse 80% 60% at 50% 40%,#1a5a44,transparent 100%),
           linear-gradient(160deg,#154536,#0f3c30 60%,#0b3227);
       }
@@ -671,7 +671,7 @@
 <link rel="stylesheet" href="assets/mobile-fit.css?v=3f8712619d0678ec">
 <script src="assets/mobile-fit.js?v=72999656504f6560" defer></script>
 <link rel="stylesheet" href="assets/suite-progress.css?v=90d3f1fc3aa82512">
-<link rel="stylesheet" href="assets/solo-play-finish.css?v=7a0db7ba5dd336f9">
+<link rel="stylesheet" href="assets/solo-play-finish.css?v=eb8bcdef0864f8c7">
 <style>
   @media (max-width: 540px) and (orientation: landscape) {
     html[data-mobile-game="crapeights"] .table {
@@ -840,6 +840,41 @@ body.arcade[data-arcade-game="crapeights"] .suit-seal[data-wild] { outline: 2px 
 }
 </style>
 <link rel="stylesheet" href="stalemate/solo-music-finish.css?v=0c2a6fee40a6d01f">
+<style>
+/* Crappy Eights porcelain suit medallions. */
+/* Keep the suit choices full-size from the first interactive frame. */
+body.arcade[data-arcade-game="crapeights"] #suitChooser .overlay-card { animation: none; }
+body.arcade[data-arcade-game="crapeights"] #suitChooser .suit-name {
+  font-weight: 800;
+  text-transform: none;
+  opacity: 1;
+}
+@media not all and (forced-colors: active) {
+  body.arcade[data-arcade-game="crapeights"] :is(#suitChooser .suit-glyph, .discard-stack .suit-seal) {
+    --suit-medallion: url('assets/crapeights-suit-medallions.webp?v=c0c51935c6360e63');
+    --suit-medallion-face: #e6eafa;
+    --suit-medallion-edge: #68658a;
+    --suit-medallion-side: left;
+    color: #222841;
+    background: var(--suit-medallion) var(--suit-medallion-side) center / 200% 100% no-repeat var(--suit-medallion-face);
+    border-color: var(--suit-medallion-edge);
+    text-shadow: 0 1px #fff9;
+  }
+  body.arcade[data-arcade-game="crapeights"] :is(#suitChooser .suit-btn.red .suit-glyph, .suit-seal[data-suit="H"], .suit-seal[data-suit="D"]) {
+    --suit-medallion-face: #f7e0e7;
+    --suit-medallion-edge: #97546a;
+    --suit-medallion-side: right;
+    color: #6a2943;
+  }
+  body.arcade[data-arcade-game="crapeights"] .discard-stack .suit-seal[data-wild] {
+    box-shadow: 0 0 0 1px #38254b, 0 4px 7px #141323b8;
+  }
+  body.arcade[data-arcade-game="crapeights"] #discardMeta[data-wild] {
+    background: linear-gradient(152deg, #f3e9fb, #e2cff0);
+    color: #3a2050;
+  }
+}
+</style>
 </head>
 <body class="suite-ambient arcade" data-arcade-game="crapeights">
   <a class="ce-skip" href="#playTable">Skip to card table</a>

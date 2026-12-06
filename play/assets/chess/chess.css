@@ -235,9 +235,10 @@ body.arcade.chess-page select{appearance:none;background-image:url("data:image/s
   }
   html:not(.suite-colorblind) body.arcade.chess-page[data-arcade-game="chess"] #board cg-board {
     background-image:
-      linear-gradient(155deg, #fffcf51b, transparent 65%, #1b283c21),
-      conic-gradient(var(--board-dark) 25%, var(--board-light) 0 50%, var(--board-dark) 0 75%, var(--board-light) 0);
-    background-size: 100% 100%, 25% 25%;
+      radial-gradient(ellipse at 24% 10%, #fff5dc22, transparent 70%),
+      url("chess-stone.webp?v=d2e944e058a1cb61"),
+      conic-gradient(#385566 25%, #eee3c7 0 50%, #385566 0 75%, #eee3c7 0);
+    background-size: 100% 100%, 25% 25%, 25% 25%;
   }
   html:not(.suite-colorblind) body.arcade.chess-page[data-arcade-game="chess"] #board square.last-from:not(.selected, .check, .hinted) {
     background: none;

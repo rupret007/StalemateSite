@@ -2,6 +2,7 @@
 // Build only the protected collaboration assets. The pilot Worker authenticates every asset request.
 const fs = require('node:fs');
 const path = require('node:path');
+const { gameFiles, assetFiles } = require('./lib/arcade-presentation-overlay.cjs');
 const root = path.resolve(__dirname, '..');
 const target = process.argv[2] || 'pilot';
 if (!['pilot', 'beta'].includes(target)) throw new Error('Choose pilot or beta assets.');
@@ -34,6 +35,13 @@ if (target === 'beta') {
         // Match clients stay pinned to the Worker, independently of the public solo Arcade.
         const output = path.join(out, 'play');
         fs.cpSync(browser, output, { recursive: true });
+        // Apply the site's reviewed presentation over the pinned engine and game rules.
+        for (const file of gameFiles) {
+            fs.copyFileSync(path.join(root, 'play', 'games', file), path.join(output, 'games', file));
+        }
+        for (const file of assetFiles) {
+            fs.copyFileSync(path.join(root, 'play', 'assets', file), path.join(output, 'assets', file));
+        }
         fs.unlinkSync(path.join(output, 'VENDORED.txt'));
     } else {
         const output = path.join(out, 'play', 'assets');

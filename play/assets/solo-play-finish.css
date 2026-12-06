@@ -210,7 +210,7 @@ body.arcade[data-arcade-game="turdrush"][data-rush-contrast="on"]:has(#rush-haza
 
 /* Each solo card game has its own felt. Shared paper retains the game's suit and state cues. */
 body.arcade[data-arcade-game="crapjack"] .table {
-  background: radial-gradient(ellipse at 48% 18%, #563643, #291f27 85%);
+  background: url("./table-art/felt-weave.webp?v=a92888053034968d"), radial-gradient(ellipse at 48% 18%, #563643, #291f27 85%);
   box-shadow: inset 0 0 0 1px #9a75626b, inset 0 0 0 3px #352832, 0 6px 18px #100a1266;
 }
 body.arcade[data-arcade-game="crapjack"] .felt-inlay { border-color: #d9a76737; }
@@ -317,7 +317,7 @@ body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] .status[da
 
 /* TurdRummy: deep teal baize, dark rail and a pale jade bead. */
 body.arcade[data-arcade-game="turdrummy"] .table {
-  background: radial-gradient(ellipse at 48% 18%, #24544b, #142b2b 85%);
+  background: url("./table-art/felt-weave.webp?v=a92888053034968d"), radial-gradient(ellipse at 48% 18%, #24544b, #142b2b 85%);
   box-shadow: inset 0 0 0 1px #729b8f75, inset 0 0 0 3px #183330, 0 6px 18px #0a151766;
 }
 body.arcade[data-arcade-game="turdrummy"] .table::before { border-color: #b5e1ca28; }
@@ -329,22 +329,18 @@ body.arcade[data-arcade-game="turdrummy"] .zone--hand:has(.card-button) {
   box-shadow: inset 0 3px 0 #9be7d6, inset 0 1px 0 #ffffff0d;
 }
 body.arcade[data-arcade-game="turdrummy"] .zone--hand:has(.card-button) .zone-title { color: #c9fff0; }
-body.arcade[data-arcade-game="turdrummy"] .app:has(#drawStockBtn:not(:disabled)) #stockWell,
-body.arcade[data-arcade-game="turdrummy"] .app:has(#drawDiscardBtn:not(:disabled)) #discardWell {
-  background: #ffd76a14;
-  box-shadow: inset 0 0 0 2px #ffd76acc;
-}
-
 /* Pile wells: stock and discard sit in recessed felt with a paper tab
    naming each pile. The discard well becomes a dashed drop slot while
    you choose a discard and the stock goes quiet. */
 body.arcade[data-arcade-game="turdrummy"] :is(#stockWell, #discardWell) {
-  background: radial-gradient(ellipse at 50% 28%, transparent 38%, #03100f40), #0a1f1e5c;
+  background: var(--rummy-well-spot, linear-gradient(transparent, transparent)),
+    var(--rummy-well-art, linear-gradient(transparent, #03100f40)),
+    url("./rummy-well-grain.webp?v=33e6a69fb3ca7e92") var(--rummy-well-base, #0a1f1e);
   box-shadow: inset 0 2px 7px #000a, inset 0 0 0 1px #b5e1ca2e;
 }
 body.arcade[data-arcade-game="turdrummy"] .app:has(#drawStockBtn:not(:disabled)) #stockWell,
 body.arcade[data-arcade-game="turdrummy"] .app:has(#drawDiscardBtn:not(:disabled)) #discardWell {
-  background: radial-gradient(ellipse at 50% 28%, #ffd76a14 38%, #03100f40), #0a1f1e5c;
+  --rummy-well-spot: linear-gradient(#ffdf7e14, transparent);
   box-shadow: inset 0 2px 7px #000a, inset 0 0 0 2px #ffd76acc;
 }
 body.arcade[data-arcade-game="turdrummy"] :is(#stockWell, #discardWell) h2 {
@@ -405,7 +401,7 @@ body.arcade[data-arcade-game="turdrummy"] #playerHand .card[data-drawn="discard"
 }
 
 body.arcade[data-arcade-game="turdspades"] .table.table-arena {
-  background: radial-gradient(ellipse at 48% 18%, #304963, #1a2838 85%);
+  background: url("./table-art/felt-weave.webp?v=a92888053034968d"), radial-gradient(ellipse at 48% 18%, #304963, #1a2838 85%);
   box-shadow: inset 0 0 0 1px #879fb775, inset 0 0 0 3px #202f41, 0 6px 18px #0a151a66;
 }
 body.arcade[data-arcade-game="turdspades"] .trick {
@@ -547,7 +543,7 @@ body.arcade[data-arcade-game="turdspades"] #youCards .card:focus-visible {
 }
 
 body.arcade[data-arcade-game="crapeights"] #playTable {
-  background: radial-gradient(ellipse at 48% 18%, #45405f, #262239 85%);
+  background: url("./table-art/felt-weave.webp?v=a92888053034968d"), radial-gradient(ellipse at 48% 18%, #45405f, #262239 85%);
   border-color: #413754;
   box-shadow: inset 0 0 0 1px #9283af7a, inset 0 0 0 3px #302941, 0 6px 18px #0d0b1866;
 }
@@ -812,6 +808,7 @@ body.arcade[data-arcade-game="turdrummy"] #stockPile .stock-stack { width: auto;
 /* Forced colours drop box-shadows, so the turn and selection cues above
    fall back to system-colour outlines. */
 @media (forced-colors: active) {
+  body.arcade[data-arcade-game="turdrummy"] :is(#stockWell, #discardWell) { background: Canvas; }
   body.arcade[data-arcade-game="turdspades"] .trick-pile::before { content: none; }
   body.arcade[data-arcade-game="turdrummy"] .table[data-stage="discard"] #discardWell { outline-color: CanvasText; }
   body.arcade[data-arcade-game="turdrummy"] .app:has(#discardBtn:not(:disabled)) .table[data-stage="discard"] #discardWell { outline-color: Highlight; }

@@ -226,8 +226,9 @@ body.tm-hint-space .tm-start-hint[hidden] { display:block!important; visibility:
   body.turdomania .help { grid-area:help; margin:0; font-size:14px; line-height:1.5; }
 }
 </style>
-<link rel="stylesheet" href="assets/solo-play-finish.css?v=7a0db7ba5dd336f9">
+<link rel="stylesheet" href="assets/solo-play-finish.css?v=eb8bcdef0864f8c7">
 <link rel="stylesheet" href="stalemate/solo-music-finish.css?v=0c2a6fee40a6d01f">
+<link rel="stylesheet" href="assets/turdomania-art.css?v=7490f94c413d8840">
 </head>
 <body class="suite-ambient turdomania arcade" data-arcade-game="turdomania">
 <header class="hud">
@@ -327,6 +328,9 @@ window.tmFit = function (levelKey) {
 
 <script type="module" data-game-required>
 import * as Core from './games/turdomania-core.js';
+
+let showPopRipple;
+import('./games/turdomania-art.js?v=14fe94d928766d06').then(art => { showPopRipple = art.showTurdomaniaPop; }).catch(() => {});
 
 const qs = new URLSearchParams(location.search);
 const boardEl = document.getElementById('board');
@@ -477,6 +481,8 @@ function render() {
     const color = window.Suite?.turdomaniaKindColor?.(t.kind, kind.color) ?? kind.color;
     if (el.style.getPropertyValue('--k') !== color) el.style.setProperty('--k', color);
     el.dataset.col = c; el.dataset.row = r;
+    el.toggleAttribute('data-poppable', groupEdges.some(([, [dx, dy]]) =>
+      Core.cellAt(state.board, c + dx, r + dy)?.kind === t.kind));
     const rowEl = rowEls[state.rows - 1 - r], pos = posFor(c, r);
     const oldPosition = el.style.transform;
     el.style.setProperty('--pos', pos);
@@ -609,6 +615,10 @@ function popAt(c, r) {
   }
   const removedEls = res.removed.map((t) => tileEls.get(t.id)).filter(Boolean);
   removedEls.forEach((el) => el.classList.add('popping'));
+  if (!reduced() && showPopRipple) {
+    const cells = removedEls.map(el => [Number(el.dataset.col), Number(el.dataset.row)]);
+    showPopRipple(boardEl, cells, state.cols, state.rows);
+  }
   const gained = res.points + res.bonus;
   floatText(gained ? `+${gained.toLocaleString()}` : 'Pair', c, r, res.removed.length, res.state.cleared || res.removed.length >= 6);
   sfx(res.removed.length >= 6 ? 'ding' : 'blip');

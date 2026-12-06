@@ -394,7 +394,7 @@
       border-radius: 18px;
       background:
         var(--suite-felt-light),
-        url("assets/table-art/felt-noise.svg"),
+        url("assets/table-art/felt-weave.webp?v=a92888053034968d"),
         radial-gradient(ellipse 120% 90% at 50% 38%, var(--felt-hi) 0%, var(--felt-mid) 52%, var(--felt-lo) 100%);
       box-shadow:
         var(--suite-rail),
@@ -2415,7 +2415,7 @@
 <link rel="stylesheet" href="assets/mobile-fit.css?v=3f8712619d0678ec">
 <script src="assets/mobile-fit.js?v=72999656504f6560" defer></script>
 <link rel="stylesheet" href="assets/suite-progress.css?v=90d3f1fc3aa82512">
-<link rel="stylesheet" href="assets/solo-play-finish.css?v=7a0db7ba5dd336f9">
+<link rel="stylesheet" href="assets/solo-play-finish.css?v=eb8bcdef0864f8c7">
 <style>
 /* Size the hand from the occupied grid rows. The shared pager can measure
    before the phone gutter is applied, but Rummy shows every card at once. */
@@ -2516,12 +2516,6 @@ body.arcade[data-arcade-game="turdrummy"] .zone--center {
 body.arcade[data-arcade-game="turdrummy"] .zone--hand {
   background: #172f2c;
 }
-body.arcade[data-arcade-game="turdrummy"] .table-stage #stockWell {
-  background: #23443c;
-}
-body.arcade[data-arcade-game="turdrummy"] .table-stage #discardWell {
-  background: #3d382e;
-}
 body.arcade[data-arcade-game="turdrummy"] .table-stage #stockWell h2 {
   color: #1b382c;
   background: linear-gradient(180deg, #d2ead4, #abd0b7);
@@ -2571,6 +2565,37 @@ body.arcade[data-arcade-game="turdrummy"] #playerHand .card[data-drawn="discard"
     outline-color: Highlight;
   }
   body.arcade[data-arcade-game="turdrummy"] #playerHand .hand-group--deadwood { outline-color: CanvasText; }
+}
+/* The two wells have a shared grain with a different finish for each pile. */
+body.arcade[data-arcade-game="turdrummy"] .table-stage #stockWell {
+  --rummy-well-base: #213c31;
+  --rummy-well-art: linear-gradient(145deg, #102b2440, #071c16b3);
+}
+body.arcade[data-arcade-game="turdrummy"] .table-stage #discardWell {
+  --rummy-well-base: #504234;
+  --rummy-well-art: linear-gradient(145deg, #4f42242b, #251a14a1);
+}
+body.arcade[data-arcade-game="turdrummy"] .table-stage[data-action="draw"] :is(#stockWell, #discardWell) h2 {
+  outline: 2px solid #bbdfc7;
+}
+body.arcade[data-arcade-game="turdrummy"] .table-stage[data-action="discard"] #discardWell h2 {
+  color: #352312;
+  background: #ffdd9e;
+}
+@media (pointer: coarse) and (max-width: 520px) {
+  body.arcade[data-arcade-game="turdrummy"] #playerHand .card[data-meld]::after {
+    font-weight: 800;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}
+@media (forced-colors: active) {
+  body.arcade[data-arcade-game="turdrummy"] .table-stage :is(#stockWell, #discardWell) {
+    border-color: CanvasText;
+  }
+  body.arcade[data-arcade-game="turdrummy"] .table-stage[data-action="draw"] :is(#stockWell, #discardWell) h2 {
+    outline-color: Highlight;
+  }
 }
 </style>
 <link rel="stylesheet" href="stalemate/solo-music-finish.css?v=0c2a6fee40a6d01f">

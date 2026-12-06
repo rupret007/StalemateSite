@@ -110,14 +110,14 @@ body.arcade[data-arcade-game="turdrush"] .rush-pad button:not(:active) {
 /* Each solo card game has its own felt. Shared paper retains the game's suit and state cues. */
 body.arcade[data-arcade-game="crapjack"] .table {
   background: radial-gradient(ellipse at 49% 4%, #ddb06d29, transparent 64%),
-              url("../../assets/table-art/felt-noise.svg"),
+              url("../../assets/table-art/felt-weave.webp?v=a92888053034968d"),
               linear-gradient(154deg, #52302e, #381c28 54%, #241820);
 }
 body.arcade[data-arcade-game="crapjack"] .felt-inlay { border-color: #d9a7675c; }
 
 body.arcade[data-arcade-game="turdrummy"] .table {
   background: radial-gradient(ellipse at 47% 22%, #6ddcc322, transparent 64%),
-              url("../../assets/table-art/felt-noise.svg"),
+              url("../../assets/table-art/felt-weave.webp?v=a92888053034968d"),
               linear-gradient(154deg, #266458, #173e3c 49%, #102928);
 }
 body.arcade[data-arcade-game="turdrummy"] .table::before { border-color: #b5e1ca5c; }
@@ -125,7 +125,7 @@ body.arcade[data-arcade-game="turdrummy"] .pile-body .card::before { border-colo
 
 body.arcade[data-arcade-game="turdspades"] .table.table-arena {
   background: radial-gradient(ellipse at 50% 38%, #8fbfdc2e, transparent 60%),
-              url("../../assets/table-art/felt-noise.svg"),
+              url("../../assets/table-art/felt-weave.webp?v=a92888053034968d"),
               linear-gradient(145deg, #284957, #1b3547 56%, #172534);
 }
 body.arcade[data-arcade-game="turdspades"] .trick {
@@ -139,7 +139,7 @@ body.arcade[data-arcade-game="turdspades"] .ts-avatar {
 body.arcade[data-arcade-game="crapeights"] #playTable {
   background: var(--ce-felt-inlay) center 45% / 560px 300px no-repeat,
               radial-gradient(ellipse at 45% 26%, #c2a0ff2b, transparent 58%),
-              url("../../assets/table-art/felt-noise.svg"),
+              url("../../assets/table-art/felt-weave.webp?v=a92888053034968d"),
               linear-gradient(154deg, #443263, #2d234a 49%, #221b37);
 }
 body.arcade[data-arcade-game="crapeights"] .opp-card:not(.active) { border-color: #d5c0ed59; }

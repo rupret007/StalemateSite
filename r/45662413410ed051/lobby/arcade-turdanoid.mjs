@@ -1,9 +1,9 @@
 import { gameNightCue } from './game-night-audio.mjs';
 import { canReplayWithComputers, createGameNightMatchClient, matchConnectionErrors, matchHiddenText, matchUnavailableText } from './game-night-match-client.mjs';
-import '/play/games/turdanoid-sprites-core.js?v=a5eb03ea41d76b9b';
+import '/play/games/turdanoid-sprites-core.js?v=3ab8b2e196d53b9c';
 import { advanceBrickRacer, brickRaceWall, brickRacePaddle, brickRaceTick, BRICK_LIMIT_TICKS, BRICK_WIDTH, BRICK_HEIGHT } from '/play/games/turdanoid-race.js';
 
-const { paintWorldStage, paintAtmosphere, paintSewerPumpworks, worldBasinColors, paintBrickBevel, paintHpPips, paintPaddle, createCourtCues, paintReturnRail, paintBall, paintCapsule } = globalThis.TurdanoidSprites;
+const { paintWorldStage, paintAtmosphere, paintSewerPumpworks, worldBasinColors, paintBrickBevel, paintHpPips, paintPaddle, createCourtCues, paintReturnRail, paintBall, paintCapsule, loadCapsuleArt } = globalThis.TurdanoidSprites;
 const tileColors = [['#72efad', '#1f8b66'], ['#68d5ed', '#236c9b'], ['#f6d677', '#b48b2b'], ['#ffac87', '#be6151'],
     ['#f294d5', '#9c4383'], ['#b8a7ff', '#6d56be']];
 const materialColors = { metal: ['#dfe7ee', '#5d6d7c'], gold: ['#ffe08a', '#a8781c'], tar: ['#7a6450', '#22170e'], slime: ['#b4f58a', '#3c8a3a'] };
@@ -281,6 +281,7 @@ function paintRaceBrick(scenery, brick, hp) {
 }
 
 function createPainter(canvas) {
+    const capsuleArt = loadCapsuleArt('/play/assets/turdanoid-capsules.webp?v=58e02d76368e9701');
     const document = canvas.ownerDocument, ctx = canvas.getContext('2d');
     const layer = document.createElement('canvas'), stage = document.createElement('canvas');
     layer.width = stage.width = BRICK_WIDTH;
@@ -290,7 +291,7 @@ function createPainter(canvas) {
     const courtCues = createCourtCues();
     // Reused for every frame so painting allocates no option objects.
     const capsuleView = { name: '', lab: '', col: '', e: '', x: 0, y: 0 };
-    const motionView = { reducedMotion: false, trackReturn: false };
+    const motionView = { reducedMotion: false, trackReturn: false, capsuleArt };
     const paddleView = { W: BRICK_WIDTH, H: BRICK_HEIGHT, reducedMotion: false };
 
     function reset() {

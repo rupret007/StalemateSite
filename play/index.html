@@ -978,20 +978,26 @@
         <div class="cover" aria-hidden="true">
           <svg viewBox="0 0 320 150" preserveAspectRatio="xMidYMid slice">
             <defs>
-              <linearGradient id="ts-felt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#153f33"/><stop offset="1" stop-color="#07271d"/></linearGradient>
-              <radialGradient id="ts-spot" cx="0.5" cy="0.5" r="0.6"><stop offset="0" stop-color="#fff" stop-opacity="0.16"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
-              <linearGradient id="ts-paper" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e2e9e4"/></linearGradient>
+              <radialGradient id="spades-cover-felt"><stop stop-color="#43607a"/><stop offset="1" stop-color="#101f31"/></radialGradient>
+              <path id="spades-cover-mark" d="M0-19C-3-11-20-3-20 7c0 9 11 14 18 6-1 7-3 10-7 13H9c-4-3-6-6-7-13 7 8 18 3 18-6C20-3 3-11 0-19z"/>
+              <rect id="spades-cover-card" width="68" height="101" rx="8"/>
             </defs>
-            <rect width="320" height="150" fill="url(#ts-felt)"/>
-            <rect width="320" height="150" fill="url(#ts-spot)"/>
-            <text x="160" y="92" text-anchor="middle" font-size="86" fill="#000" opacity="0.28">♠</text>
-            <g transform="translate(142 6)"><rect x="-2" y="2" width="36" height="50" rx="4" fill="#000" opacity="0.35"/><rect width="36" height="50" rx="4" fill="url(#ts-paper)"/><text x="5" y="13" font-family="Trebuchet MS, sans-serif" font-size="10" font-weight="800" fill="#1f2528">Q</text><text x="18" y="34" text-anchor="middle" font-size="14">👸</text></g>
-            <g transform="translate(96 50) rotate(-90)"><rect x="-2" y="2" width="36" height="50" rx="4" fill="#000" opacity="0.35"/><rect width="36" height="50" rx="4" fill="url(#ts-paper)"/><text x="5" y="13" font-family="Trebuchet MS, sans-serif" font-size="10" font-weight="800" fill="#c8252c">9</text><text x="18" y="34" text-anchor="middle" font-size="16" fill="#c8252c">♥</text></g>
-            <g transform="translate(224 50) rotate(90)"><rect x="-2" y="2" width="36" height="50" rx="4" fill="#000" opacity="0.35"/><rect width="36" height="50" rx="4" fill="url(#ts-paper)"/><text x="5" y="13" font-family="Trebuchet MS, sans-serif" font-size="10" font-weight="800" fill="#c8252c">4</text><text x="18" y="34" text-anchor="middle" font-size="16" fill="#c8252c">♥</text></g>
-            <g transform="translate(142 118)"><g class="art-slide"><rect x="-2" y="2" width="36" height="50" rx="4" fill="#000" opacity="0.35"/><rect width="36" height="50" rx="4" fill="url(#ts-paper)"/><rect x="2" y="2" width="32" height="46" rx="3" fill="none" stroke="#ffd76a" stroke-width="1.5"/><text x="5" y="13" font-family="Trebuchet MS, sans-serif" font-size="10" font-weight="800" fill="#1f2528">A</text><text x="18" y="34" text-anchor="middle" font-size="16" fill="#1f2528">♠</text></g></g>
-            <g transform="translate(14 20)"><rect width="60" height="18" rx="9" fill="#000" opacity="0.4"/><text x="30" y="12.5" text-anchor="middle" font-family="Trebuchet MS, sans-serif" font-size="8.5" font-weight="800" fill="#d3fff0" letter-spacing="1">BID 4 · 3</text></g>
-            <g transform="translate(246 117)"><rect width="60" height="18" rx="9" fill="#000" opacity="0.4"/><text x="30" y="12.5" text-anchor="middle" font-family="Trebuchet MS, sans-serif" font-size="8.5" font-weight="800" fill="#ffbf7a" letter-spacing="1">BAGS 7</text></g>
-            <g class="art-glow"><rect x="14" y="116" width="96" height="20" rx="10" fill="#b290ff"/><text x="62" y="130" text-anchor="middle" font-family="Trebuchet MS, sans-serif" font-size="9.5" font-weight="900" fill="#fff" letter-spacing="1.5">SPADES BROKEN</text></g>
+            <path d="M0 0h320v150H0z" fill="url(#spades-cover-felt)"/>
+            <ellipse cx="160" cy="76" rx="137" ry="55" fill="none" stroke="#8296a4" opacity=".48"/>
+            <ellipse cx="160" cy="126" rx="101" ry="12" fill="#071020" opacity=".48"/>
+            <g transform="translate(75 39) rotate(-22 34 50)">
+              <use href="#spades-cover-card" fill="#e7d9bd" stroke="#b0b5b5" stroke-width="2"/>
+              <path d="M25 61c-14-8-14-18-7-21 3-1 5 1 7 4 5-6 12-6 14 0 2 6-4 13-14 17z" fill="#8d3743"/>
+            </g>
+            <g transform="translate(177 39) rotate(22 34 50)">
+              <use href="#spades-cover-card" fill="#e7d9bd" stroke="#b0b5b5" stroke-width="2"/>
+              <use href="#spades-cover-mark" transform="translate(42 48) scale(.63)" fill="#314957"/>
+            </g>
+            <g transform="translate(123 24)">
+              <rect width="74" height="104" rx="9" fill="#fff4d8" stroke="#c49c62" stroke-width="3"/>
+              <use href="#spades-cover-mark" transform="translate(37 54) scale(1.13)" fill="#192e49"/>
+              <path d="m10 27 5-13h3l5 13m-11-4h8" fill="none" stroke="#192e49" stroke-width="2" stroke-linejoin="round"/>
+            </g>
           </svg>
         </div>
         <div class="body">
@@ -1038,10 +1044,19 @@
       <a href="chess.html" class="game-card" data-vibe="Take the throne." style="--c:#ead2ad;--c2:#56c9ff">
         <div class="cover" aria-hidden="true">
           <svg viewBox="0 0 320 150" preserveAspectRatio="xMidYMid slice">
-            <defs><pattern id="chessCoverBoard" width="48" height="48" patternTransform="rotate(-12)" patternUnits="userSpaceOnUse"><rect width="48" height="48" fill="#9cb2aa"/><path d="M0 0h24v24H0zM24 24h24v24H24z" fill="#e7dac0"/></pattern><linearGradient id="chessCoverShade" x2="0" y2="1"><stop stop-color="#0b182b" stop-opacity=".2"/><stop offset="1" stop-color="#0b182b"/></linearGradient></defs>
-            <rect width="320" height="150" fill="url(#chessCoverBoard)"/><rect width="320" height="150" fill="url(#chessCoverShade)"/>
-            <g stroke="#152238" stroke-width="3" stroke-linejoin="round"><g fill="#fff6dc"><path d="M105 29h10v-9h7v9h10v7h-10v11h-7V36h-10zM94 57c0-13 17-12 25-5 8-7 25-8 25 5 0 12-10 19-13 37h-24c-3-18-13-25-13-37zM100 96h38l6 14H94z"/></g><g fill="#253e52" stroke="#fff6dc"><path d="m176 43 13 13 13-25 13 25 13-13-10 50h-32zM183 96h38l6 14h-50z"/><circle cx="175" cy="37" r="5"/><circle cx="202" cy="25" r="5"/><circle cx="229" cy="37" r="5"/></g></g>
-            <rect x="19" y="120" width="282" height="24" rx="12" fill="#b5dc08"/><text x="160" y="137" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" font-weight="900" fill="#10200b" letter-spacing="2">TAKE THE THRONE</text>
+            <defs>
+              <pattern id="chess-cover-board" width="56" height="56" patternUnits="userSpaceOnUse" patternTransform="rotate(-11) scale(1 .73)">
+                <rect width="56" height="56" fill="#587d88"/><path d="M0 0h28v28H0zm28 28h28v28H28z" fill="#d8dfcc"/>
+              </pattern>
+              <linearGradient id="chess-cover-light" x2="0" y2="1"><stop stop-color="#17304a" stop-opacity=".09"/><stop offset="1" stop-color="#091c29" stop-opacity=".78"/></linearGradient>
+            </defs>
+            <path fill="url(#chess-cover-board)" d="M0 0h320v150H0z"/><path fill="url(#chess-cover-light)" d="M0 0h320v150H0z"/>
+            <ellipse cx="160" cy="121" rx="109" ry="13" fill="#0c1723" opacity=".42"/>
+            <g stroke-width="3" stroke-linejoin="round">
+              <path fill="#294959" stroke="#e9d4a2" d="M193 38v-8h8V20h9v10h8v8h-8v12c16-7 31 1 29 13-2 11-14 19-21 31h-25c-7-12-19-20-21-31-2-12 13-20 29-13V38zm-1 59h27l6 9h-39zm-8 12h43l5 11h-53z"/>
+              <path fill="#f0ead8" stroke="#182b3b" d="M126 29c-3 9 6 11 11 18 9 2 17 11 19 19 3 13 1 20-3 28H99c1-15 11-21 18-26l7-6-20 3-16 9-8-9 6-10 18-11c6-4 7-11 9-17l7 9zm-28 68h55l5 9H93zm-7 12h69l4 11H87z"/>
+            </g>
+            <circle cx="113" cy="49" r="2.4" fill="#182b3b"/>
           </svg>
         </div>
         <div class="body"><div class="game-info"><div class="title-row"><span class="emoji" aria-hidden="true">♟</span><h2>Royal Flush Chess</h2></div><p>Play the computer or 2 players on one device.</p></div><span class="play">Play <i>→</i></span></div>

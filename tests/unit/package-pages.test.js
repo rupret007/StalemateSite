@@ -2,10 +2,11 @@
 
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import arcadePresentation from '../../scripts/lib/arcade-presentation-overlay.cjs';
 
 const repoRoot = join(fileURLToPath(new URL('../..', import.meta.url)));
 const SLUG = '45662413410ed051';
@@ -135,20 +136,26 @@ describe('GitHub Pages package', () => {
 
     it.each(['pilot', 'beta'])('keeps the %s room lobby link on the protected Worker', (target) => {
         const fixture = mkdtempSync(join(tmpdir(), 'stalemate-private-package-'));
+        const stageFile = (...parts) => {
+            const destination = join(fixture, ...parts);
+            mkdirSync(dirname(destination), { recursive: true });
+            cpSync(join(repoRoot, ...parts), destination);
+        };
         try {
-            mkdirSync(join(fixture, 'scripts'));
             mkdirSync(join(fixture, 'assets'));
             mkdirSync(join(fixture, 'join'));
             cpSync(join(repoRoot, 'r', SLUG), join(fixture, 'r', SLUG), { recursive: true });
             if (target === 'beta') {
+                for (const file of arcadePresentation.gameFiles) stageFile('play', 'games', file);
+                for (const file of arcadePresentation.assetFiles) stageFile('play', 'assets', file);
                 cpSync(join(repoRoot, 'hangout-worker', 'web-join-chess'),
                     join(fixture, 'hangout-worker', 'web-join-chess'), { recursive: true });
-                mkdirSync(join(fixture, 'play', 'assets'), { recursive: true });
                 cpSync(join(repoRoot, 'play', 'assets', 'suite-sound.js'),
                     join(fixture, 'play', 'assets', 'suite-sound.js'));
             }
             const script = join(fixture, 'scripts', 'package-pilot.cjs');
-            cpSync(join(repoRoot, 'scripts', 'package-pilot.cjs'), script);
+            stageFile('scripts', 'package-pilot.cjs');
+            stageFile('scripts', 'lib', 'arcade-presentation-overlay.cjs');
             const result = spawnSync(process.execPath, [script, target], { cwd: fixture, encoding: 'utf8' });
             expect(result.status, result.stderr).toBe(0);
             const room = join(fixture, `.${target}-assets`, 'r', SLUG);

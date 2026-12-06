@@ -76,7 +76,7 @@
     var(--court-apron),
     radial-gradient(ellipse at 52% 33%, var(--court-overhead), transparent 73%),
     var(--court-pattern),
-    url("../../../assets/table-art/felt-noise.svg"),
+    url("../../../assets/table-art/felt-weave.webp?v=a92888053034968d"),
     radial-gradient(ellipse at 49% 42%, var(--court-felt), var(--court-raised) 73%, var(--court-recess));
   box-shadow:
     inset 0 0 0 1px var(--court-trim), inset 0 0 0 4px var(--court-rail),
@@ -252,6 +252,7 @@
   }
 }
 @media (forced-colors: active) {
+  .arcade-card-table .arcade-cards-court { background-image: none; }
   .arcade-cards-court .arcade-card-hand [data-suit-mark]::after { content: none; }
 }
 .arcade-cards-court .arcade-cards-piles {
@@ -1096,12 +1097,17 @@
   box-shadow: inset 0 0 0 2px #eccc9c, 0 0 7px 1px #e9c7a95b;
 }
 
-/* Keep well materials fixed through the turn. Only the edge and label change. */
+/* The fixed material keeps the two wells distinct through each turn. */
 .arcade-rummy [data-rummy-pile="stock"] {
-  background: linear-gradient(158deg, #294a41, #122b28);
+  background: linear-gradient(158deg, #294a4140, #122b28ad),
+    url("../../../play/assets/rummy-well-grain.webp?v=33e6a69fb3ca7e92") #29453c;
 }
 .arcade-rummy [data-rummy-pile="discard"] {
-  background: linear-gradient(156deg, #565141, #303a33);
+  background: linear-gradient(156deg, #56514130, #2c241baf),
+    url("../../../play/assets/rummy-well-grain.webp?v=33e6a69fb3ca7e92") #554736;
+}
+@media (forced-colors: active) {
+  .arcade-rummy [data-rummy-pile] { background: Canvas; }
 }
 .arcade-rummy [data-stage="discard"] [data-rummy-action="discard"]:enabled {
   background: #f3dbab;
@@ -1275,4 +1281,142 @@
   .arcade-rummy [data-stage="discard"] [data-rummy-pile="discard"] .arcade-cards-pile-label {
     outline-color: CanvasText;
   }
+}
+
+/* Crapjack: ceramic wager markers and a separate amount on each hand receipt. */
+.arcade-jack .jack-wager-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.arcade-jack .jack-stake-chip:not([hidden]) {
+  --chip-face-slot: 0%;
+  --chip-face-ink: #70bad0;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background:
+    url("/play/assets/turdjack-chip-faces.webp?v=bc5492305c17a346") var(--chip-face-slot) center / 500% 100% no-repeat,
+    radial-gradient(circle, #f4dfbc 36%, transparent 39%),
+    repeating-conic-gradient(var(--chip-face-ink) 0deg 28deg, #3d2931 28deg 45deg);
+}
+.arcade-jack .jack-stake-chip[data-stake="20"] { --chip-face-slot: 25%; --chip-face-ink: #a38bbd; }
+.arcade-jack .jack-stake-chip[data-stake="50"] { --chip-face-slot: 75%; --chip-face-ink: #85cbae; }
+.arcade-jack .jack-stake-chip[data-stake="100"] { --chip-face-slot: 100%; --chip-face-ink: #deb067; }
+.arcade-jack .jack-hand[data-outcome] .jack-settlement {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 1px .38rem;
+  margin-block-start: .16rem;
+  color: #2b1d14;
+  text-decoration: none;
+}
+.arcade-jack .jack-hand[data-outcome] .jack-settlement-outcome {
+  color: var(--stamp, #392716);
+  font-weight: 850;
+}
+.arcade-jack .jack-hand[data-outcome] .jack-settlement-return {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+@media (forced-colors: active) {
+  .arcade-jack .jack-stake-chip:not([hidden]) { background: none; border: 2px solid ButtonText; }
+  .arcade-jack .jack-hand[data-outcome] :is(.jack-settlement, .jack-settlement-outcome) { color: CanvasText; }
+}
+
+/* TurdSpades: partnership and trump cues on the hand rail. */
+.arcade-spades .spades-hand-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+}
+.arcade-spades .spades-hand-line > [data-spades-hand-label] { margin-inline-end: auto; }
+.arcade-spades .spades-hand-line > :is(.spades-partner, .spades-trump):not([hidden]) {
+  padding: 2px 4px;
+  border: 1px solid #74a5a2;
+  border-radius: 4px;
+  background: #203748;
+  color: #e9f5f2;
+  font-size: .67rem;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+.arcade-spades .spades-hand-line > .spades-trump:not([hidden], [data-broken]) { border-style: dashed; }
+.arcade-spades .spades-hand-line > .spades-trump[data-broken]:not([hidden]) {
+  border-color: #e7c891;
+  background: #493b23;
+  color: #ffe6ae;
+}
+@media (forced-colors: active) {
+  .arcade-spades .spades-hand-line > :is(.spades-partner, .spades-trump):not([hidden]) {
+    background: Canvas;
+    border-color: CanvasText;
+    color: CanvasText;
+  }
+  .arcade-spades .spades-hand-line > .spades-trump[data-broken]:not([hidden]) { border-color: Highlight; }
+}
+
+/* Crappy Eights porcelain suit medallions. */
+.arcade-eights [data-eights-suits] [data-eights-suit-choice] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.arcade-eights .eights-suit-glyph {
+  display: grid;
+  place-items: center;
+  flex: 0 0 25px;
+  block-size: 25px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font: 750 1rem/1 system-ui, sans-serif;
+}
+.arcade-eights [data-eights-suit] [data-eights-call-label] {
+  display: block;
+  font-size: .83em;
+  font-weight: 790;
+  line-height: 1.15;
+}
+.arcade-eights [data-eights-suit] [data-eights-call-label][hidden] { display: none; }
+.arcade-eights [data-eights-suit] [data-eights-match-label] { display: block; text-wrap: balance; font-weight: 640; }
+.arcade-eights [data-eights-discard][data-wild-suit] [data-eights-match-label] { font-weight: 780; }
+@media not all and (forced-colors: active) {
+  .arcade-eights [data-eights-discard][data-active-suit]::after {
+    color: var(--eights-suit-ink, #222841);
+    border-color: var(--eights-suit-edge, #68658a);
+    background: var(--eights-suit-medallion) var(--eights-suit-side, left) center / 200% 100% no-repeat var(--eights-suit-paper, #e6eafa);
+  }
+  .arcade-eights [data-eights-discard],
+  .arcade-eights .eights-suit-glyph {
+    --eights-suit-medallion: url('/play/assets/crapeights-suit-medallions.webp?v=c0c51935c6360e63');
+  }
+  .arcade-eights .eights-suit-glyph {
+    color: var(--eights-suit-ink, #222841);
+    border-color: var(--eights-suit-edge, #68658a);
+    background: var(--eights-suit-medallion) var(--eights-suit-side, left) center / 200% 100% no-repeat var(--eights-suit-paper, #e6eafa);
+  }
+  .arcade-eights :is([data-eights-suit-choice="H"], [data-eights-suit-choice="D"], [data-active-suit="♥"], [data-active-suit="♦"]) {
+    --eights-suit-side: right;
+    --eights-suit-ink: #6a2943;
+    --eights-suit-edge: #97546a;
+    --eights-suit-paper: #f7e0e7;
+  }
+  .arcade-eights [data-eights-discard][data-wild-suit] [data-eights-call-label] { color: #ffdeb1; }
+  .arcade-eights [data-eights-discard][data-wild-suit] [data-eights-match-label] { color: #fff3f7; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .arcade-eights [data-eights-suits] [data-eights-suit-choice] {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 1px;
+    padding: 1px;
+    font-size: clamp(.6rem, 2.1vw, .76rem);
+  }
+  .arcade-eights .eights-suit-glyph { inline-size: 19px; block-size: 19px; font-size: .86rem; }
 }

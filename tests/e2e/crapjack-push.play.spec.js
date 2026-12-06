@@ -30,6 +30,7 @@ test('a push at 19 returns the full wager and leaves the saved bankroll intact',
     await expect(page.locator('#statusText')).toHaveAttribute('data-badge', 'PUSH');
     await expect(page.locator('#statusText')).toContainText('pushes at 19. $10 bet returned.');
     await expect(page.locator('#statusText')).toContainText('Bankroll unchanged.');
+    await expect(page.locator('#dealerCards .playing-card').nth(1)).toHaveCSS('animation-name', 'none');
 
     await page.reload();
     await expect(bankroll).toHaveText(formattedBankroll(start));
