@@ -295,6 +295,44 @@
 <link rel="stylesheet" href="stalemate/solo-music-finish.css?v=0c2a6fee40a6d01f">
 <script src="games/suite-dialog-focus.js"></script>
 <link rel="stylesheet" href="assets/suite-game-view.css?v=d3b8d53ea1adf8e6">
+<style>
+@media (min-width: 280px) and (max-width: 980px) and (orientation: portrait) {
+  /* Put the independent 44px controls in one safe-area-aware row above the score. */
+  html[data-mobile-game="turdanoid"] {
+    --court-tools-top: max(8px, env(safe-area-inset-top));
+    --court-tools-right: max(4px, env(safe-area-inset-right));
+    --court-play-controls: 136px;
+    --court-extra-right: calc(var(--court-tools-right) + var(--court-play-controls) + 1px);
+    --court-music-space: 0px;
+  }
+  html[data-mobile-game="turdanoid"]:has(.topbtns-icons > .suite-audio-open) {
+    --court-play-controls: 182px;
+  }
+  html[data-mobile-game="turdanoid"]:has(#suite-music-toggle) {
+    --court-music-space: 45px;
+  }
+  html[data-mobile-game="turdanoid"] #playShell .topbtns {
+    position: fixed;
+    top: var(--court-tools-top);
+    right: var(--court-tools-right);
+  }
+  html[data-mobile-game="turdanoid"] #playShell .topbtns-icons { gap: 2px; }
+  html[data-mobile-game="turdanoid"] #playShell .topbtns-icons > .suite-audio-open {
+    flex: 0 0 44px;
+    padding-inline: 2px;
+  }
+  html[data-mobile-game="turdanoid"] .suite-back-pill {
+    top: var(--court-tools-top);
+    left: max(4px, env(safe-area-inset-left));
+  }
+  html[data-mobile-game="turdanoid"] :is(#suite-arcade-a11y-mount, body > #suite-arcade-a11y-toggle) {
+    right: calc(var(--court-extra-right) + var(--court-music-space));
+  }
+  html[data-mobile-game="turdanoid"] body.arcade:has(#suite-music-status) > #suite-music-toggle {
+    right: var(--court-extra-right) !important;
+  }
+}
+</style>
 <script src="assets/suite-game-view.js?v=380748c17e40e3a2" defer></script>
 </head>
 <body class="arcade" data-arcade-game="turdanoid" data-suite-no-bg="1">
