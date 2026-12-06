@@ -13,7 +13,7 @@
   --court-recess: color-mix(in srgb, var(--court-felt), #101619 79%);
   --court-raised: color-mix(in srgb, var(--court-felt), #141619 49%);
   --court-seam: color-mix(in srgb, var(--court-trim), #101619 55%);
-  --court-texture: url("../../../assets/table-art/paper-texture.svg");
+  --court-texture: url("../../../play/assets/table-art/paper-texture.svg");
   --court-paper: var(--court-texture), radial-gradient(ellipse at 20% 0%, #fffdfa, transparent 77%),
     linear-gradient(153deg, #fffaee 8%, #f6efde 64%, #e7dfca);
   --court-paper-edge: inset 0 0 0 1px #fffaeb, inset 0 0 0 2px #74614532, inset 0 -2px #d9c9ae85;
@@ -382,10 +382,19 @@
   border: 1px solid var(--court-trim);
   border-radius: 3px;
   background: linear-gradient(var(--court-back-tint), var(--court-back-tint)),
-    url("../../../assets/table-art/card-back-weave.svg") var(--suite-card-back-base);
+    url("../../../play/assets/table-art/card-back-weave.svg") var(--suite-card-back-base);
   background-size: 14px;
   box-shadow: inset 0 0 0 1px #101518bb, 2px 2px 0 var(--court-seam), 3px 3px 0 var(--court-recess);
   pointer-events: none;
+}
+@media (forced-colors: none) {
+  .arcade-rummy .arcade-cards-stock::before,
+  #chat-pane[data-activity-view="stage"] .arcade-rummy .arcade-cards-stock::before {
+    background-image: url("../../../play/assets/rummy-stock-foil.webp?v=8e322156d05d6f16"),
+      linear-gradient(var(--court-back-tint), var(--court-back-tint)),
+      url("../../../play/assets/table-art/card-back-weave.svg");
+    background-size: 100% 100%, auto, 14px;
+  }
 }
 .arcade-cards-stock-count {
   display: flex;
@@ -705,7 +714,7 @@
 }
 .arcade-cards-court .jack-face[data-red="true"]:not([data-face-down]) { color: var(--court-card-red); }
 .arcade-cards-court .jack-face[data-face-down] {
-  background: linear-gradient(#7142629c, #34213780), url("../../../assets/table-art/card-back-weave.svg") center / 24px;
+  background: linear-gradient(#7142629c, #34213780), url("../../../play/assets/table-art/card-back-weave.svg") center / 24px;
   box-shadow: inset 0 0 0 1px #f3daaa, inset 0 0 0 3px #291b28, 0 2px 0 #111019;
   color: transparent;
 }

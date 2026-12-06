@@ -40,7 +40,9 @@ if (target === 'beta') {
             fs.copyFileSync(path.join(root, 'play', 'games', file), path.join(output, 'games', file));
         }
         for (const file of assetFiles) {
-            fs.copyFileSync(path.join(root, 'play', 'assets', file), path.join(output, 'assets', file));
+            const destination = path.join(output, 'assets', file);
+            fs.mkdirSync(path.dirname(destination), { recursive: true });
+            fs.copyFileSync(path.join(root, 'play', 'assets', file), destination);
         }
         fs.unlinkSync(path.join(output, 'VENDORED.txt'));
     } else {

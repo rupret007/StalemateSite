@@ -2,11 +2,12 @@
 import { Chess, createGame, playMove, claimDraw, claimReason, intendedClaims, undoTurn, resign,
   loadGame, saveGame, recordResult, readResults, exportPgn, LEVELS, colorName, pieceName } from './chess-core.js?v=99a08f6ff639de1d';
 import { ChessEngine } from './chess-engine.js?v=278c2488721a0324';
-import { pieceSvg, PIECE_GUIDE, loadPieceArtwork, moveHeading } from './chess-pieces.js';
+import { pieceSvg, PIECE_GUIDE, loadPieceArtwork, moveHeading, preferChessArtwork } from './chess-pieces.js?v=62ba3b9e72e76102';
 import { ChessBoard, MOVE_ANIMATION_MS } from './chess-board.js?v=9ede3ecb6bb4b1d2';
 
 // The game is not ready with missing pieces or board styling. Keep the existing
 // deliberate loading/retry UI and saved position until every visual asset loads.
+preferChessArtwork(document.body);
 const hasBoardStyle = link => !!link.sheet?.cssRules?.length;
 await Promise.all([loadPieceArtwork(), ...[...document.querySelectorAll('link[data-game-required]')].map(link => hasBoardStyle(link) ? Promise.resolve() : new Promise((resolve, reject) => {
   if (globalThis.SuiteLoading?.state === 'failed') { reject(new Error('The chessboard style could not load.')); return; }

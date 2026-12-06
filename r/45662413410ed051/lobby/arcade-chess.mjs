@@ -1,4 +1,5 @@
 import { gameNightCue } from './game-night-audio.mjs';
+import { chessPiecePosition, preferChessArtwork } from '/play/games/chess-pieces.js?v=62ba3b9e72e76102';
 import { Chess, claimReason, colorName, intendedClaims, pieceName } from '/play/games/chess-core.js';
 import { canReplayWithComputers, createGameNightMatchClient, matchConnectionErrors, matchHiddenText, matchUnavailableText } from './game-night-match-client.mjs';
 
@@ -71,7 +72,8 @@ export function mountArcadeChess(container, onMatch) {
     panel.hidden = true;
     panel.innerHTML = markup;
     container.append(panel);
-    appendStyle(document, new URL('./arcade-chess.css?v=5728e6d7379a2a35', import.meta.url));
+    preferChessArtwork(panel);
+    appendStyle(document, new URL('./arcade-chess.css?v=7b43856f0833cc25', import.meta.url));
     const $ = selector => panel.querySelector(selector);
     const primary = $('[data-chess-primary]'), computerButton = $('[data-chess-computer]'), startRematch = $('[data-chess-start-rematch]');
     const flex = $('[data-chess-flex]');
@@ -184,11 +186,16 @@ export function mountArcadeChess(container, onMatch) {
 
     const isTurn = () => connection === 'ready' && !pending && model?.seat === model?.match?.turn && !!chess && !model.match.result;
     function pieceImage(art) {
+        const figure = document.createElement('span');
+        figure.className = 'chess-piece-figure';
+        figure.setAttribute('aria-hidden', 'true');
+        figure.style.cssText = chessPiecePosition(art[1], art[0]);
         const image = document.createElement('img');
         image.alt = '';
         image.draggable = false;
         image.src = '/play/assets/chess/pieces/spatial-' + art + '.svg';
-        return image;
+        figure.append(image);
+        return figure;
     }
 
     function showChoice(title, hint, entries, promotion = false) {
@@ -280,7 +287,7 @@ export function mountArcadeChess(container, onMatch) {
             const art = piece ? piece.color + piece.type : '';
             if (button.dataset.piece !== art) {
                 button.dataset.piece = art;
-                button.querySelector('img')?.remove();
+                button.querySelector('.chess-piece-figure')?.remove();
                 if (piece) button.prepend(pieceImage(art));
             }
             button.toggleAttribute('data-dark', (files.indexOf(square[0]) + Number(square[1])) % 2 === 1);

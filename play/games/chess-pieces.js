@@ -11,10 +11,42 @@ export const PIECE_GUIDE = Object.freeze({
   q: { name: 'Queen', reminder: 'Queens move straight or diagonally without jumping over pieces.', detail: 'Any distance along a row, column or diagonal. Other pieces block its path.' },
   k: { name: 'King', reminder: 'Kings move one square, or castle when allowed. Keep your king out of check.', detail: 'One square in any direction, always out of attack. Castling is a special move explained below.' }
 });
+const atlasRoles = 'pnbrqk';
+const atlasUrl = new globalThis.URL('../assets/chess/royal-flush-pieces.webp', import.meta.url).href;
+let atlasReady;
+
+export function chessPiecePosition(type, color) {
+  return `--chess-piece-column:${atlasRoles.indexOf(type) * 20}%;--chess-piece-row:${color === 'b' ? 100 : 0}%`;
+}
+
+// Use the licensed SVGs until the complete sprite sheet has decoded. All
+// consumers retain those SVGs while forced colors are on or if loading fails.
+export function preferChessArtwork(element) {
+  if (!globalThis.Image) return;
+  atlasReady ??= new Promise(resolve => {
+    const image = new globalThis.Image();
+    image.onload = async () => {
+      try {
+        await image.decode?.();
+        resolve(image.naturalWidth === 480 && image.naturalHeight === 160);
+      } catch {
+        resolve(false);
+      }
+    };
+    image.onerror = () => resolve(false);
+    image.src = atlasUrl;
+  });
+  void atlasReady.then(ready => {
+    if (!ready) return;
+    element.style.setProperty('--chess-atlas-image', `url("${atlasUrl}")`);
+    element.setAttribute('data-chess-atlas', '');
+  });
+}
+
 export function pieceSvg(type, color) {
   if (!PIECE_GUIDE[type] || !['w', 'b'].includes(color)) { return ''; }
   const source = new globalThis.URL(`../assets/chess/pieces/spatial-${color}${type}.svg`, import.meta.url).href;
-  return `<svg viewBox="0 0 48 48" aria-hidden="true" focusable="false" data-color="${color}"><image href="${source}" width="48" height="48"/></svg>`;
+  return `<svg viewBox="0 0 48 48" aria-hidden="true" focusable="false" data-color="${color}" class="chess-piece-figure" style="${chessPiecePosition(type, color)}"><image href="${source}" width="48" height="48"/></svg>`;
 }
 
 export async function loadPieceArtwork() {

@@ -120,6 +120,10 @@ const beaconTile = {
   source: new URL('../assets/turdrush-service-beacon.webp?v=1a3e803c624cce6a', import.meta.url).href,
   width: 128, height: 64, checks: [64]
 };
+const groundContact = {
+  source: new URL('../assets/turdrush-ground-contact.webp?v=641c6839edeb4de9', import.meta.url).href,
+  width: 96, height: 48, checks: [48]
+};
 const actionTileCell = Object.freeze({ jump: 0, slide: 1, dodge: 2 });
 function loadRushArtwork(doc, descriptor) {
   let files = rushArtwork.get(doc);
@@ -163,6 +167,9 @@ function loadRushArtwork(doc, descriptor) {
 function whenRushArtReady(asset, paint) {
   if (asset.canvas) paint(asset.canvas);
   else if (asset.loading) asset.pending.push(paint);
+}
+export function rushGroundContact(doc) {
+  return loadRushArtwork(doc, groundContact).canvas;
 }
 export function rushServiceBeacon(doc) {
   return loadRushArtwork(doc, beaconTile).canvas;
@@ -735,6 +742,7 @@ export class TurdRushRenderer {
     })();
     this.shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.8), new THREE.MeshBasicMaterial({ map: shadowMap, transparent: true, depthWrite: false }));
     this.shadow.rotation.x = -Math.PI / 2; this.shadow.position.y = 0.015; this.scene.add(this.shadow);
+    this.groundContact = loadRushArtwork(this.canvas.ownerDocument, groundContact);
     this.bubble = new THREE.Mesh(new THREE.SphereGeometry(1.2, 20, 14), new THREE.MeshBasicMaterial({ color: COLORS.mint, transparent: true, opacity: 0.14, depthWrite: false }));
     this.bubble.position.y = 1; this.runner.group.add(this.bubble); this.bubble.visible = false;
     this.bubbleRing = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.025, 5, 36), new THREE.MeshBasicMaterial({ color: COLORS.mint }));
@@ -889,6 +897,17 @@ export class TurdRushRenderer {
     });
     runner.arms.forEach((arm, i) => { arm.rotation.x = player.slide ? -0.6 : stride * (i ? -0.55 : 0.55); });
     this.shadow.position.x = player.x; this.shadow.scale.setScalar(Math.max(0.6, 1 - player.y * 0.15));
+    const groundContactImage = this.groundContact.canvas;
+    if (groundContactImage) {
+      // Reuse the procedural shadow texture's existing plane and material.
+      const map = this.shadow.material.map;
+      if (map.image !== groundContactImage) {
+        map.image = groundContactImage;
+        map.colorSpace = THREE.SRGBColorSpace;
+        map.needsUpdate = true;
+      }
+      this.shadow.material.opacity = 1 - Math.min(1, Math.max(0, player.y) / 2) * .52;
+    }
     this.bubble.visible = this.bubbleRing.visible = player.shield > 0;
     this.bubbleRing.rotation.y = this.reducedMotion ? 0 : this.elapsed * 1.2;
     if (events.some(event => event.type === 'hit') && !this.reducedMotion) {this.shake = 0.18;}

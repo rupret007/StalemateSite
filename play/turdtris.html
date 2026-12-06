@@ -3548,6 +3548,11 @@ function drawPreview(ctx, targetCanvas, piece, options) {
     return;
   }
 
+  if (targetCanvas.clientWidth > 0 && targetCanvas.clientWidth <= 48 &&
+      window.TurdtrisArt?.drawCompactPreview?.(ctx, piece.name, viewW / 2, viewH / 2, viewW, viewH, spent ? .72 : 1)) {
+    return;
+  }
+
   const matrix = piece.matrix;
   // Trim empty rows/cols so the piece sits visually centred
   let minR = matrix.length, maxR = -1, minC = Infinity, maxC = -1;
@@ -4525,7 +4530,7 @@ window.turdtrisRuntime = {
 import * as TurdtrisFx from './games/turdtris-fx.js';
 import * as TurdtrisPresentation from './games/turdtris-presentation.js';
 import * as TurdtrisModes from './games/turdtris-modes.js';
-import { createTurdtrisArt, themeForLevel } from './games/turdtris-art.js?v=bd43af69fe522a4a';
+import { createTurdtrisArt, themeForLevel } from './games/turdtris-art.js?v=d105d103db28bbcd';
 import { createTurdtrisAudioPlayer, playTurdtrisSfx } from './games/turdtris-audio.js?v=48556fe58f015741';
 import { shouldUseBoardFocusLayout, boardCanvasCssWidth } from './games/turdtris-layout.js?v=6ffc0556076eb145';
 import * as TurdtrisQueue from './games/turdtris-queue.js';
@@ -4546,7 +4551,11 @@ if (Object.hasOwn(TurdtrisModes.MODES, linkedMode)) {
     showWelcomeGuide();
   }
 }
-window.TurdtrisArt = createTurdtrisArt();
+function redrawPiecePreviews() {
+  drawNextPreview();
+  drawHoldPreview();
+}
+window.TurdtrisArt = createTurdtrisArt(undefined, redrawPiecePreviews);
 window.TurdtrisAudio = { playTurdtrisSfx };
 
 function wireTurdtrisRuntime() {
@@ -4647,6 +4656,11 @@ window.addEventListener('resize', applyBoardFocus);
 fitBoardBackingStore();
 if ('ResizeObserver' in window) {
   new ResizeObserver(fitBoardBackingStore).observe(document.getElementById('game'));
+  // Expanded mode and touch-button changes can reveal a different preview well.
+  const previews = new ResizeObserver(redrawPiecePreviews);
+  for (const preview of document.querySelectorAll('#hold, #mobileHold, #mobileNext, #nextQueue0')) {
+    previews.observe(preview);
+  }
 } else {
   window.addEventListener('resize', fitBoardBackingStore);
 }

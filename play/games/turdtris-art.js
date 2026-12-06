@@ -1,6 +1,38 @@
 /** Cached procedural art. Rendering never changes the board or scoring. */
 const TAU = Math.PI * 2;
 const SPRITE_SIZE = 64;
+const COMPACT_PREVIEW_PIECES = 'IJLOSZT';
+const COMPACT_PREVIEW_WIDTH = 96;
+const COMPACT_PREVIEW_HEIGHT = 64;
+// Matte Godot 4.6.1 silhouettes for narrow Hold and Next wells.
+const COMPACT_PREVIEW_URL = 'data:image/png;base64,' +
+  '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';
 // Original Godot 4.6.1 enamel and caustic, baked as one 96 × 48 alpha atlas.
 // Embedded in the versioned art module for zero extra requests or asset races.
 const ENAMEL_CELL = 48;
@@ -560,7 +592,7 @@ function paintBackground(ctx, theme) {
 }
 
 /** Factory injection keeps rendering testable without a browser or canvas package. */
-export function createTurdtrisArt(canvasFactory = () => document.createElement('canvas')) {
+export function createTurdtrisArt(canvasFactory = () => document.createElement('canvas'), onCompactPreviewReady) {
   const sprites = Object.create(null), ghosts = Object.create(null), trails = Object.create(null);
   const backgrounds = [];
   const tileEnvelope = {}, flushEnvelope = {}, takeoverEnvelope = {};
@@ -609,6 +641,29 @@ export function createTurdtrisArt(canvasFactory = () => document.createElement('
     }, { once: true });
     enamel.src = ENAMEL_URL;
   }
+  const compactPreview = typeof Image === 'function' ? new Image() : null;
+  const previewReady = () => compactPreview?.naturalWidth === COMPACT_PREVIEW_WIDTH * COMPACT_PREVIEW_PIECES.length &&
+    compactPreview.naturalHeight === COMPACT_PREVIEW_HEIGHT;
+  if (compactPreview) {
+    compactPreview.addEventListener('load', () => {
+      if (previewReady()) onCompactPreviewReady?.();
+    }, { once: true });
+    compactPreview.src = COMPACT_PREVIEW_URL;
+  }
+  function drawCompactPreview(ctx, name, centerX, centerY, maxWidth, maxHeight, alpha = 1) {
+    if (!previewReady() || !PIECE_NAMES.includes(name) || name === 'G') return false;
+    const cell = COMPACT_PREVIEW_PIECES.indexOf(name);
+    const ratio = COMPACT_PREVIEW_WIDTH / COMPACT_PREVIEW_HEIGHT;
+    const width = Math.min(maxWidth, maxHeight * ratio);
+    const height = width / ratio;
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+    ctx.drawImage(compactPreview, cell * COMPACT_PREVIEW_WIDTH, 0, COMPACT_PREVIEW_WIDTH, COMPACT_PREVIEW_HEIGHT,
+      centerX - width / 2, centerY - height / 2, width, height);
+    ctx.restore();
+    return true;
+  }
+
   const landing = makeCanvas(SPRITE_SIZE, SPRITE_SIZE, (ctx) => {
     ctx.beginPath();
     ctx.moveTo(11, 45); ctx.lineTo(11, 55); ctx.lineTo(53, 55); ctx.lineTo(53, 45);
@@ -761,5 +816,5 @@ export function createTurdtrisArt(canvasFactory = () => document.createElement('
     ctx.restore();
   }
 
-  return { drawTile, drawBackground, drawDropTrail, drawFlush, drawTakeover };
+  return { drawTile, drawCompactPreview, drawBackground, drawDropTrail, drawFlush, drawTakeover };
 }

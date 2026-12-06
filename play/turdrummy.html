@@ -990,6 +990,15 @@
     .stock-stack::before { transform: translate(5px, 5px) rotate(2.5deg); }
     .stock-stack::after { transform: translate(2.5px, 2.5px) rotate(-1.5deg); }
     .stock-stack .back-card { position: relative; z-index: 1; }
+
+    @media (forced-colors: none) {
+      .stock-stack .back-card,
+      .stock-stack::before,
+      .stock-stack::after {
+        background-image: url("assets/rummy-stock-foil.webp?v=8e322156d05d6f16"), url("assets/table-art/card-back-weave.svg");
+        background-size: 100% 100%, 18px 18px;
+      }
+    }
     .stock-stack[data-depth="1"]::before,
     .stock-stack[data-depth="1"]::after { display: none; }
     .stock-stack[data-depth="2"]::before { display: none; }

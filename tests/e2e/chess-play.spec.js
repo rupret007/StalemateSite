@@ -24,11 +24,13 @@ test('the replacement board drags under Stalemate CSP, serves licensed art and r
     await page.mouse.up(); await expect(page.locator('#moves button')).toHaveCount(1);
     await expect.poll(() => page.locator('cg-board piece.pawn.white').evaluateAll(pieces => pieces.some(p => p.cgKey === 'e4'))).toBe(true);
     const piece = page.locator('cg-board piece.pawn.white').first();
-    expect(await piece.evaluate(el => getComputedStyle(el).backgroundImage)).toContain('spatial-wp.svg');
+    await expect(piece).toHaveCSS('background-image', /royal-flush-pieces\.webp/);
     const license = await page.request.get('/play/assets/chess/Spatial-LICENSE.txt');
     expect(license.status()).toBe(200); expect(await license.text()).toContain('Maurizio Monge');
     const source = await page.request.get('/play/assets/chess/chessground-10.5.0-source.tar.gz'); expect(source.status()).toBe(200);
+    await page.route('**/assets/chess/royal-flush-pieces.webp', route => route.abort());
     await page.reload(); await page.locator('#continue').click();
+    await expect(piece).toHaveCSS('background-image', /spatial-wp\.svg/);
     await expect(page.locator('#moves button')).toHaveCount(1); await move(page, 'e7', 'e5');
     await expect(page.locator('#moves button')).toHaveCount(2);
     expect(errors).toEqual([]); expect(failed).toEqual([]);

@@ -2,7 +2,7 @@ import { gameNightCue } from './game-night-audio.mjs';
 import { canReplayWithComputers, createGameNightMatchClient, matchConnectionErrors, matchHiddenText, matchUnavailableText } from './game-night-match-client.mjs';
 import { classifyRushSwipe, TUNING } from '/play/games/turdrush-core.js';
 import { advanceRushRacer, RUSH_LIMIT_TICKS, RUSH_TICKS_PER_SECOND, rushRaceTick, unpackRushRacer } from '/play/games/turdrush-race.js';
-import { paintRushHazardCue, paintRushHitCue, RUSH_GATE_FRACTIONS, RUSH_HAZARD_ACTIONS, RUSH_SIGNAL_COLOR, rushHazardCue, rushHazardPlaque, rushLaneGateStamp, rushServiceBeacon, TurdRushRenderer } from '/play/games/turdrush-renderer.js?v=82e79dd6541bb3fa';
+import { paintRushHazardCue, paintRushHitCue, RUSH_GATE_FRACTIONS, RUSH_HAZARD_ACTIONS, RUSH_SIGNAL_COLOR, rushHazardCue, rushHazardPlaque, rushLaneGateStamp, rushServiceBeacon, rushGroundContact, TurdRushRenderer } from '/play/games/turdrush-renderer.js?v=9312a9d15bd76bad';
 
 const keys = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'jump', w: 'jump', ' ': 'jump', ArrowDown: 'slide', s: 'slide' };
 const buttons = [['left', '←', 'Move left'], ['right', '→', 'Move right'], ['jump', '↑', 'Jump'], ['slide', '↓', 'Slide']];
@@ -481,7 +481,16 @@ function paintFlat(ctx, run, cue) {
         }
     }
     const x = mid + run.player.x / 2.4 * w * .285, y = h * .88 - run.player.y * 27;
-    ctx.fillStyle = '#10212caa'; ctx.beginPath(); ctx.ellipse(x, h * .91, 22, 5, 0, 0, Math.PI * 2); ctx.fill();
+    const contact = rushGroundContact(canvas.ownerDocument);
+    if (contact) {
+        const lift = Math.min(1, Math.max(0, run.player.y) / 2);
+        const radiusX = 28 - lift * 7, radiusY = 7 - lift * 2;
+        ctx.globalAlpha = 1 - lift * .52;
+        ctx.drawImage(contact, x - radiusX, h * .91 - radiusY, radiusX * 2, radiusY * 2);
+        ctx.globalAlpha = 1;
+    } else {
+        ctx.fillStyle = '#10212caa'; ctx.beginPath(); ctx.ellipse(x, h * .91, 22, 5, 0, 0, Math.PI * 2); ctx.fill();
+    }
     const body = run.player.slide ? 10 : 21;
     ctx.drawImage(runnerSprite(canvas.ownerDocument, run.player.slide), x - 24, y - 50, 48, 52);
     if (run.player.shield) {

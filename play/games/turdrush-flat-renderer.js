@@ -1,5 +1,5 @@
 // Original 2D court shared by the solo runner and the online fallback.
-import { RUSH_GATE_FRACTIONS, RUSH_HAZARD_ACTIONS, RUSH_SIGNAL_COLOR, rushHazardPlaque, rushLaneGateStamp, rushServiceBeacon } from './turdrush-renderer.js?v=82e79dd6541bb3fa';
+import { RUSH_GATE_FRACTIONS, RUSH_HAZARD_ACTIONS, RUSH_SIGNAL_COLOR, rushHazardPlaque, rushLaneGateStamp, rushServiceBeacon, rushGroundContact } from './turdrush-renderer.js?v=9312a9d15bd76bad';
 
 const courseColors = { pick: '#ffe390', shield: '#8ff9bf', magnet: '#ff9ac3', beam: '#a5f2ef', crate: '#ffb679', barrier: '#ee7f9d' };
 const hazardLabelDistance = 28;
@@ -512,8 +512,15 @@ export function paintRushFlat(ctx, run, cue, reducedMotion, highContrast = false
     const y = h * .88 - player.y * 27 * scale;
     const lift = Math.min(1, Math.max(0, player.y) / 2);
     ctx.globalAlpha = 1 - lift * .52;
-    ctx.fillStyle = '#10212caa';
-    ctx.beginPath(); ctx.ellipse(x, h * .89, (22 - lift * 6) * scale, (5 - lift * 2) * scale, 0, 0, Math.PI * 2); ctx.fill();
+    const contact = rushGroundContact(canvas.ownerDocument);
+    if (contact) {
+        const radiusX = (28 - lift * 7) * scale;
+        const radiusY = (7 - lift * 2) * scale;
+        ctx.drawImage(contact, x - radiusX, h * .89 - radiusY, radiusX * 2, radiusY * 2);
+    } else {
+        ctx.fillStyle = '#10212caa';
+        ctx.beginPath(); ctx.ellipse(x, h * .89, (22 - lift * 6) * scale, (5 - lift * 2) * scale, 0, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.globalAlpha = 1;
     const pose = player.slide ? 'slide' : player.y > .08 ? 'jump' : reducedMotion ? 'idle' : 'run';
     const frame = pose === 'run' ? Math.floor(run.distance * 2.4) % runningSteps.length : 0;

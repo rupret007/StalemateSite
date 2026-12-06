@@ -133,24 +133,24 @@
     background-image: radial-gradient(ellipse at center, #ee5266 0%, #bd274b 58%, #8d163b 100%);
     box-shadow: inset 0 0 0 2px #2b0a1c, inset 0 0 0 4px #fff0dc;
 }
-.arcade-chess-square img {
+.arcade-chess-square .chess-piece-figure {
     width: 86%;
     height: 86%;
     pointer-events: none;
     filter: drop-shadow(0 1px 1px #172b32c2);
     transition: transform .12s ease-out, filter .12s ease-out;
 }
-.arcade-chess-square[data-piece^="b"] img {
+.arcade-chess-square[data-piece^="b"] .chess-piece-figure {
     filter: drop-shadow(0 0 .85px #fff2ce) drop-shadow(0 1.5px .8px #102733d0);
 }
-.arcade-chess-square[aria-pressed="true"] img {
+.arcade-chess-square[aria-pressed="true"] .chess-piece-figure {
     transform: translateY(-6%) scale(1.05);
     filter: drop-shadow(0 4px 2px #172b32a6);
 }
-.arcade-chess-square[aria-pressed="true"][data-piece^="b"] img {
+.arcade-chess-square[aria-pressed="true"][data-piece^="b"] .chess-piece-figure {
     filter: drop-shadow(0 0 .85px #fff2ce) drop-shadow(0 4px 2px #172b32a6);
 }
-.arcade-chess-square[data-last="to"] img { animation: arcade-chess-land .24s ease-out; }
+.arcade-chess-square[data-last="to"] .chess-piece-figure { animation: arcade-chess-land .24s ease-out; }
 @keyframes arcade-chess-land {
     from { transform: translateY(-9%) scale(1.07); }
 }
@@ -207,8 +207,8 @@
     box-shadow: inset 0 0 0 5px #f5fff4;
 }
 @media (prefers-reduced-motion: reduce) {
-    .arcade-chess-square img { transition: none; }
-    .arcade-chess-square[data-last="to"] img { animation: none; }
+    .arcade-chess-square .chess-piece-figure { transition: none; }
+    .arcade-chess-square[data-last="to"] .chess-piece-figure { animation: none; }
 }
 @media (forced-colors: active) {
     .arcade-chess-square {
@@ -473,7 +473,7 @@
     place-items: center;
     gap: .3rem;
 }
-.arcade-chess-promotion [data-choice-buttons] img {
+.arcade-chess-promotion [data-choice-buttons] .chess-piece-figure {
     width: 2rem;
     height: 2rem;
     filter: drop-shadow(0 0 1px #fbeddb);
@@ -523,7 +523,7 @@
     font-weight: 750;
     padding: .35rem;
 }
-.arcade-chess-promotion .sheet-buttons > .btn img {
+.arcade-chess-promotion .sheet-buttons > .btn .chess-piece-figure {
     box-sizing: border-box;
     width: 2.7rem;
     height: 2.7rem;
@@ -534,7 +534,7 @@
 }
 @media (forced-colors: active) {
     .arcade-chess-promotion .sheet-buttons > .btn { color: ButtonText; }
-    .arcade-chess-promotion .sheet-buttons > .btn img {
+    .arcade-chess-promotion .sheet-buttons > .btn .chess-piece-figure {
         forced-color-adjust: none;
         border-color: CanvasText;
     }
@@ -549,7 +549,7 @@
         justify-content: center;
         min-height: 44px;
     }
-    .arcade-chess-promotion .sheet-buttons > .btn img { width: 2rem; height: 2rem; }
+    .arcade-chess-promotion .sheet-buttons > .btn .chess-piece-figure { width: 2rem; height: 2rem; }
 }
 
 /* Keep the origin stamp separate from the existing legal-move markers. */
@@ -606,4 +606,13 @@
         border-color: #ffe1a2;
         box-shadow: 0 0 0 1px #172a2b, inset 0 0 0 1px #172a2b;
     }
+}
+
+.arcade-chess .chess-piece-figure { display: inline-block; flex: 0 0 auto; }
+.arcade-chess .chess-piece-figure > img { display: block; width: 100%; height: 100%; }
+@media not all and (forced-colors: active) {
+    .arcade-chess[data-chess-atlas] .chess-piece-figure {
+        background: var(--chess-atlas-image) var(--chess-piece-column) var(--chess-piece-row) / 600% 200% no-repeat;
+    }
+    .arcade-chess[data-chess-atlas] .chess-piece-figure > img { opacity: 0; }
 }
