@@ -9,7 +9,18 @@ const budget = (overrides = {}) => ({
 });
 
 describe('Turd Rush input timing', () => {
-    it('accepts the recorded reconnect move using the unchanged authority and sequence', () => {
+    it.each([
+        {
+            label: '225 ms in the local queue', receivedAt: 10869, queuedAt: 11559, sentAt: 11784,
+            matchAt: 5945, beforeReceipt: 5941, openingTick: 234, openingReceipt: 2154,
+            originalTick: 797, wireTick: 824, confirmedTick: 800, receipt: 6989, checkAt: 7220
+        },
+        {
+            label: '114 ms in the local queue', receivedAt: 11436, queuedAt: 11446, sentAt: 11560,
+            matchAt: 6279, beforeReceipt: 6270, openingTick: 230, openingReceipt: 2179,
+            originalTick: 755, wireTick: 769, confirmedTick: 756, receipt: 6628, checkAt: 6800
+        }
+    ])('accepts a reconnect move after $label using the unchanged authority', trace => {
         const id = 'narrow-reconnect';
         const makeRace = () => {
             const race = new TurdRushRace(id, 10000, null, 1);
@@ -17,40 +28,40 @@ describe('Turd Rush input timing', () => {
             const send = (sequence, inputs, arrival) => race.command('b', {
                 id, version: 1, action: 'input', sequence, inputs
             }, start + arrival);
-            expect(send(1, [[234, 'left']], 2154).ok).toBe(true);
-            race.expire(start + 5941);
+            expect(send(1, [[trace.openingTick, 'left']], trace.openingReceipt).ok).toBe(true);
+            race.expire(start + trace.beforeReceipt);
             return { race, start, send };
         };
         const original = makeRace();
-        expect(original.send(2, [[797, 'right']], 6989)).toMatchObject({ ok: false, reason: 'late-input' });
-        expect(original.race.view('b', original.start + 6989)).toMatchObject({ tick: 800, runner: { sequence: 1 } });
+        expect(original.send(2, [[trace.originalTick, 'right']], trace.receipt)).toMatchObject({ ok: false, reason: 'late-input' });
+        expect(original.race.view('b', original.start + trace.receipt)).toMatchObject({ tick: trace.confirmedTick, runner: { sequence: 1 } });
 
         const corrected = makeRace();
-        const snapshot = corrected.race.view('b', corrected.start + 5945);
-        const receivedAt = 10869, queuedAt = 11559, sentAt = 11784;
+        const snapshot = corrected.race.view('b', corrected.start + trace.matchAt);
+        const { receivedAt, queuedAt, sentAt } = trace;
         const currentTick = now => rushRaceTick(corrected.start, snapshot.at + now - receivedAt);
         const queued = Object.freeze([intent(currentTick(queuedAt) + 1, 'right', queuedAt)]);
-        expect(queued[0].input).toEqual([797, 'right']);
+        expect(queued[0].input).toEqual([trace.originalTick, 'right']);
         const plan = planRushInputBatch(queued, {
             sentAt, dispatchTick: currentTick(sentAt),
             confirmedTick: snapshot.runner.tick, lastInputTick: snapshot.runner.lastInputTick
         });
-        expect(plan.inputs).toEqual([[824, 'right']]);
+        expect(plan.inputs).toEqual([[trace.wireTick, 'right']]);
         expect(plan.retimed).toBe(true);
-        expect(corrected.send(2, plan.inputs, 6989).ok).toBe(true);
-        corrected.race.expire(corrected.start + 7220);
-        expect(corrected.race.view('b', corrected.start + 7220)).toMatchObject({
+        expect(corrected.send(2, plan.inputs, trace.receipt).ok).toBe(true);
+        corrected.race.expire(corrected.start + trace.checkAt);
+        expect(corrected.race.view('b', corrected.start + trace.checkAt)).toMatchObject({
             id, runner: { sequence: 2, run: { player: { lane: 1 } } }
         });
     });
 
     it('preserves normal timing, ordering and original pending values', () => {
-        const queued = Object.freeze([intent(112, 'left', 930), intent(119, 'jump', 990)]);
+        const queued = Object.freeze([intent(121, 'left', 998), intent(126, 'jump', 999)]);
         const plan = planRushInputBatch(queued, budget());
         expect(plan.fresh).toEqual(queued);
-        expect(plan.inputs).toEqual([[112, 'left'], [119, 'jump']]);
+        expect(plan.inputs).toEqual([[121, 'left'], [126, 'jump']]);
         expect(plan.retimed).toBe(false);
-        expect(queued[0].input).toEqual([112, 'left']);
+        expect(queued[0].input).toEqual([121, 'left']);
     });
 
     it('retimes overdue moves in order and defers spacing beyond the future window', () => {
@@ -72,9 +83,9 @@ describe('Turd Rush input timing', () => {
 
     it('expires old intents and never schedules a move after the last race tick', () => {
         const expired = intent(81, 'left', 1000 - RUSH_INPUT_BUFFER_MS);
-        const fresh = intent(119, 'right', 1000 - RUSH_INPUT_BUFFER_MS + 1);
+        const fresh = intent(121, 'right', 1000 - RUSH_INPUT_BUFFER_MS + 1);
         expect(planRushInputBatch([expired, fresh], budget())).toMatchObject({
-            fresh: [fresh], inputs: [[119, 'right']]
+            fresh: [fresh], inputs: [[121, 'right']]
         });
         const end = [intent(RUSH_LIMIT_TICKS - 20, 'slide', 800)];
         expect(planRushInputBatch(end, budget({

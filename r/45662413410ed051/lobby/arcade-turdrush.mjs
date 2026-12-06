@@ -3,7 +3,7 @@ import { canReplayWithComputers, createGameNightMatchClient, matchConnectionErro
 import { classifyRushSwipe, TUNING } from '/play/games/turdrush-core.js';
 import { advanceRushRacer, RUSH_LIMIT_TICKS, RUSH_TICKS_PER_SECOND, rushRaceTick, unpackRushRacer } from '/play/games/turdrush-race.js';
 import { paintRushHazardCue, paintRushHitCue, RUSH_GATE_FRACTIONS, RUSH_HAZARD_ACTIONS, RUSH_SIGNAL_COLOR, rushHazardCue, rushHazardPlaque, rushLaneGateStamp, rushServiceBeacon, rushGroundContact, TurdRushRenderer } from '/play/games/turdrush-renderer.js?v=e8ee74e998f2f51a';
-import { planRushInputBatch, predictPendingRushInputs } from './turdrush-input-timing.mjs?v=7cf7acc72e2fbc87';
+import { planRushInputBatch, predictPendingRushInputs } from './turdrush-input-timing.mjs?v=00841a2703a90b89';
 
 const keys = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'jump', w: 'jump', ' ': 'jump', ArrowDown: 'slide', s: 'slide' };
 const buttons = [['left', '←', 'Move left'], ['right', '→', 'Move right'], ['jump', '↑', 'Jump'], ['slide', '↓', 'Slide']];
