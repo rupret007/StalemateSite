@@ -3,6 +3,7 @@ import { canReplayWithComputers, createGameNightMatchClient, matchConnectionErro
 import { classifyRushSwipe, TUNING } from '/play/games/turdrush-core.js';
 import { advanceRushRacer, RUSH_LIMIT_TICKS, RUSH_TICKS_PER_SECOND, rushRaceTick, unpackRushRacer } from '/play/games/turdrush-race.js';
 import { paintRushHazardCue, paintRushHitCue, RUSH_GATE_FRACTIONS, RUSH_HAZARD_ACTIONS, RUSH_SIGNAL_COLOR, rushHazardCue, rushHazardPlaque, rushLaneGateStamp, rushServiceBeacon, rushGroundContact, TurdRushRenderer } from '/play/games/turdrush-renderer.js?v=e8ee74e998f2f51a';
+import { planRushInputBatch, predictPendingRushInputs } from './turdrush-input-timing.mjs?v=7cf7acc72e2fbc87';
 
 const keys = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'jump', w: 'jump', ' ': 'jump', ArrowDown: 'slide', s: 'slide' };
 const buttons = [['left', '←', 'Move left'], ['right', '→', 'Move right'], ['jump', '↑', 'Jump'], ['slide', '↓', 'Slide']];
@@ -565,7 +566,9 @@ export function mountArcadeTurdRush(container, onMatch) {
     function rebuild() {
         visual = model?.match ? unpackRushRacer(model.match.runner) : null;
         if (!visual) return;
-        const outstanding = [...flights.flatMap(flight => flight.inputs), ...buffer].filter(input => input[0] > visual.tick);
+        const sent = flights.flatMap(flight => flight.inputs);
+        const latestInput = Math.max(model.match.runner.lastInputTick, sent.at(-1)?.[0] || 0);
+        const outstanding = [...sent, ...predictPendingRushInputs(buffer, latestInput)].filter(input => input[0] > visual.tick);
         visual.queue.push(...outstanding);
         visual.queue.sort((a, b) => a[0] - b[0]);
         redraw = true;
@@ -638,14 +641,38 @@ export function mountArcadeTurdRush(container, onMatch) {
         const match = model?.match;
         if (connection !== 'ready' || !model?.seat || !match || match.result || pending || confirm.open || buffer.length >= 8 ||
             visual?.status !== 'running') return;
-        const now = serverNow(performance.now());
+        const queuedAt = performance.now();
+        const now = serverNow(queuedAt);
         if (now < match.startsAt) return;
         const tick = Math.max(visual.tick + 1, rushRaceTick(match.startsAt, now) + 1, visual.queue.at(-1)?.[0] || 1);
         if (tick > RUSH_LIMIT_TICKS) return;
         const input = [tick, action];
-        buffer.push(input);
+        buffer.push({ input, queuedAt });
         visual.queue.push(input);
         put(error, '');
+    }
+
+    function flushInputs(match, sentAt) {
+        const lastFlight = flights.at(-1);
+        const { inputs, fresh, retimed } = planRushInputBatch(buffer, {
+            sentAt,
+            dispatchTick: rushRaceTick(match.startsAt, serverNow(sentAt)),
+            confirmedTick: match.runner.tick,
+            lastInputTick: Math.max(match.runner.lastInputTick, lastFlight?.inputs.at(-1)?.[0] || 0)
+        });
+        const expired = fresh.length !== buffer.length;
+        if (expired) {
+            buffer = fresh;
+            put(error, 'A move arrived late. Resynced to the course.');
+        }
+        const sequence = (lastFlight?.sequence ?? match.runner.sequence) + 1;
+        const sent = inputs.length > 0 && client.send({ action: 'input', id: match.id, sequence, inputs });
+        if (sent) {
+            buffer = fresh.slice(inputs.length);
+            flights.push({ sequence, inputs, sent: sentAt });
+            lastSent = sentAt;
+        }
+        if (expired || (sent && retimed)) rebuild();
     }
 
     function drawFrame(time) {
@@ -655,11 +682,7 @@ export function mountArcadeTurdRush(container, onMatch) {
         if (connection === 'ready' && !match.result) {
             if (flights.length && time - flights[0].sent > 4000) { client.start(scope); return; }
             if (buffer.length && flights.length < 4 && !pending && time >= retryAt && time - lastSent >= 85) {
-                const sequence = (flights.at(-1)?.sequence ?? match.runner.sequence) + 1, inputs = buffer.splice(0, 4);
-                if (client.send({ action: 'input', id: match.id, sequence, inputs })) {
-                    flights.push({ sequence, inputs, sent: time });
-                    lastSent = time;
-                }
+                flushInputs(match, performance.now());
             }
             if (time - lastSync >= 950 && time - lastSent >= 350 && client.send({ action: 'sync' })) lastSync = time;
         }
