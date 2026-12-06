@@ -113,9 +113,9 @@ function paintPreview(canvas, art, hold, next, canHold) {
     ctx.fillStyle = canHold ? '#a7f4db' : '#e5d5ab';
     ctx.fillText(canHold ? 'Hold' : 'Used', 2, 11);
     ctx.fillStyle = '#ffe4a8';
-    ctx.fillText('Next', 32, 11);
+    ctx.fillText('Next', 40, 11);
     ctx.beginPath();
-    ctx.moveTo(59, 5); ctx.lineTo(64, 5); ctx.lineTo(61.5, 9);
+    ctx.moveTo(70, 5); ctx.lineTo(75, 5); ctx.lineTo(72.5, 9);
     ctx.closePath(); ctx.fill();
 
     const names = [hold, ...next];
