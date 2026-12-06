@@ -57,3 +57,31 @@
 @media (prefers-reduced-motion: reduce), (forced-colors: active) {
   .mania-pop-art { display: none; }
 }
+
+/* A linked pair marks a tile with a matching neighbor at rest. */
+:is(#board .tile, .arcade-mania [data-mania-board="self"] .mania-tile)[data-poppable]:not(.popping, [data-group-size])::before {
+  --mania-pair-mark: url("data:image/webp;base64,UklGRsYCAABXRUJQVlA4WAoAAAAQAAAALwAAFwAAQUxQSOEAAAANgHPbtqnnfLZR20aszi7941zanW07qW0nHx/PN9JHxATA/6m2m5QchhLPV6ePtIyNpbKveIIhjkT+NjNwTS2v4xfYFOhD5fzOZSrFTcC6uLagf47M3AwYi8r6Lok4rXEUUGHoSRDYAoCT27hzRpDzhQTc8lUCN2AVWQ4zuHo0YLyNQzbGb41orgng0CJC8nVBtCp3Izl8JTrbaeSiiA9wiBI9hgoUkzdAetlXVoRgfhoozvUX1IpZ+hxZBMrLnfzykF7A2M/t1tQv0LwemHmTSzgMJT5eZcDg4+nVc4KhLAcAVlA4IL4BAADQCQCdASowABgAPkUcikQioYqqgBQCIllAL57pOcMqHP/2P+WIIZh4x/p/2A/yd4CX9axbIdmeraFOd+PfcbRyJwCOREM1oyrmgoVsYO/zNW0BU7AqvAAA/vnHHDR54nZcUXLoG1KeIzkpbmA44uabXqtKMcFnq/knNU/85CYqmvcR7PyvlHdCV9hP+g3dB8Zrd6BxfpMoOnrxJqce+YsjFA08U9I3p4Bu9gSu1+O6OhxQDkc3wO71z1y8PxdiobVs/yf5xR8TlgC8GMhq7p//R/vunNz5V7+dr8Xr6iHki+Nt9zet/P/v5vEAyBMmXJ+Wx9o8T/5vao6EbXCefnOBSU8WF07ZlSgiJHtj0W8tX7iym+rZqFeDdDQbXsEIQV9fkG4fSZ0vJY72AQmUh9xeVcpVoq3zv01if96ZMHzb5M943ENj5tzw8ul2+y2jadAHAWTBeETzmfBSgdglJ7JlFZoDlSzQmWRq5cEH5lPv7PuMfR9/tg4bRjcYCk1vDOEybQcCVIx+Uw84b0VT1jMybHNkAEBM31vUZ2+enELuXWXBg8umi3ObJrLRUsiL2JASt/+i84Jm+ha5Bc8AAA==");
+  --mania-pair-paper: #142129;
+  --mania-pair-ink: #f4fbec;
+  content: "";
+  position: absolute;
+  inset: 1px 2px auto auto;
+  inline-size: clamp(9px, 31%, 14px);
+  block-size: clamp(4px, 15%, 7px);
+  border-radius: 100vmax;
+  pointer-events: none;
+  background:
+    var(--mania-pair-mark) center / 100% 100% no-repeat,
+    radial-gradient(circle, var(--mania-pair-ink) 0 43%, transparent 58%) 24% center / 31% 78% no-repeat,
+    radial-gradient(circle, var(--mania-pair-ink) 0 43%, transparent 58%) 76% center / 31% 78% no-repeat,
+    linear-gradient(var(--mania-pair-ink), var(--mania-pair-ink)) center / 36% 1px no-repeat,
+    var(--mania-pair-paper);
+}
+@media (forced-colors: active) {
+  :is(#board .tile, .arcade-mania [data-mania-board="self"] .mania-tile)[data-poppable]:not(.popping, [data-group-size])::before {
+    --mania-pair-mark: none;
+    --mania-pair-paper: CanvasText;
+    --mania-pair-ink: Canvas;
+    forced-color-adjust: none;
+  }
+}

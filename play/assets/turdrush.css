@@ -89,3 +89,8 @@ body[data-rush-contrast="on"] .rush-cue-icon{background:#fff;color:#000}
   .rush-pad button { min-height: 44px; }
   .rush-panel { max-height: calc(100% - 8px); }
 }
+
+/* Expanded play hides the fixed music bar. Give its space back to the track. */
+html[data-suite-game-view] .runner-page:has(#suite-music-status, .stalemate-strip) .rush-shell {
+  padding-bottom: max(8px, env(safe-area-inset-bottom));
+}

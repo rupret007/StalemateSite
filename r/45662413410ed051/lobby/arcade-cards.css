@@ -1420,3 +1420,33 @@
   }
   .arcade-eights .eights-suit-glyph { inline-size: 19px; block-size: 19px; font-size: .86rem; }
 }
+
+/* TurdSpades: keep the metal stamp on the card so narrow labels can show the full result. */
+.arcade-spades .spades-trick [data-trick-mark="won"]::before { content: none; }
+.arcade-spades .spades-trick .spades-trick-card:is([data-trick-lead], [data-trick-winner])::before {
+  content: "";
+  position: absolute;
+  inset: 1px 1px auto auto;
+  width: 11px;
+  height: 11px;
+  background-image: url("/play/assets/spades-trick-marks.webp?v=4179d36c940680c7");
+  background-repeat: no-repeat;
+  background-size: 200% 100%;
+  pointer-events: none;
+}
+.arcade-spades .spades-trick-card[data-trick-lead]:not([data-trick-winner])::before {
+  background-color: #a6d8f0;
+  clip-path: polygon(9% 15%, 63% 15%, 96% 50%, 63% 85%, 9% 85%);
+}
+.arcade-spades .spades-trick-card[data-trick-winner]::before {
+  background-color: #9b6929;
+  background-position: right center;
+  clip-path: circle(44%);
+}
+@media (forced-colors: active) {
+  .arcade-spades .spades-trick .spades-trick-card:is([data-trick-lead], [data-trick-winner])::before {
+    forced-color-adjust: none;
+    background-image: none;
+    background-color: CanvasText;
+  }
+}

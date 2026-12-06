@@ -1659,6 +1659,86 @@ body.desktop-cabinet .status {
 <script src="assets/mobile-fit.js?v=72999656504f6560" defer></script>
 <link rel="stylesheet" href="assets/solo-play-finish.css?v=eb8bcdef0864f8c7">
 <link rel="stylesheet" href="stalemate/solo-music-finish.css?v=0c2a6fee40a6d01f">
+<link rel="stylesheet" href="assets/suite-game-view.css?v=d3b8d53ea1adf8e6">
+<style>
+@media (max-width: 980px) and (orientation: portrait) {
+  /* Use the dock's actual height as touch buttons are shown or hidden. */
+  html[data-mobile-game="turdtris"][data-suite-game-view] body.board-focus.arcade {
+    padding-bottom: max(4px, env(safe-area-inset-bottom)) !important;
+  }
+  html[data-mobile-game="turdtris"][data-suite-game-view] .mobile-controls {
+    position: static;
+    width: 100%;
+  }
+  html[data-mobile-game="turdtris"][data-suite-game-view] .mobile-run-strip {
+    height: auto;
+  }
+}
+@media (min-width: 350px) and (max-width: 500px) and (min-height: 721px)
+       and (min-aspect-ratio: 23/50) and (orientation: portrait) {
+  /* With a separate Hold button, put the two read-only previews by the well. */
+  html[data-mobile-game="turdtris"][data-suite-game-view] body.board-focus:not(.touch-buttons-hidden) .main-stage {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr) 32px;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 4px;
+  }
+  html[data-mobile-game="turdtris"][data-suite-game-view] body.board-focus:not(.touch-buttons-hidden) .cabinet-rail {
+    display: contents;
+  }
+  html[data-mobile-game="turdtris"][data-suite-game-view] body.board-focus:not(.touch-buttons-hidden) #hudRail {
+    grid-column: 1 / -1;
+  }
+  html[data-mobile-game="turdtris"][data-suite-game-view] body.board-focus:not(.touch-buttons-hidden) .game-grid {
+    grid-area: 2 / 2;
+  }
+  html[data-mobile-game="turdtris"][data-suite-game-view] body.board-focus:not(.touch-buttons-hidden) .main-stage :is(.cabinet-hold, .next-queue) {
+    display: block;
+    grid-row: 2;
+    align-self: start;
+    min-width: 0;
+    margin-top: 8px;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    text-align: center;
+  }
+  html[data-mobile-game="turdtris"][data-suite-game-view] body.board-focus:not(.touch-buttons-hidden) .cabinet-hold {
+    grid-column: 1;
+  }
+  html[data-mobile-game="turdtris"][data-suite-game-view] body.board-focus:not(.touch-buttons-hidden) .next-queue {
+    grid-column: 3;
+  }
+  html[data-mobile-game="turdtris"][data-suite-game-view] body.board-focus:not(.touch-buttons-hidden) .main-stage :is(.cabinet-hold, .next-queue) h2 {
+    margin: 0 0 4px;
+    font-size: .57rem;
+    letter-spacing: 0;
+  }
+  html[data-mobile-game="turdtris"][data-suite-game-view] body.board-focus:not(.touch-buttons-hidden) .next-queue .queue-slot:not(:first-child),
+  html[data-mobile-game="turdtris"][data-suite-game-view] body.board-focus:not(.touch-buttons-hidden) #mobilePieceQueue {
+    display: none;
+  }
+  html[data-mobile-game="turdtris"][data-suite-game-view] body.board-focus:not(.touch-buttons-hidden) .mobile-run-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  html[data-mobile-game="turdtris"][data-suite-game-view] body.board-focus:not(.touch-buttons-hidden) .mobile-level-progress {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  html[data-mobile-game="turdtris"][data-suite-game-view] body.board-focus:not(.touch-buttons-hidden) .mobile-level-progress > span {
+    grid-column: auto;
+  }
+}
+@media (max-width: 980px) and (orientation: portrait) {
+  /* The expanded view has no footer. Keep music in the reserved toolbar slot. */
+  html[data-mobile-game="turdtris"][data-suite-game-view] body.arcade:has(#suite-music-status) > #suite-music-toggle {
+    top: max(8px, env(safe-area-inset-top)) !important;
+    right: max(8px, env(safe-area-inset-right)) !important;
+    bottom: auto !important;
+  }
+}
+</style>
+<script src="assets/suite-game-view.js?v=380748c17e40e3a2" defer></script>
 </head>
 <body class="suite-ambient suite-no-zoom board-focus arcade" data-arcade-game="turdtris">
 <div id="statusLive" class="sr-live" aria-live="polite" aria-atomic="true"></div>
@@ -1702,7 +1782,7 @@ body.desktop-cabinet .status {
 </div>
 
 <div class="layout" role="main">
-  <div class="topbar">
+  <div class="topbar" data-suite-game-view-tools>
     <div>
       <h1>Turdtris</h1>
       <p>Hold system, ghost piece, chaos modifiers, and the energy of a suspiciously spicy arcade booth.</p>
@@ -1751,7 +1831,7 @@ body.desktop-cabinet .status {
     <div class="game-grid board-column">
     <div class="board-wrap" data-motto="Stack clean. Panic dirty.">
       <div class="well-caption"><span id="zoneName">01 / Porcelain Palace</span><span class="live-dot" id="modeBadge">● CLASSIC</span></div>
-      <canvas width="320" height="640" id="game" role="img" tabindex="0" aria-label="Turdtris playfield. Use arrow keys to move, X or Z to rotate, Space to drop, C to hold, P to pause."></canvas>
+      <canvas width="320" height="640" id="game" data-suite-game-view-focus role="img" tabindex="0" aria-label="Turdtris playfield. Use arrow keys to move, X or Z to rotate, Space to drop, C to hold, P to pause."></canvas>
 
       <div class="overlay" id="pauseOverlay" role="dialog" aria-labelledby="pauseTitle">
         <div class="overlay-card">

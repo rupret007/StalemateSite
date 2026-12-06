@@ -16,7 +16,9 @@ const assetFiles = Object.freeze([
     'turdomania-art.css',
     'turdjack-chip-faces.webp',
     'rummy-well-grain.webp',
-    'crapeights-suit-medallions.webp'
+    'crapeights-suit-medallions.webp',
+    'spades-trick-marks.webp',
+    'turdrush-service-beacon.webp'
 ]);
 const presentationPaths = new Set([
     ...gameFiles.map(file => 'games/' + file),

@@ -1,6 +1,6 @@
 import { gameNightCue } from './game-night-audio.mjs';
 import { canReplayWithComputers, createGameNightMatchClient, matchConnectionErrors, matchHiddenText, matchUnavailableText } from './game-night-match-client.mjs';
-import '/play/games/turdanoid-sprites-core.js?v=3ab8b2e196d53b9c';
+import '/play/games/turdanoid-sprites-core.js?v=60bc2e7e6e9895ce';
 import { advanceBrickRacer, brickRaceWall, brickRacePaddle, brickRaceTick, BRICK_LIMIT_TICKS, BRICK_WIDTH, BRICK_HEIGHT } from '/play/games/turdanoid-race.js';
 
 const { paintWorldStage, paintAtmosphere, paintSewerPumpworks, worldBasinColors, paintBrickBevel, paintHpPips, paintPaddle, createCourtCues, paintReturnRail, paintBall, paintCapsule, loadCapsuleArt } = globalThis.TurdanoidSprites;
@@ -281,7 +281,7 @@ function paintRaceBrick(scenery, brick, hp) {
 }
 
 function createPainter(canvas) {
-    const capsuleArt = loadCapsuleArt('/play/assets/turdanoid-capsules.webp?v=58e02d76368e9701');
+    const capsuleArt = loadCapsuleArt('/play/assets/turdanoid-capsules.webp?v=24127e9e5179279a');
     const document = canvas.ownerDocument, ctx = canvas.getContext('2d');
     const layer = document.createElement('canvas'), stage = document.createElement('canvas');
     layer.width = stage.width = BRICK_WIDTH;

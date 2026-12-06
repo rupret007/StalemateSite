@@ -14,25 +14,85 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     const $ = (s, el = document) => el.querySelector(s);
     const $$ = (s, el = document) => [...el.querySelectorAll(s)];
     const fullscreenButton = $('[data-fullscreen]');
-    if (fullscreenButton && document.fullscreenEnabled && document.documentElement.requestFullscreen) {
-        fullscreenButton.hidden = false;
-        const reflectFullscreen = () => {
-            const active = document.fullscreenElement === document.documentElement;
-            const label = active ? 'Exit full screen' : 'Full screen';
-            fullscreenButton.textContent = label;
-            fullscreenButton.setAttribute('aria-label', label);
-            fullscreenButton.setAttribute('aria-pressed', String(active));
-        };
-        document.addEventListener('fullscreenchange', reflectFullscreen);
-        fullscreenButton.addEventListener('click', async () => {
-            try {
-                if (document.fullscreenElement === document.documentElement) await document.exitFullscreen();
-                else await document.documentElement.requestFullscreen();
-            } catch {
-                toast('Full screen is unavailable here. Maximize this browser window to use more space.');
-            } finally { reflectFullscreen(); }
-        });
+    const fullscreenRoot = document.documentElement;
+    const gameStage = $('[data-game-night]');
+    const gameBoardSelector = ':is([data-card-table], [data-chess-playing])';
+    const playfieldSelector = '.tris-primary canvas, [data-race-track], [data-brick-board],'
+        + ' .mania-own button[tabindex="0"], #board button[tabindex="0"]';
+    const nativeFullscreen = () => document.fullscreenElement === fullscreenRoot;
+    const canUseNativeFullscreen = () => document.fullscreenEnabled && typeof fullscreenRoot.requestFullscreen === 'function';
+    const openGameBoard = () => document.body.dataset.show === 'chat' && !gameStage.hidden
+        ? gameStage.querySelector(`:scope > details[open]:not([hidden]) ${gameBoardSelector}:not([hidden])`)
+        : null;
+    let gameFullscreen = '', fullscreenPending = false;
+    function reflectFullscreen() {
+        const board = openGameBoard();
+        const native = nativeFullscreen();
+        if (gameFullscreen === 'native' && !native) gameFullscreen = '';
+        if (gameFullscreen && !board) {
+            if (gameFullscreen === 'native' && native) void document.exitFullscreen().catch(() => {});
+            gameFullscreen = '';
+        }
+
+        const active = native || gameFullscreen === 'expanded';
+        document.body.toggleAttribute('data-game-expanded', Boolean(gameFullscreen));
+        fullscreenButton.hidden = !canUseNativeFullscreen() && !board && !active;
+        fullscreenButton.toggleAttribute('data-game-view', Boolean(board || gameFullscreen));
+        const label = native ? 'Exit full screen' : active ? 'Exit game view'
+            : board ? (canUseNativeFullscreen() ? 'Full screen game' : 'Expand game') : 'Full screen';
+        if (fullscreenButton.textContent !== label) fullscreenButton.textContent = label;
+        fullscreenButton.setAttribute('aria-label', label);
+        fullscreenButton.setAttribute('aria-pressed', String(active));
     }
+    document.addEventListener('fullscreenchange', reflectFullscreen);
+    fullscreenButton.addEventListener('click', async () => {
+        if (fullscreenPending) return;
+        fullscreenPending = true;
+        const board = openGameBoard();
+        const previousView = gameFullscreen;
+        const previousFocus = document.activeElement;
+        try {
+            if (nativeFullscreen()) {
+                await document.exitFullscreen();
+                return;
+            }
+            if (gameFullscreen === 'expanded') {
+                gameFullscreen = '';
+                return;
+            }
+            if (canUseNativeFullscreen()) {
+                await fullscreenRoot.requestFullscreen();
+                if (board && !openGameBoard() && nativeFullscreen()) {
+                    await document.exitFullscreen();
+                    return;
+                }
+            }
+            if (board && openGameBoard()) gameFullscreen = nativeFullscreen() ? 'native' : 'expanded';
+        } catch {
+            if (board && openGameBoard() && !nativeFullscreen()) gameFullscreen = 'expanded';
+            else toast('Full screen is unavailable here. Maximize this browser window to use more space.');
+        } finally {
+            fullscreenPending = false;
+            reflectFullscreen();
+            if (gameFullscreen !== previousView &&
+                [fullscreenButton, previousFocus, document.body].includes(document.activeElement)) {
+                openGameBoard()?.querySelector(playfieldSelector)?.focus({ preventScroll: true });
+            }
+        }
+    });
+    document.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || event.defaultPrevented || gameFullscreen !== 'expanded'
+            || $('dialog[open]')) return;
+        event.preventDefault();
+        gameFullscreen = '';
+        reflectFullscreen();
+        fullscreenButton.focus({ preventScroll: true });
+    });
+    gameStage.addEventListener('toggle', reflectFullscreen, true);
+    new MutationObserver(records => {
+        if (records.some(({ target }) => target === gameStage || target.matches(gameBoardSelector))) reflectFullscreen();
+    }).observe(gameStage, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+
     const Discovery = window.HangoutDiscovery;
     const params = new URLSearchParams(location.search);
     const readTab = key => { try { return sessionStorage.getItem(key); } catch { return null; } };
@@ -4801,6 +4861,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     function show(pane) {
         document.body.dataset.show = pane;
         sectionButtons.forEach((b) => (b.dataset.show === pane ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current')));
+        reflectFullscreen();
     }
     function showRoomChoices(preferred = null) {
         show('rooms');

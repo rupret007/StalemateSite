@@ -228,10 +228,13 @@ body.tm-hint-space .tm-start-hint[hidden] { display:block!important; visibility:
 </style>
 <link rel="stylesheet" href="assets/solo-play-finish.css?v=eb8bcdef0864f8c7">
 <link rel="stylesheet" href="stalemate/solo-music-finish.css?v=0c2a6fee40a6d01f">
-<link rel="stylesheet" href="assets/turdomania-art.css?v=7490f94c413d8840">
+<link rel="stylesheet" href="assets/turdomania-art.css?v=e73783b2dd294da5">
+<link rel="stylesheet" href="assets/suite-game-view.css?v=d3b8d53ea1adf8e6">
+<script src="assets/suite-game-view.js?v=380748c17e40e3a2" defer></script>
+<meta name="apple-mobile-web-app-capable" content="yes">
 </head>
 <body class="suite-ambient turdomania arcade" data-arcade-game="turdomania">
-<header class="hud">
+<header class="hud" data-suite-game-view-tools>
   <h1>💩 Turdomania</h1>
   <div class="stat">Score <span class="tm-score-note" id="scoreNote" aria-hidden="true" hidden></span><b id="score">0</b></div>
   <div class="stat">Best<b id="best">0</b></div>
@@ -240,7 +243,7 @@ body.tm-hint-space .tm-start-hint[hidden] { display:block!important; visibility:
 </header>
 <main class="tm" aria-label="Turdomania">
 <div id="boardWrap">
-  <div id="board" role="grid" tabindex="0" aria-label="Turdomania board. Arrow keys move, Enter pops a pile, U undoes."></div>
+  <div id="board" data-suite-game-view-focus role="grid" tabindex="0" aria-label="Turdomania board. Arrow keys move, Enter pops a pile, U undoes."></div>
   <div id="overlay" role="dialog" aria-modal="false" aria-labelledby="overTitle">
     <div>
       <h2 id="overTitle">Clogged!</h2>

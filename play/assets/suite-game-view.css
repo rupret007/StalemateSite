@@ -1,0 +1,84 @@
+.suite-game-view-button {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 44px;
+  inline-size: 44px;
+  min-inline-size: 44px;
+  block-size: 44px;
+  min-block-size: 44px;
+  padding: 0;
+  border: 1px solid #6a867e;
+  border-radius: 10px;
+  background: #142726;
+  color: #f0f7e9;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.suite-game-view-button:hover { border-color: #b9ddab; }
+.suite-game-view-button:focus-visible {
+  outline: 2px solid #c7f3b7;
+  outline-offset: 2px;
+}
+.suite-game-view-icon {
+  inline-size: 16px;
+  block-size: 16px;
+  pointer-events: none;
+  background:
+    linear-gradient(currentColor, currentColor) left top / 6px 2px,
+    linear-gradient(currentColor, currentColor) left top / 2px 6px,
+    linear-gradient(currentColor, currentColor) right top / 6px 2px,
+    linear-gradient(currentColor, currentColor) right top / 2px 6px,
+    linear-gradient(currentColor, currentColor) left bottom / 6px 2px,
+    linear-gradient(currentColor, currentColor) left bottom / 2px 6px,
+    linear-gradient(currentColor, currentColor) right bottom / 6px 2px,
+    linear-gradient(currentColor, currentColor) right bottom / 2px 6px;
+  background-repeat: no-repeat;
+}
+html[data-suite-game-view] .suite-game-view-button {
+  background: #2a452f;
+  border-color: #b9ddab;
+}
+html[data-suite-game-view] .suite-game-view-icon {
+  background:
+    linear-gradient(currentColor, currentColor) left 0 top 5px / 7px 2px,
+    linear-gradient(currentColor, currentColor) left 5px top 0 / 2px 7px,
+    linear-gradient(currentColor, currentColor) right 0 bottom 5px / 7px 2px,
+    linear-gradient(currentColor, currentColor) right 5px bottom 0 / 2px 7px;
+  background-repeat: no-repeat;
+}
+/* The branded music player keeps playing while the game takes that space. */
+html[data-suite-game-view] :is(.stalemate-strip, #suite-music-status) {
+  display: none !important;
+}
+html[data-suite-game-view] {
+  --mobile-footer: 0px !important;
+  overscroll-behavior: none;
+}
+[data-arcade-game="turdtris"] .topbar > :first-child { min-inline-size: 0; }
+@media (max-width: 390px) {
+  [data-arcade-game="turdtris"] .topbar > :first-child h1 {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  [data-arcade-game="turdtris"] .topbar > :first-child p { display: none; }
+}
+@media (min-width: 540px) and (max-width: 980px) and (max-height: 420px) and (orientation: landscape) {
+  html[data-mobile-game="turdtris"] body.board-focus .topbar:has(> .suite-game-view-button) > .mobile-menu {
+    grid-column: 2;
+    grid-row: 2;
+    min-inline-size: 0;
+  }
+  html[data-mobile-game="turdtris"] .topbar > .suite-game-view-button {
+    grid-column: 1;
+    grid-row: 2;
+  }
+}
+@media (forced-colors: active) {
+  .suite-game-view-button {
+    border-color: ButtonText;
+    color: ButtonText;
+  }
+  .suite-game-view-icon { forced-color-adjust: none; }
+  .suite-game-view-button:focus-visible { outline-color: Highlight; }
+}

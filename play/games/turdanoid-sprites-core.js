@@ -554,8 +554,13 @@
     ctx.beginPath();
     ctx.arc(x, y + 0.6, drawR + 0.7, 0, 6.283);
     ctx.fill();
-    const disc = ballDisc(ball.fire > 0);
-    if (disc) {
+    const atlas = opts?.capsuleArt;
+    const bakedBall = courtArtReady(atlas) && atlas.naturalHeight === 128;
+    const disc = bakedBall ? null : ballDisc(ball.fire > 0);
+    if (bakedBall) {
+      ctx.drawImage(atlas, ball.fire > 0 ? 64 : 0, 64, 64, 64,
+        x - drawR, y - drawR, drawR * 2, drawR * 2);
+    } else if (disc) {
       ctx.drawImage(disc, x - drawR, y - drawR, drawR * 2, drawR * 2);
     } else {
       const body = ctx.createRadialGradient(x - drawR * 0.38, y - drawR * 0.4, drawR * 0.08, x, y, drawR * 1.08);
@@ -611,17 +616,29 @@
   }
 
   const capsuleOffsets = Object.freeze({ WL: 0, PC: 64, AF: 128 });
+  const decodedCourtArt = new WeakSet();
 
   function loadCapsuleArt(src) {
     if (typeof root.Image !== 'function') return null;
     const atlas = new root.Image();
     atlas.decoding = 'async';
     atlas.src = src;
+    // Until the texture can be drawn, the live ball and power-up symbols
+    // use their cached canvas and vector artwork.
+    if (typeof atlas.decode === 'function') {
+      atlas.decode().then(() => decodedCourtArt.add(atlas), () => {});
+    }
     return atlas;
   }
 
+  function courtArtReady(atlas) {
+    return !!atlas?.complete && atlas.naturalWidth === 256
+      && (atlas.naturalHeight === 128 || atlas.naturalHeight === 64)
+      && (typeof atlas.decode !== 'function' || decodedCourtArt.has(atlas));
+  }
+
   function paintCapsuleArt(ctx, atlas, cell, x, y, w, h) {
-    if (!atlas?.complete || atlas.naturalWidth !== 256 || atlas.naturalHeight !== 64) return false;
+    if (!courtArtReady(atlas)) return false;
     ctx.drawImage(atlas, cell, 0, 64, 64, x, y, w, h);
     return true;
   }

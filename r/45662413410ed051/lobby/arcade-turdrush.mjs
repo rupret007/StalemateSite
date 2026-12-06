@@ -2,7 +2,7 @@ import { gameNightCue } from './game-night-audio.mjs';
 import { canReplayWithComputers, createGameNightMatchClient, matchConnectionErrors, matchHiddenText, matchUnavailableText } from './game-night-match-client.mjs';
 import { classifyRushSwipe, TUNING } from '/play/games/turdrush-core.js';
 import { advanceRushRacer, RUSH_LIMIT_TICKS, RUSH_TICKS_PER_SECOND, rushRaceTick, unpackRushRacer } from '/play/games/turdrush-race.js';
-import { paintRushHazardCue, paintRushHitCue, RUSH_GATE_FRACTIONS, RUSH_HAZARD_ACTIONS, RUSH_SIGNAL_COLOR, rushHazardCue, rushHazardPlaque, rushLaneGateStamp, TurdRushRenderer } from '/play/games/turdrush-renderer.js?v=4505f11c59a12157';
+import { paintRushHazardCue, paintRushHitCue, RUSH_GATE_FRACTIONS, RUSH_HAZARD_ACTIONS, RUSH_SIGNAL_COLOR, rushHazardCue, rushHazardPlaque, rushLaneGateStamp, rushServiceBeacon, TurdRushRenderer } from '/play/games/turdrush-renderer.js?v=82e79dd6541bb3fa';
 
 const keys = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'jump', w: 'jump', ' ': 'jump', ArrowDown: 'slide', s: 'slide' };
 const buttons = [['left', '←', 'Move left'], ['right', '→', 'Move right'], ['jump', '↑', 'Jump'], ['slide', '↓', 'Slide']];
@@ -126,7 +126,7 @@ function runnerSprite(document, slide) {
 // The flat view paints the same culvert as the 3D renderer (stone vault, sleeper
 // deck, brass rails with checker strips, paper lanterns, arched supports),
 // using the course's own projection: lane units across, metres ahead in depth.
-function paintFlatScenery(ctx) {
+function paintFlatScenery(ctx, beacon) {
     const { width: w, height: h } = ctx.canvas, mid = w / 2, horizon = h * .16, TAU = Math.PI * 2;
     const lane = w * .285, reach = h * .72, bottom = (h - horizon) / reach;
     const sx = (units, d) => mid + units * lane * d, sy = d => horizon + reach * d;
@@ -203,9 +203,14 @@ function paintFlatScenery(ctx) {
             glow.addColorStop(1, '#e49e4f00');
             ctx.fillStyle = glow;
             ctx.fillRect(x - r * 2.4, y - r * 2.4, r * 4.8, r * 4.8);
-            ctx.fillStyle = '#25323a'; ctx.fillRect(x - r * .58, y - r * .8, r * 1.16, r * 1.6);
-            ctx.fillStyle = '#ffdc95'; ctx.fillRect(x - r * .28, y - r * .45, r * .56, r * .9);
-            ctx.fillStyle = '#fff4db'; ctx.fillRect(x - r * .16, y - r * .33, r * .13, r * .66);
+            if (beacon) {
+                const width = r * 2.45, height = width / 2;
+                ctx.drawImage(beacon, x - width / 2, y - height / 2, width, height);
+            } else {
+                ctx.fillStyle = '#25323a'; ctx.fillRect(x - r * .58, y - r * .8, r * 1.16, r * 1.6);
+                ctx.fillStyle = '#ffdc95'; ctx.fillRect(x - r * .28, y - r * .45, r * .56, r * .9);
+                ctx.fillStyle = '#fff4db'; ctx.fillRect(x - r * .16, y - r * .33, r * .13, r * .66);
+            }
         }
     }
     // Arched supports every 16 m, from the floor up over the vault.
@@ -415,15 +420,17 @@ function hazardSprite(document, kind) {
 function paintFlat(ctx, run, cue) {
     const { canvas } = ctx;
     const { width: w, height: h } = canvas, mid = w / 2, horizon = h * .16;
+    const beacon = rushServiceBeacon(canvas.ownerDocument);
     let scenery = flatScenery.get(canvas);
-    if (scenery?.width !== w || scenery?.height !== h) {
-        scenery = canvas.ownerDocument.createElement('canvas');
-        scenery.width = w;
-        scenery.height = h;
-        paintFlatScenery(scenery.getContext('2d'));
+    if (scenery?.image.width !== w || scenery?.image.height !== h || scenery.beacon !== beacon) {
+        const image = canvas.ownerDocument.createElement('canvas');
+        image.width = w;
+        image.height = h;
+        paintFlatScenery(image.getContext('2d'), beacon);
+        scenery = { image, beacon };
         flatScenery.set(canvas, scenery);
     }
-    ctx.drawImage(scenery, 0, 0);
+    ctx.drawImage(scenery.image, 0, 0);
     if (cue && cue.gap > 4) {
         const near = 1 / (1 + 2.5 / 18), far = 1 / (1 + cue.gap / 18);
         const nearX = mid + (cue.lane - 1) * w * .285 * near, nearY = horizon + h * .72 * near;

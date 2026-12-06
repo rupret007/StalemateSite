@@ -573,6 +573,9 @@
 <script src="../js/music-preference.js?v=2314f22e47396343"></script>
 <link rel="stylesheet" href="assets/mobile-fit.css?v=3f8712619d0678ec">
 <script src="assets/mobile-fit.js?v=72999656504f6560" defer></script>
+<link rel="stylesheet" href="assets/suite-game-view.css?v=d3b8d53ea1adf8e6">
+<script src="assets/suite-game-view.js?v=380748c17e40e3a2" defer></script>
+<meta name="apple-mobile-web-app-capable" content="yes">
 </head>
 <body>
     <div class="how-to-play" id="howToPlay" role="dialog" aria-modal="true" aria-labelledby="howToTitle" tabindex="-1">
@@ -595,7 +598,7 @@
     </div>
 
     <div class="game-shell">
-        <div class="title-row">
+        <div class="title-row" data-suite-game-view-tools>
             <div class="title-wrap">
                 <h1>Neon Arkanoid</h1>
                 <p>Enhanced gameplay, smarter levels, power stackers, and achievement runs.</p>
@@ -648,7 +651,7 @@
 
         <div class="play-area">
             <div class="canvas-wrap">
-                <canvas id="gameCanvas" tabindex="-1" aria-label="Neon Arkanoid playfield" width="960" height="640"></canvas>
+                <canvas id="gameCanvas" data-suite-game-view-focus tabindex="-1" aria-label="Neon Arkanoid playfield" width="960" height="640"></canvas>
 
                 <div class="overlay" id="gameOver">
                     <div class="overlay-card">

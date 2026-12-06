@@ -109,61 +109,71 @@ export function rushLaneGateStamp(document, action) {
   return stamp;
 }
 
-// Reuse a compact label image as each 2D obstacle approaches. The palette
-// matches the corresponding on-track gate and input cue in both renderers.
-// Prebaked enamel action tiles. Procedural signs are usable immediately;
-// an available atlas upgrades the cached canvases after one image request.
-const rushActionTiles = new WeakMap();
+// Decode optional paint once per document. Use the procedural art until the
+// file actually produces visible pixels, including on WebKit canvas.
+const rushArtwork = new WeakMap();
+const actionTiles = {
+  source: new URL('../assets/turdrush-action-tiles.webp?v=c633db6d0a06c1e7', import.meta.url).href,
+  width: 192, height: 64, checks: [32, 96, 160]
+};
+const beaconTile = {
+  source: new URL('../assets/turdrush-service-beacon.webp?v=1a3e803c624cce6a', import.meta.url).href,
+  width: 128, height: 64, checks: [64]
+};
 const actionTileCell = Object.freeze({ jump: 0, slide: 1, dodge: 2 });
-const actionTileSource = new URL('../assets/turdrush-action-tiles.webp?v=c633db6d0a06c1e7', import.meta.url).href;
-function actionAtlas(doc) {
-  const atlas = { canvas: null, loading: true, pending: [] };
+function loadRushArtwork(doc, descriptor) {
+  let files = rushArtwork.get(doc);
+  if (!files) {
+    files = new Map();
+    rushArtwork.set(doc, files);
+  }
+  const known = files.get(descriptor);
+  if (known) return known;
+  const asset = { canvas: null, loading: true, pending: [] };
+  files.set(descriptor, asset);
+  const { source, width, height, checks } = descriptor;
   const image = doc.createElement('img');
   function settle() {
-    atlas.loading = false;
-    atlas.pending.length = 0;
+    asset.loading = false;
+    const paints = asset.pending.splice(0);
+    if (asset.canvas) for (const paint of paints) paint(asset.canvas);
   }
   image.addEventListener('load', async () => {
     try {
       await image.decode?.();
-      if (image.naturalWidth !== 192 || image.naturalHeight !== 64) return;
+      if (image.naturalWidth !== width || image.naturalHeight !== height) return;
       const canvas = doc.createElement('canvas');
-      canvas.width = 192;
-      canvas.height = 64;
+      canvas.width = width;
+      canvas.height = height;
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
       ctx.drawImage(image, 0, 0);
-      // Some WebKit paths can report a loaded image before its pixels can
-      // be drawn. Leave the built-in signs intact unless every tile painted.
-      const centers = ctx.getImageData(32, 32, 129, 1).data;
-      if (Object.values(actionTileCell).some(cell => centers[cell * 64 * 4 + 3] === 0)) return;
-      atlas.canvas = canvas;
+      const center = ctx.getImageData(0, height / 2, width, 1).data;
+      if (checks.some(x => center[x * 4 + 3] === 0)) return;
+      asset.canvas = canvas;
     } catch {
-      // Artwork is optional and the illustrated vector signs are already visible.
+      // The built-in illustration is already available.
     } finally {
-      const paints = atlas.pending.splice(0);
       settle();
-      if (atlas.canvas) for (const paint of paints) paint(atlas.canvas);
     }
   }, { once: true });
   image.addEventListener('error', settle, { once: true });
-  image.src = actionTileSource;
-  return atlas;
+  image.src = source;
+  return asset;
+}
+function whenRushArtReady(asset, paint) {
+  if (asset.canvas) paint(asset.canvas);
+  else if (asset.loading) asset.pending.push(paint);
+}
+export function rushServiceBeacon(doc) {
+  return loadRushArtwork(doc, beaconTile).canvas;
 }
 function upgradeRushActionTile(ctx, action, x, y, size, background, updated) {
-  const doc = ctx.canvas.ownerDocument;
-  let atlas = rushActionTiles.get(doc);
-  if (!atlas) {
-    atlas = actionAtlas(doc);
-    rushActionTiles.set(doc, atlas);
-  }
-  const paint = image => {
+  whenRushArtReady(loadRushArtwork(ctx.canvas.ownerDocument, actionTiles), image => {
     ctx.fillStyle = background;
     ctx.fillRect(x, y, size, size);
     ctx.drawImage(image, actionTileCell[action] * 64, 0, 64, 64, x, y, size, size);
     updated?.();
-  };
-  if (atlas.canvas) paint(atlas.canvas);
-  else if (atlas.loading) atlas.pending.push(paint);
+  });
 }
 const hazardPlaques = new WeakMap();
 export function rushHazardPlaque(document, action, compact = false) {
@@ -326,6 +336,25 @@ function sign(parent, text, x, y, z, width, color, background, icon) {
   // yellow/cream plates toward white and flattened the arrow contrast.
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, width / aspect), new THREE.MeshBasicMaterial({ map, toneMapped: false }));
   mesh.position.set(x, y, z); parent.add(mesh); return mesh;
+}
+function serviceBeaconMaterial(document) {
+  const canvas = document.createElement('canvas');
+  canvas.width = beaconTile.width;
+  canvas.height = beaconTile.height;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#382b20'; ctx.fillRect(4, 5, 120, 54);
+  ctx.fillStyle = '#8a6541'; ctx.fillRect(24, 14, 80, 36);
+  ctx.fillStyle = '#251d19'; ctx.fillRect(29, 17, 70, 30);
+  ctx.fillStyle = '#db9a54'; ctx.fillRect(34, 21, 60, 22);
+  ctx.fillStyle = '#ffdfa2'; ctx.fillRect(39, 25, 50, 14);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  whenRushArtReady(loadRushArtwork(document, beaconTile), image => {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(image, 0, 0);
+    map.needsUpdate = true;
+  });
+  return new THREE.MeshBasicMaterial({ map, alphaTest: .35, toneMapped: false });
 }
 function floorTexture() {
   const canvas = document.createElement('canvas'); canvas.width = 256; canvas.height = 256;
@@ -657,6 +686,8 @@ export class TurdRushRenderer {
     this.scene.add(new THREE.Mesh(roofGeometry, this.roofMaterial));
     this.sceneryRoot = new THREE.Group(); this.scene.add(this.sceneryRoot);
     const archGeometry = new THREE.TorusGeometry(5.45, 0.18, 7, 28, Math.PI);
+    const beaconGeometry = new THREE.PlaneGeometry(.61, .305);
+    const beaconMaterial = serviceBeaconMaterial(canvas.ownerDocument);
     for (let i = 0; i < 10; i++) {
       const group = new THREE.Group(); this.sceneryRoot.add(group); group.position.z = 12 - i * 16;
       for (const side of [-1, 1]) {
@@ -666,7 +697,10 @@ export class TurdRushRenderer {
         for (const z of [-10, -2]) {
           const flange = cylinder(group, 0xd8c4a4, side * 4.97, 2.8, z, 0.2, 0.12); flange.rotation.x = Math.PI / 2;
           box(group, 0x2a241c, side * 4.85, 2.1, z, 0.32, 0.52, 0.56);
-          box(group, COLORS.gold, side * 4.64, 2.1, z, 0.09, 0.28, 0.38, { emissive: COLORS.gold, emissiveIntensity: 0.55 });
+          const beacon = new THREE.Mesh(beaconGeometry, beaconMaterial);
+          beacon.position.set(side * 4.53, 2.1, z);
+          beacon.rotation.y = -side * Math.PI / 3;
+          group.add(beacon);
         }
         // Road cases and wall posters sit in the same bays as before.
         if (i % 2 === 0) {

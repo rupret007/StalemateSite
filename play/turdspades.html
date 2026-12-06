@@ -1309,6 +1309,42 @@ body.arcade[data-arcade-game="turdspades"].spades-broken .ts-trump {
   body.arcade[data-arcade-game="turdspades"] .ts-trump { color: CanvasText; border-color: CanvasText; }
   body.arcade[data-arcade-game="turdspades"].spades-broken .ts-trump { color: CanvasText; border-color: Highlight; }
 }
+
+/* Distinct shapes identify the lead and high card without using color alone. */
+body.arcade[data-arcade-game="turdspades"] .ts-trick-marks {
+  position: absolute;
+  inset: auto -3px -3px auto;
+  display: flex;
+  gap: 2px;
+  pointer-events: none;
+}
+body.arcade[data-arcade-game="turdspades"] .ts-trick-marks > span {
+  width: 15px;
+  height: 15px;
+  background-image: url("assets/spades-trick-marks.webp?v=4179d36c940680c7");
+  background-repeat: no-repeat;
+  background-size: 200% 100%;
+}
+body.arcade[data-arcade-game="turdspades"] .ts-trick-lead {
+  background-color: #a6d8f0;
+  clip-path: polygon(9% 15%, 63% 15%, 96% 50%, 63% 85%, 9% 85%);
+}
+body.arcade[data-arcade-game="turdspades"] .ts-trick-winner {
+  background-color: #e8bb69;
+  background-position: right center;
+  clip-path: circle(44%);
+}
+body.arcade[data-arcade-game="turdspades"] #trickPile[data-trick-view="last"] .entry.winning strong::after {
+  content: " · Won" / "";
+}
+@media (forced-colors: active) {
+  body.arcade[data-arcade-game="turdspades"] .ts-trick-marks > span {
+    forced-color-adjust: none;
+    background-image: none;
+    background-color: CanvasText;
+  }
+  body.arcade[data-arcade-game="turdspades"] .ts-trick-marks > .ts-trick-winner { background-color: Highlight; }
+}
 </style>
 <link rel="stylesheet" href="stalemate/solo-music-finish.css?v=0c2a6fee40a6d01f">
 </head>
@@ -1442,6 +1478,7 @@ body.arcade[data-arcade-game="turdspades"].spades-broken .ts-trump {
     const TARGET = 250;
     const SUITS = ['C', 'D', 'H', 'S'];
     const SUIT_SYMBOL = { C: '\u2663', D: '\u2666', H: '\u2665', S: '\u2660' };
+    const SUIT_NAME = { C: 'Clubs', D: 'Diamonds', H: 'Hearts', S: 'Spades' };
     const SUIT_ORDER = { C: 0, D: 1, H: 2, S: 3 };
     const NAMES = ['You', 'West', 'North', 'East'];
     const TEAM = [[0, 2], [1, 3]];
@@ -1452,7 +1489,7 @@ body.arcade[data-arcade-game="turdspades"].spades-broken .ts-trump {
       tricks: [0, 0, 0, 0], hands: [[], [], [], []], trick: [],
       spadesBroken: false, selected: null, bidChoice: 4, bidBeforeNil: 4, sortMode: 'suit',
       msg: 'Set your bid to start.', summary: '', lastRoundTone: 'neutral',
-      playedThisRound: []
+      playedThisRound: [], lastTrick: []
     };
 
     let aiTurnTimeoutId = null;
@@ -1697,6 +1734,7 @@ body.arcade[data-arcade-game="turdspades"].spades-broken .ts-trump {
       state.summary = '';
       state.lastRoundTone = 'neutral';
       state.playedThisRound = [];
+      state.lastTrick = [];
     }
 
     function startMatch() {
@@ -1884,6 +1922,7 @@ body.arcade[data-arcade-game="turdspades"].spades-broken .ts-trump {
       tsEvent('trick-complete', { winner: win.player, trick: completedTrick });
       state.tricks[win.player] += 1;
       const trickText = state.trick.map((e) => `${NAMES[e.player]} ${cardText(e.card)}`).join(' | ');
+      state.lastTrick = state.trick;
       state.trick = [];
       state.leader = win.player;
       state.currentPlayer = win.player;
@@ -2022,9 +2061,12 @@ body.arcade[data-arcade-game="turdspades"].spades-broken .ts-trump {
 
     function renderTrick() {
       const winner = NAMES[state.leader];
-      const showLast = !state.trick.length && state.phase === 'play' && winner && state.tricks.some(Boolean);
+      const showLast = !state.trick.length && state.phase !== 'bidding' && winner && state.tricks.some(Boolean);
+      const shown = showLast ? state.lastTrick : state.trick;
+      if (showLast) el.trickPile.dataset.trickView = 'last';
+      else delete el.trickPile.dataset.trickView;
       el.trickTitle.textContent = showLast ? 'Last Trick' : 'Current Trick';
-      if (!state.trick.length) {
+      if (!shown.length) {
         delete el.trickMeta.dataset.leadSuit;
         if (showLast) el.trickMeta.dataset.trickView = 'last';
         else delete el.trickMeta.dataset.trickView;
@@ -2035,18 +2077,28 @@ body.arcade[data-arcade-game="turdspades"].spades-broken .ts-trump {
           : state.phase === 'bidding' ? 'Waiting for bids' : 'Waiting for next round';
         return;
       }
-      const leadSuit = state.trick[0].card.suit;
-      const suitName = { C: 'Clubs', D: 'Diamonds', H: 'Hearts', S: 'Spades' }[leadSuit];
-      el.trickMeta.dataset.trickView = 'current';
+      const leadSuit = shown[0].card.suit;
+      el.trickMeta.dataset.trickView = showLast ? 'last' : 'current';
       el.trickMeta.dataset.leadSuit = leadSuit;
-      el.trickMeta.textContent = `${SUIT_SYMBOL[leadSuit]} ${suitName} · ${state.trick.length}/4`;
-      const best = winnerEntry(state.trick); // cosmetic read-only: highlight the card currently winning the trick
-      el.trickPile.innerHTML = state.trick.map((e, i) => {
-        const red = (e.card.suit === 'H' || e.card.suit === 'D') ? 'red' : '';
-        const winning = best && best.card.id === e.card.id ? 'winning' : '';
-        const led = i === 0 ? 'lead' : '';
-        const pop = dealAnimClass(`${state.round}:trick:${e.card.id}`, 'pop-in');
-        return `<div class="entry ${red} ${winning} ${led} ${pop}" data-seat="${NAMES[e.player]}" data-suit="${e.card.suit}" data-rank="${rankLabel(e.card.rank)}"><strong>${NAMES[e.player]}</strong><br><b class="ec">${rankLabel(e.card.rank)}<i>${SUIT_SYMBOL[e.card.suit]}</i></b></div>`;
+      el.trickMeta.textContent = showLast ? `${winner} won` : `${SUIT_SYMBOL[leadSuit]} ${SUIT_NAME[leadSuit]} · ${shown.length}/4`;
+      const best = winnerEntry(shown);
+      el.trickPile.innerHTML = shown.map((entry, i) => {
+        const { player, card } = entry;
+        const red = (card.suit === 'H' || card.suit === 'D') ? 'red' : '';
+        const winning = best === entry;
+        const led = i === 0;
+        const label = [
+          NAMES[player], `${rankLabel(card.rank)} of ${SUIT_NAME[card.suit]}`,
+          led ? 'led' : '', winning ? (showLast ? 'won the trick' : 'currently high') : ''
+        ].filter(Boolean).join(', ');
+        const marks = led || winning ? `<span class="ts-trick-marks" aria-hidden="true">
+          ${led ? '<span class="ts-trick-lead"></span>' : ''}
+          ${winning ? '<span class="ts-trick-winner"></span>' : ''}
+        </span>` : '';
+        const pop = showLast ? '' : dealAnimClass(`${state.round}:trick:${card.id}`, 'pop-in');
+        return `<div class="entry ${red} ${winning ? 'winning' : ''} ${led ? 'lead' : ''} ${pop}" role="img" aria-label="${label}"
+          data-seat="${NAMES[player]}" data-suit="${card.suit}" data-rank="${rankLabel(card.rank)}">
+          <strong>${NAMES[player]}</strong><b class="ec">${rankLabel(card.rank)}<i>${SUIT_SYMBOL[card.suit]}</i></b>${marks}</div>`;
       }).join('');
     }
 
@@ -2233,6 +2285,22 @@ body.arcade[data-arcade-game="turdspades"].spades-broken .ts-trump {
       });
     }
 
+    function lastTrickFromHistory() {
+      const completedCards = state.tricks.reduce((sum, count) => sum + count, 0) * 4;
+      // Older saves may have no history or only the plays recorded after resuming.
+      // Recover display state only when the complete history matches this hand.
+      if (completedCards < 4 || state.playedThisRound.length !== completedCards + state.trick.length) return [];
+      const wins = [0, 0, 0, 0];
+      let leader = (state.dealer + 1) % 4;
+      let last = [];
+      for (let i = 0; i < completedCards; i += 4) {
+        last = state.playedThisRound.slice(i, i + 4).map((card, index) => ({ player: (leader + index) % 4, card }));
+        leader = winnerEntry(last).player;
+        wins[leader] += 1;
+      }
+      return leader === state.leader && wins.every((count, index) => count === state.tricks[index]) ? last : [];
+    }
+
     function applySpadesSnapshot(snap) {
       if (!snap || snap.kind !== 'turdspades' || snap.v !== 1) return false;
       if (!Number.isInteger(snap.round) || snap.round < 1) return false;
@@ -2268,6 +2336,7 @@ body.arcade[data-arcade-game="turdspades"].spades-broken .ts-trump {
       state.playedThisRound = Array.isArray(snap.playedThisRound)
         ? snap.playedThisRound.map((c) => ({ id: c.id, suit: c.suit, rank: c.rank }))
         : [];
+      state.lastTrick = lastTrickFromHistory();
       return true;
     }
 

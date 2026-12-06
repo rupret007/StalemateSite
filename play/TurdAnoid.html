@@ -294,6 +294,8 @@
 <script src="../js/music-preference.js?v=2314f22e47396343"></script>
 <link rel="stylesheet" href="stalemate/solo-music-finish.css?v=0c2a6fee40a6d01f">
 <script src="games/suite-dialog-focus.js"></script>
+<link rel="stylesheet" href="assets/suite-game-view.css?v=d3b8d53ea1adf8e6">
+<script src="assets/suite-game-view.js?v=380748c17e40e3a2" defer></script>
 </head>
 <body class="arcade" data-arcade-game="turdanoid" data-suite-no-bg="1">
 <div id="app" role="main">
@@ -310,7 +312,7 @@
       </div>
     </aside>
     <div id="playShell">
-    <canvas id="game" role="img" tabindex="0" inert aria-label="Turdanoid playfield. Arrow keys or A and D move the seat. Space to launch. P to pause."></canvas>
+    <canvas id="game" data-suite-game-view-focus role="img" tabindex="0" inert aria-label="Turdanoid playfield. Arrow keys or A and D move the seat. Space to launch. P to pause."></canvas>
 
     <div class="hud" aria-hidden="true">
       <div class="col"><span class="lbl">Score</span><span class="val" id="hudScore">0</span></div>
@@ -319,7 +321,7 @@
     </div>
 
     <div class="topbtns">
-      <div class="topbtns-icons">
+      <div class="topbtns-icons" data-suite-game-view-tools>
         <button class="iconbtn" id="btnSound" type="button" title="Sound" aria-label="Mute sound" aria-pressed="false">🔊</button>
         <button class="iconbtn" id="btnPause" type="button" title="Pause" aria-label="Pause game">⏸</button>
       </div>
@@ -438,7 +440,7 @@
 <script src="games/turdanoid-levels-core.js"></script>
 <script src="games/turdanoid-physics-core.js"></script>
 <script src="games/turdanoid-worlds-core.js"></script>
-<script src="games/turdanoid-sprites-core.js?v=3ab8b2e196d53b9c"></script>
+<script src="games/turdanoid-sprites-core.js?v=60bc2e7e6e9895ce"></script>
 <script src="games/turdanoid-brick-sprite-core.js"></script>
 <script src="games/turdanoid-shards-core.js"></script>
 <script src="games/turdanoid-boss-core.js"></script>
@@ -732,7 +734,7 @@ const FX = typeof TurdanoidFX !== 'undefined' ? TurdanoidFX : null;
 const BRICK_ART = typeof TurdanoidBrick !== 'undefined' ? TurdanoidBrick : null;
 const BRICK_SPRITE = typeof TurdanoidBrickSprite !== 'undefined' ? TurdanoidBrickSprite : null;
 const TSPRITE = typeof TurdanoidSprites !== 'undefined' ? TurdanoidSprites : null;
-const capsuleArt = TSPRITE?.loadCapsuleArt?.('assets/turdanoid-capsules.webp?v=58e02d76368e9701');
+const capsuleArt = TSPRITE?.loadCapsuleArt?.('assets/turdanoid-capsules.webp?v=24127e9e5179279a');
 const courtCues = TSPRITE?.createCourtCues?.();
 const TWORLDS = typeof TurdanoidWorlds !== 'undefined' ? TurdanoidWorlds : null;
 const TSHARDS = typeof TurdanoidShards !== 'undefined' ? TurdanoidShards : null;
@@ -1543,7 +1545,7 @@ function drawTitleAttract(rts){
     TSPRITE.paintBall(ctx, {
       x: titleDemoBall.x, y: titleDemoBall.y, r: titleDemoBall.r,
       vx: titleDemoBall.vx, vy: titleDemoBall.vy, fire: 0, ghost: 0, trail: [], squash: 0
-    }, { reducedMotion: true });
+    }, { reducedMotion: true, capsuleArt });
     TSPRITE.paintCapsule(ctx, {
       x: W * 0.14, y: wallBottom + 22, col: '#5ec8e0', e: '🧻', lab: 'TP', wob: now * 0.004
     }, now, { reducedMotion: calm });
@@ -3901,7 +3903,7 @@ function drawPaddle(){
 }
 
 const BALL_VISUAL_SCALE = 1.38;
-const ballView = { visualScale: BALL_VISUAL_SCALE, reducedMotion: false, trackReturn: false };
+const ballView = { visualScale: BALL_VISUAL_SCALE, reducedMotion: false, trackReturn: false, capsuleArt };
 function drawBall(b){
   if(TSPRITE){
     ballView.reducedMotion = !!reducedMotion?.matches;
