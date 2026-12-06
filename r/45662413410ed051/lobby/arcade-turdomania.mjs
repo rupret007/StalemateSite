@@ -157,6 +157,8 @@ function puzzle(root, select, forecast) {
             node.style.setProperty('--row', 5 - row);
             if (interactive) {
                 node.setAttribute('aria-colindex', col + 1);
+                node.toggleAttribute('data-poppable',
+                    groupSteps.some(([, [dx, dy]]) => board[col + dx]?.[row + dy]?.kind === tile.kind));
                 node.setAttribute('aria-label', `${POOP_KINDS[tile.kind].name}, row ${6 - row}, column ${col + 1}`);
             }
             const parent = interactive ? rows[5 - row] : root;
@@ -180,6 +182,7 @@ export function mountArcadeTurdomania(container, onMatch) {
     const status = $('[data-mania-status]'), error = $('[data-mania-error]'), main = $('[data-mania-main]'),
         table = $('[data-mania-match]'), leave = $('[data-mania-leave]'), confirm = $('[data-mania-confirm]');
     const ownBoard = $('[data-mania-board="self"]'), forecast = $('[data-mania-forecast]');
+    let artRequested = false, showPopRipple;
     const drawOwn = puzzle(ownBoard, choose, (count, points) =>
         setText(forecast, count > 1 ? `${count} tiles · +${points.toLocaleString()}` : ''));
     const drawWatch = ['a', 'b'].map(seat => puzzle($(`[data-mania-board="${seat}"]`)));
@@ -227,6 +230,14 @@ export function mountArcadeTurdomania(container, onMatch) {
                 const next = state.match.players[state.seat], previous = model.match.players[state.seat];
                 if (next.moves > previous.moves) {
                     clearFeedback();
+                    if (showPopRipple && next.moves === previous.moves + 1) {
+                        const remaining = new Set(state.match.self.board.flat().map(tile => tile.id));
+                        const removed = [];
+                        model.match.self.board.forEach((stack, col) => stack.forEach((tile, row) => {
+                            if (!remaining.has(tile.id)) removed.push([col, row]);
+                        }));
+                        showPopRipple(ownBoard, removed, 6, 6);
+                    }
                     const gained = next.score - previous.score, points = gained.toLocaleString();
                     setText(feedback, next.cleared ? `Board cleared · +${points}` : `+${points} points`);
                     feedback.dataset.quiet = String(!next.cleared && gained === 0);
@@ -426,6 +437,14 @@ export function mountArcadeTurdomania(container, onMatch) {
     }, true);
     panel.addEventListener('toggle', () => {
         if (!panel.open || !scope) { reset(); return; }
+        if (!artRequested) {
+            artRequested = true;
+            const style = document.createElement('link');
+            style.rel = 'stylesheet';
+            style.href = '/play/assets/turdomania-art.css?v=e73783b2dd294da5';
+            document.head.appendChild(style);
+            import('/play/games/turdomania-art.js?v=14fe94d928766d06').then(art => { showPopRipple = art.showTurdomaniaPop; }).catch(() => {});
+        }
         for (const other of container.querySelectorAll(':scope > details[open]')) if (other !== panel) other.open = false;
         container.scrollTop = 0;
         ticker = setInterval(clock, 200);

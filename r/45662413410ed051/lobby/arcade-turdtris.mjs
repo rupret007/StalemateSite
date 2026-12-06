@@ -1,6 +1,6 @@
 import { gameNightCue } from './game-night-audio.mjs';
 import { canReplayWithComputers, createGameNightMatchClient, matchConnectionErrors, matchHiddenText, matchUnavailableText } from './game-night-match-client.mjs';
-import { createTurdtrisArt } from '/play/games/turdtris-art.js';
+import { createTurdtrisArt } from '/play/games/turdtris-art.js?v=d105d103db28bbcd';
 import { classifyGesture } from '/play/games/turdtris-presentation.js';
 import { formatRunTime } from '/play/games/turdtris-modes.js';
 import { SPRINT_TICK_MS, advanceSprint, applySprintInput, sprintCells, sprintGhost, sprintNext } from '/play/games/turdtris-sprint.js';
@@ -138,6 +138,7 @@ function paintPreview(canvas, art, hold, next, canHold) {
             ctx.textAlign = 'start';
             continue;
         }
+        if (art.drawCompactPreview?.(ctx, name, centerX, 25, width + 2, 22, spent ? .72 : 1)) continue;
         const cells = sprintCells({ name, rotation: 0, row: 0, col: 0 });
         const rows = cells.map(([row]) => row), columns = cells.map(([, column]) => column);
         const centerRow = (Math.min(...rows) + Math.max(...rows) + 1) / 2;
@@ -170,6 +171,12 @@ export function mountArcadeTurdtris(container, onMatch) {
     let buffer = [], inflight = null, gesture = null, repeatTimer = 0, repeatInterval = 0;
     const reducedMotion = document.defaultView.matchMedia('(prefers-reduced-motion: reduce)');
     let lastPaint = -Infinity, previewKey, feedbackTimer;
+
+    function ensureArt() {
+        art ||= createTurdtrisArt(() => document.createElement('canvas'), () => { previewKey = undefined; });
+        return art;
+    }
+
     const serverTime = time => model.match.at + Math.max(0, time - receivedAt);
     const tickAt = time => Math.floor((serverTime(time) - model.match.startsAt) / SPRINT_TICK_MS);
     const clearRepeat = () => { clearTimeout(repeatTimer); clearInterval(repeatInterval); };
@@ -337,8 +344,7 @@ export function mountArcadeTurdtris(container, onMatch) {
                 const key = `${text} ${projected.canHold}`;
                 if (key !== previewKey) {
                     previewText.textContent = text;
-                    art ||= createTurdtrisArt(() => document.createElement('canvas'));
-                    paintPreview(previewCanvas, art, projected.hold, next, projected.canHold);
+                    paintPreview(previewCanvas, ensureArt(), projected.hold, next, projected.canHold);
                     previewKey = key;
                 }
             }
@@ -346,8 +352,7 @@ export function mountArcadeTurdtris(container, onMatch) {
             const showGhost = Boolean(match.self && !match.result);
             const key = JSON.stringify([projected.grid, projected.piece, showGhost, animate]);
             if (key !== drawKey || animate && time - lastPaint >= 100) {
-                art ||= createTurdtrisArt(() => document.createElement('canvas'));
-                paint(boardCanvas.getContext('2d'), art, projected.grid, projected.piece,
+                paint(boardCanvas.getContext('2d'), ensureArt(), projected.grid, projected.piece,
                     showGhost ? sprintGhost(projected) : [], animate ? time : undefined);
                 drawKey = key;
                 lastPaint = time;
