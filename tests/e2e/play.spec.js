@@ -214,12 +214,12 @@ test('homepage Games links reach the hub, with individual games excluded from se
     // Keep the hero first and surface the new Hang Out entry above the Arcade.
     expect(await page.locator('main > section').evaluateAll((s) => s.map((e) => e.id))).toEqual(['home', 'hang-out', 'games', 'listen', 'about', 'contact']);
     await expect(page.locator('#hang-out').getByRole('link', { name: 'Single player', exact: true })).toHaveAttribute('href', 'play/#hub-games');
-    await expect(page.locator('#home').getByRole('link', { name: 'Play multiplayer', exact: true }))
-        .toHaveAttribute('href', 'https://stalemate-hangout-demo.jeffstory007.workers.dev/multiplayer/?via=stalemate');
+    await expect(page.locator('#home').getByRole('link', { name: 'Play with friends', exact: true }))
+        .toHaveAttribute('href', 'https://stalemate-hangout-demo.jeffstory007.workers.dev/multiplayer/?via=stalemate&from=home');
     expect(await page.locator('a[href*="play"]').evaluateAll((a) => a.map((e) => e.getAttribute('href')))).toEqual([
         'play/#hub-games',
+        'https://stalemate-hangout-demo.jeffstory007.workers.dev/multiplayer/?via=stalemate&from=home',
         'play/#hub-games',
-        'https://stalemate-hangout-demo.jeffstory007.workers.dev/multiplayer/?via=stalemate',
         'play/#hub-games',
         'play/TurdAnoid.html',
         'play/turdomania.html',

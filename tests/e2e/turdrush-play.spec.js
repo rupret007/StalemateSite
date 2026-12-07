@@ -110,18 +110,26 @@ test('Turd Rush preserves an active run when sustained slow 3D selects the light
     test.skip(browserName !== 'chromium', 'Exercise adaptive quality on a native WebGL renderer.');
     await page.setViewportSize({ width: 640, height: 480 });
     await page.addInitScript(() => {
-        window.rushTestFrameInterval = 31;
-        const nativeRequestFrame = window.requestAnimationFrame.bind(window);
-        let previousFrame;
+        const pendingFrames = new Map();
+        let frameId = 0;
         let simulatedTime = performance.now();
-        // Give every callback in a frame the same test timestamp, independent of CI load.
-        window.requestAnimationFrame = callback => nativeRequestFrame(nativeTime => {
-            if (nativeTime !== previousFrame) {
-                previousFrame = nativeTime;
-                simulatedTime += window.rushTestFrameInterval;
+        // Drive the real renderer at a controlled cadence without depending on
+        // the machine's refresh rate or software WebGL throughput.
+        window.requestAnimationFrame = callback => {
+            pendingFrames.set(++frameId, callback);
+            return frameId;
+        };
+        window.cancelAnimationFrame = id => { pendingFrames.delete(id); };
+        window.stepRushFrames = (count, interval) => {
+            for (let frame = 0; frame < count; frame++) {
+                simulatedTime += interval;
+                for (const id of [...pendingFrames.keys()]) {
+                    const callback = pendingFrames.get(id);
+                    pendingFrames.delete(id);
+                    callback?.(simulatedTime);
+                }
             }
-            callback(simulatedTime);
-        });
+        };
     });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/play/turdrush.html');
@@ -132,11 +140,13 @@ test('Turd Rush preserves an active run when sustained slow 3D selects the light
     const diagnostics = () => page.evaluate(() => __turdrush.diagnostics);
     const distance = () => page.evaluate(() => __turdrush.state.distance);
     const opening = await diagnostics();
+    await page.evaluate(() => window.stepRushFrames(40, 31));
     await expect.poll(async () => (await diagnostics()).renderedFrames).toBeGreaterThan(opening.renderedFrames + 38);
     await expect(body).toHaveAttribute('data-rush-renderer', '3d');
     const before = await distance();
-    await page.evaluate(() => { window.rushTestFrameInterval = 58; });
+    await page.evaluate(() => window.stepRushFrames(24, 58));
     await expect.poll(async () => (await diagnostics()).pixelRatio).toBeLessThan(opening.pixelRatio);
+    await page.evaluate(() => window.stepRushFrames(50, 58));
     await expect(body).toHaveAttribute('data-rush-renderer', '2d');
     await expect(body).toHaveAttribute('data-rush-phase', 'running');
     await expect(field).toBeFocused();

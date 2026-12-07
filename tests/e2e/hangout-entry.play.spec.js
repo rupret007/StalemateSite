@@ -4,7 +4,8 @@ for (const prefix of ['', '/StalemateSite']) {
     test(`homepage Hang Out entry stays usable at ${prefix || '/'}`, async ({ page }) => {
         const destination = 'https://stalemate-hangout-demo.jeffstory007.workers.dev/?via=stalemate';
         const multiplayer = 'https://stalemate-hangout-demo.jeffstory007.workers.dev/multiplayer/?via=stalemate';
-        await page.route(url => url.href === destination || url.href === multiplayer, route => route.fulfill({
+        const homeMultiplayer = multiplayer + '&from=home';
+        await page.route(url => [destination, multiplayer, homeMultiplayer].includes(url.href), route => route.fulfill({
             contentType: 'text/html',
             body: '<!doctype html><html lang="en"><title>Hang Out</title><h1>Pick a nickname</h1></html>'
         }));
@@ -12,13 +13,18 @@ for (const prefix of ['', '/StalemateSite']) {
 
         const spotlight = page.getByRole('region', { name: 'Hang Out & Arcade' });
         const join = spotlight.getByRole('link', { name: 'Hang Out', exact: true });
-        await expect(spotlight.getByRole('link', { name: 'Play with friends', exact: true })).toHaveAttribute('href',
-            'https://stalemate-hangout-demo.jeffstory007.workers.dev/multiplayer/?via=stalemate&from=home');
+        const playWithFriends = spotlight.getByRole('link', { name: 'Play with friends', exact: true });
+        await expect(playWithFriends).toHaveAttribute('href', homeMultiplayer);
         await expect(join).toBeVisible();
         await expect(join).toHaveAttribute('href', destination);
         await expect(spotlight.getByRole('link', { name: 'Play solo', exact: true })).toHaveAttribute('href', 'play/#hub-games');
         await join.click();
         await expect(page).toHaveURL(destination);
+        await expect(page.getByRole('heading', { name: 'Pick a nickname' })).toBeVisible();
+        await page.goBack();
+
+        await playWithFriends.click();
+        await expect(page).toHaveURL(homeMultiplayer);
         await expect(page.getByRole('heading', { name: 'Pick a nickname' })).toBeVisible();
         await page.goBack();
 
