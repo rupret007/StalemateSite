@@ -44,15 +44,15 @@ function call() {
     const entryNotice = vi.fn();
     const mount = mountGameNightCall(document.querySelector('#game-night-call'), document.querySelector('[data-call-toggle]'), { entryNotice });
     mount.setRoom({ room: '#room-fixture', ref: 'b'.repeat(32), actor: 'synthetic-peer', hangOut: true });
-    const roster = (tracks = {}, peers = []) => connection.dispatchEvent(new window.MessageEvent('message', {
-        data: JSON.stringify({ t: 'media-room', version: 1, peers, cameraAllowed: true, canManageCamera: true, tracks })
-    }));
+    const deliver = frame => connection.dispatchEvent(new window.MessageEvent('message', { data: JSON.stringify(frame) }));
+    const roster = (tracks = {}, peers = []) =>
+        deliver({ t: 'media-room', version: 1, peers, cameraAllowed: true, canManageCamera: true, tracks });
     const track = kind => new class extends window.EventTarget {
         kind = kind;
         readyState = 'live';
         stop = vi.fn(() => { this.readyState = 'ended'; });
     }();
-    fixture = { dom, mount, frames, entryNotice, track, roster, peer: () => peer, opened: () => !!connection };
+    fixture = { dom, mount, frames, entryNotice, track, roster, deliver, peer: () => peer, opened: () => !!connection };
     return fixture;
 }
 
@@ -181,6 +181,43 @@ describe('remote camera attachment', () => {
         peer.transceivers = transceivers;
         peer.connectionState = 'connected';
         peer.onconnectionstatechange();
+        await vi.advanceTimersByTimeAsync(1800);
+        expect(video.srcObject.getVideoTracks()).toEqual([track]);
+    });
+
+    it('checks again when a muted track arrives after an already-connected peer’s first check', async () => {
+        const { f, video, track } = await joinedCall();
+        const peer = f.peer(), transceivers = peer.transceivers;
+        peer.connectionState = 'connected';
+        peer.transceivers = [];
+        f.roster({}, [cameraOn]);
+        await vi.advanceTimersByTimeAsync(1800);
+        expect(video.srcObject).toBeUndefined();
+        peer.transceivers = transceivers;
+        peer.ontrack({ track });
+        await vi.advanceTimersByTimeAsync(1800);
+        expect(video.srcObject.getVideoTracks()).toEqual([track]);
+    });
+
+    it('checks again after a late video answer without a track or connection-state event', async () => {
+        const { f, video, track } = await joinedCall();
+        const peer = f.peer(), transceivers = peer.transceivers;
+        peer.connectionState = 'connected';
+        peer.signalingState = 'have-local-offer';
+        peer.transceivers = [];
+        let finishDescription;
+        const descriptionPending = new Promise(resolve => { finishDescription = resolve; });
+        peer.setRemoteDescription = vi.fn(async () => {
+            await descriptionPending;
+            peer.transceivers = transceivers;
+            peer.signalingState = 'stable';
+        });
+        f.roster({}, [cameraOn]);
+        f.deliver({ t: 'media-signal', version: 1, from: participant.id, sdp: { type: 'answer' } });
+        await vi.advanceTimersByTimeAsync(1800);
+        expect(peer.setRemoteDescription).toHaveBeenCalledOnce();
+        expect(video.srcObject).toBeUndefined();
+        finishDescription();
         await vi.advanceTimersByTimeAsync(1800);
         expect(video.srcObject.getVideoTracks()).toEqual([track]);
     });

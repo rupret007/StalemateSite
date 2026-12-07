@@ -1,6 +1,6 @@
 // The initial offerer establishes one transceiver per kind. Both peers can
 // renegotiate after that, for example when both turn on their mics at once.
-export function openGameNightPeer({ initiates, iceServers, send, remoteTrack, connectionChanged, failed, audioOnly = false }) {
+export function openGameNightPeer({ initiates, iceServers, send, remoteTrack, connectionChanged, remoteDescriptionSettled, failed, audioOnly = false }) {
     const pc = new RTCPeerConnection({ iceServers });
     const kinds = audioOnly ? ['audio'] : ['audio', 'video'];
     const tracks = new Map();
@@ -72,6 +72,9 @@ export function openGameNightPeer({ initiates, iceServers, send, remoteTrack, co
                         await pc.setLocalDescription();
                         describe();
                     }
+                    // An existing audio connection can settle a new video
+                    // direction without another connection-state change.
+                    if (!closed && pc.signalingState === 'stable') remoteDescriptionSettled?.();
                 } else if (ice && !ignoreOffer) {
                     if (pc.remoteDescription) await applyIce(ice);
                     else if (pendingIce.length < 64) pendingIce.push(ice);

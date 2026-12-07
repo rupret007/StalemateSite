@@ -467,6 +467,9 @@ export function mountGameNightCall(container, toggle, { quickMic, personActions,
         const peer = { row, audio, video, name, flag, devices, play, playCamera, videoTimer: null,
             presentation: scope.audioOnly ? null : window.LobbyCamera?.attach(video),
             videoRetried: false, needsPlayback: false, connectionFailed: false, link: null };
+        function recoverVisibleVideo() {
+            if (peers.get(id) === peer && !video.srcObject) playRemoteVideo(peer);
+        }
         try {
             peer.link = openGameNightPeer({
                 initiates: scope.actor < id,
@@ -486,8 +489,10 @@ export function mountGameNightCall(container, toggle, { quickMic, personActions,
                             attachRemoteVideo(peer, track);
                             playRemoteVideo(peer);
                         };
-                        if (track.muted) track.addEventListener('unmute', reveal, { once: true });
-                        else reveal();
+                        if (track.muted) {
+                            track.addEventListener('unmute', reveal, { once: true });
+                            recoverVisibleVideo();
+                        } else reveal();
                     } else {
                         audio.srcObject = new MediaStream([track]);
                         if (!audio.muted) playRemoteAudio(peer);
@@ -497,9 +502,10 @@ export function mountGameNightCall(container, toggle, { quickMic, personActions,
                     if (state === 'failed') setConnectionFailed(true);
                     if (state === 'connected') {
                         setConnectionFailed(false);
-                        if (!video.srcObject) playRemoteVideo(peer);
+                        recoverVisibleVideo();
                     }
                 },
+                remoteDescriptionSettled: recoverVisibleVideo,
                 failed: () => setConnectionFailed(true)
             });
         } catch {
