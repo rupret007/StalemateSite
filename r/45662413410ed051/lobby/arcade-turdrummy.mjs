@@ -298,9 +298,11 @@ export function mountArcadeTurdRummy(container, onMatch) {
         $('[data-rummy-hand-caption]').textContent = seat
             ? (settled ? 'Final hand' : 'Your hand') + ' · ' + match.hand.length + ' cards'
             : 'Watching · hands are private';
+        const deadwoodLabel = match.roundResult?.laidOff && match.roundResult.knocker !== seat
+            ? ' deadwood before layoffs' : ' deadwood';
         deadwood.hidden = !analysis;
         deadwood.textContent = analysis ? (afterDiscard === null
-            ? analysis.deadwoodScore + ' deadwood'
+            ? analysis.deadwoodScore + deadwoodLabel
             : afterDiscard + ' deadwood after discard') : '';
         const legal = {
             'draw-stock': match.canDrawStock, 'draw-discard': match.canTakeDiscard,
