@@ -146,7 +146,12 @@ test('Turd Rush preserves an active run when sustained slow 3D selects the light
     const before = await distance();
     await page.evaluate(() => window.stepRushFrames(24, 58));
     await expect.poll(async () => (await diagnostics()).pixelRatio).toBeLessThan(opening.pixelRatio);
-    await page.evaluate(() => window.stepRushFrames(50, 58));
+    // High-density phones can need several buffer reductions before switching.
+    await page.evaluate(() => {
+        for (let batch = 0; batch < 9 && document.body.dataset.rushRenderer === '3d'; batch++) {
+            window.stepRushFrames(10, 58);
+        }
+    });
     await expect(body).toHaveAttribute('data-rush-renderer', '2d');
     await expect(body).toHaveAttribute('data-rush-phase', 'running');
     await expect(field).toBeFocused();

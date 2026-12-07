@@ -50,7 +50,7 @@ test('a chosen goal credits one native local game and preserves replay, history 
     const png = await readFile(saved);
     expect([...png.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
     expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1080, 1080]);
-    await page.screenshot({ path: testInfo.outputPath('native-chess-result.png'), fullPage: true });
+    await page.screenshot({ path: testInfo.outputPath('native-chess-result.png'), fullPage: true, scale: 'css' });
     await page.reload();
     await page.locator('#continue').click();
     await page.locator('#flip').click();
@@ -65,7 +65,7 @@ test('a chosen goal credits one native local game and preserves replay, history 
     await expect(page.locator('.suite-progress-view')).toContainText('Local two-player');
     await expect(page.locator('.suite-progress-view')).toContainText('White wins');
     await expect(page.locator('.suite-progress-view')).toContainText('7 half-moves');
-    await page.screenshot({ path: testInfo.outputPath('native-chess-history.png'), fullPage: true });
+    await page.screenshot({ path: testInfo.outputPath('native-chess-history.png'), fullPage: true, scale: 'css' });
     expect(errors).toEqual([]);
 });
 
