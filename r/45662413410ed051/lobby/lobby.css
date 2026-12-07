@@ -1989,6 +1989,11 @@ body[data-game-expanded] #chat-pane > [data-game-night]:not([hidden]) {
   max-height: none;
 }
 
+/* Use the extra desktop space for the active board while keeping chat beside the game. */
+@media (min-width: 981px) {
+  body[data-game-expanded] #chat-pane > [data-game-night]:not([hidden]) { flex-grow: 4; }
+}
+
 @supports (width: 1cqh) {
   /* Append to the shared multiplayer lobby.css after its game-view rules.
      At short phone sizes the expanded stage can spend its reclaimed height on
