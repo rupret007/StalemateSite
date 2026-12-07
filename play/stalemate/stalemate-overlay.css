@@ -14,8 +14,14 @@ body{background-color:transparent}
 @media (max-width:360px){#endScreen .result-kicker,#endScreen h1,#endScreen .quip{padding-left:52px;padding-right:52px}}
 .stalemate-end__show[hidden] { display:none!important; }
 
-/* A desktop viewport can still have a full-width cabinet with no side gutter. */
+/* Give Sound, Pause, and Fullscreen space beside the HUD in either desktop layout. */
 @media (min-width:981px) {
-  html[data-mobile-game="turdanoid"] #stage:not(.layout-wide) .topbtns { right:10px; }
-  html[data-mobile-game="turdanoid"] #stage:not(.layout-wide) .hud { right:114px; }
+  html[data-mobile-game="turdanoid"] #stage.layout-wide .topbtns {
+    left: calc(100% + 8px);
+    right: auto;
+    width: max-content;
+    max-width: none;
+  }
+  html[data-mobile-game="turdanoid"] #stage:not(.layout-wide) .topbtns { right: 10px; }
+  html[data-mobile-game="turdanoid"] #stage:not(.layout-wide) .hud { right: 166px; }
 }
