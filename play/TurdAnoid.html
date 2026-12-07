@@ -2123,7 +2123,7 @@ function hideOverlay(el){
   if (el === tPause) window.SuiteDialogFocus?.close(el);
   else syncPlayfieldAvailability();
 }
-function doPause(){ if(state!=='playing') return; state='paused'; paused=true; window.Suite?.setSoundPaused?.(true); stopAmbient(); showOverlay(tPause); syncPauseButton(); }
+function doPause(){ if(state!=='playing') return; cancelTouchAim(); state='paused'; paused=true; window.Suite?.setSoundPaused?.(true); stopAmbient(); showOverlay(tPause); syncPauseButton(); }
 function doResume(){
   if(state!=='paused') return;
   state='playing';
