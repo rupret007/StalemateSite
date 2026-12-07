@@ -45,7 +45,10 @@ const markup = `
             <button class="btn btn--small btn--ghost arcade-cards-discard-action" type="button" data-rummy-action="draw-discard"><span data-rummy-discard-label>Take discard</span> <b class="arcade-cards-pile-face" data-rummy-discard-face aria-hidden="true" hidden></b></button>
         </div>
     </div>
-    <p class="small arcade-card-hand-label" data-rummy-hand-label></p>
+    <p class="small arcade-card-hand-label" data-rummy-hand-label>
+        <span data-rummy-hand-caption></span>
+        <strong data-rummy-deadwood hidden></strong>
+    </p>
     <div class="arcade-card-hand" aria-label="Your hand" role="group" tabindex="-1" data-rummy-hand></div>
     <div class="arcade-card-actions">
         <button class="btn btn--small" type="button" data-rummy-action="discard">Discard</button>
@@ -162,7 +165,7 @@ export function mountArcadeTurdRummy(container, onMatch) {
         draw();
     }
 
-    function showHand(cards, canSelect, blocked, drawn) {
+    function showHand(cards, canSelect, blocked, drawn, meldNames) {
         const focused = document.activeElement?.dataset.rummyCard;
         const old = new Map([...hand.children].map(button => [button.dataset.rummyCard, button]));
         const next = cards.map(card => {
@@ -172,18 +175,29 @@ export function mountArcadeTurdRummy(container, onMatch) {
             button.dataset.rummyCard = key;
             button.dataset.suitMark = suits[card.suit][0];
             button.dataset.red = String(red(card));
-            button.dataset.drawn = String(card.id === drawn);
-            button.toggleAttribute('data-held-discard', card.id === blocked);
-            if (card.id === drawn && card.id !== blocked) button.setAttribute('aria-description', 'Newly drawn');
-            else button.removeAttribute('aria-description');
-            button.setAttribute('aria-label', describe(card) + (card.id === blocked ? ' · taken from discard' : ''));
+            const newlyDrawn = card.id === drawn;
+            const held = card.id === blocked;
+            const meld = meldNames.get(card.id);
+            const description = meld || 'Deadwood';
+            button.dataset.drawn = String(newlyDrawn);
+            button.toggleAttribute('data-held-discard', held);
+            button.setAttribute('aria-description', newlyDrawn && !held ? description + ' · Newly drawn' : description);
+            button.setAttribute('aria-label', describe(card) + (held ? ' · taken from discard' : ''));
             button.setAttribute('aria-pressed', String(selected === card.id));
-            button.disabled = pending || !canSelect || card.id === blocked;
+            button.disabled = pending || !canSelect || held;
             if (!old.has(key)) {
+                const meldTag = document.createElement('span');
+                meldTag.className = 'rummy-meld-tag';
+                meldTag.setAttribute('aria-hidden', 'true');
                 const index = document.createElement('b');
                 index.textContent = face(card);
-                button.append(index);
+                const drawTag = document.createElement('span');
+                drawTag.className = 'rummy-draw-tag';
+                drawTag.setAttribute('aria-hidden', 'true');
+                button.append(meldTag, index, drawTag);
             }
+            button.firstElementChild.textContent = meld || '';
+            button.lastElementChild.textContent = newlyDrawn ? (held ? 'Held' : 'New') : '';
             return button;
         });
         if (next.length !== old.size || next.some((button, index) => hand.children[index] !== button)) {
@@ -259,6 +273,7 @@ export function mountArcadeTurdRummy(container, onMatch) {
         main.textContent = label;
         main.dataset.command = command;
         main.disabled = pending;
+        const settled = Boolean(match?.result || match?.roundResult);
         table.hidden = !match;
         if (!match) { showHand([], false); return; }
         for (const player of ['a', 'b']) {
@@ -271,13 +286,25 @@ export function mountArcadeTurdRummy(container, onMatch) {
         const active = !!seat && !match.roundResult && !match.result;
         const canSelect = active && seat === match.turn && match.phase === 'discard';
         table.dataset.stage = connection === 'ready' && !pending && active && seat === match.turn ? match.phase : 'wait';
-        const deadwood = canSelect && selected !== null ? analyzeHand(match.hand.filter(card => card.id !== selected)).deadwoodScore : null;
-        $('[data-rummy-hand-label]').textContent = seat
-            ? `Your hand · ${match.hand.length} cards${deadwood === null ? '' : ` · ${deadwood} deadwood after discard`}`
+        const analysis = seat && match.hand.length ? analyzeHand(match.hand) : null;
+        const meldNames = new Map();
+        for (const meld of analysis?.melds ?? []) {
+            for (const card of meld.cards) meldNames.set(card.id, meld.type === 'set' ? 'Set' : 'Run');
+        }
+        const afterDiscard = canSelect && selected !== null ? analyzeHand(match.hand.filter(card => card.id !== selected)).deadwoodScore : null;
+        const handLabel = $('[data-rummy-hand-label]');
+        const deadwood = $('[data-rummy-deadwood]');
+        handLabel.hidden = settled && (!seat || !match.hand.length);
+        $('[data-rummy-hand-caption]').textContent = seat
+            ? (settled ? 'Final hand' : 'Your hand') + ' · ' + match.hand.length + ' cards'
             : 'Watching · hands are private';
+        deadwood.hidden = !analysis;
+        deadwood.textContent = analysis ? (afterDiscard === null
+            ? analysis.deadwoodScore + ' deadwood'
+            : afterDiscard + ' deadwood after discard') : '';
         const legal = {
             'draw-stock': match.canDrawStock, 'draw-discard': match.canTakeDiscard,
-            discard: deadwood !== null, knock: deadwood !== null && deadwood <= match.knockLimit, gin: deadwood === 0,
+            discard: afterDiscard !== null, knock: afterDiscard !== null && afterDiscard <= match.knockLimit, gin: afterDiscard === 0,
             resign: !match.result, leave: true
         };
         table.toggleAttribute('data-rummy-discard-ready', connection === 'ready' && !pending && legal.discard);
@@ -297,7 +324,7 @@ export function mountArcadeTurdRummy(container, onMatch) {
                 button.setAttribute('aria-label', match.top ? `${match.canTakeDiscard ? 'Take' : 'Discard'} ${describe(match.top)}` : 'Discard pile empty');
             }
         }
-        showHand(match.hand, connection === 'ready' && canSelect, match.blocked, match.drawn);
+        showHand(seat ? match.hand : [], connection === 'ready' && canSelect, match.blocked, match.drawn, meldNames);
     }
 
     hand.addEventListener('click', event => {

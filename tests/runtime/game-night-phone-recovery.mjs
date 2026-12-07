@@ -238,9 +238,9 @@ export async function verifyPhoneRecovery({ expect, makePage, admit, useMediaPro
         await expect(spadesStatus(host)).toContainText('2/4 seated');
         await host.getByRole('button', { name: 'Start with 2 computers', exact: true }).click();
         await expect(guest.getByLabel('Your bid')).toBeEnabled();
-        await guest.getByRole('button', { name: 'Bid for me', exact: true }).tap();
-        await expect(host.getByRole('button', { name: 'Bid for me', exact: true })).toBeEnabled();
-        await host.getByRole('button', { name: 'Bid for me', exact: true }).click();
+        await guest.getByRole('button', { name: 'Place bid', exact: true }).tap();
+        await expect(host.getByRole('button', { name: 'Place bid', exact: true })).toBeEnabled();
+        await host.getByRole('button', { name: 'Place bid', exact: true }).click();
         await expect.poll(() => guestView()?.match && [guestView().match.phase, guestView().match.turn]).toEqual(['play', 'west']);
         await expect(guest.locator('[data-spades-card]:enabled').first()).toBeVisible();
         const seated = guestView();

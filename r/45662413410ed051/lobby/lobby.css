@@ -723,8 +723,26 @@ button.mania-tile { cursor: pointer; transition: top 110ms ease-out, left 110ms 
 .mania-hud b { color: var(--cream); font-size: .9rem; }
 .mania-hud small { font-size: inherit; }
 .mania-watching { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 6px; }
+.mania-reconnect-notice { display: none; }
 @media (max-height: 750px) {
   .mania-status.mania-playing { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .mania-reconnect-notice:not([hidden]) {
+    position: absolute;
+    inset: 8px 8px auto;
+    z-index: 3;
+    display: block;
+    width: fit-content;
+    max-width: calc(100% - 16px);
+    margin: 0 auto;
+    padding: 6px 9px;
+    border: 1px solid #b38956;
+    border-radius: 6px;
+    background: #37291d;
+    color: #ffebbc;
+    font: 700 .75rem/1.35 var(--mono);
+    text-align: center;
+    pointer-events: none;
+  }
   .mania-own { width: min(100%, 17rem); }
 }
 @media (prefers-reduced-motion: reduce) { .mania-tile { transition: none; } }
@@ -744,9 +762,21 @@ button.mania-tile { cursor: pointer; transition: top 110ms ease-out, left 110ms 
 }
 /* Scoring chips sit at the top edge, where columns empty first, instead of over the base rows. */
 .arcade-mania [data-mania-feedback] { inset: 4px 4px auto; z-index: 3; }
-.arcade-rush-race { position: relative; }
+.arcade-rush-race {
+  --rush-leave-height: 44px;
+  --rush-leave-clearance: calc(var(--rush-leave-height) + 3px);
+  position: relative;
+}
 .arcade-rush-race summary { min-height: 44px; }
-.arcade-rush-race [data-race-leave] { position: absolute; inset: 1px 0 auto auto; min-height: 44px; }
+.arcade-rush-race:has([data-race-leave]:not([hidden])) > summary {
+  min-height: var(--rush-leave-clearance);
+  padding-inline-end: 7rem;
+}
+.arcade-rush-race [data-race-leave] {
+  position: absolute;
+  inset: 1px 0 auto auto;
+  min-height: var(--rush-leave-height);
+}
 .rush-race-actions:has([data-race-main][hidden]) { display: none; }
 .rush-race-actions:has([data-race-main][hidden]):has([data-race-leave]:not([hidden])) { display: contents; }
 .rush-race-hud { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) 3.5rem; gap: 6px; margin-bottom: 6px; }

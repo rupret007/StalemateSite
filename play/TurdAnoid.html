@@ -369,7 +369,7 @@
     <div id="hype"></div>
     <div id="powers"></div>
     <div id="toast"></div>
-    <div class="arc-hint" id="arcHint" hidden aria-hidden="true">Drag to move · tap to launch</div>
+    <div class="arc-hint" id="arcHint" hidden aria-hidden="true">Drag to aim · tap to launch</div>
     <button id="mobileLaunch">Launch ball</button>
     <div id="coachOverlay" role="dialog" aria-labelledby="coachTitle" aria-modal="true">
       <div id="coachCard">
@@ -420,7 +420,7 @@
       <p class="title-kicker">House rules</p>
       <h2>How To Play<span class="sub">brick breaker, but worse</span></h2>
       <div class="how-grid">
-        <article class="how-card"><h3>Move</h3><p>Drag or ← →. Tap or Space to launch and fire.</p></article>
+        <article class="how-card"><h3>Move</h3><p>Drag or ← → to aim. Tap or press Space to launch and fire.</p></article>
         <article class="how-card"><h3>Break</h3><p>Bounce the turd. Clear the wall. Combos multiply score.</p></article>
         <article class="how-card"><h3>Catch</h3><p>19 power-ups. Stack laser, fire, multiball, and the weird ones.</p></article>
         <article class="how-card"><h3>Survive</h3><p>Drop the ball, lose a life. Run out and you're flushed.</p></article>
@@ -1870,10 +1870,47 @@ cv.addEventListener('mousedown', e=>{ pointerFromTouch = false; const r = cv.get
 cv.addEventListener('mousemove', e=>{ const r = cv.getBoundingClientRect(); pointerMove(e.clientX-r.left); });
 window.addEventListener('mouseup', pointerUp);
 
-cv.addEventListener('touchstart', e=>{ if(e.touches.length > 1) return; e.preventDefault(); pointerFromTouch = true; const t=e.touches[0]; const r=cv.getBoundingClientRect(); pointerDown(t.clientX-r.left, t.clientY-r.top); }, {passive:false});
-cv.addEventListener('touchmove', e=>{ if(e.touches.length > 1) return; e.preventDefault(); const t=e.touches[0]; const r=cv.getBoundingClientRect(); pointerMove(t.clientX-r.left); }, {passive:false});
-cv.addEventListener('touchend', e=>{ e.preventDefault(); pointerUp(); }, {passive:false});
-cv.addEventListener('touchcancel', pointerUp);
+// A finger can position a stuck ball before serving. Commit a tap only on
+// release so a drag or a second finger never starts the ball.
+const TOUCH_SERVE_SLOP = 8;
+let touchAim = null;
+function cancelTouchAim(){
+  if(!touchAim) return;
+  touchAim = null;
+  pointerUp();
+}
+function movedFromTouchStart(touch){
+  return Math.hypot(touch.clientX - touchAim.x, touch.clientY - touchAim.y) > TOUCH_SERVE_SLOP;
+}
+window.addEventListener('touchstart', e=>{
+  if(e.touches.length > 1) cancelTouchAim();
+}, {capture:true, passive:true});
+cv.addEventListener('touchstart', e=>{
+  if(state!=='playing' || e.touches.length !== 1) return;
+  e.preventDefault();
+  const touch = e.touches[0];
+  touchAim = {id:touch.identifier, x:touch.clientX, y:touch.clientY, serve:waitingLaunch};
+  pointerFromTouch = pointerActive = true;
+  pointerMove(touch.clientX - cv.getBoundingClientRect().left);
+  fireAll();
+}, {passive:false});
+cv.addEventListener('touchmove', e=>{
+  const touch = e.touches[0];
+  if(!touchAim || e.touches.length !== 1 || touch.identifier !== touchAim.id) return;
+  e.preventDefault();
+  if(movedFromTouchStart(touch)) touchAim.serve = false;
+  pointerMove(touch.clientX - cv.getBoundingClientRect().left);
+}, {passive:false});
+cv.addEventListener('touchend', e=>{
+  if(!touchAim) return;
+  const touch = Array.from(e.changedTouches).find(item => item.identifier === touchAim.id);
+  if(!touch) return;
+  e.preventDefault();
+  const serve = touchAim.serve && !e.touches.length && !movedFromTouchStart(touch);
+  cancelTouchAim();
+  if(serve && state==='playing' && waitingLaunch) launch();
+}, {passive:false});
+cv.addEventListener('touchcancel', cancelTouchAim);
 
 window.addEventListener('keydown', e=>{
   // Focused controls own their native activation; Space on Boss/Help must not
@@ -1916,6 +1953,7 @@ window.addEventListener('keyup', e=>{
 // Auto-pause when the tab/window loses focus so the ball can't die unattended.
 // Reuse the legacy Neon blur contract: drop held paddle/fire inputs, then pause.
 function handleWindowBlur(){
+  cancelTouchAim();
   keys.left = false;
   keys.right = false;
   pointerActive = false;

@@ -878,13 +878,13 @@ test('a flexible Spades table plays a disconnected phone seat and returns it whe
         await firstTableAction.click();
         await guest.getByRole('button', { name: 'Join West', exact: true }).click();
         await host.getByRole('button', { name: 'Start with 2 computers', exact: true }).click();
-        await expect(guest.getByRole('button', { name: 'Bid for me', exact: true })).toBeVisible();
+        await expect(guest.getByRole('button', { name: 'Place bid', exact: true })).toBeVisible();
         const previous = fixture.view('FlexibleGuest', game.game);
         await guest.context().setOffline(true);
         await fixture.dropMatch('FlexibleGuest', game.game);
         await expect(status(host, game)).toContainText('Computer playing for West. Their seat is saved.');
         await expect.poll(async () => (await fixture.record(game.game))[game.game].match.bids.west).not.toBeNull();
-        await host.getByRole('button', { name: 'Bid for me', exact: true }).click();
+        await host.getByRole('button', { name: 'Place bid', exact: true }).click();
         await expect.poll(async () => (await fixture.record(game.game))[game.game].match.played.map(card => card.seat))
             .toEqual(['west', 'north', 'east']);
         await guest.context().setOffline(false);
@@ -916,7 +916,7 @@ test('a Spades spectator stays in line when a seated phone loses both connection
         await fixture.dropLobby('QueueWest', 4403);
         await fixture.dropMatch('QueueWest', game.game);
         await expect(status(host, game)).toContainText('Computer playing for West. Their seat is saved.');
-        await host.getByRole('button', { name: 'Bid for me', exact: true }).click();
+        await host.getByRole('button', { name: 'Place bid', exact: true }).click();
         await expect.poll(async () => (await record()).nextGameOptIn).toEqual(nextGameOptIn);
         await expect(watcher.locator('[data-spades-hand] button')).toHaveCount(0);
 
@@ -951,11 +951,11 @@ test('flexible Spades continues after a player leaves the table and after the ho
         await dialog.getByRole('button', { name: 'Leave table', exact: true }).click();
         await expect(panel(west, game).locator('[data-spades-hand-label]')).toHaveText('Watching · hands are private');
         await expect(panel(west, game).locator('[data-next-game]')).toBeHidden();
-        await expect(north.getByRole('button', { name: 'Bid for me', exact: true })).toBeVisible();
+        await expect(north.getByRole('button', { name: 'Place bid', exact: true })).toBeVisible();
 
         await host.locator('[data-leave]').click();
         await expect(host.getByRole('region', { name: /Game Night/ })).toBeHidden();
-        await north.getByRole('button', { name: 'Bid for me', exact: true }).click();
+        await north.getByRole('button', { name: 'Place bid', exact: true }).click();
         await expect.poll(async () => (await fixture.record(game.game))[game.game]).toMatchObject({
             id, seats: { south: null, west: null, north: expect.any(String), east: null }, match: { phase: 'play', turn: 'north' }
         });
@@ -1006,7 +1006,7 @@ test('a desktop host and two phone guests bid and play a trick with a computer p
             { width: 1440, height: 900 });
         for (const page of [west, north, host]) {
             await page.getByLabel('Your bid', { exact: true }).selectOption('2');
-            await page.getByRole('button', { name: 'Bid for me', exact: true }).click();
+            await page.getByRole('button', { name: 'Place bid', exact: true }).click();
         }
         await expect.poll(async () => (await fixture.record('turdspades')).turdspades.match.bids)
             .toEqual({ south: 2, west: 2, north: 2, east: expect.any(Number) });
@@ -1060,9 +1060,9 @@ test('flexible Spades offers a held seat only to its invited guest', async ({ br
         await expect(status(invited, game)).toContainText('You’re West');
 
         await host.getByRole('button', { name: 'Start with 1 computer', exact: true }).click();
-        await expect(invited.getByRole('button', { name: 'Bid for me', exact: true })).toBeVisible();
-        await invited.getByRole('button', { name: 'Bid for me', exact: true }).click();
-        await expect(visitor.getByRole('button', { name: 'Bid for me', exact: true })).toBeVisible();
+        await expect(invited.getByRole('button', { name: 'Place bid', exact: true })).toBeVisible();
+        await invited.getByRole('button', { name: 'Place bid', exact: true }).click();
+        await expect(visitor.getByRole('button', { name: 'Place bid', exact: true })).toBeVisible();
         expect(fixture.errors()).toEqual([]);
     } finally { await fixture.close(); }
 });

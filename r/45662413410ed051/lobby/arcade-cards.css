@@ -209,25 +209,6 @@
   font: 800 .66rem/16px var(--mono);
   text-align: center;
 }
-.arcade-rummy .arcade-card-hand [data-drawn="true"]:not([aria-pressed="true"])::before {
-  content: "NEW" / "";
-  position: absolute;
-  inset: auto 2px 1px auto;
-  z-index: 1;
-  padding: 1px 3px;
-  border: 1px solid #957237;
-  border-radius: 3px;
-  background: #fff1bc;
-  color: #4a3412;
-  font: 800 .54rem/1.05 var(--mono);
-  pointer-events: none;
-}
-.arcade-rummy .arcade-card-hand [data-drawn="true"][data-held-discard]:not([aria-pressed="true"])::before {
-  content: "HELD" / "";
-  border-color: #6e6f65;
-  background: #eff0df;
-  color: #364238;
-}
 .arcade-cards-court .arcade-card-hand b { font-variant-numeric: tabular-nums; }
 .arcade-cards-court .arcade-card-hand button span { line-height: 1.12; }
 .arcade-cards-court .arcade-card-hand [data-red="true"] b { color: var(--court-card-red); }
@@ -1013,11 +994,6 @@
 .arcade-eights [data-eights-discard][data-wild-suit] {
   outline-offset: -2px;
 }
-.arcade-rummy .arcade-card-hand [data-drawn="true"]:not([aria-pressed="true"])::before {
-  inset: auto 2px 2px auto;
-  padding: 1px 2px;
-  font-size: .6rem;
-}
 .arcade-rummy .arcade-card-hand [data-drawn="true"][data-suit-mark]::after {
   content: none;
 }
@@ -1227,11 +1203,6 @@
   outline: 2px solid #ac742e;
   outline-offset: -4px;
 }
-.arcade-rummy .arcade-card-hand [data-drawn="true"][data-held-discard]:not([aria-pressed="true"])::before {
-  color: #4c3312;
-  background: #f4dfa8;
-  border-color: #aa8242;
-}
 
 /* Led cards stay marked after the winner receives the gold finish. */
 .arcade-spades .spades-trick-caption[data-trick-state="current"] {
@@ -1438,7 +1409,7 @@
   inset: 1px 1px auto auto;
   width: 11px;
   height: 11px;
-  background-image: url("/play/assets/spades-trick-marks.webp?v=4179d36c940680c7");
+  background-image: url("/play/assets/spades-trick-marks.webp?v=395a6c2b2512de34");
   background-repeat: no-repeat;
   background-size: 200% 100%;
   pointer-events: none;
@@ -1458,4 +1429,35 @@
     background-image: none;
     background-color: CanvasText;
   }
+}
+
+/* Rummy keeps hand information on its own line or card row, even on narrow phones. */
+.arcade-rummy [data-rummy-hand-label]:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0 .5rem;
+}
+.arcade-rummy [data-rummy-deadwood] { font-variant-numeric: tabular-nums; }
+.arcade-rummy .arcade-card-hand [data-rummy-card] {
+  grid-template-rows: minmax(.64rem, auto) auto minmax(.64rem, auto);
+  padding-block: 1px;
+}
+.arcade-rummy .arcade-card-hand [data-rummy-card] > :is(.rummy-meld-tag, .rummy-draw-tag) {
+  z-index: 1;
+  font-size: .64rem;
+  font-weight: 750;
+  line-height: 1;
+}
+.arcade-rummy .rummy-meld-tag { color: #20533d; }
+.arcade-rummy .rummy-draw-tag:not(:empty) {
+  padding-inline: 3px;
+  border-radius: 2px;
+  color: #4a3412;
+  background: #ffedb3;
+}
+.arcade-rummy [data-held-discard] .rummy-draw-tag {
+  color: #263923;
+  background: #dce7ca;
 }

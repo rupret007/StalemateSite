@@ -17,6 +17,7 @@ const markup = `
         <div class="mania-own" data-mania-own>
             <div data-mania-board="self" class="mania-board" role="grid" aria-label="Your puzzle" aria-rowcount="6" aria-colcount="6"></div>
             <b class="mania-countdown" aria-hidden="true" data-mania-countdown hidden></b>
+            <p class="mania-reconnect-notice" data-mania-reconnect aria-hidden="true" hidden></p>
             <output class="arcade-action-feedback" data-mania-feedback role="status"></output>
             <output class="arcade-action-feedback" data-mania-forecast aria-hidden="true"></output>
         </div>
@@ -182,6 +183,7 @@ export function mountArcadeTurdomania(container, onMatch) {
     const status = $('[data-mania-status]'), error = $('[data-mania-error]'), main = $('[data-mania-main]'),
         table = $('[data-mania-match]'), leave = $('[data-mania-leave]'), confirm = $('[data-mania-confirm]');
     const ownBoard = $('[data-mania-board="self"]'), forecast = $('[data-mania-forecast]');
+    const reconnectNotice = $('[data-mania-reconnect]');
     let artRequested = false, showPopRipple;
     const drawOwn = puzzle(ownBoard, choose, (count, points) =>
         setText(forecast, count > 1 ? `${count} tiles · +${points.toLocaleString()}` : ''));
@@ -369,7 +371,11 @@ export function mountArcadeTurdomania(container, onMatch) {
                 : ' · Waiting for your opponent, link still works.';
         }
         setText(status, message);
-        status.classList.toggle('mania-playing', !!match && !result && !!seat && !match.players[seat].over);
+        const isPlaying = !!match && !result && !!seat && !match.players[seat].over;
+        status.classList.toggle('mania-playing', isPlaying);
+        const showReconnectNotice = isPlaying && connection !== 'ready';
+        reconnectNotice.toggleAttribute('hidden', !showReconnectNotice);
+        setText(reconnectNotice, showReconnectNotice ? message : '');
         startRematch.hidden = !(connection === 'ready' && seat && match?.result && model.canStartRematch)
             || (replay && action === 'rematch');
         startRematch.disabled = !!busy;

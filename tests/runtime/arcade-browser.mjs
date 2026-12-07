@@ -1013,7 +1013,7 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
             await captureArcadeInvite(friend, phone, 'spades-01-guest-accept');
             await friend.getByRole('button', { name: 'Join game', exact: true }).tap();
             await expect(table(friend)).toHaveAttribute('data-mode', 'partners');
-            await expect(status(friend)).toHaveText('You and a computer partner vs the host and a computer · tap Bid for me');
+            await expect(status(friend)).toHaveText('You and a computer partner vs the host and a computer · place your bid');
             const initialTable = new URL(friend.url()).searchParams.get('table');
             await host.locator('[data-spades-action="leave"]').click();
             await host.getByRole('dialog', { name: 'Leave this table?' }).getByRole('button', { name: 'Leave table', exact: true }).click();
@@ -1022,7 +1022,7 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
             await expect(host.getByRole('button', { name: 'Open 4-player Spades', exact: true })).toBeHidden();
             await reopen.click();
             await expect(table(friend)).toHaveAttribute('data-mode', 'partners');
-            await expect(status(friend)).toContainText('tap Bid for me');
+            await expect(status(friend)).toContainText('place your bid');
             assert.equal(new URL(friend.url()).searchParams.get('table'), initialTable);
             await expect(friend.locator('.arcade-card-score')).toBeHidden();
             for (const player of [host, friend]) await expect(cards(player)).toHaveCount(13);
@@ -1033,8 +1033,8 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
                     return { rank, suit: suitOf[suitName] };
                 });
             await expect(friend.locator('#spades-bid')).toHaveValue(String(suggestSpadesBid(guestHand)));
-            await friend.getByRole('button', { name: 'Bid for me' }).tap();
-            await host.getByRole('button', { name: 'Bid for me' }).click();
+            await friend.getByRole('button', { name: 'Place bid' }).tap();
+            await host.getByRole('button', { name: 'Place bid' }).click();
             await expect(table(host)).toHaveAttribute('data-phase', 'play');
             await expect(friend.locator('[data-spades-trick]')).toContainText('North (CPU)');
             await expect(friend.locator('[data-spades-trick]')).toContainText('East (CPU)');
@@ -2539,20 +2539,20 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
             audioBeforeTrick = await Promise.all(players.map(page => packetCounts(page, 'audio')));
         }
         await b.getByLabel('Your bid').selectOption('0');
-        await verifyCardLandscape(b, 'TurdSpades bid', { width: 667, height: 375 }, b.getByLabel('Your bid'), b.getByRole('button', { name: 'Bid for me' }));
+        await verifyCardLandscape(b, 'TurdSpades bid', { width: 667, height: 375 }, b.getByLabel('Your bid'), b.getByRole('button', { name: 'Place bid' }));
         if (pauseReconnect) {
             const cards = b.locator('[data-spades-card]');
             const hand = await cards.evaluateAll(buttons => buttons.map(button => button.dataset.spadesCard));
             const returnHand = await pauseReconnect();
             await expect(b.locator('[data-spades-status]')).toHaveText('Reconnecting to the table… Your hand is paused.');
             await expect(b.getByLabel('Your bid')).toBeDisabled();
-            await expect(b.getByRole('button', { name: 'Bid for me' })).toBeDisabled();
+            await expect(b.getByRole('button', { name: 'Place bid' })).toBeDisabled();
             assert.deepEqual(await cards.evaluateAll(buttons => buttons.map(button => button.dataset.spadesCard)), hand);
             returnHand();
             await expect(b.getByLabel('Your bid')).toBeEnabled();
             await expect(b.getByLabel('Your bid')).toHaveValue('0');
         }
-        for (const page of [b, north, east, a]) await page.getByRole('button', { name: 'Bid for me' }).click();
+        for (const page of [b, north, east, a]) await page.getByRole('button', { name: 'Place bid' }).click();
         await expect(a.locator('[data-spades-trick]')).toContainText('West · Bid Nil · 0 tricks');
         const lead = b.locator('[data-spades-card]:enabled').first();
         await verifyCardLandscape(b, 'TurdSpades', { width: 667, height: 375 }, lead, b.locator('[data-spades-action="resign"]'));
@@ -3634,7 +3634,7 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
         await expect(page.locator('[data-spades-hand-label]')).toBeVisible();
         await expect(page.locator('[data-spades-hand-label]')).toHaveText('Watching · hands are private');
         await expect(page.getByText('Discord calls are unavailable in this session. You can still watch and chat.')).toBeVisible();
-        await expect(page.getByRole('button', { name: 'Bid for me' })).toBeHidden();
+        await expect(page.getByRole('button', { name: 'Place bid' })).toBeHidden();
         await expect(page.locator('[data-spades-card]')).toHaveCount(0);
         await expect.poll(() => read()?.watchOnly).toBe(true);
         assert.ok(!read().seat);
@@ -3646,7 +3646,7 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
         await expect.poll(() => rejections).toEqual(['unavailable', 'unavailable']);
         assert.equal(read().match.revision, before.revision);
         await players[1].getByLabel('Your bid').selectOption('1');
-        await players[1].getByRole('button', { name: 'Bid for me' }).tap();
+        await players[1].getByRole('button', { name: 'Place bid' }).tap();
         await expect(page.locator('[data-spades-trick]')).toContainText('West · Bid 1 · 0 tricks');
         await captureArcadeInvite(page, phone, brand + '-watch-live');
         // A room disconnect redacts the table for an observer until everyone

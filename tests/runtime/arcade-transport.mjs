@@ -490,8 +490,8 @@ async function verifyFourSpadesGrants() {
         const westCards = west.locator('[data-spades-card]');
         await expect(westCards).toHaveCount(13);
         assert.deepEqual(await westCards.evaluateAll(nodes => nodes.map(node => node.dataset.spadesCard)), originalHand);
-        await expect(west.getByRole('button', { name: 'Bid for me', exact: true })).toBeInViewport();
-        await west.getByRole('button', { name: 'Bid for me', exact: true }).tap();
+        await expect(west.getByRole('button', { name: 'Place bid', exact: true })).toBeInViewport();
+        await west.getByRole('button', { name: 'Place bid', exact: true }).tap();
         const bid = await match.wait(frame => frame.state?.id === state.id && frame.state.match?.bids.west !== null
             && frame.state.match?.turn === 'north', 'host confirms West bid');
         assert.ok(Number.isInteger(bid.state.match.bids.west));

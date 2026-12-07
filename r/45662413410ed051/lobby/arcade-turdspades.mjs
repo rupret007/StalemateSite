@@ -39,8 +39,9 @@ const markup = `
     <p class="small spades-trick-caption" data-spades-trick-caption hidden></p>
     <ul class="spades-trick" aria-label="Bids and trick cards" data-spades-trick></ul>
     <div class="arcade-card-actions" data-spades-bid hidden>
-        <label for="spades-bid">Your bid</label><select id="spades-bid"></select>
-        <button class="btn btn--small" type="button" data-spades-action="bid">Bid for me</button>
+        <label for="spades-bid">Your bid<small id="spades-bid-suggestion" aria-hidden="true" data-spades-bid-suggestion></small></label>
+        <select id="spades-bid" aria-describedby="spades-bid-suggestion"></select>
+        <button class="btn btn--small" type="button" data-spades-action="bid">Place bid</button>
     </div>
     <p class="small arcade-card-hand-label spades-hand-line">
         <span data-spades-hand-label></span>
@@ -76,6 +77,7 @@ export function mountArcadeTurdSpades(container, onMatch) {
     const table = $('[data-spades-table]'), seatsHost = $('[data-spades-seats]'), hand = $('[data-spades-hand]');
     const handLabel = $('[data-spades-hand-label]'), partnerLabel = $('[data-spades-partner]'), trump = $('[data-spades-trump]');
     const bid = $('#spades-bid'), confirm = $('[data-spades-confirm]');
+    const bidSuggestion = $('[data-spades-bid-suggestion]');
     const actions = [...panel.querySelectorAll('[data-spades-action]')];
     let scope = null, model = null, canOpen = false, partnersSupported = false, threeSupported = false, flexibleSupported = false, savedMode, connection = 'connecting', connectionError;
     let pending = false, timer, watchTimer, confirmation = '';
@@ -324,9 +326,9 @@ export function mountArcadeTurdSpades(container, onMatch) {
         } else if (match) {
             const yourTurn = seat === match.turn;
             if (paired && match.phase === 'bid' && yourTurn && seat === 'west') {
-                message = 'You and a computer partner vs the host and a computer · tap Bid for me';
+                message = 'You and a computer partner vs the host and a computer · place your bid';
             } else if (paired && match.phase === 'bid' && yourTurn && seat === 'south') {
-                message = 'You and a computer partner vs your friend and a computer · tap Bid for me';
+                message = 'You and a computer partner vs your friend and a computer · place your bid';
             } else if (paired && match.phase === 'bid' && seat === 'west') {
                 message = 'Waiting for the host to bid';
             } else {
@@ -456,18 +458,17 @@ export function mountArcadeTurdSpades(container, onMatch) {
         });
         $('[data-spades-bid]').hidden = !match.canBid;
         if (match.canBid) {
-            const bidKey = `${model.id}:${match.revision}`;
+            const bidKey = `${match.id}:${match.round}:${seat}`;
             if (bidKey !== suggestedBidKey) {
                 suggestedBidKey = bidKey;
                 bidEdited = false;
             }
-            if (!bidEdited) {
-                const suggestion = String(suggestSpadesBid(match.hand));
-                if (bid.value !== suggestion) {
-                    applyingBid = true;
-                    bid.value = suggestion;
-                    applyingBid = false;
-                }
+            const suggested = String(suggestSpadesBid(match.hand));
+            bidSuggestion.textContent = ` · Suggested ${suggested === '0' ? 'Nil' : suggested}`;
+            if (!bidEdited && bid.value !== suggested) {
+                applyingBid = true;
+                bid.value = suggested;
+                applyingBid = false;
             }
         }
         bid.disabled = connection !== 'ready' || pending;
