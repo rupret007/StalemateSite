@@ -45,6 +45,20 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         fullscreenButton.setAttribute('aria-pressed', String(active));
     }
     document.addEventListener('fullscreenchange', reflectFullscreen);
+    window.addEventListener('resize', () => {
+        if (gameFullscreen !== 'expanded') return;
+        requestAnimationFrame(() => {
+            if (gameFullscreen !== 'expanded') return;
+            const field = openGameBoard()?.querySelector('.tris-primary canvas');
+            if (!field) return;
+            const bounds = field.getBoundingClientRect();
+            if (!bounds.height || bounds.height > gameStage.clientHeight) return;
+            const top = gameStage.getBoundingClientRect().top + gameStage.clientTop;
+            const bottom = top + gameStage.clientHeight;
+            if (bounds.bottom > bottom) gameStage.scrollTop += Math.ceil(bounds.bottom - bottom);
+            else if (bounds.top < top) gameStage.scrollTop -= Math.ceil(top - bounds.top);
+        });
+    });
     fullscreenButton.addEventListener('click', async () => {
         if (fullscreenPending) return;
         fullscreenPending = true;
