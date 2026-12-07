@@ -39,7 +39,9 @@ const markup = `
     <p class="small spades-trick-caption" data-spades-trick-caption hidden></p>
     <ul class="spades-trick" aria-label="Bids and trick cards" data-spades-trick></ul>
     <div class="arcade-card-actions" data-spades-bid hidden>
-        <label for="spades-bid">Your bid<small id="spades-bid-suggestion" aria-hidden="true" data-spades-bid-suggestion></small></label>
+        <div>
+            <label for="spades-bid">Your bid</label><small id="spades-bid-suggestion" data-spades-bid-suggestion></small>
+        </div>
         <select id="spades-bid" aria-describedby="spades-bid-suggestion"></select>
         <button class="btn btn--small" type="button" data-spades-action="bid">Place bid</button>
     </div>
