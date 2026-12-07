@@ -32,6 +32,12 @@ export function openGameNightPeer({ initiates, iceServers, send, remoteTrack, co
     pc.onconnectionstatechange = () => { if (!closed) connectionChanged(pc.connectionState); };
     if (initiates) for (const kind of kinds) pc.addTransceiver(kind, { direction: 'recvonly' });
     return {
+        remoteVideoTrack() {
+            if (closed || audioOnly) return null;
+            const remote = pc.getTransceivers().find(({ currentDirection, receiver }) =>
+                (currentDirection === 'sendrecv' || currentDirection === 'recvonly') && receiver.track.kind === 'video');
+            return remote?.receiver.track || null;
+        },
         setTrack(kind, track) {
             tracks.set(kind, track);
             enqueue(applyTracks);

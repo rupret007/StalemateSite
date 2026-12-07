@@ -10,6 +10,7 @@ afterEach(() => {
     fixture?.mount.setRoom(null);
     fixture?.dom.window.close();
     fixture = null;
+    vi.useRealTimers();
     vi.unstubAllGlobals();
 });
 
@@ -18,7 +19,13 @@ function call() {
     const { window } = dom;
     const { document } = window;
     const frames = [];
-    let connection;
+    let connection, peer;
+    class Peer {
+        constructor() { peer = this; }
+        transceivers = [];
+        getTransceivers() { return this.transceivers; }
+        close() {}
+    }
     class Socket extends window.EventTarget {
         static OPEN = 1;
         static CLOSING = 2;
@@ -29,22 +36,23 @@ function call() {
     }
     vi.stubGlobal('window', window);
     vi.stubGlobal('location', window.location);
-    Object.defineProperty(window, 'RTCPeerConnection', { value: class {} });
+    Object.defineProperty(window, 'RTCPeerConnection', { value: Peer });
+    vi.stubGlobal('RTCPeerConnection', Peer);
     vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn() } });
     vi.stubGlobal('WebSocket', Socket);
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ protocol: 'game-night-media.v1', ticket: 'm' + 'a'.repeat(32) })));
     const entryNotice = vi.fn();
     const mount = mountGameNightCall(document.querySelector('#game-night-call'), document.querySelector('[data-call-toggle]'), { entryNotice });
     mount.setRoom({ room: '#room-fixture', ref: 'b'.repeat(32), actor: 'synthetic-peer', hangOut: true });
-    const roster = (tracks = {}) => connection.dispatchEvent(new window.MessageEvent('message', {
-        data: JSON.stringify({ t: 'media-room', version: 1, peers: [], cameraAllowed: true, canManageCamera: true, tracks })
+    const roster = (tracks = {}, peers = []) => connection.dispatchEvent(new window.MessageEvent('message', {
+        data: JSON.stringify({ t: 'media-room', version: 1, peers, cameraAllowed: true, canManageCamera: true, tracks })
     }));
     const track = kind => new class extends window.EventTarget {
         kind = kind;
         readyState = 'live';
         stop = vi.fn(() => { this.readyState = 'ended'; });
     }();
-    fixture = { dom, mount, frames, entryNotice, track, roster, opened: () => !!connection };
+    fixture = { dom, mount, frames, entryNotice, track, roster, peer: () => peer, opened: () => !!connection };
     return fixture;
 }
 
@@ -116,5 +124,75 @@ describe('an interrupted call preserves call controls for the same room', () => 
         expect(toggle.textContent).not.toBe('Rejoin call');
         f.mount.setRoom(room);
         expect(toggle.textContent).not.toBe('Rejoin call');
+    });
+});
+
+describe('remote camera attachment', () => {
+    const participant = { id: 'fixture-peer', nick: 'Camera peer', audio: false };
+    const cameraOn = { ...participant, video: true };
+    const cameraOff = { ...participant, video: false };
+
+    async function joinedCall() {
+        const f = call();
+        vi.stubGlobal('MediaStream', class {
+            constructor(tracks) { this.tracks = tracks; }
+            getVideoTracks() { return this.tracks.filter(track => track.kind === 'video'); }
+        });
+        f.mount.joinWithDevices(Promise.resolve([]));
+        await vi.waitFor(() => expect(f.opened()).toBe(true));
+        f.roster({}, [cameraOff]);
+        const video = f.dom.window.document.querySelector('[data-call-peers] video');
+        video.play = vi.fn().mockResolvedValue(undefined);
+        const track = f.track('video');
+        track.muted = true;
+        f.peer().transceivers = [{ currentDirection: 'recvonly', receiver: { track } }];
+        vi.useFakeTimers();
+        return { f, video, track };
+    }
+
+    it('attaches a negotiated receiver when the browser never delivers its track event', async () => {
+        const { f, video, track } = await joinedCall();
+        f.roster({}, [cameraOn]);
+        await vi.advanceTimersByTimeAsync(1799);
+        expect(video.srcObject).toBeUndefined();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(video.srcObject.getVideoTracks()).toEqual([track]);
+        expect(video.play).toHaveBeenCalledOnce();
+    });
+
+    it('still renders the first unmuted frame without waiting for the recovery timer', async () => {
+        const { f, video, track } = await joinedCall();
+        f.peer().ontrack({ track });
+        f.roster({}, [cameraOn]);
+        expect(video.srcObject).toBeUndefined();
+        track.muted = false;
+        track.dispatchEvent(new f.dom.window.Event('unmute'));
+        expect(video.srcObject.getVideoTracks()).toEqual([track]);
+        expect(video.play).toHaveBeenCalledOnce();
+    });
+
+    it('rechecks a visible camera after the peer connects later than the first check', async () => {
+        const { f, video, track } = await joinedCall();
+        const peer = f.peer(), transceivers = peer.transceivers;
+        peer.transceivers = [];
+        f.roster({}, [cameraOn]);
+        await vi.advanceTimersByTimeAsync(1800);
+        expect(video.srcObject).toBeUndefined();
+        peer.transceivers = transceivers;
+        peer.connectionState = 'connected';
+        peer.onconnectionstatechange();
+        await vi.advanceTimersByTimeAsync(1800);
+        expect(video.srcObject.getVideoTracks()).toEqual([track]);
+    });
+
+    it('cancels receiver recovery when the roster turns the remote camera off', async () => {
+        const { f, video } = await joinedCall();
+        f.roster({}, [cameraOn]);
+        await vi.advanceTimersByTimeAsync(900);
+        f.roster({}, [cameraOff]);
+        await vi.advanceTimersByTimeAsync(1800);
+        expect(video.hidden).toBe(true);
+        expect(video.srcObject).toBeUndefined();
+        expect(video.play).not.toHaveBeenCalled();
     });
 });

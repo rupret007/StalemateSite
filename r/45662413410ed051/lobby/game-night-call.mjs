@@ -476,28 +476,29 @@ export function mountGameNightCall(container, toggle, { quickMic, personActions,
                 remoteTrack(track) {
                     const media = peer[track.kind];
                     if (!media || peers.get(id) !== peer) return;
-                    const stream = new MediaStream();
-                    stream.addTrack(track);
                     if (media === video) {
-                        // Attach when the first remote frames are flowing. A
+                        // Prefer attaching once remote frames are flowing. A
                         // blank, initially muted stream can stall inline video.
                         const reveal = () => {
                             if (peers.get(id) !== peer) return;
-                            peer.videoRetried = false;
-                            peer.presentation?.reset();
-                            video.srcObject = stream;
+                            const negotiated = peer.link.remoteVideoTrack();
+                            if (negotiated && negotiated !== track) return;
+                            attachRemoteVideo(peer, track);
                             playRemoteVideo(peer);
                         };
                         if (track.muted) track.addEventListener('unmute', reveal, { once: true });
                         else reveal();
                     } else {
-                        audio.srcObject = stream;
+                        audio.srcObject = new MediaStream([track]);
                         if (!audio.muted) playRemoteAudio(peer);
                     }
                 },
                 connectionChanged(state) {
                     if (state === 'failed') setConnectionFailed(true);
-                    if (state === 'connected') setConnectionFailed(false);
+                    if (state === 'connected') {
+                        setConnectionFailed(false);
+                        if (!video.srcObject) playRemoteVideo(peer);
+                    }
                 },
                 failed: () => setConnectionFailed(true)
             });
@@ -515,20 +516,35 @@ export function mountGameNightCall(container, toggle, { quickMic, personActions,
         return peer;
     }
 
+    function cameraVisible({ video, row }) {
+        return row.isConnected && !video.hidden && !container.hidden;
+    }
+
+    function attachRemoteVideo(peer, track) {
+        const { video } = peer;
+        if (track?.readyState !== 'live' || video.srcObject?.getVideoTracks()[0] === track) return false;
+        peer.videoRetried = false;
+        peer.presentation?.reset();
+        video.srcObject = new MediaStream([track]);
+        return true;
+    }
+
     function syncCameraRetry(peer) {
         clearTimeout(peer.videoTimer);
         peer.videoTimer = null;
-        const { video, playCamera, row } = peer;
-        const visible = row.isConnected && video.srcObject && !video.hidden && !container.hidden;
+        const { video, playCamera } = peer;
+        const visible = cameraVisible(peer);
         const playing = !video.paused && video.videoWidth > 0;
         if (visible && playing && document.activeElement === playCamera) peer.name.focus({ preventScroll: true });
         playCamera.hidden = !visible || playing;
     }
 
     function retryRemoteVideo(peer) {
+        if (!cameraVisible(peer)) return;
         const { video } = peer;
         const stream = video.srcObject;
-        if (stream && !video.videoWidth) {
+        if (!stream) attachRemoteVideo(peer, peer.link.remoteVideoTrack());
+        else if (!video.videoWidth) {
             // Some browsers decode frames without displaying the original attachment.
             video.srcObject = null;
             video.srcObject = stream;
@@ -537,16 +553,21 @@ export function mountGameNightCall(container, toggle, { quickMic, personActions,
     }
 
     function playRemoteVideo(peer) {
+        if (!cameraVisible(peer)) return;
         const { video } = peer;
-        if (!video.srcObject || video.hidden || container.hidden) return;
         if (peer.videoTimer === null) peer.videoTimer = setTimeout(() => {
             peer.videoTimer = null;
-            if (!peer.videoRetried && !video.videoWidth && !video.hidden && !container.hidden) {
+            if (!cameraVisible(peer)) return;
+            if (!video.srcObject && attachRemoteVideo(peer, peer.link.remoteVideoTrack())) {
+                // The receiver can already have video even if the first-frame
+                // event did not reach this element.
+                playRemoteVideo(peer);
+            } else if (video.srcObject && !peer.videoRetried && !video.videoWidth) {
                 peer.videoRetried = true;
                 retryRemoteVideo(peer);
             } else syncCameraRetry(peer);
         }, 1800);
-        void video.play().catch(error => {
+        if (video.srcObject) void video.play().catch(error => {
             if (error.name !== 'AbortError') syncCameraRetry(peer);
         });
     }
