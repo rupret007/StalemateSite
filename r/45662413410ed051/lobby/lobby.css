@@ -1988,3 +1988,18 @@ body[data-game-expanded] #chat-pane > [data-game-night]:not([hidden]) {
   min-height: 0;
   max-height: none;
 }
+
+@supports (width: 1cqh) {
+  /* Append to the shared multiplayer lobby.css after its game-view rules.
+     At short phone sizes the expanded stage can spend its reclaimed height on
+     the well. Keep the preview and two-column touch pad in their current tracks. */
+  @media (min-width: 320px) and (max-width: 350px) and (max-height: 619px) and (orientation: portrait) {
+    body[data-game-expanded] #chat-pane[data-activity-view="stage"] > [data-game-night]:has(> .arcade-tris[open] [data-tris-match][data-phase="play"]) {
+      container-type: size;
+    }
+    body[data-game-expanded] #chat-pane[data-activity-view="stage"] .arcade-tris [data-tris-match][data-phase="play"] .tris-arena:has(> .tris-controls:not([hidden])) > .tris-primary {
+      width: min(7rem, 35vw, max(5.5rem, calc((100cqh - 112px) / 2)));
+      max-width: none;
+    }
+  }
+}
