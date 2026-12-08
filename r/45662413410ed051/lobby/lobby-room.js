@@ -44,7 +44,7 @@
         };
         const player = { yt: null, kind: null, key: '', readyKey: '', failedKey: '', loading: null,
             applying: 0, seekAt: -Infinity, seekPending: false, autoplayBlocked: false, seenPlaying: false,
-            playPending: null, lastPlaying: null, bufferedAt: null };
+            playPending: null, lastPlaying: null, bufferedAt: null, bufferingSince: null, bufferingRetry: false };
         const youtube = window.HangoutYouTube.create({
             getElement: () => ui.yt, setElement: (element) => { ui.yt = element; },
             onStateChange: onYtState, onAutoplayBlocked: onYtAutoplayBlocked,
@@ -228,6 +228,7 @@
             ui.url.value = '';
             ui.url.setCustomValidity('');
             youtube.cancel(); player.yt = null;
+            clearBufferingRetry();
             player.key = ''; player.readyKey = ''; player.failedKey = ''; player.loading = null; player.autoplayBlocked = false;
             player.seenPlaying = false; player.playPending = null; player.lastPlaying = null; player.bufferedAt = null; player.seekAt = -Infinity; player.seekPending = false;
             ui.videoStatus.hidden = true; ui.videoStatus.textContent = '';
@@ -490,7 +491,11 @@
             });
             ui.url.addEventListener('input', () => ui.url.setCustomValidity(''));
             ui.tap.addEventListener('click', () => {
-                if (player.autoplayBlocked && !explicitlyMutedVideo()) enableVideoSound();
+                if (player.bufferingRetry) {
+                    // Retry only this viewer's player and follow the current room position.
+                    youtube.cancel();
+                    player.readyKey = '';
+                } else if (player.autoplayBlocked && !explicitlyMutedVideo()) enableVideoSound();
                 void syncToState(true, true);
             });
             ui.sound.addEventListener('click', () => {
@@ -534,6 +539,7 @@
 
         function videoFailure(key, error) {
             if (!state.ch || player.key !== key) return;
+            clearBufferingRetry();
             player.yt = null; player.readyKey = ''; player.failedKey = key; player.autoplayBlocked = false;
             player.seenPlaying = false; player.playPending = null; player.lastPlaying = null; player.bufferedAt = null;
             ui.sound.hidden = true;
@@ -556,6 +562,7 @@
                 if (player.readyKey === key) return true;
             }
             player.key = key;
+            clearBufferingRetry();
             ui.waiting.hidden = true;
             ui.playerWrap.hidden = false;
             if (state.kind === 'watch') ui.submit.textContent = 'Switch video';
@@ -623,6 +630,7 @@
             const want = H.expectedPosition(v, state.clock.relayNow());
             const needsSeek = force || H.needsCorrection(localTime(), want);
             if (!v.playing) {
+                clearBufferingRetry();
                 player.autoplayBlocked = false;
                 player.seekPending = false;
                 ui.tap.hidden = true;
@@ -702,6 +710,33 @@
             });
         }
 
+        function clearBufferingRetry() {
+            player.bufferingSince = null;
+            if (!player.bufferingRetry) return;
+            player.bufferingRetry = false;
+            ui.tap.hidden = true;
+            ui.videoStatus.hidden = true;
+            ui.videoStatus.textContent = '';
+        }
+
+        function updateBufferingRetry(video, phase) {
+            if (!video?.playing || phase !== YT.BUFFERING) {
+                clearBufferingRetry();
+                return false;
+            }
+            const now = performance.now();
+            player.bufferingSince ??= now;
+            if (!player.bufferingRetry && now - player.bufferingSince >= PLAY_START_MS) {
+                player.bufferingRetry = true;
+                player.playPending = null;
+                ui.videoStatus.textContent = 'Video is still buffering. Check your connection, then retry.';
+                ui.videoStatus.hidden = false;
+                ui.tap.textContent = 'Retry video';
+                ui.tap.hidden = false;
+            }
+            return true;
+        }
+
         function onYtAutoplayBlocked() {
             const v = state.room.video;
             if (!state.ch || player.playPending === null || localState() === YT.PLAYING || !v?.playing || v.source.kind !== 'yt'
@@ -734,6 +769,7 @@
         function onYtState(ev) {
             if (!state.ch || ev.target !== player.yt || ev.data !== localState()) return;
             const video = state.room.video;
+            updateBufferingRetry(video, ev.data);
             const host = isOp();
             const firstPlay = ev.data === YT.PLAYING && !player.seenPlaying;
             if (ev.data === YT.BUFFERING && player.bufferedAt === null && host && video?.playing
@@ -792,9 +828,10 @@
         }
         setInterval(() => {
             drawVideoSound(); // YouTube does not publish a local volume-change event.
-            if (player.playPending !== null && performance.now() - player.playPending >= PLAY_START_MS) onYtAutoplayBlocked();
-            if (!isOp()) return syncToState(false);
             const v = state.room.video;
+            if (!updateBufferingRetry(v, localState()) && player.playPending !== null
+                && performance.now() - player.playPending >= PLAY_START_MS) onYtAutoplayBlocked();
+            if (!isOp()) return syncToState(false);
             if (!v || !player.yt || (!player.seenPlaying && v.playing) || player.autoplayBlocked
                 || player.readyKey !== `${v.source.kind}:${v.source.id}` || performance.now() < player.applying) return;
             // YouTube does not reliably emit a state change when a paused

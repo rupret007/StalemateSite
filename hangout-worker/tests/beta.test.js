@@ -6,7 +6,7 @@ import { betaFetch, betaAccessConfigured } from '../src/beta-entry.mjs';
 import { BETA_COOKIE, BETA_IDENTITY_COOKIE, BETA_TTL, betaSession, makeDemoInvite, readBeta, signBeta } from '../src/beta-auth.mjs';
 import { accountId } from '../src/auth.mjs';
 import { BetaSessions } from '../src/beta-sessions.mjs';
-import { createEntrySiteRegistry, entrySourceFromParams, openRoomFragment, openRoomTarget, requestsGameNight } from '../../r/45662413410ed051/entry-sites.mjs';
+import { createEntrySiteRegistry, entrySourceFromParams, openRoomFragment, openRoomTarget, gameNightEntry, requestsGameNight } from '../../r/45662413410ed051/entry-sites.mjs';
 
 const origin = 'https://beta.example';
 const invite = 'private-beta-test-invitation-'.repeat(2);
@@ -60,6 +60,86 @@ async function unlock(config = env()) {
 }
 
 describe('isolated open guest demo', () => {
+    it.each(['/beta/demo/enter', '/beta/state'])('offers a manual retry when %s stalls and ignores the late reply', async heldPath => {
+        const config = { ...env(), HANGOUT_OPEN_GUEST_DEMO: '1' };
+        const response = await betaFetch(request('/beta/demo.js'), config, deps);
+        expect(response.status).toBe(200);
+        const client = (await response.text()).replace(/^import .*\n/, '');
+        const status = { textContent: '' };
+        const retry = { hidden: true, addEventListener: vi.fn() };
+        const replace = vi.fn();
+        let releaseLate;
+        const lateReply = new Promise(resolve => { releaseLate = resolve; });
+        let holdFirst = true;
+        const accepted = () => Response.json({ ok: true });
+        const fetch = vi.fn(async path => {
+            if (holdFirst && path === heldPath) {
+                holdFirst = false;
+                return lateReply; // This transport ignores the abort signal.
+            }
+            if (holdFirst) return new Promise(resolve => setTimeout(() => resolve(accepted()), 6000));
+            return accepted();
+        });
+        const elements = { '#status': status, '#retry': retry };
+        vi.useFakeTimers();
+        try {
+            const attempt = runInNewContext(client, {
+                URL, URLSearchParams, AbortController, setTimeout, clearTimeout,
+                createEntrySiteRegistry, entrySourceFromParams, openRoomFragment, openRoomTarget, gameNightEntry, requestsGameNight,
+                location: { origin, search: '?via=stalemate', hash: '', replace }, fetch,
+                document: { querySelector: selector => elements[selector] }
+            });
+            const retryEntry = retry.addEventListener.mock.calls[0][1];
+            await retryEntry();
+            await vi.advanceTimersByTimeAsync(9999);
+            expect(retry.hidden).toBe(true);
+            expect(replace).not.toHaveBeenCalled();
+            const paths = ['/beta/demo/enter', '/beta/state'];
+            const firstPaths = paths.slice(0, paths.indexOf(heldPath) + 1);
+            expect(fetch.mock.calls.map(([path]) => path)).toEqual(firstPaths);
+            const signal = fetch.mock.calls[0][1].signal;
+            expect(fetch.mock.calls.every(([, options]) => options.signal === signal)).toBe(true);
+            expect(signal.aborted).toBe(false);
+
+            await vi.advanceTimersByTimeAsync(1);
+            await attempt;
+            expect(signal.aborted).toBe(true);
+            expect(retry.hidden).toBe(false);
+            expect(status.textContent).toMatch(/took too long.*try again/i);
+            expect(replace).not.toHaveBeenCalled();
+            await retryEntry();
+            expect(retry.hidden).toBe(true);
+            expect(replace).toHaveBeenCalledExactlyOnceWith(new URL('/r/45662413410ed051/lobby/?via=stalemate', origin));
+
+            releaseLate(accepted());
+            await vi.advanceTimersByTimeAsync(0);
+            expect(fetch.mock.calls.map(([path]) => path)).toEqual([...firstPaths, ...paths]);
+            expect(fetch.mock.calls.at(-1)[1].signal).not.toBe(signal);
+            expect(replace).toHaveBeenCalledTimes(1);
+            expect(vi.getTimerCount()).toBe(0);
+        } finally {
+            releaseLate(accepted());
+            vi.useRealTimers();
+        }
+    });
+
+    it('explains how to open a WebJam link in the open demo while keeping the join assets protected', async () => {
+        const config = { ...env(), HANGOUT_OPEN_GUEST_DEMO: '1' };
+        const entrance = await betaFetch(request('/join/'), config, deps);
+        expect(entrance.status).toBe(401);
+        expect(entrance.headers.get('Permissions-Policy')).toContain('microphone=()');
+        const page = await entrance.text();
+        expect(page).toContain('href="/beta/" target="_blank" rel="noopener noreferrer"');
+        expect(page).toContain('When Hang Out opens, return to this tab and reload');
+        expect(page).not.toMatch(/invitation code/i);
+        expect((await betaFetch(request('/join/app.js'), config, deps)).status).toBe(401);
+        expect(config.ASSETS.fetch).not.toHaveBeenCalled();
+
+        const privateEntrance = await betaFetch(request('/join/'), env(), deps);
+        expect(privateEntrance.status).toBe(401);
+        expect(await privateEntrance.text()).toContain('enter the invitation code from your host');
+    });
+
     it('enters the branded solo preview only for an explicit supported demo link', async () => {
         const config = { ...env(), HANGOUT_OPEN_GUEST_DEMO: '1', HANGOUT_OPEN_DEMO_SOLO_PREVIEW: '1' };
         const lobby = origin + '/r/45662413410ed051/lobby/';
@@ -78,13 +158,13 @@ describe('isolated open guest demo', () => {
             const replace = vi.fn(target => String(target));
             const fetch = vi.fn(async () => ({ ok: true }));
             await runInNewContext(client, {
-                URL, URLSearchParams, createEntrySiteRegistry, entrySourceFromParams, openRoomFragment, openRoomTarget, requestsGameNight,
+                URL, URLSearchParams, AbortController, setTimeout, clearTimeout, createEntrySiteRegistry, entrySourceFromParams, openRoomFragment, openRoomTarget, requestsGameNight,
                 location: { origin, search, hash: '', replace }, fetch,
                 document: { querySelector: (selector) => selector === '[data-solo-preview-entry]' ? null : { addEventListener() {} } }
             });
             expect(fetch.mock.calls).toEqual([
                 ['/beta/demo/enter', expect.objectContaining({ method: 'POST' })],
-                ['/beta/state']
+                ['/beta/state', { signal: fetch.mock.calls[0][1].signal }]
             ]);
             expect(replace.mock.results.map(result => result.value)).toEqual([target]);
         }
@@ -126,7 +206,7 @@ describe('isolated open guest demo', () => {
                 return response;
             };
             await runInNewContext(client, {
-                URL, URLSearchParams, createEntrySiteRegistry, entrySourceFromParams, openRoomFragment, openRoomTarget,
+                URL, URLSearchParams, AbortController, setTimeout, clearTimeout, createEntrySiteRegistry, entrySourceFromParams, openRoomFragment, openRoomTarget,
                 location: { origin, search: destination.search, hash: '', reload, replace }, fetch,
                 document: { querySelector: (selector) => elements[selector] }
             });

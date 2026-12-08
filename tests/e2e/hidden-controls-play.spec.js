@@ -79,3 +79,34 @@ test('Turdtris hidden buttons leave the live board playable', async ({ page }) =
     await expect(gestures).toHaveText(/gestures off/i);
     await expect(gestures).toBeEnabled();
 });
+
+test('Turdtris Run Menu Pause stops an Ultra run with touch buttons hidden', async ({ page }) => {
+    await page.goto('/play/turdtris.html?mode=ultra');
+    const play = page.locator('#attractPlay');
+    await expect(play).toBeEnabled();
+    if (await play.isVisible()) await play.tap();
+    await expect(page.locator('.hud')).toHaveAttribute('data-mode', 'ultra');
+    await expect.poll(() => page.evaluate(() => paused)).toBe(false);
+
+    const menu = page.locator('.mobile-menu details');
+    await menu.locator('summary').tap();
+    await expect.poll(() => page.evaluate(() => paused)).toBe(true);
+    await page.locator('#touchButtonsToggle').tap();
+    await expect(page.locator('#touchButtonsMain')).toBeHidden();
+    await menu.getByRole('button', { name: /pause/i }).tap();
+
+    const pauseDialog = page.locator('#pauseOverlay');
+    await expect(menu).toHaveJSProperty('open', false);
+    await expect(pauseDialog).toBeVisible();
+    await expect.poll(() => page.evaluate(() => paused)).toBe(true);
+    const elapsed = await page.evaluate(() => {
+        const before = runStats.elapsedMs;
+        syncChallengeClock(performance.now() + 1000);
+        return { before, after: runStats.elapsedMs };
+    });
+    expect(elapsed.after).toBe(elapsed.before);
+
+    await pauseDialog.getByRole('button', { name: 'Resume', exact: true }).tap();
+    await expect(pauseDialog).toBeHidden();
+    await expect.poll(() => page.evaluate(() => runStats.elapsedMs)).toBeGreaterThan(elapsed.before);
+});

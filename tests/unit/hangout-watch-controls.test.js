@@ -6,9 +6,10 @@ import { readFileSync } from 'node:fs';
 const read = name => readFileSync(new URL('../../r/45662413410ed051/' + name, import.meta.url), 'utf8');
 const windows = [];
 afterEach(() => { for (const dom of windows.splice(0)) dom.window.close(); });
-async function fixture({ startsPlaying = true, sharedPlaying = true, kind = 'watch', send = () => true } = {}) {
+async function fixture({ startsPlaying = true, sharedPlaying = true, host = true, kind = 'watch', send = () => true } = {}) {
     const dom = new JSDOM(read('lobby/index.html'), { url: 'http://127.0.0.1:4527/', runScripts: 'outside-only' }); windows.push(dom);
-    const w = dom.window, timers = new Map(), intervals = [], sent = []; let at = 1000, serial = 0, playing = false, pos = 0, callbacks;
+    const w = dom.window, timers = new Map(), intervals = [], sent = [];
+    let at = 1000, serial = 0, phase = 2, pos = 0, callbacks, selections = 0, cancellations = 0;
     w.Date.now = () => at;
     Object.defineProperty(w.performance, 'timeOrigin', { value: 0 });
     w.performance.now = () => at;
@@ -17,16 +18,27 @@ async function fixture({ startsPlaying = true, sharedPlaying = true, kind = 'wat
     w.HangoutVideo = { isPhoneDevice: () => false };
     w.eval(read('bob-ross.js'));
     w.HTMLCanvasElement.prototype.getContext = () => ({ clearRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {} });
-    const player = { getCurrentTime: () => pos, getPlayerState: () => playing ? 1 : 2,
-        seekTo(value) { pos = value; }, playVideo() { if (startsPlaying) { playing = true; callbacks.onStateChange({ target: player, data: 1 }); } },
-        pauseVideo() { playing = false; callbacks.onStateChange({ target: player, data: 2 }); } };
+    const transition = next => {
+        phase = next;
+        callbacks.onStateChange({ target: player, data: phase });
+    };
+    const player = {
+        getCurrentTime: () => pos,
+        getPlayerState: () => phase,
+        seekTo(value) { pos = value; },
+        playVideo() { if (startsPlaying) transition(1); },
+        pauseVideo() { transition(2); }
+    };
     w.eval(read('youtube-player.js'));
-    w.HangoutYouTube.create = options => { callbacks = options; return { select: async () => player, cancel() {} }; };
+    w.HangoutYouTube.create = options => {
+        callbacks = options;
+        return { select: async () => { selections++; return player; }, cancel() { cancellations++; } };
+    };
     w.eval(read('sync-core.js')); w.eval(read('lobby/lobby-room.js'));
     const app = { me: 'Host', active: '#watch-controls', band: false, chans: new Map() };
     const room = w.LobbyRoom.attach({ app, send: message => { sent.push(structuredClone(message)); return send(message); }, $: selector => w.document.querySelector(selector), turnUrl: '' });
     const join = () => {
-        const channel = { name: app.active, kind, names: [{ nick: 'Host', id: 'host', prefix: '@' }] }; app.chans.set(channel.name, channel);
+        const channel = { name: app.active, kind, names: [{ nick: 'Host', id: 'host', prefix: host ? '@' : '' }] }; app.chans.set(channel.name, channel);
         room.onJoin(channel, { video: { source: { kind: 'yt', id: 'BtnyqIHTDMM' }, playing: sharedPlaying, pos: 0, t: at } });
     };
     join(); for (let i = 0; i < 6; i++) await Promise.resolve();
@@ -44,7 +56,8 @@ async function fixture({ startsPlaying = true, sharedPlaying = true, kind = 'wat
     sent.length = 0;
     return { w, room, app, player, callbacks, sent, timers, intervals, join, flush, state: w.__lobbyRoom.state,
         select, acknowledge, advance, setTime: value => at = value,
-        play: () => { playing = true; callbacks.onStateChange({ target: player, data: 1 }); } };
+        play: () => transition(1), buffer: () => transition(3), selections: () => selections,
+        cancellations: () => cancellations };
 }
 
 describe('host YouTube control intent and initialization echoes', () => {
@@ -80,6 +93,56 @@ describe('host YouTube control intent and initialization echoes', () => {
         f.play();
         expect(tap.hidden).toBe(true);
         expect(f.state.room.video.playing).toBe(true);
+    });
+    it.each(['watch', 'bobross'])('%s offers a deliberate local retry when an active guest stream stalls', async kind => {
+        const f = await fixture({ host: false, kind });
+        const retry = f.w.document.querySelector('[data-act-tap]');
+        const status = f.w.document.querySelector('[data-act-video-status]');
+        const anchor = f.state.room.video;
+        expect(f.player.getPlayerState()).toBe(1);
+        f.buffer();
+        f.setTime(10999);
+        for (const tick of f.intervals) tick();
+        expect(retry.hidden).toBe(true);
+        f.setTime(11000);
+        for (const tick of f.intervals) tick();
+        expect(retry.hidden).toBe(false);
+        expect(retry.textContent).toBe('Retry video');
+        expect(status.hidden).toBe(false);
+        expect(status.textContent).toContain('still buffering');
+        expect(f.selections()).toBe(1);
+        expect(f.state.room.video).toBe(anchor);
+        expect(f.sent).toEqual([]);
+        const cancellations = f.cancellations();
+        retry.click();
+        for (let i = 0; i < 6; i++) await Promise.resolve();
+        expect(f.cancellations()).toBe(cancellations + 1);
+        expect(f.selections()).toBe(2);
+        expect(f.player.getPlayerState()).toBe(1);
+        expect(f.player.getCurrentTime()).toBe(10);
+        expect(retry.hidden).toBe(true);
+        expect(status.hidden).toBe(true);
+        expect(f.state.room.video).toBe(anchor);
+        expect(f.sent).toEqual([]);
+    });
+    it('identifies startup buffering separately from autoplay and clears retry on the host pause', async () => {
+        const f = await fixture({ startsPlaying: false, host: false });
+        const retry = f.w.document.querySelector('[data-act-tap]');
+        const status = f.w.document.querySelector('[data-act-video-status]');
+        f.buffer();
+        f.setTime(11000);
+        for (const tick of f.intervals) tick();
+        expect(retry.hidden).toBe(false);
+        expect(retry.textContent).toBe('Retry video');
+        expect(f.w.__lobbyRoom.player.autoplayBlocked).toBe(false);
+        f.room.onAct({ ch: f.app.active, kind: 'video', by: 'RemoteHost', ts: 11000,
+            video: { ...f.state.room.video, playing: false, pos: 4, t: 11000 } });
+        expect(f.player.getPlayerState()).toBe(2);
+        expect(f.player.getCurrentTime()).toBe(4);
+        expect(retry.hidden).toBe(true);
+        expect(status.hidden).toBe(true);
+        expect(f.selections()).toBe(1);
+        expect(f.sent).toEqual([]);
     });
     it('ignores stale blocked callbacks after actual playback and keeps the host pause publishable', async () => {
         const f = await fixture(); f.player.pauseVideo(); f.callbacks.onAutoplayBlocked({ target: f.player }); f.flush();

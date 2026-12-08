@@ -1,6 +1,7 @@
 const requestErrors = { 403: 'room', 404: 'disabled', 429: 'rate-limited' };
 const socketErrors = { 4403: 'room', 4409: 'replaced', 4429: 'rate-limited' };
 const RECONNECT_CAP = 10_000;
+const SYNC_TIMEOUT = 8000;
 
 export const matchConnectionErrors = Object.freeze({
     'sign-in': 'Sign in to the private beta again, then return to this room.',
@@ -58,7 +59,7 @@ export function createGameNightMatchClient({ panel, resultStatus, prefix, onStat
         ? '?game-guest=1' + (tableId ? '&table=' + tableId : '') : '';
     let scope, socket, controller, reconnectTimer, joinTimer, claimTimer, generation = 0, failures = 0, ready = false;
     let pausedForNetwork = false, terminalError = false, lastSeq = 0, matchOpen = false, matchUnavailable = false;
-    let rejectedPass;
+    let rejectedPass, syncTimer, synced = false;
     // Lobby loss can temporarily refuse a ticket for an established table.
     let tableSeen = false;
     let hiddenAt, pongTimer, pingNonce = 0, supportsPing = false, waitingForPage = false;
@@ -94,12 +95,17 @@ export function createGameNightMatchClient({ panel, resultStatus, prefix, onStat
         playing = active;
         void updateWakeLock();
     }
+    function clearSyncTimer() {
+        clearTimeout(syncTimer);
+        syncTimer = undefined;
+    }
     function reset(reconnecting = false, failed = false) {
         generation++;
         waitingForPage = false;
         onMatch?.(scope, undefined, undefined, reconnecting, undefined, failed);
         clearTimeout(reconnectTimer);
         clearTimeout(joinTimer);
+        clearSyncTimer();
         clearTimeout(claimTimer);
         clearTimeout(pongTimer);
         clearTimeout(rematchTimer);
@@ -111,6 +117,7 @@ export function createGameNightMatchClient({ panel, resultStatus, prefix, onStat
         if (queueButton) queueButton.hidden = true;
         resultStatus?.removeAttribute('data-arcade-result');
         ready = false;
+        synced = false;
         supportsPing = false;
     }
     function stop() {
@@ -123,7 +130,16 @@ export function createGameNightMatchClient({ panel, resultStatus, prefix, onStat
     }
     function send(frame) {
         if (!ready || socket?.readyState !== WebSocket.OPEN) return false;
-        try { socket.send(JSON.stringify({ version: 1, ...frame })); return true; }
+        try {
+            socket.send(JSON.stringify({ version: 1, ...frame }));
+            // A phone can change networks without closing its old socket. Keep
+            // the first unanswered state request's deadline even if polls continue.
+            if (frame.action === 'sync' && synced && syncTimer === undefined) {
+                const attempt = generation;
+                syncTimer = setTimeout(() => retry(attempt), SYNC_TIMEOUT);
+            }
+            return true;
+        }
         catch { socket.close(1000); return false; }
     }
     function retry(attempt, reason) {
@@ -203,6 +219,8 @@ export function createGameNightMatchClient({ panel, resultStatus, prefix, onStat
                         ? { t: 'hello', lastSeq, ...(offeredPass ? { pass: offeredPass } : {}) } : { action: 'sync' });
                 } else if (stateFrameType && frame?.t === stateFrameType && frame.version === 1 && frame.room === scope.room) {
                     lastSeq = Number.isSafeInteger(frame.seq) ? frame.seq : 0;
+                    synced = true;
+                    clearSyncTimer();
                     clearTimeout(joinTimer);
                     failures = 0;
                     clearTimeout(claimTimer);
@@ -246,7 +264,10 @@ export function createGameNightMatchClient({ panel, resultStatus, prefix, onStat
                     clearTimeout(rematchTimer);
                     rematchTimer = setTimeout(() => send({ action: 'sync' }), 1500);
                 } else if (frame?.t === 'pong' && frame.nonce === pingNonce) clearTimeout(pongTimer);
-                else if (frame?.t === 'match-error') onError(frame.reason);
+                else if (frame?.t === 'match-error') {
+                    clearSyncTimer();
+                    onError(frame.reason);
+                }
             });
         } catch {
             retry(attempt);

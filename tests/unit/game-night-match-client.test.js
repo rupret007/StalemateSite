@@ -131,6 +131,53 @@ describe('Game Night phone wake and history recovery', () => {
         }));
     }
 
+    it('reconnects an open but silent match socket without postponing the first sync deadline', async () => {
+        vi.spyOn(Math, 'random').mockReturnValue(0);
+        client.start({ room: '#game-fixture', ref: 'fixture' });
+        await vi.advanceTimersByTimeAsync(0);
+        const prior = sockets.at(-1);
+        ready(prior, { snapshots: true });
+        const state = { id: 'match-fixture', seat: 'b', match: {} };
+        snapshot({ phase: 'playing', seq: 7, state });
+        const tickets = issue.mock.calls.length;
+
+        expect(client.send({ action: 'sync' })).toBe(true);
+        await vi.advanceTimersByTimeAsync(7_500);
+        expect(client.send({ action: 'sync' })).toBe(true); // Periodic polls must not restart the deadline.
+        await vi.advanceTimersByTimeAsync(499);
+        expect(prior.close).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(prior.close).toHaveBeenCalledOnce();
+        expect(issue).toHaveBeenCalledTimes(tickets);
+
+        await vi.advanceTimersByTimeAsync(300);
+        expect(issue).toHaveBeenCalledTimes(tickets + 1);
+        const replacement = sockets.at(-1);
+        expect(replacement).not.toBe(prior);
+        ready(replacement, { snapshots: true });
+        expect(replacement.send.mock.calls.map(([data]) => JSON.parse(data))).toEqual([
+            { version: 1, t: 'hello', lastSeq: 7 }
+        ]);
+    });
+
+    it.each(['snapshot', 'match-error'])('keeps the current socket when a sync gets a %s reply', async reply => {
+        client.start({ room: '#game-fixture', ref: 'fixture' });
+        await vi.advanceTimersByTimeAsync(0);
+        const socket = sockets.at(-1);
+        ready(socket, { snapshots: true });
+        snapshot({ phase: 'lobby', seq: 7 });
+        const tickets = issue.mock.calls.length;
+        expect(client.send({ action: 'sync' })).toBe(true);
+        await vi.advanceTimersByTimeAsync(7_999);
+        if (reply === 'snapshot') snapshot({ phase: 'lobby', seq: 7 });
+        else socket.dispatchEvent(new MessageEvent('message', {
+            data: JSON.stringify({ t: reply, reason: 'unavailable' })
+        }));
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(socket.close).not.toHaveBeenCalled();
+        expect(issue).toHaveBeenCalledTimes(tickets);
+    });
+
     it('tells a table view when a game is open but hidden, so it never says to wait for the host', async () => {
         client.start({ room: '#game-fixture', ref: 'fixture' });
         await vi.advanceTimersByTimeAsync(0);

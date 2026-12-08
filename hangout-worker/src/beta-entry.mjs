@@ -47,7 +47,7 @@ const LOBBY_ENTRANCE = `<!doctype html>
 </main>
 </body>
 </html>`;
-const WEB_JOIN_ENTRANCE = `<!doctype html>
+const WEB_JOIN_ENTRANCE = openDemo => `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -58,9 +58,9 @@ const WEB_JOIN_ENTRANCE = `<!doctype html>
 <body>
 <main>
 <h1>Enter Hang Out to join WebJam</h1>
-<p>Open Hang Out in a new tab and enter the invitation code from your host.</p>
+<p>${openDemo ? 'Open Hang Out in a new tab.' : 'Open Hang Out in a new tab and enter the invitation code from your host.'}</p>
 <p><a href="/beta/" target="_blank" rel="noopener noreferrer">Open Hang Out in a new tab</a></p>
-<p>When your invitation is accepted, return to this tab and reload to join the music session.</p>
+<p>${openDemo ? 'When Hang Out opens, return to this tab and reload to join the music session.' : 'When your invitation is accepted, return to this tab and reload to join the music session.'}</p>
 </main>
 </body>
 </html>`;
@@ -114,37 +114,60 @@ const soloPreview = params.getAll('solo-preview').length === 1 && params.get('so
 const soloPreviewEntry = document.querySelector('[data-solo-preview-entry]');
 const status = document.querySelector('#status');
 const retry = document.querySelector('#retry');
+let opening = false;
+async function guestAdmission(signal) {
+    const response = await fetch('/beta/demo/enter', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', signal
+    });
+    signal.throwIfAborted();
+    if (!response.ok) {
+        const { error } = await response.json();
+        return error || 'The demo could not open.';
+    }
+    // Confirm the guest cookie before navigating to any protected entry destination.
+    const session = await fetch('/beta/state', { signal });
+    if (session.ok) return '';
+    return session.status === 401
+        ? 'Allow cookies for this site and try again.' : 'The demo could not open.';
+}
+
 async function enter() {
+    if (opening) return;
+    opening = true;
     retry.hidden = true;
     status.textContent = 'Opening the demo…';
+    const controller = new AbortController();
+    const timedOut = new Error('guest-entry-timeout');
+    let timer;
+    const deadline = new Promise((resolve, reject) => {
+        timer = setTimeout(() => {
+            reject(timedOut);
+            controller.abort();
+        }, 10000);
+    });
     try {
-        const response = await fetch('/beta/demo/enter', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
-        });
-        if (response.ok) {
-            // Confirm the guest cookie before navigating to any protected entry destination.
-            const session = await fetch('/beta/state');
-            if (!session.ok) {
-                status.textContent = session.status === 401
-                    ? 'Allow cookies for this site and try again.' : 'The demo could not open.';
-                retry.hidden = false;
-                return;
-            }
-            if (soloPreviewEntry) return location.reload();
-            if (soloPreview) return location.replace(soloPreview);
-            const lobby = new URL('${LOBBY_PAGE}', location.origin);
-            if (source) lobby.searchParams.set('via', source);
-            lobby.hash = openRoomFragment(openRoomTarget(location.hash));
-            if (!lobby.hash && requestsGameNight(params)) lobby.searchParams.set('game-night', '1');
-            return location.replace(lobby);
-        } else {
-            const { error } = await response.json();
-            status.textContent = error || 'The demo could not open.';
+        const message = await Promise.race([guestAdmission(controller.signal), deadline]);
+        if (message) {
+            status.textContent = message;
+            retry.hidden = false;
+            return;
         }
-    } catch {
-        status.textContent = 'Could not reach the demo. Check your connection.';
+        if (soloPreviewEntry) return location.reload();
+        if (soloPreview) return location.replace(soloPreview);
+        const lobby = new URL('${LOBBY_PAGE}', location.origin);
+        if (source) lobby.searchParams.set('via', source);
+        lobby.hash = openRoomFragment(openRoomTarget(location.hash));
+        if (!lobby.hash && requestsGameNight(params)) lobby.searchParams.set('game-night', '1');
+        return location.replace(lobby);
+    } catch (error) {
+        status.textContent = error === timedOut
+            ? 'The demo took too long to open. Check your connection, then try again.'
+            : 'Could not reach the demo. Check your connection.';
+        retry.hidden = false;
+    } finally {
+        clearTimeout(timer);
+        opening = false;
     }
-    retry.hidden = false;
 }
 retry.addEventListener('click', enter);
 enter();`;
@@ -634,7 +657,7 @@ async function betaRequest(request, env, deps = {}) {
             });
         }
         if (['GET', 'HEAD'].includes(request.method) && ['/join', '/join/', '/join/index.html'].includes(assetPath)) {
-            return reply(request.method === 'HEAD' ? null : WEB_JOIN_ENTRANCE, 401, 'text/html; charset=utf-8', {
+            return reply(request.method === 'HEAD' ? null : WEB_JOIN_ENTRANCE(openDemo), 401, 'text/html; charset=utf-8', {
                 'Content-Security-Policy': "default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
                 'Permissions-Policy': 'camera=(), geolocation=(), microphone=()',
             });

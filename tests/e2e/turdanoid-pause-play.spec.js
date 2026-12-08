@@ -96,3 +96,39 @@ test.describe('Turdanoid landscape launch', () => {
         });
     }
 });
+
+test.describe('Turdanoid rotation', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+    test('keeps an active pickup in its lane through both phone rotations', async ({ page }) => {
+        await page.addInitScript(() => localStorage.setItem('turdanoid_v3_coach_v1', '1'));
+        await page.goto('/play/TurdAnoid.html');
+        await page.locator('#btnStart').tap();
+        await expect(page.locator('#titleScreen')).toHaveAttribute('aria-hidden', 'true');
+        expect(await page.evaluate(() => window.__turdanoid.qaSpawnCapsule('enlarge', 0.72, 0.82))).toBe(true);
+
+        const readCourt = () => page.evaluate(() => {
+            const { W, H, paddle, powerups, state } = window.__turdanoid;
+            const pickup = powerups.find(item => item.t === 'enlarge' && item._qa);
+            return { width: W, height: H, paddleY: paddle.y, pickup, state };
+        });
+        const start = await readCourt();
+        expect(start.pickup).toBeDefined();
+        for (const viewport of [{ width: 844, height: 390 }, { width: 390, height: 844 }]) {
+            await page.setViewportSize(viewport);
+            await expect.poll(async () => {
+                const { width, height } = await readCourt();
+                return width > height;
+            }).toBe(viewport.width > viewport.height);
+            await expect(page.locator('#pauseScreen')).toHaveAttribute('aria-hidden', 'false');
+            const rotated = await readCourt();
+            expect(rotated.state).toBe('paused');
+            expect(rotated.pickup).toBeDefined();
+            expect(rotated.pickup.x / rotated.width).toBeCloseTo(start.pickup.x / start.width, 3);
+            expect(rotated.pickup.y / rotated.paddleY).toBeCloseTo(start.pickup.y / start.paddleY, 3);
+            expect(rotated.pickup.vy).toBe(start.pickup.vy);
+            await page.locator('#btnResume').tap();
+            await expect.poll(async () => (await readCourt()).state).toBe('playing');
+        }
+    });
+});

@@ -1801,7 +1801,7 @@ body.desktop-cabinet .status {
         <div class="mobile-menu-actions">
           <button class="btn subtle" onclick="location.href='./'">🏠 Hub</button>
           <button class="btn" onclick="showWelcomeGuide()">❓ Guide</button>
-          <button class="btn" onclick="togglePause()">⏯ Pause</button>
+          <button class="btn" type="button" data-run-menu-pause>⏯ Pause</button>
           <button class="btn" data-sound-toggle onclick="toggleSound()">🔊 Sound</button>
           <button class="btn" onclick="restartGame()">↻ Restart</button>
           <button class="btn subtle" id="touchButtonsToggle" type="button" aria-expanded="true" aria-controls="touchButtonsMain touchButtonsMeta">Hide touch buttons</button>
@@ -3849,10 +3849,10 @@ function showGameOver(won) {
   updateScore();
 }
 
-function togglePause({ showDialog = true, focusDialog = true } = {}) {
+function setPaused(nextPaused, { showDialog = true, focusDialog = true } = {}) {
   if (gameOver) return;
   if (syncChallengeClock()) return;
-  paused = !paused;
+  paused = nextPaused;
   window.Suite?.setSoundPaused?.(paused);
   if (!paused) {
     const menu = document.querySelector('.mobile-menu details');
@@ -3877,6 +3877,10 @@ function togglePause({ showDialog = true, focusDialog = true } = {}) {
     stopLoop();
   }
   else ensureLoopRunning();
+}
+
+function togglePause(options) {
+  setPaused(!paused, options);
 }
 
 function restartGame() {
@@ -4668,6 +4672,12 @@ const openGuide = document.getElementById('welcomeGuide');
 if (openGuide && openGuide.style.display === 'flex') startAttractLoop();
 const runMenu = document.querySelector('.mobile-menu details');
 let menuPausedRun = false;
+runMenu.querySelector('[data-run-menu-pause]').addEventListener('click', () => {
+  // Keep the run paused after closing the menu by opening the pause dialog.
+  menuPausedRun = false;
+  runMenu.open = false;
+  setPaused(true);
+});
 runMenu.addEventListener('toggle', () => {
   if (runMenu.open) {
     menuPausedRun = !paused && !gameOver && !onboardingOpen;

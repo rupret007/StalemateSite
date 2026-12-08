@@ -39,7 +39,7 @@ it.each([
     await vi.waitFor(() => expect(location.replace).toHaveBeenCalledExactlyOnceWith(new URL(root + 'lobby/' + expected, origin)));
     expect(fetch.mock.calls).toEqual([
         ['/beta/demo/enter', expect.objectContaining({ method: 'POST', body: '{}' })],
-        ['/beta/state']
+        ['/beta/state', { signal: fetch.mock.calls[0][1].signal }]
     ]);
 });
 
