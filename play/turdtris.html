@@ -4358,8 +4358,9 @@ if (mobileControls) {
     const action = e.target.closest('[data-action]')?.dataset.action;
     if (!action || onboardingOpen || gameOver || (paused && action !== 'pause')) return;
     // Hard drop locks a piece. Let a player cancel by releasing off the button.
-    // Other pointer controls act on press; keyboard activation produces detail=0.
-    if (action !== 'drop' && e.detail !== 0) return;
+    // Pointer controls act on press. Touch can also produce a click with detail=0.
+    const pointerClick = e.detail !== 0 || e.pointerType || e.sourceCapabilities?.firesTouchEvents;
+    if (action !== 'drop' && pointerClick) return;
     if (action === 'drop') unlockAudio();
     if (action === 'left') movePiece(-1);
     if (action === 'right') movePiece(1);

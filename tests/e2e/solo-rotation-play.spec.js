@@ -140,10 +140,24 @@ test('Turdtris gives the short portrait playfield room without covering controls
         await control.tap({ trial: true });
     }
 
+    const left = controls.filter({ hasText: /^Left$/ });
+    const right = controls.filter({ hasText: /^Right$/ });
     const column = await page.evaluate(() => tetromino.col);
-    await controls.filter({ hasText: /^Left$/ }).tap();
+    await left.tap();
     await expect.poll(() => page.evaluate(() => tetromino.col)).toBe(column - 1);
-    await controls.filter({ hasText: /^Right$/ }).tap();
+
+    // A touch-generated compatibility click can have the same count as a keyboard click.
+    await left.evaluate(button => button.dispatchEvent(new PointerEvent('click', {
+        bubbles: true,
+        pointerType: 'touch',
+        detail: 0
+    })));
+    expect(await page.evaluate(() => tetromino.col)).toBe(column - 1);
+    await right.tap();
+    await expect.poll(() => page.evaluate(() => tetromino.col)).toBe(column);
+    await left.press('Enter');
+    await expect.poll(() => page.evaluate(() => tetromino.col)).toBe(column - 1);
+    await right.press('Enter');
     await expect.poll(() => page.evaluate(() => tetromino.col)).toBe(column);
     await controls.filter({ hasText: /^Pause$/ }).tap();
     const pause = page.locator('#pauseOverlay');
