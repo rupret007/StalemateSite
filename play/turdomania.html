@@ -187,6 +187,12 @@ body.tm-hint-space .tm-start-hint[hidden] { display:block!important; visibility:
   html[data-mobile-game="turdomania"] header.hud { height:56px; flex-wrap:nowrap; }
   html[data-mobile-game="turdomania"] header.hud .stat { min-width:0; flex:1 1 0; }
   html[data-mobile-game="turdomania"] .dock .suite-difficulty-seg { padding:0; }
+  /* Expanded play hides the music strip. Keep its control in the reserved header slot. */
+  html[data-mobile-game="turdomania"][data-suite-game-view] body.arcade:has(#suite-music-status) > #suite-music-toggle {
+    top: max(8px, env(safe-area-inset-top)) !important;
+    right: calc(8px + env(safe-area-inset-right)) !important;
+    bottom: auto !important;
+  }
   html[data-mobile-game="turdomania"] .tm-aim nav { position:fixed; left:50%; right:auto; bottom:calc(100dvh - var(--tm-dock-top, 100dvh) + 8px); transform:translateX(-50%); width:max-content; max-width:calc(100vw - 12px); flex-wrap:wrap; justify-content:center; z-index:60; }
 }
 @media(max-width:360px) and (orientation:portrait) {

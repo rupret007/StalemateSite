@@ -296,7 +296,7 @@
 <script src="games/suite-dialog-focus.js"></script>
 <link rel="stylesheet" href="assets/suite-game-view.css?v=d3b8d53ea1adf8e6">
 <style>
-@media (min-width: 280px) and (max-width: 980px) and (orientation: portrait) {
+@media (min-width: 280px) and (max-width: 980px) {
   /* Put the independent 44px controls in one safe-area-aware row above the score. */
   html[data-mobile-game="turdanoid"] {
     --court-tools-top: max(8px, env(safe-area-inset-top));
@@ -329,7 +329,15 @@
     right: calc(var(--court-extra-right) + var(--court-music-space));
   }
   html[data-mobile-game="turdanoid"] body.arcade:has(#suite-music-status) > #suite-music-toggle {
+    top: var(--court-tools-top) !important;
     right: var(--court-extra-right) !important;
+    bottom: auto !important;
+  }
+}
+@media (min-width: 480px) and (max-width: 980px) and (orientation: landscape) {
+  /* The score shares this row with the controls, including the 44px contrast target. */
+  html[data-mobile-game="turdanoid"] #playShell .hud {
+    right: calc(var(--court-play-controls) + var(--court-music-space) + 53px) !important;
   }
 }
 </style>

@@ -155,6 +155,11 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 844, height: 390 }
             const table = await page.locator('.chess-table').boundingBox();
             expect(table.y).toBeGreaterThanOrEqual(0);
             expect(table.y + table.height).toBeLessThanOrEqual(viewport.height);
+            if (viewport.width >= 640) {
+                const header = await page.locator('.chess-header').boundingBox();
+                expect(header.x).toBeGreaterThanOrEqual(table.x + table.width);
+                expect(board.width).toBeGreaterThan(viewport.height - 90);
+            }
         }
         const square = await page.locator('[data-square=e2]').boundingBox();
         expect(Math.abs(square.height - square.width)).toBeLessThan(1);

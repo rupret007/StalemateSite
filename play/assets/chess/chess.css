@@ -348,3 +348,34 @@ body.arcade.chess-page select{appearance:none;background-image:url("data:image/s
   .chess-page #new-game > button { grid-column: 2; grid-row: 2; margin: 0; max-inline-size: 100%; justify-self: start; }
   .chess-page #new-game > #how-to { grid-column: 3; justify-self: end; }
 }
+
+/* Keep the board and players together, with the toolbar above the side controls. */
+@media (min-width: 640px) and (max-width: 960px) and (max-height: 520px) and (orientation: landscape) {
+  @supports (grid-template-rows: subgrid) {
+    .chess-page .chess-shell:has(> #game:not([hidden])) {
+      display: grid;
+      grid-template-columns: minmax(0, min(52%, calc(100dvh - max(12px, env(safe-area-inset-top)) - max(16px, env(safe-area-inset-bottom)) - 48px))) minmax(0, 1fr);
+      column-gap: 16px;
+      align-items: start;
+    }
+    .chess-page .chess-shell:has(> #game:not([hidden])) > .chess-header {
+      position: relative;
+      z-index: 1;
+      grid-area: 1 / 2;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .chess-page .chess-shell:has(> #game:not([hidden])) > .chess-header h1 {
+      font-size: clamp(16px, 2.6vw, 22px);
+    }
+    .chess-page #game:not([hidden]) {
+      grid-area: 1 / 1 / span 2 / -1;
+      grid-template-columns: subgrid;
+      grid-template-rows: subgrid;
+      row-gap: 0;
+    }
+    .chess-page #game > .chess-table { grid-area: 1 / 1 / span 2; }
+    .chess-page #game > .chess-console { grid-area: 2 / 2; }
+    .chess-page .chess-shell:has(> #game:not([hidden])) > .chess-footer { grid-column: 1 / -1; }
+  }
+}

@@ -1662,37 +1662,37 @@ body.desktop-cabinet .status {
 <link rel="stylesheet" href="assets/suite-game-view.css?v=d3b8d53ea1adf8e6">
 <style>
 @media (max-width: 980px) and (orientation: portrait) {
-  /* Use the dock's actual height as touch buttons are shown or hidden. */
-  html[data-mobile-game="turdtris"][data-suite-game-view] body.board-focus.arcade {
-    padding-bottom: max(4px, env(safe-area-inset-bottom)) !important;
+  /* The normal dock reserves exactly the space it uses, including when hidden. */
+  html[data-mobile-game="turdtris"] body.board-focus.arcade {
+    padding-bottom: calc(max(4px, env(safe-area-inset-bottom)) + var(--mobile-footer, 0px)) !important;
   }
-  html[data-mobile-game="turdtris"][data-suite-game-view] .mobile-controls {
+  html[data-mobile-game="turdtris"] body.board-focus .mobile-controls {
     position: static;
     width: 100%;
   }
-  html[data-mobile-game="turdtris"][data-suite-game-view] .mobile-run-strip {
+  html[data-mobile-game="turdtris"] body.board-focus .mobile-run-strip {
     height: auto;
   }
 }
 @media (min-width: 350px) and (max-width: 500px) and (min-height: 721px)
        and (min-aspect-ratio: 23/50) and (orientation: portrait) {
   /* With a separate Hold button, put the two read-only previews by the well. */
-  html[data-mobile-game="turdtris"][data-suite-game-view] body.board-focus:not(.touch-buttons-hidden) .main-stage {
+  html[data-mobile-game="turdtris"] body.board-focus:not(.touch-buttons-hidden) .main-stage {
     display: grid;
     grid-template-columns: 32px minmax(0, 1fr) 32px;
     grid-template-rows: auto minmax(0, 1fr);
     gap: 4px;
   }
-  html[data-mobile-game="turdtris"][data-suite-game-view] body.board-focus:not(.touch-buttons-hidden) .cabinet-rail {
+  html[data-mobile-game="turdtris"] body.board-focus:not(.touch-buttons-hidden) .cabinet-rail {
     display: contents;
   }
-  html[data-mobile-game="turdtris"][data-suite-game-view] body.board-focus:not(.touch-buttons-hidden) #hudRail {
+  html[data-mobile-game="turdtris"] body.board-focus:not(.touch-buttons-hidden) #hudRail {
     grid-column: 1 / -1;
   }
-  html[data-mobile-game="turdtris"][data-suite-game-view] body.board-focus:not(.touch-buttons-hidden) .game-grid {
+  html[data-mobile-game="turdtris"] body.board-focus:not(.touch-buttons-hidden) .game-grid {
     grid-area: 2 / 2;
   }
-  html[data-mobile-game="turdtris"][data-suite-game-view] body.board-focus:not(.touch-buttons-hidden) .main-stage :is(.cabinet-hold, .next-queue) {
+  html[data-mobile-game="turdtris"] body.board-focus:not(.touch-buttons-hidden) .main-stage :is(.cabinet-hold, .next-queue) {
     display: block;
     grid-row: 2;
     align-self: start;
@@ -1704,30 +1704,121 @@ body.desktop-cabinet .status {
     box-shadow: none;
     text-align: center;
   }
-  html[data-mobile-game="turdtris"][data-suite-game-view] body.board-focus:not(.touch-buttons-hidden) .cabinet-hold {
+  html[data-mobile-game="turdtris"] body.board-focus:not(.touch-buttons-hidden) .cabinet-hold {
     grid-column: 1;
   }
-  html[data-mobile-game="turdtris"][data-suite-game-view] body.board-focus:not(.touch-buttons-hidden) .next-queue {
+  html[data-mobile-game="turdtris"] body.board-focus:not(.touch-buttons-hidden) .next-queue {
     grid-column: 3;
   }
-  html[data-mobile-game="turdtris"][data-suite-game-view] body.board-focus:not(.touch-buttons-hidden) .main-stage :is(.cabinet-hold, .next-queue) h2 {
+  html[data-mobile-game="turdtris"] body.board-focus:not(.touch-buttons-hidden) .main-stage :is(.cabinet-hold, .next-queue) h2 {
     margin: 0 0 4px;
     font-size: .57rem;
     letter-spacing: 0;
   }
-  html[data-mobile-game="turdtris"][data-suite-game-view] body.board-focus:not(.touch-buttons-hidden) .next-queue .queue-slot:not(:first-child),
-  html[data-mobile-game="turdtris"][data-suite-game-view] body.board-focus:not(.touch-buttons-hidden) #mobilePieceQueue {
+  html[data-mobile-game="turdtris"] body.board-focus:not(.touch-buttons-hidden) .next-queue .queue-slot:not(:first-child),
+  html[data-mobile-game="turdtris"] body.board-focus:not(.touch-buttons-hidden) #mobilePieceQueue {
     display: none;
   }
-  html[data-mobile-game="turdtris"][data-suite-game-view] body.board-focus:not(.touch-buttons-hidden) .mobile-run-strip {
+  html[data-mobile-game="turdtris"] body.board-focus:not(.touch-buttons-hidden) .mobile-run-strip {
     grid-template-columns: minmax(0, 1fr);
   }
-  html[data-mobile-game="turdtris"][data-suite-game-view] body.board-focus:not(.touch-buttons-hidden) .mobile-level-progress {
+  html[data-mobile-game="turdtris"] body.board-focus:not(.touch-buttons-hidden) .mobile-level-progress {
     grid-template-columns: auto minmax(0, 1fr) auto;
   }
-  html[data-mobile-game="turdtris"][data-suite-game-view] body.board-focus:not(.touch-buttons-hidden) .mobile-level-progress > span {
+  html[data-mobile-game="turdtris"] body.board-focus:not(.touch-buttons-hidden) .mobile-level-progress > span {
     grid-column: auto;
   }
+}
+@media (min-width: 320px) and (max-width: 500px) and (min-height: 480px)
+       and (min-aspect-ratio: 11/20) and (orientation: portrait) {
+  /* On short phones, previews and touch controls share the sides of the well. */
+  html[data-mobile-game="turdtris"] body.board-focus.arcade {
+    --tris-thumb-rail: clamp(48px, 14vw, 58px);
+  }
+  html[data-mobile-game="turdtris"] body.board-focus.arcade:not(.touch-buttons-hidden) {
+    padding-bottom: calc(max(4px, env(safe-area-inset-bottom)) + var(--mobile-footer, 0px) + 22px) !important;
+  }
+  html[data-mobile-game="turdtris"] body.board-focus .main-stage {
+    display: grid;
+    grid-template-columns: var(--tris-thumb-rail) minmax(0, 1fr) var(--tris-thumb-rail);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 4px;
+  }
+  html[data-mobile-game="turdtris"] body.board-focus .cabinet-rail { display: contents; }
+  html[data-mobile-game="turdtris"] body.board-focus #hudRail { grid-column: 1 / -1; }
+  html[data-mobile-game="turdtris"] body.board-focus .game-grid { grid-area: 2 / 2; }
+  html[data-mobile-game="turdtris"] body.board-focus .main-stage :is(.cabinet-hold, .next-queue) {
+    display: block;
+    grid-row: 2;
+    align-self: start;
+    min-width: 0;
+    margin-top: 4px;
+    padding: 4px 2px;
+    text-align: center;
+  }
+  html[data-mobile-game="turdtris"] body.board-focus .cabinet-hold { grid-column: 1; }
+  html[data-mobile-game="turdtris"] body.board-focus .next-queue { grid-column: 3; }
+  html[data-mobile-game="turdtris"] body.board-focus .main-stage :is(.cabinet-hold, .next-queue) h2 {
+    margin: 0 0 3px;
+    font-size: .6rem;
+    letter-spacing: .04em;
+  }
+  html[data-mobile-game="turdtris"] body.board-focus .next-queue .queue-slot:not(:first-child),
+  html[data-mobile-game="turdtris"] body.board-focus #mobilePieceQueue { display: none; }
+
+  html[data-mobile-game="turdtris"] body.board-focus .cabinet-hold > .hold-preview-action:not([hidden]) { display: block; }
+  html[data-mobile-game="turdtris"] body.board-focus.touch-buttons-hidden .mobile-controls { padding-block: 2px; }
+
+  html[data-mobile-game="turdtris"] body.board-focus .mobile-run-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  html[data-mobile-game="turdtris"] body.board-focus .mobile-level-progress {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  html[data-mobile-game="turdtris"] body.board-focus .mobile-level-progress > span {
+    grid-column: auto;
+  }
+
+  html[data-mobile-game="turdtris"] body.board-focus:not(.touch-buttons-hidden) .mobile-controls {
+    display: grid;
+    position: fixed;
+    inset-inline: calc(max(4px, env(safe-area-inset-left)) + 5px) calc(max(4px, env(safe-area-inset-right)) + 5px);
+    bottom: calc(max(4px, env(safe-area-inset-bottom)) + var(--mobile-footer, 0px));
+    width: auto;
+    --tris-dock-columns: var(--tris-thumb-rail) minmax(0, 1fr) var(--tris-thumb-rail);
+    --tris-dock-rows: repeat(4, 44px);
+    grid-template-columns: var(--tris-dock-columns);
+    grid-template-rows: var(--tris-dock-rows) 18px;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    pointer-events: none;
+  }
+  html[data-mobile-game="turdtris"] body.board-focus:not(.touch-buttons-hidden) :is(.mobile-controls-main, .mobile-controls-meta) {
+    grid-area: 1 / 1 / 5 / -1;
+    grid-template-columns: var(--tris-dock-columns);
+    grid-template-rows: var(--tris-dock-rows);
+    gap: inherit;
+  }
+  html[data-mobile-game="turdtris"] body.board-focus:not(.touch-buttons-hidden) .mobile-run-strip {
+    grid-area: 5 / 1 / auto / -1;
+  }
+  html[data-mobile-game="turdtris"] body.board-focus:not(.touch-buttons-hidden) .control-btn {
+    grid-column: 3;
+    width: 100%;
+    margin: 0;
+    padding: 2px;
+    font-size: .7rem;
+    line-height: 1.1;
+    white-space: normal;
+    pointer-events: auto;
+  }
+  html[data-mobile-game="turdtris"] body.board-focus:not(.touch-buttons-hidden) .control-btn:is([data-action="left"], [data-action="right"], [data-action="down"]) { grid-column: 1; }
+  html[data-mobile-game="turdtris"] body.board-focus:not(.touch-buttons-hidden) .control-btn[data-action="rotate"] { grid-row: 1; }
+  html[data-mobile-game="turdtris"] body.board-focus:not(.touch-buttons-hidden) .control-btn:is([data-action="left"], [data-action="drop"]) { grid-row: 2; }
+  html[data-mobile-game="turdtris"] body.board-focus:not(.touch-buttons-hidden) .control-btn:is([data-action="right"], [data-action="hold"]) { grid-row: 3; }
+  html[data-mobile-game="turdtris"] body.board-focus:not(.touch-buttons-hidden) .control-btn:is([data-action="down"], [data-action="pause"]) { grid-row: 4; }
 }
 @media (max-width: 980px) and (orientation: portrait) {
   /* The expanded view has no footer. Keep music in the reserved toolbar slot. */

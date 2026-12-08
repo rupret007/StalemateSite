@@ -114,6 +114,52 @@ test('Spades keeps all thirteen cards usable before and after rotation', async (
     await expectHand();
 });
 
+test('Turdtris gives the short portrait playfield room without covering controls', async ({ page, hasTouch }) => {
+    test.skip(!hasTouch, 'This layout is for phones with touch controls.');
+    await page.setViewportSize({ width: 393, height: 660 });
+    await page.addInitScript(() => {
+        localStorage.setItem('turdsuite_guides_seen_v1', JSON.stringify({ 'turdtris.html': true }));
+    });
+    await page.goto('/play/turdtris.html');
+    const play = page.locator('#attractPlay');
+    if (await play.isVisible()) await play.tap();
+
+    const board = page.locator('#game');
+    await expect(board).toBeInViewport({ ratio: 1 });
+    await expect.poll(async () => (await board.boundingBox()).width).toBeGreaterThanOrEqual(220);
+    const well = await board.boundingBox();
+    expect(well.height / well.width).toBeCloseTo(2, 1);
+    const controls = page.locator('#touchButtonsMain button, #touchButtonsMeta button');
+    await expect(controls).toHaveCount(7);
+    for (const control of await controls.all()) {
+        await expect(control).toBeInViewport({ ratio: 1 });
+        const target = await control.boundingBox();
+        expect(target.width).toBeGreaterThanOrEqual(44);
+        expect(target.height).toBeGreaterThanOrEqual(44);
+        expect(target.x + target.width <= well.x || target.x >= well.x + well.width).toBe(true);
+        await control.tap({ trial: true });
+    }
+
+    const column = await page.evaluate(() => tetromino.col);
+    await controls.filter({ hasText: /^Left$/ }).tap();
+    await expect.poll(() => page.evaluate(() => tetromino.col)).toBe(column - 1);
+    await controls.filter({ hasText: /^Right$/ }).tap();
+    await expect.poll(() => page.evaluate(() => tetromino.col)).toBe(column);
+    await controls.filter({ hasText: /^Pause$/ }).tap();
+    const pause = page.locator('#pauseOverlay');
+    await expect(pause).toBeVisible();
+    await pause.getByRole('button', { name: 'Resume', exact: true }).tap();
+    await expect(pause).toBeHidden();
+
+    await page.locator('.mobile-menu summary').tap();
+    await page.getByRole('button', { name: 'Hide touch buttons' }).tap();
+    await page.locator('.mobile-menu summary').tap();
+    await expect(controls.first()).toBeHidden();
+    await expect(board).toBeInViewport({ ratio: 1 });
+    await expect.poll(async () => (await board.boundingBox()).width).toBeGreaterThanOrEqual(well.width);
+    await expect(page.getByRole('button', { name: 'Hold piece', exact: true })).toBeInViewport({ ratio: 1 });
+});
+
 for (const [width, height] of [[568, 320], [844, 390]]) {
     test(`Turdtris keeps the well and touch rail usable at ${width}×${height}`, async ({ page, hasTouch }) => {
         test.skip(!hasTouch, 'This layout is for phones with touch controls.');
@@ -187,7 +233,7 @@ test('Spades keeps the whole hand above the dock in compact landscape', async ({
     await expect(cards).toHaveCount(12);
 });
 
-for (const viewport of [{ width: 480, height: 320 }, { width: 440, height: 280 }]) {
+for (const viewport of [{ width: 390, height: 670 }, { width: 480, height: 320 }, { width: 440, height: 280 }]) {
     test(`Rummy keeps all eleven drawn cards reachable above the dock at ${viewport.width}px`, async ({ page, hasTouch }) => {
         test.skip(!hasTouch, 'This layout is for touch controls.');
         await page.setViewportSize(viewport);
@@ -210,6 +256,15 @@ for (const viewport of [{ width: 480, height: 320 }, { width: 440, height: 280 }
         const hand = page.locator('#playerHand button[data-card-id]:visible');
         const dock = page.locator('.action-dock');
         await expect(hand).toHaveCount(11);
+        if (viewport.width === 390) {
+            const tableArea = await page.locator('.table').boundingBox();
+            for (const area of await page.locator('.zone--center, .zone--hand').all()) {
+                const bounds = await area.boundingBox();
+                expect(bounds.x - tableArea.x).toBeLessThanOrEqual(8);
+                expect(tableArea.x + tableArea.width - bounds.x - bounds.width).toBeLessThanOrEqual(8);
+                expect(bounds.width).toBeGreaterThan(viewport.width * 0.9);
+            }
+        }
         for (const card of await hand.all()) {
             if (viewport.width === 440) await card.scrollIntoViewIfNeeded();
             const box = await card.boundingBox();

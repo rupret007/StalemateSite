@@ -131,3 +131,51 @@ test('Neon Arkanoid touch labels stay inside their controls at 200% text', async
         await context.close();
     }
 });
+
+for (const [viewport, minimumCourtWidth] of [
+    [{ width: 568, height: 320 }, 290],
+    [{ width: 667, height: 375 }, 350]
+]) {
+    test(`Neon Arkanoid widens the landscape court at ${viewport.width}×${viewport.height}`, async ({ browser, baseURL }) => {
+        const context = await browser.newContext({
+            baseURL,
+            hasTouch: true,
+            isMobile: true,
+            viewport,
+            reducedMotion: 'reduce'
+        });
+        try {
+            const origin = new URL(baseURL).origin;
+            await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+            const page = await context.newPage();
+            await page.goto('/play/neon-arkanoid.html');
+            await page.getByRole('button', { name: 'Close Guide', exact: true }).tap();
+            const court = page.locator('#gameCanvas');
+            await expect(court).toBeInViewport({ ratio: 1 });
+            await expect.poll(async () => (await court.boundingBox()).width).toBeGreaterThanOrEqual(minimumCourtWidth);
+            const field = await court.boundingBox();
+            expect(field.width / field.height).toBeCloseTo(1.5, 2);
+
+            const buttons = page.locator('#mobileControls').getByRole('button');
+            await expect(buttons).toHaveCount(3);
+            for (const button of await buttons.all()) {
+                await expect(button).toBeInViewport({ ratio: 1 });
+                const target = await button.boundingBox();
+                expect(target.x).toBeGreaterThanOrEqual(field.x + field.width);
+                expect(target.width).toBeGreaterThanOrEqual(44);
+                expect(target.height).toBeGreaterThanOrEqual(44);
+                await button.tap({ trial: true });
+                for (const stat of await page.locator('.hud-grid .stat-card:visible').all()) {
+                    await expect(stat).toBeInViewport({ ratio: 1 });
+                    const tile = await stat.boundingBox();
+                    expect(tile.y + tile.height).toBeLessThanOrEqual(target.y);
+                }
+            }
+
+            await buttons.getByText('Launch', { exact: true }).tap();
+            await expect.poll(() => page.evaluate(() => window.gameInstance.awaitingLaunch)).toBe(false);
+        } finally {
+            await context.close();
+        }
+    });
+}
