@@ -89,3 +89,17 @@ test('Crapjack settles blackjack without covering the dealer cards', async ({ pa
     await expect(page.locator('#dealerCards')).toBeInViewport({ ratio: 1 });
     expect(await page.evaluate(() => window.jackSettlementOverlays)).toEqual([]);
 });
+
+test.describe('Crapjack card motion', () => {
+    test.use({ reducedMotion: 'no-preference' });
+
+    test('dealer cards animate when dealt and stay still after a push', async ({ page }) => {
+        await deal(page, 'push-19');
+        const hole = page.locator('#dealerCards .playing-card').nth(1);
+        await expect(hole).toHaveCSS('animation-name', 'dealFromShoe');
+
+        await tableButton(page, 'stand').click();
+        await expect(page.locator('#statusText')).toHaveAttribute('data-badge', 'PUSH');
+        await expect(hole).toHaveCSS('animation-name', 'none');
+    });
+});
