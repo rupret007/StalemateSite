@@ -58,6 +58,8 @@ async function visitor(browser, origin, nick, phone = false, address) {
         await page.getByRole('button', { name: 'Single player', exact: true }).tap();
         const soloGames = page.getByRole('region', { name: 'Single-player games' });
         await expect(soloGames.getByRole('link', { name: 'Turdtris', exact: true })).toHaveAttribute('href', 'https://raddadband.com/play/turdtris.html');
+        await expect.poll(() => soloGames.locator('img').evaluateAll(images =>
+            images.filter(image => image.complete && image.naturalWidth > 0).length)).toBe(9);
         await soloGames.getByRole('button', { name: 'Close single-player games' }).tap();
         await page.locator('.phonetabs [data-show="chat"]').tap();
     }
