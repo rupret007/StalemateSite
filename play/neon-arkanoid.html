@@ -604,7 +604,9 @@
   html[data-mobile-game="neon-arkanoid"] .canvas-wrap {
     width: min(100%, calc(150cqh - 2px));
     justify-self: center;
+    overflow: visible;
   }
+  html[data-mobile-game="neon-arkanoid"] #gameCanvas { border-radius: inherit; }
   html[data-mobile-game="neon-arkanoid"] .sidebar {
     min-height: 0;
     max-height: 100%;
