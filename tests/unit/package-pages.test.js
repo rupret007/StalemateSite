@@ -146,6 +146,8 @@ describe('GitHub Pages package', () => {
             mkdirSync(join(fixture, 'join'));
             cpSync(join(repoRoot, 'r', SLUG), join(fixture, 'r', SLUG), { recursive: true });
             if (target === 'beta') {
+                stageFile('play', 'index.html');
+                stageFile('play', 'assets', 'turdrush-cover.svg');
                 for (const file of arcadePresentation.gameFiles) stageFile('play', 'games', file);
                 for (const file of arcadePresentation.assetFiles) stageFile('play', 'assets', file);
                 cpSync(join(repoRoot, 'hangout-worker', 'web-join-chess'),
@@ -161,6 +163,22 @@ describe('GitHub Pages package', () => {
             const room = join(fixture, `.${target}-assets`, 'r', SLUG);
             expect(readFileSync(join(room, 'index.html'), 'utf8')).toContain('class="show-link lobby-link" href="lobby/"');
             expect(existsSync(join(room, 'lobby', 'index.html'))).toBe(true);
+
+            const art = join(fixture, `.${target}-assets`, 'multiplayer', 'art');
+            if (target === 'beta') {
+                expect(readdirSync(art).sort()).toEqual([
+                    'chess.svg', 'crapeights.svg', 'turdanoid.svg', 'turdjack.svg', 'turdomania.svg',
+                    'turdrummy.svg', 'turdrush.svg', 'turdspades.svg', 'turdtris.svg'
+                ]);
+                expect(readFileSync(join(art, 'turdanoid.svg'), 'utf8')).toContain(
+                    '<svg xmlns="http://www.w3.org/2000/svg"'
+                );
+                expect(readFileSync(join(art, 'turdrush.svg'))).toEqual(
+                    readFileSync(join(repoRoot, 'play', 'assets', 'turdrush-cover.svg'))
+                );
+            } else {
+                expect(existsSync(art)).toBe(false);
+            }
         } finally {
             rmSync(fixture, { recursive: true, force: true });
         }

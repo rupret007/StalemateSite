@@ -131,8 +131,9 @@
                                 const error = providerFailure(event?.data);
                                 if (!record.ready) reject(error);
                                 else {
+                                    const hadFocus = document.activeElement === options.getElement();
                                     retire(record); current = null;
-                                    options.onError(error);
+                                    options.onError(error, hadFocus);
                                 }
                             },
                             onStateChange: (event) => { if (record.active && record.ready) options.onStateChange(event); },

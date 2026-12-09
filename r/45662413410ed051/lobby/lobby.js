@@ -5,7 +5,7 @@ import { createChatAnnouncements } from './chat-announcements.mjs';
 import { createEntrySharing } from './entry-sharing.mjs';
 import { mountGameNightSound, unlockGameNightAudio } from './game-night-audio.mjs';
 import { createIdleHeartbeat } from './idle-heartbeat.mjs';
-import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORDER, gameNightInvite, gameNightLabels, gameNightReturnHint, gameNightRoomName, newGameNightRoomName, placeArcadePanelInLobbyOrder, watchWaitingText, webJamRoomName } from './game-night.mjs';
+import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORDER, gameNightInvite, gameNightLabels, gameNightReturnHint, gameNightRoomName, multiplayerCover, newGameNightRoomName, placeArcadePanelInLobbyOrder, watchWaitingText, webJamRoomName } from './game-night.mjs';
 (() => {
     'use strict';
     const { createEntrySiteRegistry, entryBadge, entryReturn, entrySourceFromParams, normalizeEntrySource, ENTRY_HANDOFF_KEY, entryHandoff,
@@ -2184,6 +2184,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     cameraFocusScreen?.addEventListener?.('change', drawRoomVideoLayout);
     activityFocusScreen?.addEventListener?.('change', () => {
         drawRoomVideoLayout();
+        placePublicJamAudioControls();
         drawRoomCall();
     });
 
@@ -2819,6 +2820,19 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
                 window.open(context.web, '_blank', 'noopener,noreferrer');
         };
     }
+    function placePublicJamAudioControls() {
+        if (!openDemo) return;
+        const mode = $('[data-jam-audio-mode]');
+        const compactNativeJam = activityFocusScreen?.matches && !$('[data-jam-native]').hidden;
+        const anchor = compactNativeJam ? $('[data-jam-native-form]') : $('#jam-title');
+        if (anchor.nextElementSibling === mode) return;
+        const focused = document.activeElement;
+        const restoreFocus = mode.contains(focused);
+        // Move the controls with their tab order when the layout changes.
+        anchor.after(mode);
+        if (restoreFocus) focused.focus({ preventScroll: true });
+    }
+
     function drawNativeJamulus(c) {
         const next = nativeJamulusSupported && !shieldActive ? c : null;
         const panel = $('[data-jam-native]');
@@ -2826,9 +2840,13 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         if (!openDemo && alternative && panel.parentElement !== alternative) alternative.append(panel);
         const form = $('[data-jam-native-form]');
         const field = $('[data-jam-native-address]');
+        const ready = $('[data-jam-native-ready]');
+        const remove = $('[data-jam-native-remove]');
         const address = next?.jam?.nativeAddress || '';
         const changedRoom = nativeJamRoom !== next;
         const host = !!next && amOp(next);
+        const focused = document.activeElement;
+        const removedAddress = !changedRoom && !address && !!field.value;
         if (changedRoom || form.hidden === host) {
             $('[data-jam-native-input]').value = '';
             $('[data-jam-native-status]').textContent = '';
@@ -2844,10 +2862,13 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         nativeJamRoom = next;
         panel.hidden = !next;
         if (alternative) alternative.hidden = openDemo || !next;
-        $('[data-jam-native-ready]').hidden = !address;
+        ready.hidden = !address;
         $('[data-jam-native-wait]').hidden = host || !!address;
         form.hidden = !host;
-        $('[data-jam-native-remove]').hidden = !address;
+        remove.hidden = !address;
+        placePublicJamAudioControls();
+        if (removedAddress && host && focused === remove) $('[data-jam-native-input]').focus();
+        else if (removedAddress && ready.contains(focused)) $('#jam-native-title').focus();
     }
 
     function shareNativeJamulus(address) {
@@ -2891,7 +2912,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const native = !!c.jam?.nativeAddress;
         const currentAudio = native
             ? music ? 'Room talk paused. Use Jamulus for music. Cameras can stay on.'
-                : 'Room talk is active. Pause it when everyone is ready to play in Jamulus.'
+                : 'Room talk is active.'
             : openDemo
             ? music ? (nativeJamulusSupported ? 'Room talk paused. Cameras can stay on.'
                 : 'Room talk paused. Cameras can stay on. Use WebJam for music.')

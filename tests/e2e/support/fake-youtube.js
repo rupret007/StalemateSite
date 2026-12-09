@@ -56,6 +56,7 @@ window.YT = {
         this.setVolume = nextVolume => { volume = nextVolume; };
         const startPlaying = () => {
             if (playerState === 0) base = 0;
+            if (policy?.startCued) (policy.playStarts ??= []).push(base);
             hasPlayed = true;
             if (started === null) started = now();
             emit(1);
@@ -119,6 +120,11 @@ window.YT = {
                 }
             }
             base = s;
+            // YouTube plays if seekTo is called while the video is only cued.
+            if (policy?.startCued && playerState === 5) {
+                startPlaying();
+                return;
+            }
             if (started !== null) started = now();
             render();
         };
@@ -139,7 +145,13 @@ window.YT = {
                 render();
             }, 0);
         };
-        this.cueVideoById = (id) => swapVideo(id, 0, false);
+        this.cueVideoById = (id, startSeconds) => {
+            videoId = id;
+            base = startSeconds || 0;
+            started = null;
+            emit(5);
+            box.dataset.state = 'cued';
+        };
         this.loadVideoById = (arg) => {
             const id = typeof arg === 'string' ? arg : arg.videoId;
             const start = typeof arg === 'object' && arg ? arg.startSeconds : 0;
@@ -147,6 +159,10 @@ window.YT = {
         };
         this.stopVideo = () => { base = 0; started = null; emit(2); render(); };
         render();
+        if (policy?.startCued) {
+            playerState = 5;
+            box.dataset.state = 'cued';
+        }
         window.__ytLog.push(this);
         let ready = false;
         const finishReady = () => {

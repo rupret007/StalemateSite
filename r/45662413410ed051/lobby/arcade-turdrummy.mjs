@@ -96,6 +96,7 @@ export function mountArcadeTurdRummy(container, onMatch) {
 
     const client = createGameNightMatchClient({
         panel,
+        setupStatus: status,
         onMatch,
         prefix: '/beta/arcade-turdrummy',
         onStatus(value, reason) {

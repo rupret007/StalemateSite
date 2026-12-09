@@ -617,6 +617,17 @@ for (const openDemo of [false, true]) test(`Jam host shares a native server with
         await expect(music.getByRole('link', { name: 'Android setup (experimental)', exact: true })).toHaveAttribute('href', 'https://jamulus.app/wiki/Installation-for-Android');
         await install.click();
         await expect(guest.getByLabel('Share a server address')).toBeHidden();
+        if (openDemo) {
+            const initialViewport = host.viewportSize();
+            const share = host.getByRole('button', { name: 'Share Jamulus address', exact: true });
+            for (const viewport of [{ width: 375, height: 667 }, { width: 320, height: 568 }, { width: 667, height: 375 }]) {
+                await host.setViewportSize(viewport);
+                await host.locator('[data-jam]').evaluate(panel => { panel.scrollTop = 0; });
+                await expect(host.getByText('Join room audio', { exact: true })).toBeInViewport({ ratio: 1 });
+                await expect(share).toBeInViewport({ ratio: 1 });
+            }
+            await host.setViewportSize(initialViewport);
+        }
         await host.getByLabel('Share a server address').fill('rehearsal.example.test:65536');
         await host.getByRole('button', { name: 'Share Jamulus address' }).click();
         await expect(host.locator('[data-jam-native-status]')).toHaveText('Enter a server name or address, optionally followed by a port.');
@@ -628,8 +639,14 @@ for (const openDemo of [false, true]) test(`Jam host shares a native server with
         await expect(address).toHaveValue('rehearsal.example.test:22124');
         const copy = music.getByRole('button', { name: 'Copy server address', exact: true });
         if (openDemo) {
-            await expect(guest.getByText('Join room audio', { exact: true })).toBeVisible();
-            await expect(copy).toBeInViewport({ ratio: 1 });
+            const initialViewport = guest.viewportSize();
+            for (const viewport of [initialViewport, { width: 320, height: 568 }, { width: 667, height: 375 }]) {
+                await guest.setViewportSize(viewport);
+                await guest.locator('[data-jam]').evaluate(panel => { panel.scrollTop = 0; });
+                await expect(guest.getByText('Join room audio', { exact: true })).toBeInViewport({ ratio: 1 });
+                await expect(copy).toBeInViewport({ ratio: 1 });
+            }
+            await guest.setViewportSize(initialViewport);
             await copy.click();
             await expect(music.getByText('Copied. Open Jamulus and paste the address in Connect.', { exact: true }))
                 .toBeInViewport({ ratio: 1 });
@@ -657,10 +674,14 @@ for (const openDemo of [false, true]) test(`Jam host shares a native server with
         await expect(address).toBeFocused();
         expect(await address.evaluate(input => input.selectionEnd - input.selectionStart)).toBe('rehearsal.example.test:22124'.length);
         await expect(guest.locator('[data-jam-native-copy-status]')).toHaveText('Copy the selected server address, then paste it in Jamulus.');
-        await host.getByRole('button', { name: 'Remove address' }).click();
+        const remove = host.getByRole('button', { name: 'Remove address' });
+        await remove.focus();
+        await remove.press('Enter');
         await expect(address).toBeHidden();
         await expect(address).toHaveValue('');
         await expect(guest.locator('[data-jam-native-copy-status]')).toBeEmpty();
+        await expect(music.getByRole('heading', { name: 'Join with Jamulus' })).toBeFocused();
+        await expect(host.getByLabel('Share a server address')).toBeFocused();
     } finally {
         await Promise.all(contexts.map(context => context.close()));
     }

@@ -13,7 +13,7 @@
     <meta name="hangout-turnstile" content="">
     <title>#stalemate · Hang Out</title>
     <link rel="icon" href="../../../assets/favicon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="lobby.css?v=0cc5d100172ebfb4">
+    <link rel="stylesheet" href="lobby.css?v=7eb9ce08226bfbe0">
     <link rel="stylesheet" href="arcade-cards.css?v=6f051585cd735292">
     <link rel="stylesheet" href="arcade-realtime-art.css">
 </head>
@@ -450,7 +450,7 @@
                     <summary>Use Jamulus instead</summary>
                 </details>
                 <section class="jam-native" data-jam-native aria-labelledby="jam-native-title" hidden>
-                    <h4 id="jam-native-title">Join with Jamulus</h4>
+                    <h4 id="jam-native-title" tabindex="-1">Join with Jamulus</h4>
                     <p class="small" data-jam-native-wait role="status">Waiting for the host to share a server address.</p>
                     <div class="jam-native-ready" data-jam-native-ready hidden>
                         <label class="small" for="jam-native-address">Jamulus server address</label>
@@ -548,8 +548,8 @@
                             <button class="btn btn--small" type="button" data-act-tap hidden>Play with sound</button>
                             <button class="btn btn--small btn--ghost" type="button" data-act-sound hidden>Unmute video</button>
                         </div>
+                        <p class="small sr-only" data-act-video-status role="status" tabindex="-1"></p>
                         <div class="yt-wrap" data-act-player><div data-act-yt id="lobby-yt-player"></div></div>
-                        <p class="small" data-act-video-status role="status" hidden></p>
                         <details class="paint-lessons op-only" data-paint-lessons hidden>
                             <summary>Choose a lesson</summary>
                             <p class="small">New to painting? Try Grey Winter or Quiet Pond.</p>
@@ -659,6 +659,6 @@
     <script src="lobby-camera.js"></script>
     <script src="lobby-room.js"></script>
     <script src="qr-lite.js"></script>
-    <script type="module" src="lobby.js?v=d0e65161acc9101e"></script>
+    <script type="module" src="lobby.js?v=c8b8ccc459fabc8d"></script>
 </body>
 </html>

@@ -35,6 +35,8 @@ export const gameNightLabels = Object.freeze({
     turdrush: 'Turd Rush Race', turdanoid: 'Turdanoid Brick Race'
 });
 
+export const multiplayerCover = game => `/multiplayer/art/${game}.svg`;
+
 // Beta Game Night lobby card order (Map insertion order in lobby.js). TurdSpades is one
 // card with 2-player partners and 4-player modes; partners is offered first in the panel UI.
 export const GAME_NIGHT_LOBBY_ORDER = Object.freeze([

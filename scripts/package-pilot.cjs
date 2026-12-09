@@ -20,6 +20,29 @@ for (const room of fs.readdirSync(rooms, { withFileTypes: true })) {
     if (privateLobby !== html) fs.writeFileSync(index, privateLobby);
 }
 if (target === 'beta') {
+    const { GAME_NIGHT_LOBBY_ORDER } = require('../r/45662413410ed051/lobby/game-night.mjs');
+    // Reuse the solo Arcade artwork in the lobby without copying the public Arcade pages.
+    const solo = fs.readFileSync(path.join(root, 'play', 'index.html'), 'utf8');
+    const coverCards = solo.matchAll(
+        /<a href="([a-z0-9]+)\.html" class="game-card"[^>]*>\s*<div class="cover"[^>]*>\s*(<svg\b[\s\S]*?<\/svg>|<img\b[^>]*>)\s*<\/div>/gi
+    );
+    const covers = new Map(Array.from(coverCards, ([, game, markup]) => [game.toLowerCase(), markup]));
+    const art = path.join(out, 'multiplayer', 'art');
+    fs.mkdirSync(art, { recursive: true });
+    for (const game of GAME_NIGHT_LOBBY_ORDER) {
+        const cover = covers.get(game);
+        const destination = path.join(art, game + '.svg');
+        if (cover?.startsWith('<svg ')) {
+            const svg = cover.replace(/^<svg\b[^>]*>/, tag => /\sxmlns=/.test(tag)
+                ? tag : tag.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '));
+            fs.writeFileSync(destination, svg + '\n');
+        } else {
+            const filename = cover?.match(/^<img src="assets\/([a-z0-9-]+\.svg)(?:\?[^"]*)?"/)?.[1];
+            if (!filename) throw new Error(`Missing solo Arcade cover for ${game}.`);
+            fs.copyFileSync(path.join(root, 'play', 'assets', filename), destination);
+        }
+    }
+
     const chessJoin = path.join(root, 'hangout-worker', 'web-join-chess');
     for (const file of ['index.html', 'session.js', 'game-offer.js']) {
         fs.copyFileSync(path.join(chessJoin, file), path.join(out, 'join', file));
