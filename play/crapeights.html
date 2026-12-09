@@ -16,7 +16,7 @@
   <script src="games/suite-progress-core.js?v=3c92de426327c7d1"></script>
   <script src="assets/suite-progress.js?v=cf46f758fae8dff1"></script>
   <script src="assets/suite-share.js?v=ad4aecc45730b022"></script>
-  <script src="assets/turdsuite.js?v=b80d364938611afd"></script>
+  <script src="assets/turdsuite.js?v=167151c9d14a01e2"></script>
   <title>Crappy Eights</title>
   <style>
     :root{
@@ -667,7 +667,7 @@
     }
   </style>
 <link rel="stylesheet" href="stalemate/play-music-pref.css">
-<script src="../js/music-preference.js?v=2314f22e47396343"></script>
+<script src="../js/music-preference.js?v=087a72065db9548f"></script>
 <link rel="stylesheet" href="assets/mobile-fit.css?v=3f8712619d0678ec">
 <script src="assets/mobile-fit.js?v=72999656504f6560" defer></script>
 <link rel="stylesheet" href="assets/suite-progress.css?v=90d3f1fc3aa82512">
@@ -703,6 +703,34 @@ body[data-arcade-game="crapeights"] .turn-banner[data-action="waiting"] #turnHin
   body[data-arcade-game="crapeights"] .turn-banner:is([data-action="play"], [data-action="draw"]) {
     border-inline-start-color: Highlight;
   }
+}
+
+/* Orchid felt leads from the opponents to the discard and the hand. */
+body.arcade[data-arcade-game="crapeights"] #playTable {
+  background:
+    url("assets/table-art/felt-weave.webp?v=a92888053034968d"),
+    radial-gradient(ellipse at 50% 44%, #a27bc952, transparent 63%),
+    linear-gradient(158deg, #544268, #38294e 58%, #252035);
+  background-blend-mode: soft-light, normal, normal;
+  box-shadow: inset 0 0 0 1px #c5a9e492, inset 0 0 0 4px #2d233d, 0 8px 18px #16102699;
+}
+#playTable:where([data-table-mode="match"], [data-table-mode="draw"], [data-table-mode="pass"])
+  #playerHand .card-btn:not(.playable, .selected, :focus-visible) {
+  filter: saturate(.68) brightness(.87);
+}
+#playTable #playerHand .card-btn.playable:not(.selected, [data-face="wild"])::before {
+  border-inline-start: 2px solid #27835c;
+}
+#playTable #playerHand .card-btn.selected:not([data-face="wild"])::before {
+  border-inline-start: 3px double #8e5516;
+  border-top-color: #8e5516;
+}
+@media (forced-colors: active) {
+  #playTable #playerHand .card-btn:not(.playable, .selected, :focus-visible) {
+    filter: none;
+  }
+  #playTable #playerHand .card-btn.playable:not(.selected, [data-face="wild"])::before,
+  #playTable #playerHand .card-btn.selected:not([data-face="wild"])::before { border-inline-start-color: Highlight; }
 }
 
 /* Keep the active opponent and the two piles visually distinct. */

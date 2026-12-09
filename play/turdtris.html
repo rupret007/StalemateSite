@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="assets/suite-progress.css?v=90d3f1fc3aa82512">
 <script src="games/table-continue-core.js?v=4243bbb6509df430"></script>
 <script src="games/suite-dialog-focus.js"></script>
-<script src="assets/turdsuite.js?v=b80d364938611afd"></script>
+<script src="assets/turdsuite.js?v=167151c9d14a01e2"></script>
 <title>Turdtris</title>
 <style>
 :root {
@@ -1654,7 +1654,7 @@ body.desktop-cabinet .status {
 }
 </style>
 <link rel="stylesheet" href="stalemate/play-music-pref.css">
-<script src="../js/music-preference.js?v=2314f22e47396343"></script>
+<script src="../js/music-preference.js?v=087a72065db9548f"></script>
 <link rel="stylesheet" href="assets/mobile-fit.css?v=3f8712619d0678ec">
 <script src="assets/mobile-fit.js?v=72999656504f6560" defer></script>
 <link rel="stylesheet" href="assets/solo-play-finish.css?v=eb8bcdef0864f8c7">
@@ -1897,7 +1897,7 @@ body.desktop-cabinet .status {
           <button class="btn" onclick="restartGame()">↻ Restart</button>
           <button class="btn subtle" id="touchButtonsToggle" type="button" aria-expanded="true" aria-controls="touchButtonsMain touchButtonsMeta">Hide touch buttons</button>
           <button class="btn subtle" id="gesturesToggle" type="button" onclick="toggleGestures()">👆 Board gestures on</button>
-          <button class="btn subtle" id="musicToggle" type="button" onclick="toggleMusic()">♫ Music on</button>
+          <button class="btn subtle" id="musicToggle" type="button" aria-pressed="false" onclick="toggleMusic()">♫ Music off</button>
         </div>
         <div class="run-settings">
           <label for="modeSetting">Next run<select id="modeSetting"><option value="classic">Classic · 69 levels</option><option value="sprint">Sprint · 40 lines</option><option value="ultra">Ultra · 2 minutes</option></select></label>
@@ -2112,8 +2112,7 @@ window.Suite?.setSoundSettingsPause?.(() => {
 });
 let audioCtx = null;
 let audioArmed = false;
-const MUSIC_STORAGE_KEY = 'turdtrisMusic_v1';
-let musicEnabled = true;
+let musicEnabled = false;
 let inputSettings = { das: 156, arr: 33, softDrop: 0 };
 let rotationBuffer = null;
 let runStats = { pieces: 0, elapsedMs: 0, maxCombo: 0, tetrises: 0, tSpins: 0, perfectClears: 0 };
@@ -2571,8 +2570,10 @@ function toggleMusic() {
   try {
     if (window.Suite && typeof Suite.setMusicEnabled === 'function') {
       Suite.setMusicEnabled(musicEnabled);
+    } else if (window.StalemateMusicPref) {
+      window.StalemateMusicPref.write(musicEnabled ? 'on' : 'off');
     } else {
-      localStorage.setItem(MUSIC_STORAGE_KEY, musicEnabled ? '1' : '0');
+      localStorage.setItem('stalemate.music', musicEnabled ? 'on' : 'off');
     }
   } catch (e) {}
   syncSettings();
@@ -3435,6 +3436,24 @@ function getGhostRow() {
   return ghostRow;
 }
 
+function drawLandingColumns(piece, ghostRow) {
+  if (ghostRow <= piece.row) return;
+  const { matrix } = piece;
+  context.fillStyle = '#9ce8e51b';
+  for (let col = 0; col < matrix[0].length; col++) {
+    // Trace only the span between the lowest cell of this column and its landing outline.
+    for (let row = matrix.length - 1; row >= 0; row--) {
+      if (!matrix[row][col]) continue;
+      const start = Math.max(0, (piece.row + row - 1) * grid);
+      const end = (ghostRow + row - 2) * grid;
+      if (end > start) {
+        context.fillRect((piece.col + col) * grid + 4, start, grid - 8, end - start);
+      }
+      break;
+    }
+  }
+}
+
 function drawPlayfield() {
   if (!context || !canvas) return;
 
@@ -3473,6 +3492,9 @@ function drawPlayfield() {
     const shakeY = (Math.random() * 2 - 1) * sceneShake;
     context.translate(shakeX, shakeY);
   }
+
+  const ghostRow = tetromino ? getGhostRow() : 0;
+  if (tetromino) drawLandingColumns(tetromino, ghostRow);
 
   // Lock flashes are looked up per cell while drawing the stack
   lockFlashCells.fill(0);
@@ -3548,7 +3570,6 @@ function drawPlayfield() {
   }
 
   if (tetromino) {
-    const ghostRow = getGhostRow();
     if (ghostRow > tetromino.row) {
       const { matrix, col: pieceCol, name } = tetromino;
       for (let row = 0; row < matrix.length; row++) {
@@ -4438,10 +4459,9 @@ try {
   if (window.Suite && typeof Suite.isMusicEnabled === 'function') {
     musicEnabled = Suite.isMusicEnabled();
   } else {
-    const siteMusic = localStorage.getItem('stalemate.music');
-    if (siteMusic === 'off') musicEnabled = false;
-    else if (siteMusic === 'on') musicEnabled = true;
-    else musicEnabled = localStorage.getItem(MUSIC_STORAGE_KEY) !== '0';
+    musicEnabled = window.StalemateMusicPref
+      ? window.StalemateMusicPref.isOn()
+      : localStorage.getItem('stalemate.music') === 'on';
   }
 } catch (e) {}
 function suiteMusicBlocked() {

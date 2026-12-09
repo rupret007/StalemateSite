@@ -8,6 +8,7 @@ const ROOT = path.join(__dirname, '..', '..');
 
 test('the Arcade playlist and Listen to Manic never play over each other', async ({ page }) => {
     await page.goto('/play/');
+    await page.locator('.stalemate-strip [data-music-toggle]').click();
     const next = page.getByRole('button', { name: 'Next song', exact: true });
     const manic = page.locator('.sm-listen');
     const playing = () => page.evaluate(async () => {
@@ -44,6 +45,7 @@ test('/play/ is discoverable and hosts same-origin games that remain noindex', a
         return el && el.src.includes('/play/stalemate/manic.m4a');
     })).toBe(true);
     await expect(strip.locator('button.sm-listen')).toHaveAttribute('aria-pressed', 'true');
+    expect(await page.evaluate(() => localStorage.getItem('stalemate.music'))).toBeNull();
     const card = page.locator('a.game-card[href="TurdAnoid.html"]');
     await expect(card).toBeVisible();
     await card.click();
@@ -66,7 +68,11 @@ test('/play/ is discoverable and hosts same-origin games that remain noindex', a
         await page.keyboard.press('Space');
     }
     await page.waitForTimeout(600);
-    // Stalemate overlay: Manic starts after the first gesture and follows the game's mute button.
+    // Game gestures only start music after an explicit opt-in.
+    await expect(page.locator('html')).toHaveAttribute('data-stalemate-music', 'paused');
+    await expect(page.locator('#suite-music-toggle')).toHaveAttribute('aria-pressed', 'false');
+    expect(await page.evaluate(() => localStorage.getItem('stalemate.music'))).toBeNull();
+    await page.locator('#suite-music-toggle').click();
     await expect(page.locator('html')).toHaveAttribute('data-stalemate-music', 'playing');
     expect(await page.evaluate(async () => (await window.Suite.music()).audioElement.src)).toMatch(/\/play\/assets\/stalemate\/manic\.m4a$/);
     expect(await page.evaluate(async () => (await window.Suite.music()).audioElement.loop)).toBe(false);
@@ -103,7 +109,11 @@ for (const [title, game] of [
 test('solo music preference stays in sync with the band site and Arcade hub', async ({ page, hasTouch }) => {
     await page.goto('/play/chess.html');
     const native = page.locator('#suite-music-toggle');
+    await expect(native).toHaveAttribute('aria-pressed', 'false');
+    if (hasTouch) await native.tap();
+    else await native.click();
     await expect(native).toHaveAttribute('aria-pressed', 'true');
+    expect(await page.evaluate(() => localStorage.getItem('stalemate.music'))).toBe('on');
     if (hasTouch) await native.tap();
     else await native.click();
     await expect(native).toHaveAttribute('aria-pressed', 'false');
@@ -124,6 +134,8 @@ test('solo pages keep the site music fallback when Suite is unavailable', async 
     await page.goto('/play/chess.html');
     await expect(page.locator('#suite-music-toggle')).toHaveCount(0);
     const fallback = page.getByRole('button', { name: 'Site music on or off' });
+    await expect(fallback).toHaveAttribute('aria-pressed', 'false');
+    await fallback.click();
     await expect(fallback).toHaveAttribute('aria-pressed', 'true');
     await fallback.click();
     await expect(fallback).toHaveAttribute('aria-pressed', 'false');
@@ -137,6 +149,7 @@ test('shared music advances once per track, persists preferences, and pauses in 
     const html = page.locator('html');
     expect(await page.evaluate(async () => { const player = await window.Suite.music(); return { armed: player.armed, paused: player.audioElement.paused }; })).toEqual({ armed: false, paused: true });
     await page.locator('#btnStart').click();
+    await page.locator('#suite-music-toggle').click();
     await expect(html).toHaveAttribute('data-stalemate-music', 'playing');
     const titles = ['Andrea', 'It’s Only Been 18', 'Wham Bam', 'Planet of the Flakes', 'Manic'];
     for (const title of titles) {
@@ -369,6 +382,8 @@ test('the branded Arcade puts one music control row above the games without cove
     await page.keyboard.press('Tab');
     await expect(contact).toBeFocused();
 
+    await expect(music).toHaveAttribute('aria-pressed', 'false');
+    await activate(music);
     await expect(music).toHaveAttribute('aria-pressed', 'true');
     await activate(music);
     await expect(music).toHaveAttribute('aria-pressed', 'false');
@@ -428,7 +443,6 @@ test('hub records remain complete and accessible with mode and difficulty contex
 test('shared music displays the actual track, confirmed links, mute and visibility state', async ({ page }) => {
     await page.goto('/play/turdomania.html?seed=42');
     const toggle = page.locator('#suite-music-toggle');
-    await toggle.click();
     await expect(page.locator('.suite-music-title')).toHaveText('Music off');
     await toggle.click();
     await page.evaluate(async () => { const player = await Suite.music(); player.playTrackAt(1); });
@@ -467,7 +481,7 @@ test('Turdomania keeps the top-right tile and music control tappable at 320px', 
     await page.evaluate(() => document.fonts.ready);
 
     const music = page.locator('#suite-music-toggle');
-    await expect(music).toHaveAttribute('aria-pressed', 'true');
+    await expect(music).toHaveAttribute('aria-pressed', 'false');
     await expect(page.getByRole('button', { name: 'Site music on or off' })).toBeHidden();
 
     const tile = page.locator('.tile[data-col="7"][data-row="11"]');
@@ -475,6 +489,8 @@ test('Turdomania keeps the top-right tile and music control tappable at 320px', 
     const box = await tile.boundingBox();
     await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
     await expect.poll(() => page.evaluate(() => window.__turdomania.state.moves)).toBe(1);
+    await expect(music).toHaveAttribute('aria-pressed', 'false');
+    await music.tap();
     await expect(music).toHaveAttribute('aria-pressed', 'true');
     await music.tap();
     await expect(music).toHaveAttribute('aria-pressed', 'false');

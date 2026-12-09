@@ -7,9 +7,9 @@ import { JSDOM } from 'jsdom';
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const source = readFileSync(path.join(repoRoot, 'js/music-preference.js'), 'utf8');
 
-function loadPref(storage) {
+function loadPref(storage, url = 'https://stalemate.band/') {
     const dom = new JSDOM('<!DOCTYPE html><html><body><button data-music-toggle type="button">Music on</button><audio id="stalemate-site-player" data-stalemate-site-audio></audio><video></video></body></html>', {
-        url: 'https://stalemate.band/',
+        url,
         runScripts: 'outside-only'
     });
     const { window } = dom;
@@ -40,6 +40,29 @@ describe('music preference', () => {
         expect(win.StalemateMusicPref.read()).toBe('off');
         expect(store.get('stalemate.music')).toBe('off');
     });
+
+    it.each(['/play/', '/StalemateSite/play/turdtris.html'])(
+        'keeps %s quiet until explicit opt-in, ignoring an old resume position',
+        (pathname) => {
+            const storage = {
+                getItem: (key) => store.get(key) ?? null,
+                setItem: (key, value) => store.set(key, value)
+            };
+            store.set('turdsuite_music_playback_v1', '{"v":1,"seconds":20}');
+            const win = loadPref(storage, 'https://stalemate.band' + pathname);
+            expect(win.StalemateMusicPref.read()).toBe('off');
+            expect(win.StalemateMusicPref.canPlayOnDemand()).toBe(true);
+            expect(store.has('stalemate.music')).toBe(false);
+            store.set('stalemate.music', 'invalid');
+            expect(win.StalemateMusicPref.read()).toBe('off');
+            win.StalemateMusicPref.write('on');
+            expect(store.get('stalemate.music')).toBe('on');
+            expect(win.StalemateMusicPref.isOn()).toBe(true);
+            win.StalemateMusicPref.write('off');
+            expect(win.StalemateMusicPref.canPlayOnDemand()).toBe(false);
+            win.close();
+        }
+    );
 
     it('blocks stalemate site player play when off', async () => {
         const storage = {

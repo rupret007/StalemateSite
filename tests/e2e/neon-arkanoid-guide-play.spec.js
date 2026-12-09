@@ -179,3 +179,22 @@ for (const [viewport, minimumCourtWidth] of [
         }
     });
 }
+
+test('Neon Arkanoid keeps desktop Arcade and music controls outside the playfield', async ({ browser, baseURL }) => {
+    const page = await browser.newPage({ baseURL, viewport: { width: 1280, height: 800 } });
+    try {
+        await page.goto('/play/neon-arkanoid.html');
+        await page.getByRole('button', { name: 'Close Guide', exact: true }).click();
+        await expect(page.locator('.title-row .actions').getByRole('button', { name: 'Hub' })).toBeVisible();
+        await expect(page.locator('.suite-back-nav')).toBeHidden();
+        const field = page.locator('#gameCanvas');
+        const player = page.locator('#suite-music-status');
+        await expect(field).toBeInViewport({ ratio: 1 });
+        await expect(player).toBeVisible();
+        const board = await field.boundingBox();
+        const music = await player.boundingBox();
+        expect(music.y).toBeGreaterThanOrEqual(board.y + board.height);
+    } finally {
+        await page.close();
+    }
+});

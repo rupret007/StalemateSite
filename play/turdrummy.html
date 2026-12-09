@@ -17,7 +17,7 @@
   <script src="assets/suite-progress.js?v=cf46f758fae8dff1"></script>
   <script src="assets/suite-share.js?v=ad4aecc45730b022"></script>
   <script src="games/suite-dialog-focus.js"></script>
-  <script src="assets/turdsuite.js?v=b80d364938611afd"></script>
+  <script src="assets/turdsuite.js?v=167151c9d14a01e2"></script>
   <!-- Bot strength follows turdsuite_difficulty_v1 / Suite.difficulty (turdrummy-ai-core.js). -->
   <script src="games/turdrummy-rules.js?v=7fc23a6923ddd65e"></script>
   <script src="games/turdrummy-ai-core.js"></script>
@@ -2413,7 +2413,7 @@
     }
   </style>
 <link rel="stylesheet" href="stalemate/play-music-pref.css">
-<script src="../js/music-preference.js?v=2314f22e47396343"></script>
+<script src="../js/music-preference.js?v=087a72065db9548f"></script>
 <link rel="stylesheet" href="assets/mobile-fit.css?v=3f8712619d0678ec">
 <script src="assets/mobile-fit.js?v=72999656504f6560" defer></script>
 <link rel="stylesheet" href="assets/suite-progress.css?v=90d3f1fc3aa82512">
@@ -2519,12 +2519,24 @@ body[data-arcade-game="turdrummy"] #playerHand .card[data-drawn] .card-suit::aft
   }
 }
 
-/* Keep the stock and discard wells distinct from the hand. */
+/* The wells sit in a recessed jade tray, above a darker hand rail. */
+body.arcade[data-arcade-game="turdrummy"] .table {
+  background:
+    url("assets/table-art/felt-weave.webp?v=a92888053034968d"),
+    radial-gradient(ellipse at 50% 29%, #6ac3a846, transparent 68%),
+    linear-gradient(156deg, #2d6558, #193c37 60%, #152c2b);
+  background-blend-mode: soft-light, normal, normal;
+  box-shadow: inset 0 0 0 1px #a5c4a98c, inset 0 0 0 4px #173a34, 0 8px 18px #101e1a99;
+}
 body.arcade[data-arcade-game="turdrummy"] .zone--center {
-  background: #1c3e3a;
+  background: radial-gradient(ellipse at 50% 35%, #306255, #1c3e3a 86%);
 }
 body.arcade[data-arcade-game="turdrummy"] .zone--hand {
-  background: #172f2c;
+  background: linear-gradient(165deg, #254943, #172f2c 70%);
+}
+body.arcade[data-arcade-game="turdrummy"] #playerHand .card-button.selected::before {
+  border-inline-start: 3px double #8e5418;
+  border-top: 2px solid #8e5418;
 }
 body.arcade[data-arcade-game="turdrummy"] .table-stage #stockWell h2 {
   color: #1b382c;

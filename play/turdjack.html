@@ -17,7 +17,7 @@
   <script src="assets/suite-progress.js?v=cf46f758fae8dff1"></script>
   <script src="assets/suite-share.js?v=ad4aecc45730b022"></script>
   <script src="games/suite-dialog-focus.js"></script>
-  <script src="assets/turdsuite.js?v=b80d364938611afd"></script>
+  <script src="assets/turdsuite.js?v=167151c9d14a01e2"></script>
   <title>Crapjack 21</title>
   <style>
     :root {
@@ -2814,7 +2814,7 @@
 
   </style>
 <link rel="stylesheet" href="stalemate/play-music-pref.css">
-<script src="../js/music-preference.js?v=2314f22e47396343"></script>
+<script src="../js/music-preference.js?v=087a72065db9548f"></script>
 <link rel="stylesheet" href="assets/mobile-fit.css?v=3f8712619d0678ec">
 <script src="assets/mobile-fit.js?v=72999656504f6560" defer></script>
 <link rel="stylesheet" href="assets/suite-progress.css?v=90d3f1fc3aa82512">
@@ -2856,13 +2856,25 @@ body[data-arcade-game="crapjack"] .table[data-phase="playing"] :is(#hitBtn, #sta
   }
 }
 
-/* Match the betting rack and dealer tray to the table finish. */
+/* Brass rail and differently lit trays separate the dealer from your hands. */
+body.arcade[data-arcade-game="crapjack"] .table {
+  background:
+    url("assets/table-art/felt-weave.webp?v=a92888053034968d"),
+    radial-gradient(ellipse at 50% 64%, #87515445, transparent 72%),
+    linear-gradient(157deg, #552d42, #321f2e 59%, #221722);
+  background-blend-mode: soft-light, normal, normal;
+  box-shadow: inset 0 0 0 1px #c19b77a6, inset 0 0 0 4px #291823, 0 8px 18px #170b1599;
+}
 body.arcade[data-arcade-game="crapjack"] .hand.zone-dealer {
-  background: radial-gradient(ellipse at 50% 45%, #3a2431, #271722 87%);
+  background: radial-gradient(ellipse at 50% 45%, #4b3040, #2b1a2a 87%);
   box-shadow: inset 0 1px #d8b18b75, inset 0 6px 17px #1b071148;
 }
 body.arcade[data-arcade-game="crapjack"] :is(#playerHandWrap, #splitHandWrap) {
-  background: #372835;
+  background: radial-gradient(ellipse at 50% 82%, #70464a, #422b38 86%);
+}
+body.arcade[data-arcade-game="crapjack"] .playing-card:not(.back, [data-face="ace"])::before {
+  border-color: #7c625d83;
+  outline-color: #7c625d30;
 }
 body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] :is(.chip-rack, .mobile-felt-chip-rack) {
   background:

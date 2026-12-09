@@ -33,14 +33,8 @@ export function migrateMusicPref(storage) {
 /** @param {Storage|null|undefined} storage */
 export function readMusicEnabled(storage) {
   migrateMusicPref(storage);
-  try {
-    const v = storage && storage.getItem(MUSIC_PREF_KEY);
-    if (v === 'off') return false;
-    if (v === 'on') return true;
-  } catch {
-    /* ignore */
-  }
-  return true;
+  try { return storage?.getItem(MUSIC_PREF_KEY) === 'on'; }
+  catch { return false; }
 }
 
 /**

@@ -11,7 +11,7 @@ const TARGETS = new Set([
     'games/crapeights-rules.js', 'games/turdrummy-rules.js', 'games/arcade-deck.js',
     'games/turdtris-layout.js', 'games/turdspades-phone-hand.js',
     'games/turdtris-art.js', 'games/turdanoid-brick-sprite.js', 'games/turdanoid-sprites.js',
-    'assets/turdsuite.js', 'assets/suite-audio.js', 'assets/suite-sound.js',
+    'assets/turdsuite.js', 'assets/suite-music.js', 'assets/suite-audio.js', 'assets/suite-sound.js',
     'games/turdtris-audio.js', 'games/turdjack-audio.js',
     'games/turdrummy-audio.js', 'games/turdrummy-audio-core.js',
     'games/turdspades-audio.js', 'games/turdspades-client.js',

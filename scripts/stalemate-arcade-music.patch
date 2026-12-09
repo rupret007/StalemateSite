@@ -1,20 +1,45 @@
 diff --git a/assets/turdsuite.js b/assets/turdsuite.js
-index 80975ea5..08843d76 100755
+index 3f488b8..890c54f 100644
 --- a/assets/turdsuite.js
 +++ b/assets/turdsuite.js
-@@ -111,10 +111,21 @@
+@@ -58,15 +58,16 @@
+   }
+   function readMusicEnabled() {
+     migrateStalemateMusic();
+-    try {
+-      const v = localStorage.getItem(STALEMATE_MUSIC_KEY);
+-      if (v === 'off') return false;
+-      if (v === 'on') return true;
+-    } catch (e) {}
+-    return true;
++    const pref = window.StalemateMusicPref;
++    if (pref) return pref.isOn();
++    try { return localStorage.getItem(STALEMATE_MUSIC_KEY) === 'on'; } catch (e) { return false; }
+   }
+   function writeMusicEnabled(on) {
+-    try { localStorage.setItem(STALEMATE_MUSIC_KEY, on ? 'on' : 'off'); } catch (e) {}
++    const pref = window.StalemateMusicPref;
++    if (pref) pref.write(on ? 'on' : 'off');
++    else {
++      try { localStorage.setItem(STALEMATE_MUSIC_KEY, on ? 'on' : 'off'); } catch (e) {}
++    }
+   }
+   let musicEnabled = readMusicEnabled();
+   let musicState = { paused: true, title: '' };
+@@ -111,10 +112,21 @@
      isMuted() { return muted; },
      isMusicEnabled() { return musicEnabled; },
      setMusicEnabled(on) {
 -      musicEnabled = !!on;
+-      writeMusicEnabled(musicEnabled);
 +      on = !!on;
++      writeMusicEnabled(on);
 +      if (musicEnabled === on) {
 +        syncMusicToggleUi();
 +        if (musicEngine && typeof musicEngine.sync === 'function') musicEngine.sync();
 +        return;
 +      }
 +      musicEnabled = on;
-       writeMusicEnabled(musicEnabled);
        syncMusicToggleUi();
        if (musicEngine && typeof musicEngine.sync === 'function') musicEngine.sync();
 +      try {
@@ -25,7 +50,7 @@ index 80975ea5..08843d76 100755
      },
      playManic() {
        if (!musicEnabled) return;
-@@ -748,6 +759,31 @@
+@@ -752,6 +764,30 @@
    // table waiting. The static "no sign-in" badge reassures first-timers; a
    // player who already has a live table is better served by the shortcut.
    // Reads the same validated continue list the cards use; writes no storage.
@@ -37,7 +62,6 @@ index 80975ea5..08843d76 100755
 +      return;
 +    }
 +    musicEnabled = on;
-+    writeMusicEnabled(musicEnabled);
 +    syncMusicToggleUi();
 +    if (musicEngine && typeof musicEngine.sync === 'function') musicEngine.sync();
 +  }
@@ -57,7 +81,7 @@ index 80975ea5..08843d76 100755
    function syncMusicToggleUi() {
      try {
        const btn = document.getElementById('suite-music-toggle');
-@@ -1005,6 +1041,7 @@
+@@ -1009,6 +1045,7 @@
    function boot() {
      migrateStalemateMusic();
      musicEnabled = readMusicEnabled();
@@ -65,7 +89,7 @@ index 80975ea5..08843d76 100755
      try {
        if (isSuiteHubPage(currentPageName())) {
          document.body.classList.add('suite-hub-door');
-@@ -1034,6 +1071,7 @@
+@@ -1038,6 +1075,7 @@
      }
      window.addEventListener('storage', function (event) {
        if (event.key === 'turdsuite_muted') { muted = event.newValue === '1'; notifySoundState(); }
@@ -73,3 +97,56 @@ index 80975ea5..08843d76 100755
        else if (event.key === EFFECTS_VOLUME_KEY) {
          const next = event.newValue === null ? .65 : Number(event.newValue);
          if (Number.isFinite(next)) { effectsVolume = Math.max(0, Math.min(1, next)); notifySoundState(); }
+diff --git a/assets/suite-music.js b/assets/suite-music.js
+index 22e2ffb..4c5eb11 100644
+--- a/assets/suite-music.js
++++ b/assets/suite-music.js
+@@ -33,14 +33,8 @@ export function migrateMusicPref(storage) {
+ /** @param {Storage|null|undefined} storage */
+ export function readMusicEnabled(storage) {
+   migrateMusicPref(storage);
+-  try {
+-    const v = storage && storage.getItem(MUSIC_PREF_KEY);
+-    if (v === 'off') return false;
+-    if (v === 'on') return true;
+-  } catch {
+-    /* ignore */
+-  }
+-  return true;
++  try { return storage?.getItem(MUSIC_PREF_KEY) === 'on'; }
++  catch { return false; }
+ }
+
+ /**
+diff --git a/turdtris.html b/turdtris.html
+--- a/turdtris.html
++++ b/turdtris.html
+@@ -1899,3 +1899,3 @@ body.desktop-cabinet .status {
+           <button class="btn subtle" id="gesturesToggle" type="button" onclick="toggleGestures()">👆 Board gestures on</button>
+-          <button class="btn subtle" id="musicToggle" type="button" onclick="toggleMusic()">♫ Music on</button>
++          <button class="btn subtle" id="musicToggle" type="button" aria-pressed="false" onclick="toggleMusic()">♫ Music off</button>
+         </div>
+@@ -2114,4 +2114,3 @@ let audioCtx = null;
+ let audioArmed = false;
+-const MUSIC_STORAGE_KEY = 'turdtrisMusic_v1';
+-let musicEnabled = true;
++let musicEnabled = false;
+ let inputSettings = { das: 156, arr: 33, softDrop: 0 };
+@@ -2573,4 +2572,6 @@ function toggleMusic() {
+       Suite.setMusicEnabled(musicEnabled);
++    } else if (window.StalemateMusicPref) {
++      window.StalemateMusicPref.write(musicEnabled ? 'on' : 'off');
+     } else {
+-      localStorage.setItem(MUSIC_STORAGE_KEY, musicEnabled ? '1' : '0');
++      localStorage.setItem('stalemate.music', musicEnabled ? 'on' : 'off');
+     }
+@@ -4460,6 +4461,5 @@ try {
+   } else {
+-    const siteMusic = localStorage.getItem('stalemate.music');
+-    if (siteMusic === 'off') musicEnabled = false;
+-    else if (siteMusic === 'on') musicEnabled = true;
+-    else musicEnabled = localStorage.getItem(MUSIC_STORAGE_KEY) !== '0';
++    musicEnabled = window.StalemateMusicPref
++      ? window.StalemateMusicPref.isOn()
++      : localStorage.getItem('stalemate.music') === 'on';
+   }

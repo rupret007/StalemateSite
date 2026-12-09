@@ -21,13 +21,14 @@ test.describe('site music toggle', () => {
             await expect(control).toBeVisible();
             const box = await control.boundingBox();
             expect(box.height).toBeGreaterThanOrEqual(44);
-            await expect(control).toHaveAttribute('aria-pressed', 'true');
+            const arcade = path.startsWith('/play/');
+            await expect(control).toHaveAttribute('aria-pressed', String(!arcade));
             if (solo) {
                 expect(box.width).toBeGreaterThanOrEqual(44);
-                await expect(control).toHaveAccessibleName('Stalemate music on, tap to turn music off');
+                await expect(control).toHaveAccessibleName('Stalemate music off, tap to turn music on');
                 await expect(page.locator('[data-music-toggle]')).toHaveCount(0);
             } else {
-                await expect(control).toHaveText('Music on');
+                await expect(control).toHaveText(arcade ? 'Music off' : 'Music on');
             }
         });
     }
