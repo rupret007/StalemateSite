@@ -10,9 +10,11 @@ const out = path.join(root, `.${target}-assets`);
 fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
 for (const dir of ['r', 'assets', ...(target === 'beta' ? ['join'] : [])]) fs.cpSync(path.join(root, dir), path.join(out, dir), { recursive: true });
 const rooms = path.join(out, 'r');
-for (const room of fs.readdirSync(rooms, { withFileTypes: true })) {
-    if (!room.isDirectory()) continue;
-    const index = path.join(rooms, room.name, 'index.html');
+const roomDirectories = fs.readdirSync(rooms, { withFileTypes: true })
+    .filter(room => room.isDirectory())
+    .map(room => path.join(rooms, room.name));
+for (const room of roomDirectories) {
+    const index = path.join(room, 'index.html');
     if (!fs.existsSync(index)) continue;
     const html = fs.readFileSync(index, 'utf8');
     // Protected rooms return to their own authenticated lobby.
@@ -20,7 +22,11 @@ for (const room of fs.readdirSync(rooms, { withFileTypes: true })) {
     if (privateLobby !== html) fs.writeFileSync(index, privateLobby);
 }
 if (target === 'beta') {
-    const { GAME_NIGHT_LOBBY_ORDER } = require('../r/45662413410ed051/lobby/game-night.mjs');
+    const gameNightModules = roomDirectories
+        .map(room => path.join(room, 'lobby', 'game-night.mjs'))
+        .filter(module => fs.existsSync(module));
+    if (gameNightModules.length !== 1) throw new Error('Expected one packaged Game Night lobby module.');
+    const { GAME_NIGHT_LOBBY_ORDER } = require(gameNightModules[0]);
     // Reuse the solo Arcade artwork in the lobby without copying the public Arcade pages.
     const solo = fs.readFileSync(path.join(root, 'play', 'index.html'), 'utf8');
     const coverCards = solo.matchAll(
