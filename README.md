@@ -4,14 +4,14 @@ Official site for **Stalemate**, a punk rock band with original songs. The homep
 
 ## Public surfaces
 
-- `/` has the Manic lyric video, band information, Hang Out and Arcade links, and booking contact.
-- `/play/` has nine Arcade games.
+- `/` has the Manic lyric video, band information, separate entrances for the shared Hang Out lobby and multiplayer game picker, and booking contact.
+- `/play/` has nine solo Arcade games, local records, and a direct link to the shared multiplayer game picker.
 - `/qr/` and `/tap/` are entry points for printed links and NFC tags.
 - `/404.html` helps visitors get back to the band site or Arcade.
 
 The band links to Instagram, YouTube, and Facebook. [Stalemate Linktree](https://linktr.ee/stalemateband)
 
-The public pages carry only confirmed facts. No empty shelves, dummy embeds or fill-in copy. The homepage contact form posts to [FormSubmit](https://formsubmit.co/) (`stalemate.punk@gmail.com`); the first real submission emails Jeff a one-time activation link he must click.
+The public pages carry only confirmed facts. No empty shelves, dummy embeds or fill-in copy. The homepage contact form posts to [FormSubmit](https://formsubmit.co/) (`stalemate.punk@gmail.com`); FormSubmit sends a one-time activation email if the address has yet to be activated. Visitors can also email the band directly.
 
 ## Facts still needed
 
@@ -23,7 +23,7 @@ Do not publish guesses for any of these:
 - TikTok handle
 - Press kit / EPK
 
-The homepage uses evergreen metadata. Its static show card keeps the confirmed date, set time, venue and direct Saturday ticket link usable when JavaScript is disabled or the countdown fails to load. Checkout guidance asks visitors to choose October 24, then select Stalemate; the full festival lineup stays linked separately. This dated fallback cannot expire without JavaScript and needs an HTML update after the show. When the countdown runs, the existing `2026-10-24T16:45:00-05:00` cutoff controls all dated promotions and show actions together; after it, the band/social links remain. This is a promotion cutoff, not a confirmed set end time. The Manic lyric video stays.
+The homepage defaults to evergreen metadata and a “Follow the band” action. The October 24, 2026 show is in Past shows. The countdown script only enables the dated show card and ticket actions before its configured promotion cutoff. Add upcoming show details only after the band confirms them.
 
 Booking/contact: **stalemate.punk@gmail.com**, supplied by the owner and corroborated October 21, 2026. Mail delivery has not been tested.
 
