@@ -1,3 +1,5 @@
+const NEON_STEP_MS = 1000 / 60;
+const NEON_MAX_FRAME_MS = NEON_STEP_MS * 5;
 const NEON_BALANCE = {
     launch: {
         baseBallSpeed: 4.95,
@@ -58,6 +60,8 @@ class Game {
 
         this.frame = 0;
         this.animationFrameId = null;
+        this.lastFrameTime = null;
+        this.elapsedFrameTime = 0;
         this.gameRunning = true;
         this.gameWon = false;
         this.paused = false;
@@ -996,29 +1000,31 @@ class Game {
     }
 
     togglePause(forceState) {
-        if (!this.gameRunning) return;
+        const paused = typeof forceState === 'boolean' ? forceState : !this.paused;
+        if (!this.gameRunning || paused === this.paused) return;
 
-        if (typeof forceState === 'boolean') this.paused = forceState;
-        else this.paused = !this.paused;
-
-        if (this.ui.pauseOverlay) this.ui.pauseOverlay.style.display = this.paused ? 'block' : 'none';
-        if (this.paused) {
+        this.paused = paused;
+        if (this.ui.pauseOverlay) this.ui.pauseOverlay.style.display = paused ? 'block' : 'none';
+        if (paused) {
             this.stopGameLoop();
+            this.statusBeforePause = this.ui.status?.textContent;
             this.setStatus('Game paused.');
         } else {
+            this.setStatus(this.statusBeforePause ?? 'Ready.');
             this.ensureGameLoopRunning();
         }
     }
 
     ensureGameLoopRunning() {
-        if (this.animationFrameId || !this.gameRunning) return;
-        this.animationFrameId = requestAnimationFrame(() => this.gameLoop());
+        if (this.animationFrameId !== null || !this.gameRunning || this.paused) return;
+        this.animationFrameId = requestAnimationFrame(timestamp => this.gameLoop(timestamp));
     }
 
     stopGameLoop() {
-        if (!this.animationFrameId) return;
-        cancelAnimationFrame(this.animationFrameId);
+        if (this.animationFrameId !== null) cancelAnimationFrame(this.animationFrameId);
         this.animationFrameId = null;
+        this.lastFrameTime = null;
+        this.elapsedFrameTime = 0;
     }
 
     updatePaddleFromControls() {
@@ -1330,6 +1336,7 @@ class Game {
     }
 
     restart() {
+        this.stopGameLoop();
         this.score = 0;
         this.lives = 3;
         this.level = 1;
@@ -2260,15 +2267,25 @@ class Game {
         return Math.max(min, Math.min(max, value));
     }
 
-    gameLoop() {
+    gameLoop(timestamp) {
         this.animationFrameId = null;
+        if (!this.gameRunning || this.paused) return;
+
+        const firstFrame = this.lastFrameTime === null;
+        // Keep the original 60 Hz physics and bound catch-up after a slow paint.
+        if (!firstFrame) this.elapsedFrameTime += Math.min(timestamp - this.lastFrameTime, NEON_MAX_FRAME_MS);
+        this.lastFrameTime = timestamp;
+        const steps = Math.floor(this.elapsedFrameTime / NEON_STEP_MS);
+        this.elapsedFrameTime -= steps * NEON_STEP_MS;
         try {
-            this.update();
-            this.render();
+            if (firstFrame || steps) {
+                for (let step = 0; step < steps && this.gameRunning; step++) this.update();
+                this.render();
+            }
         } catch (error) {
             console.error('Game loop error:', error);
         }
-        if (this.gameRunning && !this.paused) this.ensureGameLoopRunning();
+        this.ensureGameLoopRunning();
     }
 }
 
