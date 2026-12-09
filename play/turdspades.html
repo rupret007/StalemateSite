@@ -1266,15 +1266,45 @@ body.arcade[data-arcade-game="turdspades"] #trickPile .entry.winning strong {
     outline-offset: 1px;
   }
 }
-/* Spades trick felt and public trump state. */
+/* Slate-blue felt sets the seats apart from the lit trick well. */
+body.arcade[data-arcade-game="turdspades"] .table.table-arena {
+  background:
+    url("assets/table-art/felt-weave.webp?v=a92888053034968d"),
+    radial-gradient(ellipse at 50% 43%, #7bacc044, transparent 66%),
+    linear-gradient(153deg, #324e6a, #23394f 53%, #182b3c);
+  background-blend-mode: soft-light, normal, normal;
+  box-shadow: inset 0 0 0 1px #9eb8c78c, inset 0 0 0 4px #1b2b3d, 0 8px 18px #0c1a2699;
+}
 body.arcade[data-arcade-game="turdspades"] .trick::before {
   background:
-    radial-gradient(ellipse at 50% 36%, #83b0c734, transparent 72%),
+    radial-gradient(ellipse at 50% 37%, #90c6e344, transparent 68%),
     url("assets/table-art/felt-weave.webp?v=a92888053034968d"),
-    linear-gradient(150deg, #294e61, #142c40 88%);
+    linear-gradient(150deg, #315d75, #182f45 87%);
   background-blend-mode: normal, soft-light, normal;
-  border: 1px solid #7998a6;
-  box-shadow: inset 0 0 0 4px #091e2b5c, inset 0 1px 12px #091e2ba8;
+  border: 1px solid #8cacbb;
+  box-shadow: inset 0 0 0 3px #193649, inset 0 0 0 4px #8cacbb5c, inset 0 1px 12px #091e2ba8;
+}
+body.arcade[data-arcade-game="turdspades"] #youCards .card.illegal {
+  opacity: 1;
+  filter: saturate(.62) brightness(.84);
+}
+body.arcade[data-arcade-game="turdspades"] #youCards .card.illegal::before {
+  border-style: dashed;
+  border-color: #586778;
+}
+body.arcade[data-arcade-game="turdspades"][data-turn="you"] #youCards .card:not(.illegal, .selected)::before {
+  border-inline-start: 2px solid #237052;
+}
+body.arcade[data-arcade-game="turdspades"] #youCards .card.selected::before {
+  border-inline-start: 3px double #8e5516;
+  border-top-color: #8e5516;
+}
+@media (forced-colors: active) {
+  body.arcade[data-arcade-game="turdspades"] .table.table-arena { background-image: none; }
+  body.arcade[data-arcade-game="turdspades"] #youCards .card.illegal { filter: none; }
+  body.arcade[data-arcade-game="turdspades"] #youCards .card.illegal::before { border-color: GrayText; }
+  body.arcade[data-arcade-game="turdspades"][data-turn="you"] #youCards .card:not(.illegal, .selected)::before,
+  body.arcade[data-arcade-game="turdspades"] #youCards .card.selected::before { border-inline-start-color: Highlight; }
 }
 body.arcade[data-arcade-game="turdspades"] .trick-pile::before {
   content: "♠" / "";

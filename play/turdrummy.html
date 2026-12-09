@@ -2519,12 +2519,24 @@ body[data-arcade-game="turdrummy"] #playerHand .card[data-drawn] .card-suit::aft
   }
 }
 
-/* Keep the stock and discard wells distinct from the hand. */
+/* The wells sit in a recessed jade tray, above a darker hand rail. */
+body.arcade[data-arcade-game="turdrummy"] .table {
+  background:
+    url("assets/table-art/felt-weave.webp?v=a92888053034968d"),
+    radial-gradient(ellipse at 50% 29%, #6ac3a846, transparent 68%),
+    linear-gradient(156deg, #2d6558, #193c37 60%, #152c2b);
+  background-blend-mode: soft-light, normal, normal;
+  box-shadow: inset 0 0 0 1px #a5c4a98c, inset 0 0 0 4px #173a34, 0 8px 18px #101e1a99;
+}
 body.arcade[data-arcade-game="turdrummy"] .zone--center {
-  background: #1c3e3a;
+  background: radial-gradient(ellipse at 50% 35%, #306255, #1c3e3a 86%);
 }
 body.arcade[data-arcade-game="turdrummy"] .zone--hand {
-  background: #172f2c;
+  background: linear-gradient(165deg, #254943, #172f2c 70%);
+}
+body.arcade[data-arcade-game="turdrummy"] #playerHand .card-button.selected::before {
+  border-inline-start: 3px double #8e5418;
+  border-top: 2px solid #8e5418;
 }
 body.arcade[data-arcade-game="turdrummy"] .table-stage #stockWell h2 {
   color: #1b382c;

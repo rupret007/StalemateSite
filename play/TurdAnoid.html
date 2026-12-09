@@ -3737,6 +3737,33 @@ function paintCbHeavyBrickMark(ctx, b, px, py, pw, ph){
   if(!b.heavy || !cb) return;
 }
 
+function paintArmorMeter(b) {
+  if (b.indestructible || b.maxHp <= 1 || b.w < 13) return;
+  const slots = Math.min(5, Math.ceil(b.maxHp));
+  const filled = Math.min(slots, Math.max(0, Math.ceil(b.hp)));
+  const segment = Math.min(5.5, (b.w - 7) / slots);
+  const segmentWidth = segment * .76;
+  const width = slots * segment + 3;
+  const left = b.x + (b.w - width) / 2;
+  const top = b.y + b.h - 7;
+  ctx.fillStyle = '#0a1820';
+  roundRect(ctx, left, top, width, 6, 2);
+  ctx.fill();
+  for (let i = 0; i < slots; i++) {
+    const x = left + 2 + i * segment;
+    if (i < filled) {
+      ctx.fillStyle = '#f2c779';
+      ctx.fillRect(x, top + 1.5, segmentWidth, 3);
+      ctx.fillStyle = '#fff4d5';
+      ctx.fillRect(x, top + 1.5, segmentWidth, 1);
+    } else {
+      ctx.strokeStyle = '#9baeb8';
+      ctx.lineWidth = 0.75;
+      ctx.strokeRect(x + .35, top + 2, Math.max(.45, segment - 1.9), 2);
+    }
+  }
+}
+
 function drawBrick(b){
   b.wob += 0.04;
   if(b.hitFlash > 0) b.hitFlash = Math.max(0, b.hitFlash - 0.35);
@@ -3770,7 +3797,7 @@ function drawBrick(b){
       ctx.fill();
     }
     paintCbHeavyBrickMark(ctx, b, px, py, pw, ph);
-    if(TSPRITE){ TSPRITE.paintHpPips(ctx, b); }
+    paintArmorMeter(b);
     if(b.hitFlash > 0){
       ctx.save();
       ctx.globalAlpha = Math.min(0.85, b.hitFlash / 10);
@@ -3811,17 +3838,7 @@ function drawBrick(b){
   ctx.lineWidth = 1;
   roundRect(ctx, px+1, py+1, pw-2, ph-2, 4); ctx.stroke();
   // Remaining-HP pips (bottom-right) so tough bricks read at a glance
-  if(b.maxHp > 1){
-    const pips = Math.max(1, Math.min(5, Math.ceil(b.hp)));
-    for(let i=0;i<pips;i++){
-      const cx = px+pw-6-i*5, cy = py+ph-5;
-      ctx.fillStyle = 'rgba(0,0,0,.4)';
-      ctx.beginPath(); ctx.arc(cx, cy+0.5, 1.7, 0, 6.283); ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,.8)';
-      ctx.beginPath(); ctx.arc(cx, cy, 1.2, 0, 6.283); ctx.fill();
-    }
-    paintCbHeavyBrickMark(ctx, b, px, py, pw, ph);
-  }
+  if (b.maxHp > 1) paintCbHeavyBrickMark(ctx, b, px, py, pw, ph);
   // Metal: corner rivets + brushed band
   if(b.metal){
     ctx.fillStyle = 'rgba(255,255,255,.55)';
@@ -3861,6 +3878,7 @@ function drawBrick(b){
     ctx.fillStyle = `rgba(255,255,255,${0.10 * dmg * pulse})`;
     roundRect(ctx, px, py, pw, ph, 5); ctx.fill();
   }
+  paintArmorMeter(b);
 }
 
 function drawDyingBrick(d){

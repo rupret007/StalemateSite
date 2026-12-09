@@ -705,6 +705,34 @@ body[data-arcade-game="crapeights"] .turn-banner[data-action="waiting"] #turnHin
   }
 }
 
+/* Orchid felt leads from the opponents to the discard and the hand. */
+body.arcade[data-arcade-game="crapeights"] #playTable {
+  background:
+    url("assets/table-art/felt-weave.webp?v=a92888053034968d"),
+    radial-gradient(ellipse at 50% 44%, #a27bc952, transparent 63%),
+    linear-gradient(158deg, #544268, #38294e 58%, #252035);
+  background-blend-mode: soft-light, normal, normal;
+  box-shadow: inset 0 0 0 1px #c5a9e492, inset 0 0 0 4px #2d233d, 0 8px 18px #16102699;
+}
+#playTable:where([data-table-mode="match"], [data-table-mode="draw"], [data-table-mode="pass"])
+  #playerHand .card-btn:not(.playable, .selected, :focus-visible) {
+  filter: saturate(.68) brightness(.87);
+}
+#playTable #playerHand .card-btn.playable:not(.selected, [data-face="wild"])::before {
+  border-inline-start: 2px solid #27835c;
+}
+#playTable #playerHand .card-btn.selected:not([data-face="wild"])::before {
+  border-inline-start: 3px double #8e5516;
+  border-top-color: #8e5516;
+}
+@media (forced-colors: active) {
+  #playTable #playerHand .card-btn:not(.playable, .selected, :focus-visible) {
+    filter: none;
+  }
+  #playTable #playerHand .card-btn.playable:not(.selected, [data-face="wild"])::before,
+  #playTable #playerHand .card-btn.selected:not([data-face="wild"])::before { border-inline-start-color: Highlight; }
+}
+
 /* Keep the active opponent and the two piles visually distinct. */
 body.arcade[data-arcade-game="crapeights"] .opp-card:not(.active) {
   background: linear-gradient(130deg, #514879, #2b2944);
