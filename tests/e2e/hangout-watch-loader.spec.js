@@ -133,6 +133,11 @@ for (const surface of ['private', 'channel']) {
         await expectPlaying(room, VIDEO);
         await expect(room.host.page.locator(room.tap)).toBeHidden();
         await expect(room.host.page.locator(room.status)).not.toContainText('YouTube couldn’t load');
+        if (surface === 'channel') {
+            await expect(room.host.page.locator(room.status)).toHaveAttribute('role', 'status');
+            await expect(room.host.page.locator(room.status)).toHaveClass(/\bsr-only\b/);
+            await expect(room.host.page.locator(room.status)).toBeEmpty();
+        }
         expect(navigations).toEqual([]);
         expect(room.host.errors).toEqual([]);
         expect(room.guest.errors).toEqual([]);
@@ -421,11 +426,25 @@ for (const surface of ['private', 'channel']) {
         const room = await pair(browser, baseURL, surface,
             route => route.fulfill({ body: FAKE_SOURCE + '\n' + LOADER_FAULT_SOURCE, contentType: 'text/javascript' }), 'manual-error');
         await room.load(VIDEO); await expectPlaying(room, VIDEO);
-        await room.host.page.evaluate(() => window.__ytLoaderFixture.failCurrent(150));
-        await expect(room.host.page.locator(room.status)).toContainText('doesn’t allow playback inside a room');
-        await expect(room.host.page.locator(room.status)).toContainText('Choose another video');
+        const host = room.host.page;
+        const retry = host.locator(room.tap);
+        if (surface === 'channel') {
+            await host.locator('[data-fake-yt]').evaluate(player => {
+                player.tabIndex = 0; // Stand in for a focusable provider iframe.
+                player.focus();
+            });
+        }
+        await host.evaluate(() => window.__ytLoaderFixture.failCurrent(150));
+        await expect(host.locator(room.status)).toContainText('doesn’t allow playback inside a room');
+        await expect(host.locator(room.status)).toContainText('Choose another video');
         expect((await room.shared(room.guest.page)).playing).toBe(true);
-        await expect(room.host.page.locator(room.tap)).toHaveText('Retry video');
+        await expect(retry).toHaveText('Retry video');
+        if (surface === 'channel') {
+            await expect(retry).toBeFocused();
+            await retry.press('Enter');
+            await expectPlaying(room, VIDEO);
+            await expect(host.getByRole('button', { name: 'Mute video', exact: true })).toBeFocused();
+        }
         expect(room.host.errors).toEqual([]); expect(room.guest.errors).toEqual([]);
     });
 }

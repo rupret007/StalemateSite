@@ -142,7 +142,10 @@ for (const surface of ['private', 'channel']) {
             policy.requiresTap = requiresTap;
             return policy.playCalls;
         }, surface === 'channel');
-        if (surface === 'channel') await expect(room.guest.page.locator(room.tap)).toHaveText('Play with sound');
+        if (surface === 'channel') {
+            await expect(room.guest.page.locator(room.tap)).toHaveText('Play with sound');
+            await room.guest.page.locator(room.tap).focus();
+        }
         await room.guest.page.click(room.tap);
         await expect.poll(() => room.guest.page.evaluate(() => window.__ytAutoplayControl.playCalls)).toBeGreaterThan(playCalls);
         expect(await room.guest.page.evaluate(() => window.__autoplayTrustedTap)).toBe(true);
@@ -152,6 +155,9 @@ for (const surface of ['private', 'channel']) {
         await room.guest.page.evaluate(() => window.__ytAutoplayControl.players[0].finishPlayback());
         await expect(room.guest.page.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'playing');
         await expect(room.guest.page.locator(room.tap)).toBeHidden();
+        if (surface === 'channel') {
+            await expect(room.guest.page.getByRole('button', { name: 'Mute video', exact: true })).toBeFocused();
+        }
         // A delayed denial from the earlier attempt must not re-latch the
         // prompt or suspend synchronization after playback has recovered.
         await deliverStaleBlocked(room.guest.page);
@@ -397,6 +403,34 @@ for (const surface of ['paint', 'channel']) {
         expect(await room.host.publications()).toBe(publications);
         expect(actual).toBeGreaterThanOrEqual(before - 1);
         expect(actual).toBeLessThanOrEqual(after + 1);
+    });
+
+    test(`${surface} keeps a late guest paused at the latest room position until the host plays`, async ({ browser, baseURL }) => {
+        const room = await pair(browser, baseURL, surface, 'none', {
+            lateGuest: true, guestPolicy: { startCued: true }
+        });
+        const host = room.host.page, guest = room.guest.page;
+        if (surface === 'channel') await room.selectVideo();
+        await expect(host.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'playing');
+        await host.evaluate(() => {
+            const player = window.__ytLog.at(-1);
+            player.pauseVideo();
+            player.seekTo(52);
+        });
+        await expect.poll(() => room.shared(host)).toMatchObject({ playing: false, pos: 52 });
+
+        await room.joinGuest();
+        const guestPlayer = guest.locator('[data-fake-yt]');
+        await expect(guestPlayer).toHaveAttribute('data-state', 'cued');
+        await expect.poll(() => providerPosition(guest)).toBe(52);
+        await host.evaluate(() => window.__ytLog.at(-1).seekTo(85));
+        await expect.poll(() => room.shared(guest)).toMatchObject({ playing: false, pos: 85 });
+        await expect.poll(() => providerPosition(guest)).toBe(85);
+        expect(await guest.evaluate(() => window.__ytAutoplayControl.playStarts || [])).toEqual([]);
+
+        await host.evaluate(() => window.__ytLog.at(-1).playVideo());
+        await expect(guestPlayer).toHaveAttribute('data-state', 'playing');
+        expect(await guest.evaluate(() => window.__ytAutoplayControl.playStarts)).toEqual([85]);
     });
 }
 

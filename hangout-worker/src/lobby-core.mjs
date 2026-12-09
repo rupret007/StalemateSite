@@ -1208,7 +1208,9 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             ...(created ? { created: true } : {}), ...(roomLinkRetry ? { roomLinkRetry } : {}) });
         event(chan, `${nickOf(c)} has joined ${chan.name}`);
         if (chan.kind === 'lobby') bot(c, `welcome to #stalemate, ${c.nick}. Use the flag beside a message to report it.`);
-        else if (chan.kind === 'jam') bot(c, `welcome to ${chan.name}. Music runs in the WebJam desktop app using Jamulus. Ethernet is recommended; actual delay and dropouts depend on the devices and network.`);
+        else if (chan.kind === 'jam') bot(c, openGuestDemo
+            ? `welcome to ${chan.name}. Use the room call to talk and Jamulus to play together. Your host can share the server address.`
+            : `welcome to ${chan.name}. Use Jamulus to play together, or join a WebJam invite when your host shares one. Ethernet is recommended for music.`);
         else if (roomKind(chan) === 'game') bot(c, 'Chat starts when you join. Use the flag beside a message to report it.');
         else if (chan.kind === 'chat') bot(c, `welcome to ${chan.name}. The room host runs this conversation; site moderators handle abuse. Chat starts when you join. If this room has a call, you can choose whether to use audio or a camera.`);
         else bot(c, `welcome to ${chan.name}. The room host runs this activity; site moderators handle abuse. Cameras stay off unless you turn yours on (18+).`);

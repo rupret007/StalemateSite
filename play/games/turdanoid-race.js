@@ -11,6 +11,7 @@ const frame = 60 / ACTION_TICKS_PER_SECOND, paddleY = BRICK_HEIGHT - 23, paddleH
 const holdLerp = 1 - Math.pow(1 - .62, frame), startLives = 3, powerTicks = 6 * ACTION_TICKS_PER_SECOND;
 const seats = ['a', 'b'];
 const powers = ['wide', 'sticky', 'slow'];
+const paddleWidth = run => run.powers.wide ? 116 : 82;
 const { paddleVelocity, brickContact } = globalThis.TurdanoidPhysics;
 const mapSeats = fn => Object.fromEntries(seats.map(seat => [seat, fn(seat)]));
 const clone = value => globalThis.structuredClone(value);
@@ -40,7 +41,7 @@ export function brickRaceWall(seed) {
 
 export function brickRaceTick(startsAt, now) { return actionTick(startsAt, now, BRICK_LIMIT_TICKS); }
 export function brickRacePaddle(run) {
-  return { x: run.paddleX, y: paddleY, h: paddleHeight, w: run.powers.wide ? 116 : 82 };
+  return { x: run.paddleX, y: paddleY, h: paddleHeight, w: paddleWidth(run) };
 }
 
 function heldBall(x) { return { x, y: paddleY - ballRadius - 1, r: ballRadius, vx: 0, vy: 0, stuck: true }; }
@@ -64,12 +65,12 @@ function applyControl(run, [, action, value], seed, wall) {
 }
 
 function stepRacer(run, wall) {
+  for (const power of powers) { run.powers[power] = Math.max(0, run.powers[power] - 1); }
   const paddle = brickRacePaddle(run);
   const target = run.axis ? run.paddleX + run.axis * (7 + wall.level * .2) * frame
     : run.aim === null ? run.paddleX : run.paddleX + (run.aim - run.paddleX) * holdLerp;
   paddle.x = run.paddleX = clamp(target, paddle.w / 2, BRICK_WIDTH - paddle.w / 2);
   const ball = run.ball;
-  for (const power of powers) { run.powers[power] = Math.max(0, run.powers[power] - 1); }
   if (run.comboTicks && !--run.comboTicks) { run.combo = 0; }
   run.capsules = run.capsules.filter(capsule => {
     capsule.y += 2.7 * frame;
@@ -79,6 +80,11 @@ function stepRacer(run, wall) {
     }
     return capsule.y <= BRICK_HEIGHT + 12;
   });
+  const width = paddleWidth(run);
+  if (width !== paddle.w) {
+    paddle.w = width;
+    paddle.x = run.paddleX = clamp(run.paddleX, width / 2, BRICK_WIDTH - width / 2);
+  }
   if (ball.stuck) { ball.x = paddle.x; return; }
 
   const previousY = ball.y;

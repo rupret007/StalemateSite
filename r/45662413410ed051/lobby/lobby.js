@@ -5,7 +5,7 @@ import { createChatAnnouncements } from './chat-announcements.mjs';
 import { createEntrySharing } from './entry-sharing.mjs';
 import { mountGameNightSound, unlockGameNightAudio } from './game-night-audio.mjs';
 import { createIdleHeartbeat } from './idle-heartbeat.mjs';
-import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORDER, gameNightInvite, gameNightLabels, gameNightReturnHint, gameNightRoomName, newGameNightRoomName, placeArcadePanelInLobbyOrder, watchWaitingText, webJamRoomName } from './game-night.mjs';
+import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORDER, gameNightInvite, gameNightLabels, gameNightReturnHint, gameNightRoomName, multiplayerCover, newGameNightRoomName, placeArcadePanelInLobbyOrder, watchWaitingText, webJamRoomName } from './game-night.mjs';
 (() => {
     'use strict';
     const { createEntrySiteRegistry, entryBadge, entryReturn, entrySourceFromParams, normalizeEntrySource, ENTRY_HANDOFF_KEY, entryHandoff,
@@ -183,9 +183,72 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     const activityGames = $('[data-activity-games]');
     const startGame = $('[data-start="game"]');
     const soloArcade = $('[data-arcade-solo]');
-    soloArcade.href = arcadeUrl;
+    const soloPicker = $('#solo-arcade');
+    const soloGames = $('[data-solo-games]', soloPicker);
+    const soloDetails = {
+        chess: ['Royal Flush Chess', 'Play the computer or share a device.'],
+        turdspades: ['TurdSpades', 'Bid tricks or go Nil.'],
+        turdanoid: ['Turdanoid', 'Break bricks and grab boosts.'],
+        crapeights: ['Crappy Eights', 'Match cards and race to 200.'],
+        turdrummy: ['TurdRummy', 'Play Gin Rummy and knock.'],
+        turdjack: ['Crapjack 21', 'Play blackjack against the dealer.'],
+        turdtris: ['Turdtris', 'Stack blocks and clear lines.'],
+        turdomania: ['Turdomania', 'Pop piles and clear the board.'],
+        turdrush: ['Turd Rush', 'Dash, jump, and slide through the sewer.']
+    };
     activityGames.hidden = soloArcade.hidden = !openDemo;
-    $('#solo-arcade-tab-note').textContent = `Opens the ${gameArcadeBrand.label} Arcade in a new tab`;
+    function closeSoloPicker(restoreFocus = false) {
+        if (soloPicker.hidden) return;
+        soloPicker.hidden = true;
+        soloArcade.setAttribute('aria-expanded', 'false');
+        if (!restoreFocus) return;
+        if (soloArcade.getClientRects().length) soloArcade.focus();
+        else showRoomChoices(soloArcade);
+    }
+    soloArcade.addEventListener('click', () => {
+        if (!soloPicker.hidden) return closeSoloPicker(true);
+        if (!soloGames.childElementCount) {
+            for (const game of GAME_NIGHT_LOBBY_ORDER) {
+                const [label, description] = soloDetails[game];
+                const file = game === 'turdanoid' ? 'TurdAnoid' : game;
+                const item = document.createElement('li');
+                const link = document.createElement('a');
+                link.href = new URL(`play/${file}.html`, gameArcadeBrand.home).href;
+                link.target = '_blank';
+                link.rel = 'noopener noreferrer';
+                const image = document.createElement('img');
+                image.src = multiplayerCover(game);
+                image.alt = '';
+                image.width = 42;
+                image.height = 36;
+                image.decoding = 'async';
+                image.addEventListener('error', () => image.remove(), { once: true });
+                const name = document.createElement('strong');
+                name.id = 'solo-game-' + game;
+                name.textContent = label;
+                const hint = document.createElement('span');
+                hint.id = name.id + '-description';
+                hint.textContent = description;
+                link.setAttribute('aria-labelledby', name.id);
+                link.setAttribute('aria-describedby', hint.id + ' solo-arcade-note');
+                link.append(image, name, hint);
+                item.append(link);
+                soloGames.append(item);
+            }
+        }
+        show('chat');
+        soloPicker.hidden = false;
+        soloPicker.scrollTop = 0;
+        soloArcade.setAttribute('aria-expanded', 'true');
+        $('#solo-arcade-title').focus({ preventScroll: true });
+    });
+    $('[data-solo-close]', soloPicker).addEventListener('click', () => closeSoloPicker(true));
+    soloPicker.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            closeSoloPicker(true);
+        }
+    });
     if (!betaShell) {
         externalArcade.href = arcadeUrl;
         externalArcade.hidden = false;
@@ -2038,7 +2101,8 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     const activityReturnLabel = { bobross: 'Back to lesson', watch: 'Back to video', jam: 'Back to Jam', game: 'Back to game' };
     function mobileActivityKind(room) {
         if (!activityFocusScreen?.matches || !room || !Object.hasOwn(activityReturnLabel, room.kind)) return '';
-        return room.kind === 'bobross' || room.kind === 'game' || room.openAdmission ? room.kind : '';
+        const publicJam = room.kind === 'jam' && openDemo && nativeJamulusSupported;
+        return room.kind === 'bobross' || room.kind === 'game' || publicJam || room.openAdmission ? room.kind : '';
     }
     const roomChatContent = '[data-buffer], [data-new-messages], [data-pmreqs], [data-quick], [data-message-recovery], [data-say]';
     let roomChatOpen = false;
@@ -2120,6 +2184,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     cameraFocusScreen?.addEventListener?.('change', drawRoomVideoLayout);
     activityFocusScreen?.addEventListener?.('change', () => {
         drawRoomVideoLayout();
+        placePublicJamAudioControls();
         drawRoomCall();
     });
 
@@ -2133,7 +2198,10 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             outgoing.cameraRetiring = true;
             stopLocalCamera(prev);
         }
-        if (prev !== key || freshJoin) closeCameraGate();
+        if (prev !== key || freshJoin) {
+            closeSoloPicker();
+            closeCameraGate();
+        }
         const focusActivityRoom = prev !== key && mobileActivityKind(store(key))
             && document.activeElement?.closest(roomChatContent);
         if (prev !== key) {
@@ -2752,23 +2820,55 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
                 window.open(context.web, '_blank', 'noopener,noreferrer');
         };
     }
+    function placePublicJamAudioControls() {
+        if (!openDemo) return;
+        const mode = $('[data-jam-audio-mode]');
+        const compactNativeJam = activityFocusScreen?.matches && !$('[data-jam-native]').hidden;
+        const anchor = compactNativeJam ? $('[data-jam-native-form]') : $('#jam-title');
+        if (anchor.nextElementSibling === mode) return;
+        const focused = document.activeElement;
+        const restoreFocus = mode.contains(focused);
+        // Move the controls with their tab order when the layout changes.
+        anchor.after(mode);
+        if (restoreFocus) focused.focus({ preventScroll: true });
+    }
+
     function drawNativeJamulus(c) {
         const next = nativeJamulusSupported && !shieldActive ? c : null;
+        const panel = $('[data-jam-native]');
+        const alternative = $('[data-jam-native-alternative]');
+        if (!openDemo && alternative && panel.parentElement !== alternative) alternative.append(panel);
         const form = $('[data-jam-native-form]');
+        const field = $('[data-jam-native-address]');
+        const ready = $('[data-jam-native-ready]');
+        const remove = $('[data-jam-native-remove]');
+        const address = next?.jam?.nativeAddress || '';
+        const changedRoom = nativeJamRoom !== next;
         const host = !!next && amOp(next);
-        if (nativeJamRoom !== next || form.hidden === host) {
+        const focused = document.activeElement;
+        const removedAddress = !changedRoom && !address && !!field.value;
+        if (changedRoom || form.hidden === host) {
             $('[data-jam-native-input]').value = '';
             $('[data-jam-native-status]').textContent = '';
-            if (nativeJamRoom !== next) $('[data-jam-native]').open = false;
+        }
+        if (changedRoom) {
+            for (const disclosure of panel.querySelectorAll('details')) disclosure.open = false;
+            if (alternative) alternative.open = false;
+        }
+        if (changedRoom || field.value !== address) {
+            field.value = address;
+            $('[data-jam-native-copy-status]').textContent = '';
         }
         nativeJamRoom = next;
-        $('[data-jam-native]').hidden = !next;
-        const address = next?.jam?.nativeAddress || '';
-        $('[data-jam-native-address]').value = address;
-        $('[data-jam-native-ready]').hidden = !address;
-        $('[data-jam-native-wait]').hidden = !!address;
+        panel.hidden = !next;
+        if (alternative) alternative.hidden = openDemo || !next;
+        ready.hidden = !address;
+        $('[data-jam-native-wait]').hidden = host || !!address;
         form.hidden = !host;
-        $('[data-jam-native-remove]').hidden = !address;
+        remove.hidden = !address;
+        placePublicJamAudioControls();
+        if (removedAddress && host && focused === remove) $('[data-jam-native-input]').focus();
+        else if (removedAddress && ready.contains(focused)) $('#jam-native-title').focus();
     }
 
     function shareNativeJamulus(address) {
@@ -2787,16 +2887,20 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const c = nativeJamRoom;
         const field = $('[data-jam-native-address]');
         const value = field.value;
-        if (!c || !value) return;
+        if (!c || !value || currentJam() !== c) return;
+        const status = $('[data-jam-native-copy-status]');
         try {
             await navigator.clipboard.writeText(value);
-            if (currentJam() === c && field.value === value) $('[data-jam-native-status]').textContent = 'Server address copied.';
         } catch {
             if (currentJam() !== c || field.value !== value) return;
             field.focus();
             field.select();
-            $('[data-jam-native-status]').textContent = 'Copy the selected server address.';
+            status.textContent = 'Copy the selected server address, then paste it in Jamulus.';
+            return;
         }
+        if (currentJam() !== c || field.value !== value) return;
+        status.textContent = 'Copied. Open Jamulus and paste the address in Connect.';
+        status.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     });
 
     function drawJamAudioMode(c, musicLinkReady = false) {
@@ -2808,7 +2912,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const native = !!c.jam?.nativeAddress;
         const currentAudio = native
             ? music ? 'Room talk paused. Use Jamulus for music. Cameras can stay on.'
-                : 'Room talk is active. Pause it when everyone is ready to play in Jamulus.'
+                : 'Room talk is active.'
             : openDemo
             ? music ? (nativeJamulusSupported ? 'Room talk paused. Cameras can stay on.'
                 : 'Room talk paused. Cameras can stay on. Use WebJam for music.')
@@ -4880,6 +4984,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
 
     const sectionButtons = $$('.phonetabs [data-show]');
     function show(pane) {
+        if (pane !== 'chat') closeSoloPicker();
         document.body.dataset.show = pane;
         sectionButtons.forEach((b) => (b.dataset.show === pane ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current')));
         reflectFullscreen();

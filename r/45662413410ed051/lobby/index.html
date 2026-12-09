@@ -13,7 +13,7 @@
     <meta name="hangout-turnstile" content="">
     <title>#stalemate · Hang Out</title>
     <link rel="icon" href="../../../assets/favicon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="lobby.css?v=0cc5d100172ebfb4">
+    <link rel="stylesheet" href="lobby.css?v=7eb9ce08226bfbe0">
     <link rel="stylesheet" href="arcade-cards.css?v=6f051585cd735292">
     <link rel="stylesheet" href="arcade-realtime-art.css">
 </head>
@@ -237,16 +237,15 @@
             <section class="activity-games" data-activity-games aria-labelledby="activity-games-title" hidden>
                 <h2 id="activity-games-title">Games</h2>
                 <div class="activity-game-options">
-                    <a class="tile" data-arcade-solo target="_blank" rel="noopener noreferrer" aria-labelledby="mode-solo" aria-describedby="mode-solo-description solo-arcade-tab-note" hidden>
+                    <button class="tile" type="button" data-arcade-solo aria-labelledby="mode-solo" aria-describedby="mode-solo-description" aria-controls="solo-arcade" aria-expanded="false" hidden>
                         <b aria-hidden="true">🎮</b><strong id="mode-solo">Single player</strong>
-                        <span id="mode-solo-description">Play on your own. <span aria-hidden="true">↗</span></span>
-                    </a>
+                        <span id="mode-solo-description">Play on your own.</span>
+                    </button>
                     <button class="tile" type="button" data-start="game" aria-labelledby="mode-game" aria-describedby="mode-game-description" hidden>
                         <b aria-hidden="true">👥</b><strong id="mode-game">Multiplayer</strong>
                         <span id="mode-game-description">Game Night with friends or computers.</span>
                     </button>
                 </div>
-                <span class="sr-only" id="solo-arcade-tab-note">Opens the Arcade in a new tab</span>
                 <p class="small" data-game-start-status role="status"></p>
             </section>
             <div class="activity-links">
@@ -291,6 +290,14 @@
                 <nav class="tabs" data-tabs role="tablist"></nav>
                 <button class="btn btn--small btn--ghost" type="button" data-game-sound aria-pressed="false" hidden>Game sound <span aria-hidden="true">Off</span></button>
             </div>
+            <section class="solo-arcade" id="solo-arcade" aria-labelledby="solo-arcade-title" hidden>
+                <div class="solo-arcade-heading">
+                    <h2 id="solo-arcade-title" tabindex="-1">Single-player games</h2>
+                    <button class="btn btn--small btn--ghost" type="button" data-solo-close aria-label="Close single-player games">Close</button>
+                </div>
+                <p class="small" id="solo-arcade-note">Choose a game to open it in a new tab. Your room stays open here.</p>
+                <ul class="solo-arcade-games" data-solo-games></ul>
+            </section>
             <div class="channel-roster" data-channel-roster hidden>
                 <ul class="channel-roster-names" data-channel-roster-names aria-label="People in this channel"></ul>
                 <button class="channel-roster-open" data-channel-roster-open type="button" aria-controls="people-pane"></button>
@@ -439,32 +446,48 @@
                     <button class="btn btn--small btn--ghost" type="button" data-jam-audio-switch hidden></button>
                 </div>
                 <button class="btn btn--ghost jam-room-invite" type="button" data-jam-invite-room aria-haspopup="dialog" hidden>Invite bandmate to room</button>
-                <details class="jam-native" data-jam-native hidden>
-                    <summary>Join with Jamulus</summary>
-                    <div class="jam-native-body">
-                        <p class="small">Open the Jamulus app, choose <strong>Connect</strong>, then paste the same server address as your bandmates.</p>
-                        <div class="jam-actions">
-                            <a class="btn btn--small btn--ghost" href="https://apps.apple.com/us/app/jamulus/id6654925705" target="_blank" rel="noopener noreferrer">Jamulus for iPhone</a>
-                            <a class="btn btn--small btn--ghost" href="https://jamulus.app/" target="_blank" rel="noopener noreferrer">Jamulus for desktop</a>
-                        </div>
-                        <p class="small" data-jam-native-wait>The host hasn’t shared a Jamulus server address yet.</p>
-                        <div class="jam-paste" data-jam-native-ready hidden>
-                            <label class="small" for="jam-native-address">Jamulus server address</label>
+                <details class="jam-native-alternative" data-jam-native-alternative hidden>
+                    <summary>Use Jamulus instead</summary>
+                </details>
+                <section class="jam-native" data-jam-native aria-labelledby="jam-native-title" hidden>
+                    <h4 id="jam-native-title" tabindex="-1">Join with Jamulus</h4>
+                    <p class="small" data-jam-native-wait role="status">Waiting for the host to share a server address.</p>
+                    <div class="jam-native-ready" data-jam-native-ready hidden>
+                        <label class="small" for="jam-native-address">Jamulus server address</label>
+                        <div class="jam-native-address-row">
                             <input id="jam-native-address" data-jam-native-address readonly>
                             <button class="btn btn--small" type="button" data-jam-native-copy>Copy server address</button>
-                            <p class="small">If Jamulus can’t connect, check the address and port with your host. If you disconnect, use <strong>Connect</strong> again in Jamulus.</p>
                         </div>
-                        <form class="jam-paste" data-jam-native-form hidden>
-                            <label class="small" for="jam-native-input">Share a server address</label>
-                            <input id="jam-native-input" data-jam-native-input maxlength="259" placeholder="Server name or address, with optional port" autocomplete="off" spellcheck="false" required>
-                            <p class="small">Anyone in this room can copy it. Share only the address, and use a server your bandmates can reach.</p>
+                        <p class="small">In Jamulus, open <strong>Connect</strong>, paste the address in <strong>Server Address</strong>, then choose <strong>Connect</strong>.</p>
+                        <p class="small" data-jam-native-copy-status role="status"></p>
+                    </div>
+                    <form class="jam-native-form" data-jam-native-form hidden>
+                        <label class="small" for="jam-native-input">Share a server address</label>
+                        <div class="jam-native-address-row">
+                            <input id="jam-native-input" data-jam-native-input maxlength="259" placeholder="Server name or address and port" aria-describedby="jam-native-share-help" autocomplete="off" spellcheck="false" required>
                             <button class="btn btn--small" type="submit">Share Jamulus address</button>
                             <button class="btn btn--small btn--ghost" type="button" data-jam-native-remove hidden>Remove address</button>
-                        </form>
+                        </div>
+                        <p class="small" id="jam-native-share-help">Use an address your bandmates can reach. Everyone in this room can see it.</p>
                         <p class="small" data-jam-native-status role="status"></p>
-                        <p class="small">Use headphones, preferably wired, and pause room talk while playing. On iPhone, return to Hang Out for chat and camera controls. Your camera may pause while you’re in another app.</p>
-                    </div>
-                </details>
+                    </form>
+                    <details class="jam-native-install" data-jam-native-install>
+                        <summary>Need the app? Install Jamulus</summary>
+                        <p class="small">Install it once. After that, open Jamulus from your device whenever you want to play.</p>
+                        <div class="jam-actions">
+                            <a class="btn btn--small btn--ghost" href="https://apps.apple.com/us/app/jamulus/id6654925705" target="_blank" rel="noopener noreferrer">Jamulus for iPhone and iPad</a>
+                            <a class="btn btn--small btn--ghost" href="https://jamulus.app/wiki/Getting-Started" target="_blank" rel="noopener noreferrer">Jamulus for desktop</a>
+                            <a class="btn btn--small btn--ghost" href="https://jamulus.app/wiki/Installation-for-Android" target="_blank" rel="noopener noreferrer">Android setup (experimental)</a>
+                        </div>
+                    </details>
+                    <details class="jam-native-help">
+                        <summary>Sound and connection help</summary>
+                        <div class="jam-native-help-body">
+                            <p class="small">Use wired headphones for better timing. Return to Hang Out for chat or camera controls. Your camera may pause while another app is open on your phone.</p>
+                            <p class="small">Rejoining the same server? Choose its address from your recent servers in Jamulus. If it can’t connect, check the address and port with your host.</p>
+                        </div>
+                    </details>
+                </section>
                 <div data-jam-cameras></div>
                 <div data-jam-live>
                     <p class="small" data-jam-shield role="status" hidden>WebJam invitations are paused while the shield is on.</p>
@@ -525,8 +548,8 @@
                             <button class="btn btn--small" type="button" data-act-tap hidden>Play with sound</button>
                             <button class="btn btn--small btn--ghost" type="button" data-act-sound hidden>Unmute video</button>
                         </div>
+                        <p class="small sr-only" data-act-video-status role="status" tabindex="-1"></p>
                         <div class="yt-wrap" data-act-player><div data-act-yt id="lobby-yt-player"></div></div>
-                        <p class="small" data-act-video-status role="status" hidden></p>
                         <details class="paint-lessons op-only" data-paint-lessons hidden>
                             <summary>Choose a lesson</summary>
                             <p class="small">New to painting? Try Grey Winter or Quiet Pond.</p>
@@ -636,6 +659,6 @@
     <script src="lobby-camera.js"></script>
     <script src="lobby-room.js"></script>
     <script src="qr-lite.js"></script>
-    <script type="module" src="lobby.js"></script>
+    <script type="module" src="lobby.js?v=c8b8ccc459fabc8d"></script>
 </body>
 </html>

@@ -655,7 +655,17 @@ describe('browser client privacy and bounded delivery wiring', () => {
 
         const reloaded = await visitor('', undefined, { beta: true, openDemo: true, cleanUrl: true, historyState });
         expect(reloaded.window.document.querySelector('[data-entry-return]').getAttribute('href')).toBe(home);
-        expect(reloaded.window.document.querySelector('[data-arcade-solo]').getAttribute('href')).toBe(home + 'play/#hub-games');
+        const { document } = reloaded.window;
+        const arcade = document.querySelector('[data-arcade-solo]');
+        arcade.click();
+        const picks = [...document.querySelectorAll('[data-solo-games] a')];
+        expect(picks).toHaveLength(9);
+        expect(picks.map(({ href }) => href)).toEqual([
+            'chess', 'turdspades', 'TurdAnoid', 'crapeights', 'turdrummy', 'turdjack',
+            'turdtris', 'turdomania', 'turdrush'
+        ].map(game => home + 'play/' + game + '.html'));
+        expect(picks.every(link => link.target === '_blank')).toBe(true);
+        expect(document.activeElement.id).toBe('solo-arcade-title');
     });
 
     it('keeps the original band and a hidden badge after an open-demo reload', async () => {
@@ -672,8 +682,10 @@ describe('browser client privacy and bounded delivery wiring', () => {
         reloaded.join();
         expect(reloaded.window.document.querySelector('[data-entry-return]').getAttribute('href')).toBe('https://raddadband.com/');
         const solo = reloaded.window.document.querySelector('[data-arcade-solo]');
-        expect(solo.getAttribute('href')).toBe('https://raddadband.com/play/#hub-games');
         expect(solo.hidden).toBe(false);
+        solo.click();
+        expect(reloaded.window.document.querySelector('[aria-labelledby="solo-game-turdjack"]').href)
+            .toBe('https://raddadband.com/play/turdjack.html');
         expect(reloaded.window.document.querySelector('[data-entry-share]').checked).toBe(false);
         expect(reloaded.ws.sent.find(frame => frame.t === 'hello')).toMatchObject({ entrySource: '' });
     });

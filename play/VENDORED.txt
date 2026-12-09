@@ -1,3 +1,5 @@
 Vendored from github.com/rupret007/Turdanoid@cd109710cddea873a61b3932018b9be61f85a94d.
 Original arcade material: same owner as StalemateSite. New chess modules/page and Chessground 10.5.0: GPL-3.0-or-later. Spatial piece artwork by Maurizio Monge: MIT. chess.js 1.4.0: BSD-2-Clause. Stockfish.js 19.0.1: GPL-3.0. See assets/chess/credits.html, included licenses and corresponding-source archives.
 Regenerate from the local Turdanoid checkout: bash scripts/sync-turdanoid.sh --source ../Turdanoid cd109710cddea873a61b3932018b9be61f85a94d
+
+The Turdanoid solo power-up and Brick Race timing fixes are applied from standalone arcade commit cbe4b9af0417fc6768c70066be0d503388376780.

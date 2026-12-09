@@ -178,6 +178,43 @@ describe('Game Night phone wake and history recovery', () => {
         expect(issue).toHaveBeenCalledTimes(tickets);
     });
 
+    it.each(['reused opener', 'another control'])('keeps keyboard focus useful after opening a match from %s', async focusAfterOpen => {
+        const stage = document.createElement('section');
+        stage.id = 'chat-pane';
+        stage.dataset.activityView = 'stage';
+        stage.innerHTML = '<details open><summary>Chess</summary><button>Open Chess match</button><p role="status"></p></details><button>Room call</button>';
+        document.body.append(stage);
+        const panel = stage.querySelector('details');
+        const trigger = panel.querySelector('button');
+        const status = panel.querySelector('[role="status"]');
+        const other = stage.lastElementChild;
+        vi.spyOn(trigger, 'getClientRects').mockReturnValue([{}]);
+        vi.spyOn(status, 'getClientRects').mockReturnValue([{}]);
+        try {
+            client.stop();
+            client = createGameNightMatchClient({
+                panel, resultStatus: status, prefix: '/beta/arcade', onStatus: vi.fn(), onError: vi.fn(),
+                onState() {
+                    // Some WebKit renders keep focus on a button that was disabled briefly and reused.
+                    trigger.textContent = 'Close waiting match';
+                    status.textContent = 'You’re White · Waiting for an opponent.';
+                }
+            });
+            client.start({ room: '#game-fixture', ref: 'fixture' });
+            await vi.advanceTimersByTimeAsync(0);
+            ready(sockets.at(-1), { snapshots: true });
+            trigger.focus();
+            expect(trigger.matches('button:focus-visible')).toBe(true);
+            expect(client.send({ action: 'open' })).toBe(true);
+            if (focusAfterOpen === 'another control') other.focus();
+
+            snapshot({ phase: 'waiting', state: { id: 'match-fixture', seat: 'w', waiting: true } });
+            expect(document.activeElement).toBe(focusAfterOpen === 'reused opener' ? status : other);
+        } finally {
+            stage.remove();
+        }
+    });
+
     it('tells a table view when a game is open but hidden, so it never says to wait for the host', async () => {
         client.start({ room: '#game-fixture', ref: 'fixture' });
         await vi.advanceTimersByTimeAsync(0);

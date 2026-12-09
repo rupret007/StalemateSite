@@ -6,7 +6,7 @@
     const BOB = window.BobRoss;
     const STUN = [{ urls: 'stun:stun.cloudflare.com:3478' }];
     const CAM = { width: { ideal: 480, max: 640 }, height: { ideal: 360, max: 480 }, frameRate: { ideal: 15, max: 20 } };
-    const YT = { ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3 };
+    const YT = { UNSTARTED: -1, ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5 };
     const VIDEO_SYNC_MS = 2000, PLAY_START_MS = 10000, VIDEO_SELECTION_MS = 10000;
     const HOST_BUFFER_POSITION_TOLERANCE = 0.5;
 
@@ -44,11 +44,12 @@
         };
         const player = { yt: null, kind: null, key: '', readyKey: '', failedKey: '', loading: null,
             applying: 0, seekAt: -Infinity, seekPending: false, autoplayBlocked: false, seenPlaying: false,
-            playPending: null, lastPlaying: null, bufferedAt: null, bufferingSince: null, bufferingRetry: false };
+            playPending: null, lastPlaying: null, bufferedAt: null, cuedPosition: null,
+            bufferingSince: null, bufferingRetry: false };
         const youtube = window.HangoutYouTube.create({
             getElement: () => ui.yt, setElement: (element) => { ui.yt = element; },
             onStateChange: onYtState, onAutoplayBlocked: onYtAutoplayBlocked,
-            onError: (error) => videoFailure(player.key, error)
+            onError: (error, hadFocus) => videoFailure(player.key, error, hadFocus)
         });
         let videoPublishTimer, videoSelectionTimer;
         const pendingVideoSelections = [];
@@ -231,7 +232,8 @@
             clearBufferingRetry();
             player.key = ''; player.readyKey = ''; player.failedKey = ''; player.loading = null; player.autoplayBlocked = false;
             player.seenPlaying = false; player.playPending = null; player.lastPlaying = null; player.bufferedAt = null; player.seekAt = -Infinity; player.seekPending = false;
-            ui.videoStatus.hidden = true; ui.videoStatus.textContent = '';
+            player.cuedPosition = null;
+            setVideoStatus('');
             clearWatchLink();
             ui.tap.hidden = true;
             ui.sound.hidden = true;
@@ -537,20 +539,39 @@
             ui.watchLink.removeAttribute('href');
         }
 
-        function videoFailure(key, error) {
+        function setVideoStatus(message) {
+            ui.videoStatus.textContent = message;
+            ui.videoStatus.classList.toggle('sr-only', !message);
+        }
+
+        function showVideoPrompt(label, restoreFocus = false) {
+            const focused = document.activeElement;
+            ui.tap.textContent = label;
+            ui.tap.hidden = false;
+            drawVideoSound();
+            if (restoreFocus || focused === ui.videoStatus || focused === ui.watchLink || focused === ui.sound && ui.sound.hidden) {
+                ui.tap.focus({ preventScroll: true });
+            }
+        }
+
+        function hideVideoPrompt() {
+            drawVideoSound();
+            if (document.activeElement === ui.tap && !ui.sound.hidden) ui.sound.focus({ preventScroll: true });
+            ui.tap.hidden = true;
+        }
+
+        function videoFailure(key, error, hadFocus = false) {
             if (!state.ch || player.key !== key) return;
             clearBufferingRetry();
             player.yt = null; player.readyKey = ''; player.failedKey = key; player.autoplayBlocked = false;
             player.seenPlaying = false; player.playPending = null; player.lastPlaying = null; player.bufferedAt = null;
-            ui.sound.hidden = true;
-            ui.videoStatus.textContent = window.HangoutYouTube.failureMessage(error, { canChooseVideo: Boolean(isOp()) });
-            ui.videoStatus.hidden = false;
+            setVideoStatus(window.HangoutYouTube.failureMessage(error, { canChooseVideo: Boolean(isOp()) }));
             const source = state.room.video?.source;
             if (source?.kind === 'yt' && key === `yt:${source.id}`) {
                 ui.watchLink.href = new URL('/watch?v=' + encodeURIComponent(source.id), 'https://www.youtube.com');
                 ui.watchLink.hidden = false;
             }
-            ui.tap.textContent = 'Retry video'; ui.tap.hidden = false;
+            showVideoPrompt('Retry video', hadFocus);
         }
 
         async function ensureSource(source, retry = false) {
@@ -566,6 +587,9 @@
             ui.waiting.hidden = true;
             ui.playerWrap.hidden = false;
             if (state.kind === 'watch') ui.submit.textContent = 'Switch video';
+            const focused = document.activeElement;
+            setVideoStatus('Loading YouTube…');
+            if ([ui.yt, ui.tap, ui.sound, ui.watchLink].includes(focused)) ui.videoStatus.focus({ preventScroll: true });
             clearWatchLink();
             for (const lesson of ui.bobPicks.querySelectorAll('[data-lesson]')) {
                 lesson.setAttribute('aria-pressed', String(lesson.dataset.lesson === source.id));
@@ -573,12 +597,11 @@
             player.readyKey = ''; player.failedKey = '';
             player.autoplayBlocked = false;
             player.seenPlaying = false; player.playPending = null; player.lastPlaying = null; player.bufferedAt = null; player.seekAt = -Infinity; player.seekPending = false;
-            ui.tap.hidden = true; ui.tap.textContent = 'Play with sound';
-            ui.sound.hidden = true;
-            ui.videoStatus.hidden = true; ui.videoStatus.textContent = '';
+            player.cuedPosition = null;
+            ui.tap.hidden = true;
             player.kind = 'yt';
             player.yt = null;
-            ui.videoStatus.textContent = 'Loading YouTube…'; ui.videoStatus.hidden = false;
+            drawVideoSound();
             const generation = roomGeneration;
             const loading = (async () => {
                 try {
@@ -588,8 +611,13 @@
                     // mute choice before the replacement receives any playback command.
                     if (explicitlyMutedVideo()) instance.mute?.();
                     player.yt = instance; player.readyKey = key;
-                    ui.videoStatus.hidden = true; ui.videoStatus.textContent = '';
+                    const loadingFocused = document.activeElement === ui.videoStatus;
+                    setVideoStatus('');
                     drawVideoSound();
+                    if (loadingFocused) {
+                        const control = ui.sound.hidden ? ui.yt : ui.sound;
+                        control.focus({ preventScroll: true });
+                    }
                     return true;
                 } catch (error) {
                     if (generation === roomGeneration) videoFailure(key, error);
@@ -630,13 +658,21 @@
             const want = H.expectedPosition(v, state.clock.relayNow());
             const needsSeek = force || H.needsCorrection(localTime(), want);
             if (!v.playing) {
-                clearBufferingRetry();
+                if (clearBufferingRetry()) setVideoStatus('');
                 player.autoplayBlocked = false;
                 player.seekPending = false;
-                ui.tap.hidden = true;
-                drawVideoSound();
+                hideVideoPrompt();
                 const active = phase === YT.PLAYING || phase === YT.BUFFERING || player.playPending !== null;
                 if (active) pauseLocal();
+                if (phase === YT.UNSTARTED || phase === YT.CUED) {
+                    // Seeking a cued player starts playback. Update its cue
+                    // while the room is paused, including after a host scrub.
+                    if (player.cuedPosition !== want) {
+                        player.cuedPosition = want;
+                        hold(() => player.yt.cueVideoById(v.source.id, want));
+                    }
+                    return;
+                }
                 if (needsSeek) {
                     seekTo(want);
                     if (!active && phase !== YT.PAUSED) pauseLocal();
@@ -711,17 +747,18 @@
         }
 
         function clearBufferingRetry() {
+            const offered = player.bufferingRetry;
             player.bufferingSince = null;
-            if (!player.bufferingRetry) return;
             player.bufferingRetry = false;
-            ui.tap.hidden = true;
-            ui.videoStatus.hidden = true;
-            ui.videoStatus.textContent = '';
+            return offered;
         }
 
         function updateBufferingRetry(video, phase) {
             if (!video?.playing || phase !== YT.BUFFERING) {
-                clearBufferingRetry();
+                if (clearBufferingRetry()) {
+                    setVideoStatus('');
+                    hideVideoPrompt();
+                }
                 return false;
             }
             const now = performance.now();
@@ -729,10 +766,9 @@
             if (!player.bufferingRetry && now - player.bufferingSince >= PLAY_START_MS) {
                 player.bufferingRetry = true;
                 player.playPending = null;
-                ui.videoStatus.textContent = 'Video is still buffering. Check your connection, then retry.';
-                ui.videoStatus.hidden = false;
-                ui.tap.textContent = 'Retry video';
-                ui.tap.hidden = false;
+                const hadFocus = document.activeElement === ui.yt;
+                setVideoStatus('Video is still buffering. Check your connection, then retry.');
+                showVideoPrompt('Retry video', hadFocus);
             }
             return true;
         }
@@ -744,9 +780,7 @@
             // Policy denial is local, not a request to pause everyone else.
             player.playPending = null;
             player.autoplayBlocked = true;
-            ui.tap.textContent = explicitlyMutedVideo() ? 'Play muted' : 'Play with sound';
-            ui.tap.hidden = false;
-            drawVideoSound();
+            showVideoPrompt(explicitlyMutedVideo() ? 'Play muted' : 'Play with sound');
         }
         function publishVideoPosition(v, fromEvent = false) {
             // Until the relay echoes the choice, the old player can still
@@ -769,7 +803,6 @@
         function onYtState(ev) {
             if (!state.ch || ev.target !== player.yt || ev.data !== localState()) return;
             const video = state.room.video;
-            updateBufferingRetry(video, ev.data);
             const host = isOp();
             const firstPlay = ev.data === YT.PLAYING && !player.seenPlaying;
             if (ev.data === YT.BUFFERING && player.bufferedAt === null && host && video?.playing
@@ -792,9 +825,10 @@
                     player.seekPending = false;
                     player.seekAt = performance.now();
                 }
-                player.seenPlaying = true; player.playPending = null; player.autoplayBlocked = false; ui.tap.hidden = true;
-            }
-            drawVideoSound();
+                player.seenPlaying = true; player.playPending = null; player.autoplayBlocked = false; player.cuedPosition = null;
+                hideVideoPrompt();
+            } else drawVideoSound();
+            updateBufferingRetry(video, ev.data);
             // A newly mounted host player can also be joining an in-progress
             // lesson. Follow the room before publishing any provider position.
             if (firstPlay && video?.playing) {

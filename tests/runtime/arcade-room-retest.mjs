@@ -303,7 +303,7 @@ if (scenario === 'phone-recovery') try {
     const games = host.getByRole('region', { name: 'Games', exact: true });
     await expect(games.getByRole('button', { name: 'Multiplayer', exact: true })).toHaveAccessibleDescription('Game Night with friends or computers.');
     await expect(games.locator('[data-start="game"] b')).toBeVisible();
-    await expect(games.getByRole('link', { name: 'Single player', exact: true })).toBeVisible();
+    await expect(games.getByRole('button', { name: 'Single player', exact: true })).toBeVisible();
     const lobbyInvite = await invite(host, '#stalemate');
     expect(lobbyInvite.pathname === entry.pathname).toBe(true);
     console.log('PASS Lobby chat offers the same invite controls without attaching a room reference.');

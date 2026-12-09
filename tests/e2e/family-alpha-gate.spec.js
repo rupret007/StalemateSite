@@ -196,10 +196,9 @@ async function room(fixture, nicks, hostViewport) {
     const [host, ...guests] = pages;
     const start = host.getByRole('button', { name: 'Multiplayer', exact: true });
     if (!await start.isVisible()) await host.locator('.phonetabs [data-show="rooms"]').click();
-    const solo = host.getByRole('link', { name: 'Single player', exact: true });
-    await expect(solo).toHaveAttribute('href', 'https://stalemate.band/play/#hub-games');
-    await expect(solo).toHaveAttribute('target', '_blank');
-    await expect(solo).toHaveAccessibleDescription('Play on your own. Opens the Stalemate Arcade in a new tab');
+    const solo = host.getByRole('button', { name: 'Single player', exact: true });
+    await expect(solo).toHaveAccessibleDescription('Play on your own.');
+    await expect(solo).toHaveAttribute('aria-expanded', 'false');
     await expect(start).toHaveAccessibleDescription('Game Night with friends or computers.');
     await start.click();
     await expect(host.getByRole('region', { name: /Game Night/ })).toBeVisible();

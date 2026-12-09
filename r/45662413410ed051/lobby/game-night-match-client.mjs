@@ -33,9 +33,12 @@ function revealMatchResult(panel, status, focusResult) {
 }
 
 // A match connection can be replaced without changing room, chat or call.
-export function createGameNightMatchClient({ panel, resultStatus, prefix, onStatus, onState, onError, onMatch, onRematch }) {
-    let shownMatch = null, rematchTimer;
+export function createGameNightMatchClient({
+    panel, resultStatus, setupStatus = resultStatus, prefix, onStatus, onState, onError, onMatch, onRematch
+}) {
+    let shownMatch = null, rematchTimer, openTrigger;
     if (resultStatus) resultStatus.tabIndex = -1;
+    if (setupStatus && setupStatus !== resultStatus) setupStatus.tabIndex = -1;
     const queueNotice = panel?.querySelector('[data-next-game]');
     const legacyQueueText = queueNotice?.textContent;
     let queueButton;
@@ -102,6 +105,7 @@ export function createGameNightMatchClient({ panel, resultStatus, prefix, onStat
     function reset(reconnecting = false, failed = false) {
         generation++;
         waitingForPage = false;
+        openTrigger = null;
         onMatch?.(scope, undefined, undefined, reconnecting, undefined, failed);
         clearTimeout(reconnectTimer);
         clearTimeout(joinTimer);
@@ -132,6 +136,10 @@ export function createGameNightMatchClient({ panel, resultStatus, prefix, onStat
         if (!ready || socket?.readyState !== WebSocket.OPEN) return false;
         try {
             socket.send(JSON.stringify({ version: 1, ...frame }));
+            if (frame.action === 'open' && setupStatus && panel) {
+                const focused = panel.ownerDocument.activeElement;
+                openTrigger = panel.contains(focused) && focused.matches('button:focus-visible') ? focused : null;
+            }
             // A phone can change networks without closing its old socket. Keep
             // the first unanswered state request's deadline even if polls continue.
             if (frame.action === 'sync' && synced && syncTimer === undefined) {
@@ -255,6 +263,17 @@ export function createGameNightMatchClient({ panel, resultStatus, prefix, onStat
                     if (attempt === generation) {
                         resultStatus?.toggleAttribute('data-arcade-result', !!match?.result);
                         if (resultFocus) revealMatchResult(panel, resultStatus, resultFocus === 'game');
+                        if (openTrigger && frame.state?.seat) {
+                            const trigger = openTrigger;
+                            openTrigger = null;
+                            const { activeElement, body } = panel.ownerDocument;
+                            // Draw can reuse an opener as a different action before WebKit blurs it.
+                            if ((activeElement === body || activeElement === trigger) &&
+                                panel.open && panel.closest('#chat-pane:not([data-activity-view="chat"], [data-activity-view="video"])') &&
+                                setupStatus.getClientRects().length && !panel.ownerDocument.querySelector('dialog[open]')) {
+                                setupStatus.focus({ preventScroll: true });
+                            }
+                        }
                         onMatch?.(scope, frame.state, send, false, stateFrameType === 'snapshot' ? frame : undefined);
                     }
                 } else if (stateFrameType && frame?.t === 'rematch' && typeof frame.matchId === 'string'
@@ -265,6 +284,7 @@ export function createGameNightMatchClient({ panel, resultStatus, prefix, onStat
                     rematchTimer = setTimeout(() => send({ action: 'sync' }), 1500);
                 } else if (frame?.t === 'pong' && frame.nonce === pingNonce) clearTimeout(pongTimer);
                 else if (frame?.t === 'match-error') {
+                    openTrigger = null;
                     clearSyncTimer();
                     onError(frame.reason);
                 }

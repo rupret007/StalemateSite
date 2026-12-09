@@ -103,6 +103,7 @@ export function mountArcadeCrapeights(container, onMatch) {
 
     const client = createGameNightMatchClient({
         panel,
+        setupStatus: status,
         onMatch,
         prefix: '/beta/arcade-crapeights',
         onStatus(next, reason) {

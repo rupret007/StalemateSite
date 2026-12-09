@@ -108,7 +108,7 @@ describe('host YouTube control intent and initialization echoes', () => {
         for (const tick of f.intervals) tick();
         expect(retry.hidden).toBe(false);
         expect(retry.textContent).toBe('Retry video');
-        expect(status.hidden).toBe(false);
+        expect(status.classList.contains('sr-only')).toBe(false);
         expect(status.textContent).toContain('still buffering');
         expect(f.selections()).toBe(1);
         expect(f.state.room.video).toBe(anchor);
@@ -121,7 +121,8 @@ describe('host YouTube control intent and initialization echoes', () => {
         expect(f.player.getPlayerState()).toBe(1);
         expect(f.player.getCurrentTime()).toBe(10);
         expect(retry.hidden).toBe(true);
-        expect(status.hidden).toBe(true);
+        expect(status.classList.contains('sr-only')).toBe(true);
+        expect(status.textContent).toBe('');
         expect(f.state.room.video).toBe(anchor);
         expect(f.sent).toEqual([]);
     });
@@ -140,7 +141,8 @@ describe('host YouTube control intent and initialization echoes', () => {
         expect(f.player.getPlayerState()).toBe(2);
         expect(f.player.getCurrentTime()).toBe(4);
         expect(retry.hidden).toBe(true);
-        expect(status.hidden).toBe(true);
+        expect(status.classList.contains('sr-only')).toBe(true);
+        expect(status.textContent).toBe('');
         expect(f.selections()).toBe(1);
         expect(f.sent).toEqual([]);
     });
