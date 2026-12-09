@@ -608,13 +608,6 @@ for (const openDemo of [false, true]) test(`Jam host shares a native server with
             await guest.getByText('Use Jamulus instead', { exact: true }).click();
         }
         await expect(music).toBeVisible();
-        if (openDemo) {
-            await expect(guest.getByText('Join room audio', { exact: true })).toBeVisible();
-            await guest.getByRole('button', { name: 'Show room chat', exact: true }).click();
-            await expect(guest.locator('[data-say]')).toBeVisible();
-            await guest.getByRole('button', { name: 'Back to Jam', exact: true }).click();
-            await expect(music).toBeVisible();
-        }
         await expect(music.getByRole('status').filter({ hasText: 'Waiting for the host to share a server address.' })).toBeVisible();
         await expect(music.getByRole('link', { name: 'Jamulus for iPhone and iPad', exact: true })).toBeHidden();
         const install = music.getByText('Need the app? Install Jamulus', { exact: true });
@@ -634,10 +627,17 @@ for (const openDemo of [false, true]) test(`Jam host shares a native server with
         const address = guest.getByLabel('Jamulus server address');
         await expect(address).toHaveValue('rehearsal.example.test:22124');
         const copy = music.getByRole('button', { name: 'Copy server address', exact: true });
-        if (openDemo) await expect(copy).toBeInViewport({ ratio: 1 });
-        await expect(music.getByText('Open Jamulus, tap or click', { exact: false })).toBeVisible();
+        if (openDemo) {
+            await expect(guest.getByText('Join room audio', { exact: true })).toBeVisible();
+            await expect(copy).toBeInViewport({ ratio: 1 });
+            await guest.getByRole('button', { name: 'Show room chat', exact: true }).click();
+            await expect(guest.locator('[data-say]')).toBeVisible();
+            await guest.getByRole('button', { name: 'Back to Jam', exact: true }).click();
+            await expect(music).toBeVisible();
+        }
+        await expect(music.getByText('In Jamulus, open Connect, paste the address in Server Address, then choose Connect.', { exact: true })).toBeVisible();
         await music.getByText('Sound and connection help', { exact: true }).click();
-        await expect(music.getByText('If Jamulus can’t connect,', { exact: false })).toBeVisible();
+        await expect(music.getByText('check the address and port with your host', { exact: false })).toBeVisible();
         await music.getByText('Sound and connection help', { exact: true }).click();
         if (openDemo) {
             await expect(guest.locator('[data-jam-audio-current]')).toContainText('Room talk is active.');
