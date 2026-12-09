@@ -329,6 +329,7 @@ body:has(> [data-gate]:not([hidden])) .connection-tools [data-connection][data-s
 .jam-native h4 { margin: 0; color: var(--cream); font: 700 .95rem/1.35 system-ui, sans-serif; }
 .jam-native p { margin: 0; }
 .jam-native-ready, .jam-native-form, .jam-native-help-body { display: grid; gap: .4rem; }
+.jam-native [data-jam-native-copy-status] { scroll-margin-block: 8px; }
 .jam-native-ready:not([hidden]) + .jam-native-form { border-block-start: 1px solid var(--line); padding-block-start: .5rem; }
 .jam-native-address-row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
 .jam-native input { min-width: 0; min-height: 44px; flex: 1 1 13rem; font-size: 16px; }
