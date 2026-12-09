@@ -23,7 +23,7 @@ Do not publish guesses for any of these:
 - TikTok handle
 - Press kit / EPK
 
-The homepage defaults to evergreen metadata and a “Follow the band” action. The October 24, 2026 show is in Past shows. The countdown script only enables the dated show card and ticket actions before its configured promotion cutoff. Add upcoming show details only after the band confirms them.
+The homepage defaults to evergreen metadata and a “Follow the band” action. The October 24, 2026 show is in Past shows. The countdown script only enables the dated show card and ticket actions before its configured promotion cutoff. Add upcoming show details only after the band confirms them. If an upcoming ticket card is deliberately visible in the initial HTML, schedule its removal at the promotion cutoff. This dated fallback cannot expire without JavaScript.
 
 Booking/contact: **stalemate.punk@gmail.com**, supplied by the owner and corroborated October 21, 2026. Mail delivery has not been tested.
 
