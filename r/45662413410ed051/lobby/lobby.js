@@ -2870,13 +2870,16 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const status = $('[data-jam-native-copy-status]');
         try {
             await navigator.clipboard.writeText(value);
-            if (currentJam() === c && field.value === value) status.textContent = 'Copied. Open Jamulus and paste the address in Connect.';
         } catch {
             if (currentJam() !== c || field.value !== value) return;
             field.focus();
             field.select();
             status.textContent = 'Copy the selected server address, then paste it in Jamulus.';
+            return;
         }
+        if (currentJam() !== c || field.value !== value) return;
+        status.textContent = 'Copied. Open Jamulus and paste the address in Connect.';
+        status.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     });
 
     function drawJamAudioMode(c, musicLinkReady = false) {

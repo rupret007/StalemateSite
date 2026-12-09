@@ -630,6 +630,9 @@ for (const openDemo of [false, true]) test(`Jam host shares a native server with
         if (openDemo) {
             await expect(guest.getByText('Join room audio', { exact: true })).toBeVisible();
             await expect(copy).toBeInViewport({ ratio: 1 });
+            await copy.click();
+            await expect(music.getByText('Copied. Open Jamulus and paste the address in Connect.', { exact: true }))
+                .toBeInViewport({ ratio: 1 });
             await guest.getByRole('button', { name: 'Show room chat', exact: true }).click();
             await expect(guest.locator('[data-say]')).toBeVisible();
             await guest.getByRole('button', { name: 'Back to Jam', exact: true }).click();
