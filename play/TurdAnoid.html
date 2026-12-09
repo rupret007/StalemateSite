@@ -1697,6 +1697,15 @@ function paddleKeepsTimedSize(){
   // so this only keeps size across a direct newLevel() rebuild (QA/restart churn).
   return !!(activePowers.big || activePowers.shrink);
 }
+function syncTimedPaddleWidth(){
+  let width = paddle.baseW;
+  if(activePowers.big) width *= paddle.wideScale;
+  if(activePowers.shrink) width = Math.max(56, width * paddle.shrinkScale);
+  paddle.w = Math.min(W, width);
+  const keepInside = x => Math.max(paddle.w/2, Math.min(W - paddle.w/2, x));
+  paddle.x = keepInside(paddle.x);
+  if(paddle.aimX != null) paddle.aimX = keepInside(paddle.aimX);
+}
 function computeTimedBallSpeed(baseSpeed){
   let speed = baseSpeed;
   if(activePowers.slow) speed = Math.max(3.5, speed*0.7);
@@ -2366,7 +2375,7 @@ const POWERS = [
   {t:'laser',   name:'TP Cannon',       e:'🧻', lab:'TP', col:'#ffffff', unlock:1, weight:2.5, blurb:'Fire unspooling TP rolls'},
   // ---- Themed combat (level 2+) ----
   {t:'paper',   name:'Spitwad Spread',  e:'💦', lab:'SW', col:'#cfe8ff', unlock:2, weight:2,   blurb:'Wet wads fly out in a V'},
-  {t:'shield',  name:'Seat Cover',      e:'🛡️', lab:'SC', col:'#7ae6ff', unlock:2, weight:1.4, blurb:'Bounces one miss back'},
+  {t:'shield',  name:'Seat Cover',      e:'🛡️', lab:'SC', col:'#7ae6ff', unlock:2, weight:1.4, blurb:'Bounces misses while active'},
   {t:'fire',    name:'Chili Fire',      e:'🌶️', lab:'CF', col:'#ff9d74', unlock:2, weight:1.6, blurb:'Balls burn through bricks'},
   // ---- Creative funny set (level 3-6) ----
   {t:'bomb',    name:'Cherry Bomb',     e:'💣', lab:'CB', col:'#ffd76a', unlock:3, weight:1.4, blurb:'Blast the middle'},
@@ -2499,8 +2508,9 @@ function applyPower(p){
   switch(p.t){
     case 'enlarge':
       // Stacks. Each pickup widens by ~18%, capped at 1.8× base. Refreshes timer.
+      paddle.wideScale = Math.min(1.8, (activePowers.big ? paddle.wideScale : 1) * 1.18);
       activePowers.big = Math.min((activePowers.big||0)+f, f*2.5);
-      paddle.w = Math.min(paddle.baseW*1.8, paddle.w*1.18);
+      syncTimedPaddleWidth();
       break;
     case 'slow':
       activePowers.slow = f;
@@ -2548,9 +2558,16 @@ function applyPower(p){
     case 'gold':
       // Gold Rush — all bricks turn gold for 6 seconds; each break worth 2× points.
       activePowers.gold = 60*6;
-      bricks.forEach(b => { b._origC1 = b.c1; b._origC2 = b.c2; b.c1 = '#ffd76a'; b.c2 = '#bf8a13'; });
+      for(const b of bricks){
+        if(b._origC1 == null){ b._origC1 = b.c1; b._origC2 = b.c2; }
+        b.c1 = '#ffd76a'; b.c2 = '#bf8a13';
+      }
       break;
-    case 'shrink':  activePowers.shrink  = f; paddle.w = Math.max(56, paddle.w*0.65); break;
+    case 'shrink':
+      paddle.shrinkScale = (activePowers.shrink ? paddle.shrinkScale : 1) * 0.65;
+      activePowers.shrink = f;
+      syncTimedPaddleWidth();
+      break;
     case 'speed':   activePowers.fast    = f; syncTimedBallSpeeds(); break;
     case 'reverse': activePowers.reverse = 60*5; break;
     case 'warp':    flushWarp(); break;
@@ -2568,8 +2585,9 @@ function applyPower(p){
 
 function megaFlush(){
   // Destroy the bottom-most row of bricks (and any within 8px of that y).
-  if(!bricks.length) return;
-  let maxY = 0; for(const b of bricks) if(b.y > maxY) maxY = b.y;
+  const breakable = bricks.filter(b => !steel(b));
+  if(!breakable.length) return;
+  const maxY = Math.max(...breakable.map(b => b.y));
   for(let i=bricks.length-1;i>=0;i--){
     if(bricks[i].y >= maxY - 8){
       const b = bricks[i];
@@ -2645,10 +2663,13 @@ function powerChord(){
 }
 
 function spawnStinkCloud(){
-  // A persistent cloud that sits in the play area and damages bricks it touches.
+  const y = paddle.y - 40;
+  const targets = bricks.filter(b => !steel(b) && Math.abs(b.x + b.w/2 - paddle.x) < 80);
+  const riseTo = Math.min(y, targets.length ? Math.max(...targets.map(b => b.y + b.h/2)) : H * 0.3);
+  // Reach the wall before the cloud expires, then hover in the lane it was fired from.
   particles.push({
-    stink: true, x: paddle.x, y: paddle.y - 40,
-    vx: (Math.random()-0.5)*0.6, vy: -0.4, r: 0, vr: 1.2,
+    stink: true, x: paddle.x, y, riseTo,
+    vx: 0, vy: Math.min(-0.4, (riseTo - y) / 100), r: 0, vr: 1.2,
     life: 240, max: 240, dmgCd: 0
   });
   // Quick puff burst
@@ -2686,15 +2707,18 @@ function flushDestroyPoints(){
   return brickDestroyPoints() * 3;
 }
 function detonate(){
+  const breakable = bricks.filter(b => !steel(b));
+  if(!breakable.length) return;
+  const radius = Math.min(W,H)*0.45;
+  const wallCenter = (Math.min(...breakable.map(b => b.y)) + Math.max(...breakable.map(b => b.y + b.h))) / 2;
   shake = Math.max(shake, 14);
   flash = 1;
-  particles.push({x:W/2,y:H/2,r:0,vr:30,life:30,col:'#ffd76a',shock:true});
-  const radius = Math.min(W,H)*0.45;
+  particles.push({x:W/2,y:wallCenter,r:0,vr:30,life:30,col:'#ffd76a',shock:true});
   for(let i=bricks.length-1;i>=0;i--){
     const b = bricks[i];
-    const dx = (b.x+b.w/2) - W/2, dy = (b.y+b.h/2) - H/2;
+    if(steel(b)) continue;
+    const dx = (b.x+b.w/2) - W/2, dy = (b.y+b.h/2) - wallCenter;
     if(Math.hypot(dx,dy) < radius){
-      if(steel(b)) continue;
       b.hp -= 2;
       if(b.hp <= 0){
         bricks.splice(i,1);
@@ -2790,34 +2814,102 @@ function floatText(text,x,y,col){
   floats.push({text,x,y,vy:-1.2,life:50,col:col||'#fff',scale:1});
 }
 
-/* ---- Combat: laser & TP ---- */
+/* ---- Paddle projectiles ---- */
+const ROCKET_GRAVITY = 0.18;
 function fireLaser(){
   if(!activePowers.laser) return;
   if(fireLaser._cd && performance.now()-fireLaser._cd<170) return;
   fireLaser._cd = performance.now();
-  lasers.push({x:paddle.x-22, y:paddle.y-4, y0:paddle.y-4, vy:-12, life:60, tp:true});
-  lasers.push({x:paddle.x+22, y:paddle.y-4, y0:paddle.y-4, vy:-12, life:60, tp:true});
+  const y = paddle.y - 4, offset = Math.min(22, paddle.w * 0.32);
+  for(const direction of [-1, 1]){
+    lasers.push({x:paddle.x + direction*offset, y, y0:y, vy:-12, r:6, tp:true});
+  }
   sfx.laser();
 }
 function firePaper(){
   if(!activePowers.paper) return;
   if(firePaper._cd && performance.now()-firePaper._cd<240) return;
   firePaper._cd = performance.now();
-  paddleShots.push({x:paddle.x, y:paddle.y-6, vx:-3, vy:-9, r:6, life:60, rot:0});
-  paddleShots.push({x:paddle.x, y:paddle.y-6, vx:3,  vy:-9, r:6, life:60, rot:0});
+  const y = paddle.y - 6, vy = -9;
+  const spread = Math.min(3, W/4 * -vy / Math.max(1, y));
+  for(const direction of [-1, 1]){
+    paddleShots.push({x:paddle.x, y, vx:direction*spread, vy, r:6, rot:0});
+  }
   sfx.laser();
 }
 function fireHotdog(){
   if(!activePowers.hotdog) return;
   if(fireHotdog._cd && performance.now()-fireHotdog._cd<420) return;
   fireHotdog._cd = performance.now();
-  // One arcing dog from each side of the paddle
-  paddleShots.push({hotdog:true, x:paddle.x-paddle.w/2+8, y:paddle.y-6, vx:-1.6, vy:-10, life:70, rot:0});
-  paddleShots.push({hotdog:true, x:paddle.x+paddle.w/2-8, y:paddle.y-6, vx: 1.6, vy:-10, life:70, rot:0});
+  const y = paddle.y - 6;
+  // Keep the arc and let the rockets reach the top of taller courts.
+  const vy = -Math.max(10, Math.sqrt(2 * ROCKET_GRAVITY * (y + 14)));
+  const spread = Math.min(1.6, W/4 * ROCKET_GRAVITY / -vy);
+  for(const direction of [-1, 1]){
+    paddleShots.push({hotdog:true, x:paddle.x + direction*(paddle.w/2 - 8), y,
+      vx:direction*spread, vy, r:6, rot:0});
+  }
   sfx.bounce();
 }
-// Convenience: any "fire" tap triggers all active offensive powers at once.
 function fireAll(){ fireLaser(); firePaper(); fireHotdog(); }
+
+function shotContactTime(x, y, dx, dy, r, brick){
+  // Clip the shot's path against the brick expanded to include its visible head.
+  let entry = 0, exit = 1;
+  for(const [from, delta, min, max] of [
+    [x, dx, brick.x-r, brick.x+brick.w+r],
+    [y, dy, brick.y-r, brick.y+brick.h+r]
+  ]){
+    if(delta === 0){
+      if(from < min || from > max) return Infinity;
+      continue;
+    }
+    const near = (min-from)/delta, far = (max-from)/delta;
+    entry = Math.max(entry, Math.min(near, far));
+    exit = Math.min(exit, Math.max(near, far));
+    if(entry > exit) return Infinity;
+  }
+  return entry;
+}
+
+function moveShot(shot, ts){
+  const radius = shot.r ?? 6;
+  const dx = (shot.vx || 0)*ts;
+  const dy = shot.vy*ts + (shot.hotdog ? 0.5*ROCKET_GRAVITY*ts*ts : 0);
+  if(shot.hotdog) shot.vy += ROCKET_GRAVITY*ts;
+  const left = Math.min(shot.x, shot.x + dx) - radius, right = Math.max(shot.x, shot.x + dx) + radius;
+  const top = Math.min(shot.y, shot.y + dy) - radius, bottom = Math.max(shot.y, shot.y + dy) + radius;
+  let hit = -1, first = Infinity;
+  for(let i=bricks.length-1;i>=0;i--){
+    const brick = bricks[i];
+    if(right < brick.x || left > brick.x+brick.w || bottom < brick.y || top > brick.y+brick.h) continue;
+    const time = shotContactTime(shot.x, shot.y, dx, dy, radius, brick);
+    if(time < first){ hit = i; first = time; }
+  }
+  const travel = hit < 0 ? 1 : first;
+  shot.x += dx*travel; shot.y += dy*travel;
+  return hit;
+}
+function shotOutside(shot){
+  const radius = shot.r ?? 6;
+  return shot.y < -radius || shot.y > H+radius || shot.x < -radius || shot.x > W+radius;
+}
+
+function damageShotBrick(index, amount, tp = false){
+  const brick = bricks[index];
+  if(steel(brick)) return;
+  brick.hp -= amount;
+  brick.hitFlash = 10;
+  sinceBrickHit = 0;
+  if(tp) score += brickDestroyPoints();
+  if(brick.hp <= 0){
+    bricks.splice(index,1);
+    killBrick(brick);
+    sfx.break();
+    maybeDrop(brick.x+brick.w/2, brick.y+brick.h/2);
+    if(!tp) score += brickDestroyPoints();
+  }
+}
 
 /* ---- Update ---- */
 // All per-frame values in this game are tuned for 60 FPS. `ts` rescales them by
@@ -2861,8 +2953,7 @@ function step(dt){
     if(activePowers[k]<=0){
       delete activePowers[k];
       if(k==='slow' || k==='fast') speedPowersChanged = true;
-      if(k==='big' && !activePowers.shrink) paddle.w = paddle.baseW;
-      if(k==='shrink') paddle.w = paddle.baseW;
+      if(k==='big' || k==='shrink') syncTimedPaddleWidth();
       // Shared expiry also reaches caught balls and balls paused by hit-stop.
       if(k==='fire') balls.forEach(b=>b.fire=0);
       if(k==='ghost') balls.forEach(b=>b.ghost=0);
@@ -3079,67 +3170,45 @@ function step(dt){
   }
 
   for(let i=lasers.length-1;i>=0;i--){
-    const l = lasers[i]; l.y += l.vy*ts; l.life -= ts;
-    if(l.life<=0 || l.y < -10){ lasers.splice(i,1); continue; }
-    let removed = false;
-    for(let j=bricks.length-1;j>=0;j--){
-      const br = bricks[j];
-      if(l.x > br.x && l.x < br.x+br.w && l.y < br.y+br.h && l.y+18 > br.y){
-        if(steel(br)){
-          spawnHitSpark(l.x, br.y+br.h, br.c1);
-          lasers.splice(i,1); removed = true; break;
-        }
-        br.hp--;
-        spawnHitSpark(l.x, br.y+br.h, br.c1);
-        score += 5*level;
-        if(br.hp<=0){ bricks.splice(j,1); killBrick(br); sfx.break(); maybeDrop(br.x+br.w/2,br.y+br.h/2); }
-        lasers.splice(i,1); removed = true; break;
-      }
+    const shot = lasers[i], hit = moveShot(shot, ts);
+    if(hit >= 0){
+      spawnHitSpark(shot.x, shot.y, bricks[hit].c1);
+      damageShotBrick(hit, 1, true);
     }
-    if(removed) continue;
+    if(hit >= 0 || shotOutside(shot)) lasers.splice(i,1);
   }
   for(let i=paddleShots.length-1;i>=0;i--){
-    const s = paddleShots[i]; s.x += s.vx*ts; s.y += s.vy*ts; s.vy += 0.18*ts; s.rot += 0.3*ts; s.life -= ts;
-    if(s.life<=0 || s.y > H){ paddleShots.splice(i,1); continue; }
-    let hit=false;
-    for(let j=bricks.length-1;j>=0;j--){
-      const br = bricks[j];
-      if(s.x > br.x-2 && s.x < br.x+br.w+2 && s.y > br.y-2 && s.y < br.y+br.h+2){
-        if(s.hotdog){
-          // Hot dog explodes — area damage on a small radius.
-          for(let k=bricks.length-1;k>=0;k--){
-            const b2 = bricks[k];
-            const cx = b2.x + b2.w/2, cy = b2.y + b2.h/2;
-            if(Math.hypot(cx - s.x, cy - s.y) < 50){
-              if(steel(b2)) continue;
-              b2.hp -= (b2 === br) ? 2 : 1;
-              if(b2.hp<=0){ bricks.splice(k,1); killBrick(b2); sfx.break(); maybeDrop(cx, cy); score += (activePowers.gold?2:1)*5*level; }
-            }
+    const shot = paddleShots[i], hit = moveShot(shot, ts);
+    shot.rot += 0.3*ts;
+    if(hit >= 0){
+      const direct = bricks[hit];
+      if(shot.hotdog){
+        // The struck brick takes the direct hit even if its center lies outside the blast.
+        for(let k=bricks.length-1;k>=0;k--){
+          const b = bricks[k];
+          if(b === direct || Math.hypot(b.x+b.w/2 - shot.x, b.y+b.h/2 - shot.y) < 50){
+            damageShotBrick(k, b === direct ? 2 : 1);
           }
-          // ketchup-and-mustard puff
-          for(let k=0;k<14;k++){
-            const a = Math.random()*Math.PI*2;
-            particles.push({x:s.x,y:s.y,vx:Math.cos(a)*3,vy:Math.sin(a)*3,g:0.05,life:25,r:2+Math.random()*2,col:Math.random()<0.5?'#ff5b3a':'#ffd76a'});
-          }
-          shake = Math.max(shake, 6);
-          sfx.break();
-        } else {
-          if(steel(br)){ spawnHitSpark(s.x,s.y,'#fff'); hit=true; break; }
-          br.hp -= 1; spawnHitSpark(s.x,s.y,'#fff');
-          if(br.hp<=0){ bricks.splice(j,1); killBrick(br); sfx.break(); maybeDrop(br.x+br.w/2,br.y+br.h/2); score += (activePowers.gold?2:1)*5*level; }
         }
-        hit=true;
-        break;
+        for(let k=0;k<14;k++){
+          const a = Math.random()*Math.PI*2;
+          particles.push({x:shot.x,y:shot.y,vx:Math.cos(a)*3,vy:Math.sin(a)*3,g:0.05,life:25,r:2+Math.random()*2,col:Math.random()<0.5?'#ff5b3a':'#ffd76a'});
+        }
+        shake = Math.max(shake, 6);
+        sfx.break();
+      } else {
+        spawnHitSpark(shot.x, shot.y, '#fff');
+        damageShotBrick(hit, 1);
       }
     }
-    if(hit) paddleShots.splice(i,1);
+    if(hit >= 0 || shotOutside(shot)) paddleShots.splice(i,1);
   }
 
   for(let i=particles.length-1;i>=0;i--){
     const p = particles[i];
     if(p.shock){ p.r += p.vr*ts; p.life -= ts; if(p.life<=0) particles.splice(i,1); continue; }
     if(p.stink){
-      p.x += p.vx*ts; p.y += p.vy*ts;
+      p.y = Math.max(p.riseTo, p.y + p.vy*ts);
       p.r = Math.min(80, p.r + p.vr*ts);
       p.life -= ts;
       if(p.dmgCd>0) p.dmgCd -= ts;
@@ -3492,10 +3561,10 @@ function render(){
     ctx.stroke();
     ctx.fillStyle = '#ffffff';
     ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 8;
-    roundRect(ctx, l.x-6, l.y-2, 12, 12, 4); ctx.fill();
+    roundRect(ctx, l.x-6, l.y-6, 12, 12, 4); ctx.fill();
     ctx.shadowBlur = 0;
     ctx.fillStyle = '#b8a890';
-    ctx.beginPath(); ctx.arc(l.x, l.y+4, 2.5, 0, 6.283); ctx.fill();
+    ctx.beginPath(); ctx.arc(l.x, l.y, 2.5, 0, 6.283); ctx.fill();
   }
   for(const s of paddleShots){
     ctx.save(); ctx.translate(s.x,s.y); ctx.rotate(s.rot);

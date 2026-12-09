@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
-import { TurdanoidBrickRace } from '../../play/games/turdanoid-race.js';
+import { advanceBrickRacer, BRICK_HEIGHT, brickRacePaddle, brickRaceWall, TurdanoidBrickRace } from '../../play/games/turdanoid-race.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const client = vi.hoisted(() => ({ sent: [], handlers: null }));
@@ -64,6 +64,76 @@ it('simulates the computer on the same wall and resumes the same race from a che
     match.expire(start + 25_000);
     restored.expire(start + 25_000);
     expect(restored.checkpoint()).toEqual(match.checkpoint());
+});
+
+describe('Turdanoid Brick Race power timing', () => {
+    const now = 50_000, seed = 18, id = 'race-power-fixture';
+    const fresh = () => new TurdanoidBrickRace(id, now, null, seed).checkpoint();
+
+    it.each(['wide', 'sticky', 'slow'])('collects %s, then clears all powers and drops on life loss', power => {
+        const checkpoint = fresh();
+        const wall = brickRaceWall(seed);
+        const run = checkpoint.racers.a.run;
+        const paddle = brickRacePaddle(run);
+        const drop = wall.bricks.findIndex(brick => brick.drop === power);
+        expect(drop).toBeGreaterThanOrEqual(0);
+        run.capsules.push({ id: drop, kind: power, x: paddle.x, y: paddle.y - 1 });
+        advanceBrickRacer(checkpoint.racers.a, 1, wall, seed);
+        expect(run.powers[power]).toBe(720);
+        expect(run.capsules).toHaveLength(0);
+
+        Object.assign(run.ball, { x: 10, y: BRICK_HEIGHT + 9, vx: 0, vy: 5, stuck: false });
+        advanceBrickRacer(checkpoint.racers.a, 2, wall, seed);
+        expect(run.lives).toBe(2);
+        expect(run.ball.stuck).toBe(true);
+        expect(run.powers).toEqual({ wide: 0, sticky: 0, slow: 0 });
+    });
+
+    it('uses the actual Wide Load width on pickup and expiry ticks', () => {
+        for (const pickup of [true, false]) {
+            const checkpoint = fresh();
+            const run = checkpoint.racers.a.run;
+            const paddle = brickRacePaddle(run);
+            const wall = brickRaceWall(seed);
+            const drop = wall.bricks.findIndex(brick => brick.drop === 'wide');
+            if (pickup) run.capsules.push({ id: drop, kind: 'wide', x: paddle.x, y: paddle.y - 1 });
+            else run.powers.wide = 1;
+            // This return is just outside the usual paddle and inside the wide one.
+            Object.assign(run.ball, { x: paddle.x + 52, y: paddle.y - run.ball.r - .25, vx: 0, vy: 5, stuck: false });
+            advanceBrickRacer(checkpoint.racers.a, 1, wall, seed);
+            expect(run.rebounds).toBe(pickup ? 1 : 0);
+            expect(brickRacePaddle(run).w).toBe(pickup ? 116 : 82);
+        }
+    });
+
+    it('slows travel until Air Freshener expires without changing serve speed', () => {
+        const checkpoint = fresh();
+        const run = checkpoint.racers.a.run;
+        const wall = brickRaceWall(seed);
+        Object.assign(run.ball, { x: 240, y: 300, vx: 0, vy: -5, stuck: false });
+        run.powers.slow = 2;
+        advanceBrickRacer(checkpoint.racers.a, 1, wall, seed);
+        expect(run.ball.y).toBeCloseTo(298.05);
+        expect(run.ball.vy).toBe(-5);
+        advanceBrickRacer(checkpoint.racers.a, 2, wall, seed);
+        expect(run.ball.y).toBeCloseTo(295.55);
+        expect(run.powers.slow).toBe(0);
+    });
+
+    it('catches a ball with Plunger Catch and lets the player serve it again', () => {
+        const checkpoint = fresh();
+        const racer = checkpoint.racers.a;
+        const paddle = brickRacePaddle(racer.run);
+        const wall = brickRaceWall(seed);
+        racer.run.powers.sticky = 4;
+        Object.assign(racer.run.ball, { y: paddle.y - racer.run.ball.r - .25, vx: 0, vy: 5, stuck: false });
+        advanceBrickRacer(racer, 1, wall, seed);
+        expect(racer.run.ball.stuck).toBe(true);
+        racer.queue.push([2, 'serve']);
+        advanceBrickRacer(racer, 2, wall, seed);
+        expect(racer.run.serves).toBe(1);
+        expect(racer.run.ball.stuck).toBe(false);
+    });
 });
 
 describe('Turdanoid brick race phone friction', () => {
