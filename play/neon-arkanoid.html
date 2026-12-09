@@ -581,10 +581,34 @@
   /* The desktop title row already has a Hub button. Put music below the
      cabinet so neither shared control can sit over the paddle. */
   html[data-mobile-game="neon-arkanoid"] .suite-back-nav { display: none; }
-  html[data-mobile-game="neon-arkanoid"] body:has(> #suite-music-status) {
+  html[data-mobile-game="neon-arkanoid"] body {
     flex-direction: column;
+    height: 100dvh;
+    min-height: 480px;
     gap: 8px;
     padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  html[data-mobile-game="neon-arkanoid"] .game-shell {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+  html[data-mobile-game="neon-arkanoid"] .play-area {
+    container-type: size;
+    flex: 1;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  /* Use the remaining court height while keeping the 3:2 canvas and its border. */
+  html[data-mobile-game="neon-arkanoid"] .canvas-wrap {
+    width: min(100%, calc(150cqh - 2px));
+    justify-self: center;
+  }
+  html[data-mobile-game="neon-arkanoid"] .sidebar {
+    min-height: 0;
+    max-height: 100%;
+    overflow-y: auto;
   }
   html[data-mobile-game="neon-arkanoid"] body > #suite-music-status {
     position: static;
