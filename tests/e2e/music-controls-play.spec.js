@@ -2,6 +2,12 @@ const { test, expect } = require('../helpers/media-diagnostics');
 
 test.use({ trace: 'retain-on-failure' });
 
+test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+        if (localStorage.getItem('stalemate.music') === null) localStorage.setItem('stalemate.music', 'on');
+    });
+});
+
 async function activate(page, target) {
     if (!test.info().project.use.hasTouch) return target.click();
     await target.scrollIntoViewIfNeeded();

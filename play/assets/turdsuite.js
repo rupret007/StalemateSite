@@ -58,15 +58,16 @@
   }
   function readMusicEnabled() {
     migrateStalemateMusic();
-    try {
-      const v = localStorage.getItem(STALEMATE_MUSIC_KEY);
-      if (v === 'off') return false;
-      if (v === 'on') return true;
-    } catch (e) {}
-    return true;
+    const pref = window.StalemateMusicPref;
+    if (pref) return pref.isOn();
+    try { return localStorage.getItem(STALEMATE_MUSIC_KEY) === 'on'; } catch (e) { return false; }
   }
   function writeMusicEnabled(on) {
-    try { localStorage.setItem(STALEMATE_MUSIC_KEY, on ? 'on' : 'off'); } catch (e) {}
+    const pref = window.StalemateMusicPref;
+    if (pref) pref.write(on ? 'on' : 'off');
+    else {
+      try { localStorage.setItem(STALEMATE_MUSIC_KEY, on ? 'on' : 'off'); } catch (e) {}
+    }
   }
   let musicEnabled = readMusicEnabled();
   let musicState = { paused: true, title: '' };
@@ -112,13 +113,13 @@
     isMusicEnabled() { return musicEnabled; },
     setMusicEnabled(on) {
       on = !!on;
+      writeMusicEnabled(on);
       if (musicEnabled === on) {
         syncMusicToggleUi();
         if (musicEngine && typeof musicEngine.sync === 'function') musicEngine.sync();
         return;
       }
       musicEnabled = on;
-      writeMusicEnabled(musicEnabled);
       syncMusicToggleUi();
       if (musicEngine && typeof musicEngine.sync === 'function') musicEngine.sync();
       try {
@@ -326,7 +327,7 @@
   Suite.music = function () {
     if (musicEngine) return Promise.resolve(musicEngine);
     if (!musicPromise) {
-      musicPromise = suiteImport('./suite-music.js').then(function (m) {
+      musicPromise = suiteImport('./suite-music.js?v=825ad2e8eea31be5').then(function (m) {
         if (!m) return null;
         musicEngine = m.createSuiteMusic({
           isSuiteMuted: function () { return !musicEnabled; },
@@ -771,7 +772,6 @@
       return;
     }
     musicEnabled = on;
-    writeMusicEnabled(musicEnabled);
     syncMusicToggleUi();
     if (musicEngine && typeof musicEngine.sync === 'function') musicEngine.sync();
   }

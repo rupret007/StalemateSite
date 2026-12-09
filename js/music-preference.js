@@ -1,20 +1,30 @@
-/* Site-wide music on/off — localStorage key stalemate.music ("on" | "off", default on). */
+/* Remember explicit music choices. Arcade background music defaults to off. */
 (function (global) {
     'use strict';
 
     var KEY = 'stalemate.music';
     var SITE_AUDIO_SELECTOR = '#stalemate-site-player, [data-stalemate-site-audio], [data-qr-audio]';
+    var arcade = global.location && /(?:^|\/)play(?:\/|$)/.test(global.location.pathname);
     var playPatched = false;
     var temporaryPreference = null;
 
-    function read() {
+    function readChoice() {
         if (temporaryPreference !== null) return temporaryPreference;
         try {
             var value = global.localStorage.getItem(KEY);
-            return value === 'off' ? 'off' : 'on';
+            return value === 'on' || value === 'off' ? value : null;
         } catch (e) {
-            return 'on';
+            return null;
         }
+    }
+
+    function read() {
+        return readChoice() || (arcade ? 'off' : 'on');
+    }
+
+    // Selecting a specific band track is distinct from enabling background music.
+    function canPlayOnDemand() {
+        return readChoice() !== 'off';
     }
 
     function write(next) {
@@ -55,7 +65,8 @@
         playPatched = true;
         var nativePlay = global.HTMLMediaElement.prototype.play;
         global.HTMLMediaElement.prototype.play = function patchedPlay() {
-            if (!isOn() && isSiteBackgroundMedia(this)) {
+            if (!isOn() && isSiteBackgroundMedia(this) &&
+                !(this.hasAttribute('data-site-on-demand') && canPlayOnDemand())) {
                 try { this.pause(); } catch (e) { /* */ }
                 return Promise.resolve();
             }
@@ -89,7 +100,7 @@
         if (!global.document) return;
         global.document.querySelectorAll('[data-music-toggle]').forEach(bindToggle);
         global.addEventListener('storage', function (event) {
-            if (event.key !== KEY) return;
+            if (event.key !== KEY && event.key !== null) return;
             temporaryPreference = null;
             syncDocument();
             global.document.querySelectorAll('[data-music-toggle]').forEach(renderToggle);
@@ -113,6 +124,7 @@
         read: read,
         write: write,
         isOn: isOn,
+        canPlayOnDemand: canPlayOnDemand,
         pauseAllMedia: pauseSiteBackgroundMedia,
         bindToggles: bindToggles,
         init: init

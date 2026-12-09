@@ -67,6 +67,8 @@ test('homepage and hub expose nine playable same-origin games', async ({ page, b
 for (const game of games) test(`${game} loads with its shared controls`, async ({ page, baseURL }) => {
     expect((await page.goto(target(baseURL, `play/${game}.html`))).status()).toBe(200);
     await expect(page.locator('#suite-music-status')).toBeVisible();
+    await expect(page.locator('#suite-music-toggle')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('.suite-music-title')).toHaveText('Music off');
     await expect(page.getByRole('button', { name: 'Songs', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Next song', exact: true })).toBeVisible();
 });
@@ -93,11 +95,15 @@ test('chess supports two players, Flip and refresh Continue with Stalemate music
     await activate(page, page.locator('#continue'), hasTouch);
     await expect(page.locator('#moves button')).toHaveCount(2);
     await expect(page.locator('#game-label')).toContainText('PASS & PLAY');
-    await expect(page.locator('#suite-music-toggle')).toBeVisible();
+    const music = page.locator('#suite-music-toggle');
+    await expect(music).toBeVisible();
     await expect(page.getByRole('button', { name: 'Songs', exact: true })).toBeVisible();
-    await page.locator('#suite-music-toggle').click();
     await expect(page.locator('.suite-music-title')).toHaveText('Music off');
-    await page.locator('#suite-music-toggle').click();
+    await activate(page, music, hasTouch);
+    await expect(music).toHaveAttribute('aria-pressed', 'true');
+    await activate(page, music, hasTouch);
+    await expect(page.locator('.suite-music-title')).toHaveText('Music off');
+    await activate(page, music, hasTouch);
     await expect(page.locator('.suite-music-title')).toHaveText('Now playing: Manic');
     await assertAdvancing(page);
     await page.getByRole('button', { name: 'Next song', exact: true }).click();
@@ -116,7 +122,13 @@ test('chess computer replies legally and keeps hint, undo and muted saved play',
     await page.locator('#hint').click(); await expect(page.locator('#status')).toHaveText(/^Try /);
     await page.locator('#undo').click(); await expect(page.locator('#moves button')).toHaveCount(0);
     await chessMove(page, 'd2', 'd4', hasTouch); await expect(page.locator('#moves button')).toHaveCount(2);
-    await page.locator('#mute').click(); await page.locator('#suite-music-toggle').click();
+    const music = page.locator('#suite-music-toggle');
+    await expect(page.locator('.suite-music-title')).toHaveText('Music off');
+    await activate(page, music, hasTouch);
+    await expect(music).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('#mute').click();
+    await expect(music).toHaveAttribute('aria-pressed', 'true');
+    await activate(page, music, hasTouch);
     await expect(page.locator('.suite-music-title')).toHaveText('Music off');
     await page.reload(); await page.locator('#continue').click();
     await expect(page.locator('#moves button')).toHaveCount(2);
@@ -146,7 +158,11 @@ test('a real puzzle move and Undo preserve the board', async ({ page, baseURL, h
 
 test('muted navigation resumes one native stream and Next advances the playlist', async ({ page, baseURL, hasTouch, mediaDiagnostics }) => {
     await page.goto(target(baseURL, 'play/turdomania.html?seed=42'));
-    await activate(page, page.locator('#suite-music-toggle'), hasTouch);
+    const music = page.locator('#suite-music-toggle');
+    await expect(page.locator('.suite-music-title')).toHaveText('Music off');
+    await activate(page, music, hasTouch);
+    await expect(music).toHaveAttribute('aria-pressed', 'true');
+    await activate(page, music, hasTouch);
     await expect(page.locator('.suite-music-title')).toHaveText('Music off');
     await activate(page, page.locator('#newBtn'), hasTouch);
     await page.goto(target(baseURL, 'play/turdtris.html'));
@@ -168,6 +184,8 @@ test('a failed song reports an error and Retry restores real playback', async ({
     await page.route('**/assets/stalemate/manic.m4a', route => fail ? route.abort() : route.continue());
     await page.goto(target(baseURL, 'play/turdomania.html?seed=42'));
     await activate(page, page.locator('#newBtn'), hasTouch);
+    await expect(page.locator('.suite-music-title')).toHaveText('Music off');
+    await activate(page, page.locator('#suite-music-toggle'), hasTouch);
     await expect(page.locator('.suite-music-title')).toHaveText('Can’t load: Manic');
     const before = await page.evaluate(() => __turdomania.state.board.map(col => col.map(tile => tile.id)));
     await activate(page, page.getByRole('button', { name: 'Songs', exact: true }), hasTouch);

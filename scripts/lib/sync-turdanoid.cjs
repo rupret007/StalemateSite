@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('node:fs');
+const { createHash } = require('node:crypto');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
@@ -59,6 +60,14 @@ function stripTests(dir) {
         if (entry.isDirectory()) stripTests(file);
         else if (/\.test\./.test(entry.name)) fs.unlinkSync(file);
     }
+}
+
+function siteMusicScript(name) {
+    const file = path.join(ROOT, 'js', name);
+    const version = fs.existsSync(file)
+        ? '?v=' + createHash('sha256').update(fs.readFileSync(file)).digest('hex').slice(0, 16)
+        : '';
+    return '../js/' + name + version;
 }
 
 function transform(stage) {
@@ -161,7 +170,7 @@ function transform(stage) {
             }
             if (/changelog/i.test(html)) throw new Error('Hub changelog strip failed');
             html = insert(html, '</head>', '<link rel="stylesheet" href="stalemate-strip.css">', filename);
-            html = html.replace(/<body\b[^>]*>/i, '$&\n<nav class="stalemate-strip" aria-label="Stalemate"><a href="../" class="sm-home"><img src="../assets/mark.svg" alt="" width="22" height="22">Stalemate</a><a href="../#contact" class="sm-contact">Contact</a><button type="button" class="stalemate-music-toggle" data-music-toggle aria-label="Site music on or off">Music on</button><button type="button" class="sm-listen" data-site-play="manic" data-site-play-label="Listen to Manic" aria-label="Play Manic here">Listen to Manic</button></nav>');
+            html = html.replace(/<body\b[^>]*>/i, '$&\n<nav class="stalemate-strip" aria-label="Stalemate"><a href="../" class="sm-home"><img src="../assets/mark.svg" alt="" width="22" height="22">Stalemate</a><a href="../#contact" class="sm-contact">Contact</a><button type="button" class="stalemate-music-toggle" data-music-toggle aria-label="Site music on or off" aria-pressed="false">Music off</button><button type="button" class="sm-listen" data-site-play="manic" data-site-play-label="Listen to Manic" aria-label="Play Manic here">Listen to Manic</button></nav>');
             html = html.replace(/<p class="footer-note">[^\r\n]+<\/p>/, `$&
     <footer class="site-footer site-footer--play">
       <nav aria-label="Footer navigation">
@@ -196,7 +205,7 @@ function transform(stage) {
                 '<meta name="twitter:card" content="summary_large_image">'
             ].join('\n'), filename);
         }
-        const musicHead = '<link rel="stylesheet" href="stalemate/play-music-pref.css">\n<script src="../js/music-preference.js"></script>';
+        const musicHead = '<link rel="stylesheet" href="stalemate/play-music-pref.css">\n<script src="' + siteMusicScript('music-preference.js') + '"></script>';
         const mobileFit = '<link rel="stylesheet" href="assets/mobile-fit.css">';
         html = filename !== 'TurdAnoid.html' && html.includes(mobileFit)
             ? insert(html, mobileFit, musicHead, filename)
@@ -207,7 +216,7 @@ function transform(stage) {
         }
         const bodyScripts = '<script data-goatcounter="https://stalemate.goatcounter.com/count" async src="../js/count.js"></script>\n<script src="../js/track.js" defer></script>\n<script src="stalemate/play-track.js" defer></script>\n<script src="stalemate/play-music-pref.js" defer></script>';
         html = insert(html, '</body>', filename === 'index.html'
-            ? '<script src="../site-base.js" defer></script>\n<script src="../js/site-player.js" defer></script>\n' + bodyScripts
+            ? '<script src="../site-base.js" defer></script>\n<script src="' + siteMusicScript('site-player.js') + '" defer></script>\n' + bodyScripts
             : bodyScripts, filename);
         fs.writeFileSync(path.join(stage, filename), html);
     }

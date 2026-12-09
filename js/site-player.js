@@ -26,7 +26,7 @@
     function musicOn() {
         var p = pref();
         if (!p) return true;
-        return p.isOn();
+        return typeof p.canPlayOnDemand === 'function' ? p.canPlayOnDemand() : p.isOn();
     }
 
     function mediaRoot() {
@@ -98,6 +98,7 @@
             audio.preload = 'none';
             audio.setAttribute('playsinline', '');
             audio.id = 'stalemate-site-player';
+            audio.setAttribute('data-site-on-demand', '');
             audio.setAttribute('data-stalemate-site-audio', '');
             global.document.body.appendChild(audio);
             audio.addEventListener('play', syncButtons);
