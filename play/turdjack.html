@@ -374,13 +374,15 @@
       100% { transform: scale(1); }
     }
 
-    .mobile-menu-stats {
+    .mobile-menu-stats.hud {
       display: none;
       grid-column: 1 / -1;
       order: 1;
       min-width: 0;
       margin-top: 10px;
       padding-top: 8px;
+      /* Only the main HUD needs the Hub button's horizontal space. */
+      padding-inline: 0 !important;
       border-top: 1px solid rgba(142, 255, 194, 0.2);
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 6px;

@@ -201,6 +201,10 @@ test.describe('Crapjack menu on a narrow phone', () => {
             const before = await surface.boundingBox();
             await summary.tap();
             await expect(stats).toBeVisible();
+            expect(await stats.evaluate(panel => {
+                const menu = panel.closest('.mobile-menu-actions');
+                return menu.scrollWidth - menu.clientWidth;
+            })).toBe(0);
             if (pushes !== undefined) {
                 await expect(stats.locator('[data-jack-mirror="pushesText"]')).toHaveText(pushes);
                 const lastStat = stats.locator('[data-jack-mirror="disciplineText"]');

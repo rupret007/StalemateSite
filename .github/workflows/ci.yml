@@ -66,7 +66,19 @@ jobs:
 
       - name: Install Chromium and WebKit
         timeout-minutes: 10
-        run: npx playwright install --with-deps chromium webkit
+        shell: bash
+        run: |
+          install_log="$(mktemp)"
+          trap 'rm -f -- "$install_log"' EXIT
+          if npx playwright install --with-deps chromium webkit 2>&1 | tee "$install_log"; then
+            exit 0
+          fi
+          if ! grep -Eq '^E: Failed to fetch https?://(archive|security)[.]ubuntu[.]com/ubuntu/[^ ]+ +404([[:space:]]|$)' "$install_log"; then
+            exit 1
+          fi
+          echo "Ubuntu package moved during the install. Retry once with fresh apt indexes."
+          sleep 5
+          npx playwright install --with-deps chromium webkit
 
       - name: Verify Chromium and WebKit
         timeout-minutes: 2
