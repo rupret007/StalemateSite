@@ -384,11 +384,18 @@ test('phone activity setup moves focus to the room and explains a refused Game N
 
         await rooms.tap();
         const games = page.getByRole('region', { name: 'Games', exact: true });
-        const solo = games.getByRole('link', { name: 'Single player', exact: true });
+        const solo = games.getByRole('button', { name: 'Single player', exact: true });
         const playTogether = games.getByRole('button', { name: 'Multiplayer', exact: true });
         await expect(solo).toBeInViewport({ ratio: 1 });
         await expect(playTogether).toBeInViewport({ ratio: 1 });
-        await expect(solo).toHaveAttribute('target', '_blank');
+        await solo.tap();
+        const picker = page.getByRole('region', { name: 'Single-player games' });
+        await expect(picker).toBeVisible();
+        await expect(picker.getByRole('link')).toHaveCount(9);
+        await expect(picker.getByRole('link', { name: 'Turdanoid', exact: true })).toHaveAttribute('href', 'https://stalemate.band/play/TurdAnoid.html');
+        await picker.getByRole('button', { name: 'Close single-player games' }).tap();
+        await expect(picker).toBeHidden();
+        await expect(solo).toBeFocused();
         await playTogether.tap();
         const status = page.locator('[data-game-start-status]');
         await expect(status).toHaveText('Opening Game Night…');

@@ -54,7 +54,12 @@ async function visitor(browser, origin, nick, phone = false, address) {
     await expect(page.locator('[data-connection]')).toHaveText('Connected');
     if (phone && !address) {
         await expect(page.getByRole('link', { name: 'Back to Rad Dad', exact: true })).toHaveAttribute('href', 'https://raddadband.com/');
-        await expect(page.locator('[data-arcade-solo]')).toHaveAttribute('href', 'https://raddadband.com/play/#hub-games');
+        await page.locator('.phonetabs [data-show="rooms"]').tap();
+        await page.getByRole('button', { name: 'Single player', exact: true }).tap();
+        const soloGames = page.getByRole('region', { name: 'Single-player games' });
+        await expect(soloGames.getByRole('link', { name: 'Turdtris', exact: true })).toHaveAttribute('href', 'https://raddadband.com/play/turdtris.html');
+        await soloGames.getByRole('button', { name: 'Close single-player games' }).tap();
+        await page.locator('.phonetabs [data-show="chat"]').tap();
     }
     await expect.poll(() => actor).toMatch(/^c[a-f0-9]{32}$/);
     return { page, actor };
@@ -495,7 +500,7 @@ try {
     const pauseTalk = host.page.getByRole('button', { name: 'Pause room talk for music', exact: true });
     await expect(pauseTalk).toBeVisible();
     await expect(guest.page.getByRole('button', { name: 'Pause room talk for music', exact: true })).toBeHidden();
-    await host.page.getByText('Join with Jamulus', { exact: true }).click();
+    await expect(host.page.getByRole('region', { name: 'Join with Jamulus', exact: true })).toBeVisible();
     await host.page.getByLabel('Share a server address').fill('rehearsal.example.test:22124');
     await host.page.getByRole('button', { name: 'Share Jamulus address' }).click();
     await expect(host.page.locator('[data-jam-native-status]')).toHaveText('Server address shared.');

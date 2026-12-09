@@ -156,11 +156,27 @@ test('the standalone demo offers Jam chat and keeps WebJam audio controls out of
     const invite = page.getByRole('dialog', { name: 'Invite to this room' });
     await expect(invite.getByRole('button', { name: 'Copy link', exact: true })).toBeFocused();
     await invite.getByRole('button', { name: 'Done', exact: true }).click();
-    const arcade = page.getByRole('link', { name: 'Single player', exact: true });
+    const arcade = page.getByRole('button', { name: 'Single player', exact: true });
     await expect(arcade).toBeVisible();
-    await expect(arcade).toHaveAttribute('href', 'https://stalemate.band/play/#hub-games');
-    await expect(arcade).toHaveAttribute('target', '_blank');
-    await expect(arcade).toHaveAccessibleDescription('Play on your own. Opens the Stalemate Arcade in a new tab');
+    await expect(arcade).toHaveAccessibleDescription('Play on your own.');
+    const originalPage = page.url();
+    await arcade.click();
+    const soloGames = page.getByRole('region', { name: 'Single-player games' });
+    await expect(soloGames.getByRole('heading')).toBeFocused();
+    await expect(soloGames.getByRole('link')).toHaveCount(9);
+    await expect(arcade).toHaveAttribute('aria-expanded', 'true');
+    const chess = soloGames.getByRole('link', { name: 'Royal Flush Chess', exact: true });
+    await expect(chess).toHaveAttribute('href', 'https://stalemate.band/play/chess.html');
+    await expect(chess).toHaveAttribute('target', '_blank');
+    await page.context().route('https://stalemate.band/play/chess.html', route => route.fulfill({ body: 'Solo Chess' }));
+    const [gameTab] = await Promise.all([page.waitForEvent('popup'), chess.click()]);
+    await expect(gameTab).toHaveURL('https://stalemate.band/play/chess.html');
+    await expect(page).toHaveURL(originalPage);
+    await expect(page.locator('[data-connection]')).toHaveText('Connected');
+    await gameTab.close();
+    await chess.press('Escape');
+    await expect(soloGames).toBeHidden();
+    await expect(arcade).toBeFocused();
     const modes = await page.locator('[data-tiles]').boundingBox();
     expect(modes.y + modes.height).toBeLessThan((await arcade.boundingBox()).y);
     await expect(page.getByRole('button', { name: 'Multiplayer', exact: true })).toBeHidden();
@@ -542,7 +558,10 @@ for (const openDemo of [false, true]) test(`Jam host shares a native server with
         contexts.push(context);
         await context.addInitScript(() => {
             Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
-                writeText: async () => { throw new Error('Clipboard unavailable'); }
+                writeText: async value => {
+                    if (window.denyJamClipboard) throw new Error('Clipboard unavailable');
+                    window.copiedJamAddress = value;
+                }
             } });
         });
         const page = await context.newPage();
@@ -575,15 +594,35 @@ for (const openDemo of [false, true]) test(`Jam host shares a native server with
     }
     try {
         const host = await enter('NativeHost', { width: 1280, height: 800 });
-        const guest = await enter('NativeGuest', { width: 390, height: 844 });
+        const guest = await enter('NativeGuest', openDemo ? { width: 375, height: 667 } : { width: 390, height: 844 });
         await host.locator('[data-start="jam"]').click();
+        if (!openDemo) await host.getByText('Use Jamulus instead', { exact: true }).click();
         await expect(host.locator('[data-jam-native]')).toBeVisible();
         await host.evaluate(() => __lobby.cmd('invite', ['NativeGuest']));
         await guest.locator('[data-game-offer]').getByRole('button', { name: 'Join room', exact: true }).click();
         await expect(guest.getByRole('heading', { name: openDemo ? 'Jam room' : 'Live music', exact: true })).toBeVisible();
-        if (!openDemo) await expect(guest.locator('[data-jam-wait]')).toContainText('use Jamulus on iPhone or desktop');
-        for (const page of [host, guest]) await page.getByText('Join with Jamulus', { exact: true }).click();
-        await expect(guest.getByRole('link', { name: 'Jamulus for iPhone' })).toHaveAttribute('href', 'https://apps.apple.com/us/app/jamulus/id6654925705');
+        const music = guest.getByRole('region', { name: 'Join with Jamulus', exact: true });
+        if (!openDemo) {
+            await expect(guest.locator('[data-jam-wait]')).toContainText('use Jamulus on iPhone or desktop');
+            await expect(music).toBeHidden();
+            await guest.getByText('Use Jamulus instead', { exact: true }).click();
+        }
+        await expect(music).toBeVisible();
+        if (openDemo) {
+            await expect(guest.getByText('Join room audio', { exact: true })).toBeVisible();
+            await guest.getByRole('button', { name: 'Show room chat', exact: true }).click();
+            await expect(guest.locator('[data-say]')).toBeVisible();
+            await guest.getByRole('button', { name: 'Back to Jam', exact: true }).click();
+            await expect(music).toBeVisible();
+        }
+        await expect(music.getByRole('status').filter({ hasText: 'Waiting for the host to share a server address.' })).toBeVisible();
+        await expect(music.getByRole('link', { name: 'Jamulus for iPhone and iPad', exact: true })).toBeHidden();
+        const install = music.getByText('Need the app? Install Jamulus', { exact: true });
+        await install.click();
+        await expect(music.getByRole('link', { name: 'Jamulus for iPhone and iPad', exact: true })).toHaveAttribute('href', 'https://apps.apple.com/us/app/jamulus/id6654925705');
+        await expect(music.getByRole('link', { name: 'Jamulus for desktop', exact: true })).toHaveAttribute('href', 'https://jamulus.app/wiki/Getting-Started');
+        await expect(music.getByRole('link', { name: 'Android setup (experimental)', exact: true })).toHaveAttribute('href', 'https://jamulus.app/wiki/Installation-for-Android');
+        await install.click();
         await expect(guest.getByLabel('Share a server address')).toBeHidden();
         await host.getByLabel('Share a server address').fill('rehearsal.example.test:65536');
         await host.getByRole('button', { name: 'Share Jamulus address' }).click();
@@ -594,7 +633,12 @@ for (const openDemo of [false, true]) test(`Jam host shares a native server with
         await expect(host.locator('[data-jam-native-status]')).toHaveText('Server address shared.');
         const address = guest.getByLabel('Jamulus server address');
         await expect(address).toHaveValue('rehearsal.example.test:22124');
-        await expect(guest.getByText('If Jamulus can’t connect,', { exact: false })).toBeVisible();
+        const copy = music.getByRole('button', { name: 'Copy server address', exact: true });
+        if (openDemo) await expect(copy).toBeInViewport({ ratio: 1 });
+        await expect(music.getByText('Open Jamulus, tap or click', { exact: false })).toBeVisible();
+        await music.getByText('Sound and connection help', { exact: true }).click();
+        await expect(music.getByText('If Jamulus can’t connect,', { exact: false })).toBeVisible();
+        await music.getByText('Sound and connection help', { exact: true }).click();
         if (openDemo) {
             await expect(guest.locator('[data-jam-audio-current]')).toContainText('Room talk is active.');
             await host.getByRole('button', { name: 'Pause room talk for music' }).click();
@@ -602,12 +646,18 @@ for (const openDemo of [false, true]) test(`Jam host shares a native server with
             await host.getByRole('button', { name: 'Resume room talk' }).click();
             await expect(guest.locator('[data-jam-audio-current]')).toContainText('Room talk is active.');
         }
-        await guest.getByRole('button', { name: 'Copy server address' }).click();
+        await copy.click();
+        await expect(guest.locator('[data-jam-native-copy-status]')).toHaveText('Copied. Open Jamulus and paste the address in Connect.');
+        expect(await guest.evaluate(() => window.copiedJamAddress)).toBe('rehearsal.example.test:22124');
+        await guest.evaluate(() => { window.denyJamClipboard = true; });
+        await copy.click();
         await expect(address).toBeFocused();
         expect(await address.evaluate(input => input.selectionEnd - input.selectionStart)).toBe('rehearsal.example.test:22124'.length);
+        await expect(guest.locator('[data-jam-native-copy-status]')).toHaveText('Copy the selected server address, then paste it in Jamulus.');
         await host.getByRole('button', { name: 'Remove address' }).click();
         await expect(address).toBeHidden();
         await expect(address).toHaveValue('');
+        await expect(guest.locator('[data-jam-native-copy-status]')).toBeEmpty();
     } finally {
         await Promise.all(contexts.map(context => context.close()));
     }
