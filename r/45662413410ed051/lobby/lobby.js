@@ -16,6 +16,12 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     const fullscreenButton = $('[data-fullscreen]');
     const fullscreenRoot = document.documentElement;
     const gameStage = $('[data-game-night]');
+    const videoActivity = $('[data-activity]');
+    const videoPlayer = $('[data-act-player]');
+    const videoStatus = $('[data-act-video-status]');
+    const compactVideoScreen = window.matchMedia?.(
+        '(max-width: 900px), (max-width: 980px) and (max-height: 450px) and (orientation: landscape)'
+    );
     const gameBoardSelector = ':is([data-card-table], [data-chess-playing])';
     const playfieldSelector = '.tris-primary canvas, [data-race-track], [data-brick-board],'
         + ' .mania-own button[tabindex="0"], #board button[tabindex="0"]';
@@ -25,6 +31,21 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         ? gameStage.querySelector(`:scope > details[open]:not([hidden]) ${gameBoardSelector}:not([hidden])`)
         : null;
     let gameFullscreen = '', fullscreenPending = false;
+    let expandedVideo = null;
+    function currentVideoRoom() {
+        if (document.body.dataset.show !== 'chat' || videoActivity.hidden || !videoActivity.open
+            || videoPlayer.hidden || $('#chat-pane').dataset.activityView === 'chat') return null;
+        return app.chans.get(app.active) || null;
+    }
+
+    function expandableVideoRoom() {
+        const room = compactVideoScreen?.matches && currentVideoRoom();
+        if (!room || videoStatus.textContent) return null;
+        const { width, height } = videoPlayer.getBoundingClientRect();
+        // The YouTube controls need a player viewport of at least 200 × 200.
+        return width > 0 && height > 0 && (width < 200 || height < 200) ? room : null;
+    }
+
     function reflectFullscreen() {
         const board = openGameBoard();
         const native = nativeFullscreen();
@@ -34,15 +55,26 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             gameFullscreen = '';
         }
 
-        const active = native || gameFullscreen === 'expanded';
+        const videoClosed = expandedVideo && expandedVideo.room !== currentVideoRoom();
+        const videoButtonFocused = videoClosed && document.activeElement === fullscreenButton;
+        if (videoClosed) expandedVideo = null;
+        const videoExpanded = Boolean(expandedVideo);
+        document.body.toggleAttribute('data-video-expanded', videoExpanded);
+        const video = !native && !board && !videoExpanded && expandableVideoRoom();
+        const active = native || gameFullscreen === 'expanded' || videoExpanded;
         document.body.toggleAttribute('data-game-expanded', Boolean(gameFullscreen));
-        fullscreenButton.hidden = !canUseNativeFullscreen() && !board && !active;
+        fullscreenButton.hidden = !canUseNativeFullscreen() && !board && !active && !video;
         fullscreenButton.toggleAttribute('data-game-view', Boolean(board || gameFullscreen));
-        const label = native ? 'Exit full screen' : active ? 'Exit game view'
-            : board ? (canUseNativeFullscreen() ? 'Full screen game' : 'Expand game') : 'Full screen';
+        fullscreenButton.toggleAttribute('data-video-view', videoExpanded || Boolean(video));
+        const label = native ? 'Exit full screen' : videoExpanded ? 'Back to room' : active ? 'Exit game view'
+            : board ? (canUseNativeFullscreen() ? 'Full screen game' : 'Expand game')
+                : video ? (video.kind === 'bobross' ? 'Expand lesson' : 'Expand video') : 'Full screen';
         if (fullscreenButton.textContent !== label) fullscreenButton.textContent = label;
         fullscreenButton.setAttribute('aria-label', label);
         fullscreenButton.setAttribute('aria-pressed', String(active));
+        if (videoButtonFocused && fullscreenButton.hidden && !$('dialog[open]')) {
+            ($('[data-tabs] [aria-selected="true"]') || $('[data-connection]')).focus({ preventScroll: true });
+        }
     }
     function keepSprintInView() {
         const field = openGameBoard()?.querySelector('.tris-primary canvas');
@@ -64,8 +96,31 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             if (gameFullscreen === 'expanded') keepSprintInView();
         });
     });
+    function closeExpandedVideo() {
+        const { scrollTop } = expandedVideo;
+        expandedVideo = null;
+        reflectFullscreen();
+        videoActivity.scrollTop = scrollTop;
+        room()?.playCameras();
+        const target = fullscreenButton.hidden ? $('[data-act-video]') : fullscreenButton;
+        target.focus({ preventScroll: true });
+    }
     fullscreenButton.addEventListener('click', async () => {
         if (fullscreenPending) return;
+        if (!nativeFullscreen()) {
+            if (expandedVideo) {
+                closeExpandedVideo();
+                return;
+            }
+            const video = expandableVideoRoom();
+            if (video) {
+                expandedVideo = { room: video, scrollTop: videoActivity.scrollTop };
+                reflectFullscreen();
+                videoActivity.scrollTop = 0;
+                fullscreenButton.focus({ preventScroll: true });
+                return;
+            }
+        }
         fullscreenPending = true;
         const board = openGameBoard();
         const previousView = gameFullscreen;
@@ -102,13 +157,21 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         }
     });
     document.addEventListener('keydown', event => {
-        if (event.key !== 'Escape' || event.defaultPrevented || gameFullscreen !== 'expanded'
-            || $('dialog[open]')) return;
+        if (event.key !== 'Escape' || event.defaultPrevented || $('dialog[open]')) return;
+        if (expandedVideo && !document.fullscreenElement) {
+            event.preventDefault();
+            closeExpandedVideo();
+            return;
+        }
+        if (gameFullscreen !== 'expanded') return;
         event.preventDefault();
         gameFullscreen = '';
         reflectFullscreen();
         fullscreenButton.focus({ preventScroll: true });
     });
+    if (window.ResizeObserver) new ResizeObserver(reflectFullscreen).observe(videoPlayer);
+    new MutationObserver(reflectFullscreen).observe(videoStatus, { childList: true });
+    compactVideoScreen?.addEventListener?.('change', reflectFullscreen);
     gameStage.addEventListener('toggle', reflectFullscreen, true);
     new MutationObserver(records => {
         if (records.some(({ target }) => target === gameStage || target.matches(gameBoardSelector))) reflectFullscreen();
@@ -2085,7 +2148,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         if (buf.scrollHeight - buf.scrollTop - buf.clientHeight < 60) { belowFold = 0; drawNewMessages(); }
     });
 
-    const activityPanel = $('[data-activity]');
+    const activityPanel = videoActivity;
     const roomCameras = $('[data-act-camera-strip]');
     const activityCameraSlot = roomCameras.parentElement;
     const jamCameraSlot = $('[data-jam-cameras]');
@@ -2146,6 +2209,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         }
         drawRoomChatUnread(cameraFocus ? current?.unread : 0);
         roomVideoJump.hidden = videoLayout || !cameraFocus;
+        reflectFullscreen();
         if ((!cameraLayout && focused === roomChatToggle) || (!cameraFocus && focused === roomVideoJump)) {
             (activityPanel.hidden ? chat.querySelector('[data-tabs] [aria-selected="true"]') : activityPanel.querySelector('summary'))?.focus({ preventScroll: true });
         }

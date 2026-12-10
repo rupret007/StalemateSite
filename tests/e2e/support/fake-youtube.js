@@ -14,11 +14,14 @@ window.YT = {
             const embed = new URL(node.src, location.href);
             videoId = /^\/embed\/([A-Za-z0-9_-]{11})$/.exec(embed.pathname)?.[1] || '';
         }
-        const box = document.createElement('div');
-        for (const attr of node.attributes) box.setAttribute(attr.name, attr.value);
+        const keepIframe = window.__ytKeepIframe && node.tagName === 'IFRAME';
+        const box = keepIframe ? node : document.createElement('div');
+        if (!keepIframe) {
+            for (const attr of node.attributes) box.setAttribute(attr.name, attr.value);
+            node.replaceWith(box);
+            box.style.background = '#333';
+        }
         box.dataset.fakeYt = '';
-        box.style.background = '#333';
-        node.replaceWith(box);
         let base = 0;
         let started = null;
         let hasPlayed = false;
@@ -41,7 +44,7 @@ window.YT = {
             syncState();
             box.dataset.videoId = videoId;
             box.dataset.state = playerState === 1 ? 'playing' : 'paused';
-            box.textContent = `YT ${videoId}`;
+            if (!keepIframe) box.textContent = `YT ${videoId}`;
         };
         this.getCurrentTime = () => time();
         this.getPlayerState = () => {

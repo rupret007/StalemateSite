@@ -2065,8 +2065,8 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
   }
 }
 
-/* Fullscreen and the browser-only game view share the same mounted arena. */
-body[data-show] .titlebar .connection-tools [data-fullscreen][data-game-view] {
+/* Focused game and video views keep the current player mounted. */
+body[data-show] .titlebar .connection-tools [data-fullscreen]:is([data-game-view], [data-video-view]) {
   min-width: 44px;
   min-height: 44px;
   padding-inline: 8px;
@@ -2074,7 +2074,7 @@ body[data-show] .titlebar .connection-tools [data-fullscreen][data-game-view] {
   font-size: .76rem;
   white-space: nowrap;
 }
-body[data-show] .titlebar .connection-tools [data-fullscreen][data-game-view]::before { content: none; }
+body[data-show] .titlebar .connection-tools [data-fullscreen]:is([data-game-view], [data-video-view])::before { content: none; }
 @media (max-width: 980px) and (max-height: 400px) and (orientation: landscape) {
   /* Keep the fullscreen target at 44px and give its surrounding space back to the game. */
   body[data-show]:has(.arcade-card-table[open] [data-card-table]:not([hidden]))
@@ -2092,6 +2092,52 @@ body[data-game-expanded] #chat-pane > [data-game-night]:not([hidden]) {
   flex: 1 1 0;
   min-height: 0;
   max-height: none;
+}
+
+/* Keep the band return, connection state and video action on one short-phone row. */
+@media (max-width: 420px) {
+  body[data-show]:not([data-video-expanded]) .titlebar .connection-tools [data-fullscreen][data-video-view] {
+    font-size: 0;
+  }
+  body[data-show]:not([data-video-expanded]) .titlebar .connection-tools [data-fullscreen][data-video-view]::before {
+    content: "Expand";
+    font-size: .76rem;
+  }
+}
+body[data-video-expanded] > .titlebar :is(.entry-return, .brand-caption, .title-extra) { display: none; }
+body[data-video-expanded] > .irc {
+  min-block-size: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  padding-block-end: env(safe-area-inset-bottom, 0px);
+}
+body[data-video-expanded] > .irc > #chat-pane { grid-area: 1 / 1; }
+body[data-video-expanded] > .irc > :is(#rooms-pane, #people-pane, .phonetabs),
+body[data-video-expanded] #chat-pane > :not(.activity),
+body[data-video-expanded] .activity :is(.activity-heading, .act-camera-strip, .act-paint) { display: none; }
+body[data-video-expanded] #chat-pane > .activity {
+  flex: 1 1 0;
+  min-block-size: 0;
+  max-block-size: none;
+  container-type: size;
+  overscroll-behavior: contain;
+}
+body[data-video-expanded] #chat-pane .act-stage {
+  display: block;
+  padding: 6px 12px 12px;
+}
+body[data-video-expanded] #chat-pane .act-video:has(.act-video-actions button:not([hidden])) {
+  --video-actions-height: 54px;
+}
+body[data-video-expanded] #chat-pane .yt-wrap {
+  width: min(100%, max(200px, calc((100cqh - 18px - var(--video-actions-height, 0px)) * 16 / 9)));
+  min-block-size: 200px;
+  border-radius: 6px;
+  overflow: hidden;
+}
+body[data-video-expanded] .yt-wrap > :is(div, iframe) { position: absolute; inset: 0; }
+@media (max-height: 450px) {
+  body[data-video-expanded] > .titlebar { padding-block: 0; }
 }
 
 /* Use the extra desktop space for the active board while keeping chat beside the game. */
