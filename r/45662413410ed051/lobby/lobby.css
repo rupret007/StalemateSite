@@ -2094,6 +2094,16 @@ body[data-game-expanded] #chat-pane > [data-game-night]:not([hidden]) {
   max-height: none;
 }
 
+/* Keep the band return, connection state and video action on one short-phone row. */
+@media (max-width: 420px) {
+  body[data-show]:not([data-video-expanded]) .titlebar .connection-tools [data-fullscreen][data-video-view] {
+    font-size: 0;
+  }
+  body[data-show]:not([data-video-expanded]) .titlebar .connection-tools [data-fullscreen][data-video-view]::before {
+    content: "Expand";
+    font-size: .76rem;
+  }
+}
 body[data-video-expanded] > .titlebar :is(.entry-return, .brand-caption, .title-extra) { display: none; }
 body[data-video-expanded] > .irc {
   min-block-size: 0;
