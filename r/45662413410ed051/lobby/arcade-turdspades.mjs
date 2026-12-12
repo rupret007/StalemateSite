@@ -28,7 +28,7 @@ const markup = `
     <button class="btn btn--small" type="button" data-spades-three hidden>Open 3-player Spades</button>
     <button class="btn btn--small" type="button" data-spades-flex-start hidden></button>
     <button class="btn btn--small" type="button" data-spades-main hidden></button>
-    <button class="btn btn--small btn--ghost" type="button" data-spades-start-rematch hidden>Start now</button>
+    <button class="btn btn--small btn--ghost" type="button" data-spades-start-rematch hidden>Start rematch now</button>
 </div>
 <div class="arcade-card-actions" data-spades-seats hidden></div>
 <div class="arcade-cards-court" data-card-table data-spades-table hidden>
@@ -112,6 +112,7 @@ export function mountArcadeTurdSpades(container, onMatch) {
         onMatch,
         prefix: '/beta/arcade-turdspades',
         resultStatus: status,
+        resultParticipant: seat => seats.indexOf(seat) % 2,
         onStatus(next, reason) {
             connection = next;
             connectionError = reason;
@@ -386,6 +387,7 @@ export function mountArcadeTurdSpades(container, onMatch) {
             button.disabled = pending;
         });
         table.hidden = !match;
+        table.toggleAttribute('data-match-over', Boolean(match?.result));
         $('[data-next-game]').hidden = !model?.upNext;
         if (!match) { showHand([]); return; }
         table.dataset.phase = match.phase;
@@ -551,6 +553,7 @@ export function mountArcadeTurdSpades(container, onMatch) {
             panel.open = true;
             return panel;
         },
+        sync: client.sync,
         setRoom(next) {
             if (scope?.room === next?.room && scope?.ref === next?.ref && scope?.actor === next?.actor) return;
             scope = next;

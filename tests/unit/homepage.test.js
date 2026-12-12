@@ -70,8 +70,8 @@ describe('homepage script behavior', () => {
         expect(document.querySelector('iframe')).toBeNull();
         const form = document.querySelector('[data-contact-form]');
         expect(form).toBeTruthy();
-        expect(form.getAttribute('action')).toBe('https://formsubmit.co/stalemate.punk@gmail.com');
-        expect(form.querySelector('input[name="_honey"]')).toBeTruthy();
+        expect(form.getAttribute('method')).toBe('dialog');
+        expect(form.hasAttribute('action')).toBe(false);
         expect(document.querySelector('#music')).toBeNull();
         expect(document.querySelector('#merch')).toBeNull();
         expect(document.querySelector('meta[name="viewport"]').getAttribute('content')).toMatch(/viewport-fit=cover/);

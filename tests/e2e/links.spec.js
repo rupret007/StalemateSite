@@ -12,6 +12,7 @@ const OURS = [
     /^https:\/\/stalemate-hangout-demo\.jeffstory007\.workers\.dev\/\?via=stalemate$/,
     /^https:\/\/stalemate-hangout-demo\.jeffstory007\.workers\.dev\/multiplayer\/\?via=stalemate$/,
     /^https:\/\/stalemate-hangout-demo\.jeffstory007\.workers\.dev\/multiplayer\/\?via=stalemate&from=home$/,
+    /^https:\/\/stalemate-hangout-demo\.jeffstory007\.workers\.dev\/beta\/privacy\?via=stalemate$/,
     /^https:\/\/rockinoctober\.com\/?$/,
     /^https:\/\/studio801\.ticketspice\.com\/rockin-october$/,
     /^https:\/\/music\.apple\.com\/us\/album\/(my-mom-says-were-cool\/1718884118|andrea\/1718463871\?i=1718463872|its-been-only-18\/1718464113\?i=1718464114)$/,
@@ -113,14 +114,16 @@ test('Arcade nav goes straight to all nine game cards in one click', async ({ pa
     await expect(cards.first()).toBeInViewport();
 });
 
-test('QR Arcade nav lands on play options so solo and Hang Out stay visible on phones', async ({ page }) => {
+test('QR Arcade nav lands on visible solo and online play options on phones', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/qr/');
     const link = page.locator('header').getByRole('link', { name: 'Arcade', exact: true });
     await link.click();
     await expect(page).toHaveURL(/\/play\/#hub-multiplayer$/);
-    const multiplayer = page.getByRole('region', { name: 'Play with friends' });
-    await expect(multiplayer.getByRole('link', { name: 'Play multiplayer', exact: true })).toBeInViewport();
+    const gameModes = page.getByRole('group', { name: 'Game modes', exact: true });
+    const multiplayer = gameModes.getByRole('link', { name: 'Multiplayer online', exact: true });
+    await expect(multiplayer).toBeInViewport();
+    await expect(multiplayer).toHaveAttribute('href', 'https://stalemate-hangout-demo.jeffstory007.workers.dev/multiplayer/?via=stalemate');
     const cards = page.locator('#hub-games a.game-card');
     await expect(cards).toHaveCount(9);
     await expect(cards.first()).toBeInViewport();

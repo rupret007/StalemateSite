@@ -5,6 +5,30 @@ for (const path of ['/play/turdrush.html', '/StalemateSite/play/turdrush.html'])
     await runnerFlow(page, test, path);
 });
 
+test('holding Enter on a lane button moves only once until released', async ({ page }) => {
+    await readyRunner(page, test, '/play/turdrush.html?seed=paper88');
+    const lane = () => page.evaluate(() => __turdrush.state.player.lane);
+    const laneReady = target => page.waitForFunction(expected => {
+        const state = __turdrush.state;
+        return state.player.lane === expected && state._laneCooldown <= 0;
+    }, target);
+    await page.keyboard.press('ArrowLeft');
+    await laneReady(0);
+    const right = page.getByRole('button', { name: 'Dodge right' });
+    await right.focus();
+    await expect(right).toBeFocused();
+    await page.keyboard.down('Enter');
+    try {
+        await laneReady(1);
+        await page.keyboard.down('Enter');
+        expect(await lane()).toBe(1);
+    } finally {
+        await page.keyboard.up('Enter');
+    }
+    await page.keyboard.press('Enter');
+    expect(await lane()).toBe(2);
+});
+
 test('Turd Rush handles denied storage without losing its controls', async ({ page }) => {
     await page.addInitScript(() => { Object.defineProperty(window, 'localStorage', { configurable: true, get() { throw new DOMException('Denied', 'SecurityError'); } }); });
     const errors = await readyRunner(page, test, '/play/turdrush.html');

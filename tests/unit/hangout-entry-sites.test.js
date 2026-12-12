@@ -39,6 +39,19 @@ it('carries an exact Game Night room locator only from the explicit entrance', (
     expect(gameNightEntry(chess)).toEqual({ target: null });
 });
 
+it('accepts a supported table hint only on an exact public Game Night room link', () => {
+    const target = { room: '#game-abc123x456def', ref: 'a'.repeat(32), table: 'turdjack' };
+    const hash = openRoomFragment(target);
+    expect(hash).toBe('#room=%23game-abc123x456def&ref=' + target.ref + '&table=turdjack');
+    expect(openRoomTarget(hash)).toEqual(target);
+    for (const invalid of [hash + '&table=chess', hash + '&grant=invite', hash.replace('turdjack', 'other'),
+        hash.replace('game-abc123x456def', 'bobross-happy-possum'), hash.replace(target.ref, 'bad-ref')]) {
+        expect(openRoomTarget(invalid)).toBeNull();
+    }
+    expect(openRoomFragment({ ...target, table: 'other' })).toBe('');
+    expect(openRoomFragment({ ...target, room: '#bobross-happy-possum' })).toBe('');
+});
+
 it('accepts a single private WebJam Chess host digest in the fragment only', () => {
     const digest = 'a'.repeat(64);
     const host = 'game-night=1&table=chess';

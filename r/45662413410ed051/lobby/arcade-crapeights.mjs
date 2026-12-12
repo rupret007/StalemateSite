@@ -21,9 +21,9 @@ const markup = `
 <p class="small arcade-card-error" data-eights-error role="status"></p>
 <div class="arcade-card-actions">
     <button class="btn btn--small" type="button" data-eights-main hidden></button>
-    <button class="btn btn--small" type="button" data-eights-flex hidden>Open four-seat Eights</button>
+    <button class="btn btn--small" type="button" data-eights-flex hidden>Set up four seats</button>
     <button class="btn btn--small" type="button" data-eights-start hidden></button>
-    <button type="button" class="btn btn--small btn--ghost" data-start-rematch hidden>Start now</button>
+    <button type="button" class="btn btn--small btn--ghost" data-start-rematch hidden>Start rematch now</button>
 </div>
 <div class="arcade-card-actions" data-eights-open-seats hidden></div>
 <div class="arcade-cards-court" data-eights-table data-card-table hidden>
@@ -238,7 +238,7 @@ export function mountArcadeCrapeights(container, onMatch) {
         } else if (!model) {
             status.textContent = canOpen ? (flexible ? 'Choose head-to-head or a four-seat table with computers in the empty seats.'
                 : 'Open a head-to-head table for this room.') : 'Waiting for the host to open a table.';
-            if (canOpen) { command = 'open'; label = savedMode === 'flex' ? 'Reopen four-seat Eights' : 'Open Eights table'; }
+            if (canOpen) { command = 'open'; label = savedMode === 'flex' ? 'Reopen four seats' : 'Open Eights table'; }
         } else if (model.waiting) {
             status.textContent = four ? `${occupied.length}/4 people seated. Computers fill empty seats when the host starts.`
                 : seated ? 'Waiting for an opponent.' : 'One seat is open.';
@@ -285,6 +285,7 @@ export function mountArcadeCrapeights(container, onMatch) {
         main.dataset.command = command;
         main.disabled = pending;
         table.hidden = !match;
+        table.toggleAttribute('data-match-over', Boolean(match?.result));
         $('[data-next-game]').hidden = !model?.upNext;
         choose.hidden = selected === null || !match;
         if (!match) { showHand(null); return; }
@@ -430,6 +431,7 @@ export function mountArcadeCrapeights(container, onMatch) {
             panel.open = true;
             return panel;
         },
+        sync: client.sync,
         setRoom(next) {
             if (scope?.room === next?.room && scope?.ref === next?.ref && scope?.actor === next?.actor) return;
             scope = next;

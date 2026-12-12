@@ -287,7 +287,7 @@ test('watch source changes wait for one player and a canceled room cannot start 
         // Leave while both source requests share the pending API load. Neither
         // old request may construct or play a hidden room after it resolves.
         await host.click('[data-leave]');
-        await expect(host.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(host.locator('[data-chat-context]')).toHaveText('#lobby');
         releaseApi();
         await expect.poll(() => host.evaluate(() => !!window.YT)).toBe(true);
         expect(await host.evaluate(() => window.__ytLog.length)).toBe(0);
@@ -333,6 +333,99 @@ test('paint along guests see a waiting message until a lesson is shared', async 
         await expect(guest.locator('[data-fake-yt]')).toHaveAttribute('data-video-id', 'mT0RNrTDHkI');
     } finally {
         await Promise.all([host.context().close(), guest.context().close()]);
+    }
+});
+
+test('a short phone host can choose a Paint Along lesson before setting up room audio', async ({ browser }) => {
+    const host = await fan(browser, 'ShortPaintHost', false, page => page.addInitScript(() => {
+        const media = navigator.mediaDevices;
+        const capture = media.getUserMedia.bind(media);
+        window.paintLessonCaptureRequests = 0;
+        media.getUserMedia = (...args) => {
+            window.paintLessonCaptureRequests++;
+            return capture(...args);
+        };
+    }));
+    const guest = await fan(browser, 'ShortPaintGuest');
+    try {
+        await host.setViewportSize({ width: 320, height: 568 });
+        await host.locator('.phonetabs [data-show="rooms"]').click();
+        await host.locator('[data-start="bobross"]').click();
+        const picker = host.locator('[data-paint-lessons] > summary');
+        await expect(picker).toBeInViewport({ ratio: 1 });
+
+        await picker.click();
+        await host.getByRole('button', { name: 'S7 E11 · Grey Winter', exact: true }).press('Enter');
+        await expect(host.locator('[data-bob-picks]')).toBeHidden();
+        await expect(picker).toBeFocused();
+        await expect(host.locator('[data-fake-yt]')).toHaveAttribute('data-video-id', 'sS-hNYgDUak');
+        expect(await host.evaluate(() => window.paintLessonCaptureRequests)).toBe(0);
+
+        const room = await host.evaluate(() => window.__lobby.active);
+        await guest.locator('[data-roomlist] button').filter({ hasText: room }).click();
+        await expect(guest.locator('[data-fake-yt]')).toHaveAttribute('data-video-id', 'sS-hNYgDUak');
+        await expect(guest.locator('[data-paint-lessons]')).toBeHidden();
+    } finally {
+        await Promise.all([host.context().close(), guest.context().close()]);
+    }
+});
+
+test('a delayed Paint Along confirmation leaves later keyboard focus in the lesson picker', async ({ browser }) => {
+    const lessonId = 'sS-hNYgDUak';
+    let releaseEcho;
+    const host = await fan(browser, 'DelayedPaintHost', false, page =>
+        page.routeWebSocket(url => url.pathname.endsWith('/lobby'), socket => {
+            const server = socket.connectToServer();
+            let held = null;
+            server.onMessage(raw => {
+                const frame = JSON.parse(String(raw));
+                if (!releaseEcho && frame.t === 'act' && frame.kind === 'video' && frame.by === 'DelayedPaintHost'
+                    && frame.video?.source?.id === lessonId && frame.video.playing && frame.video.pos === 0) {
+                    held = [];
+                    releaseEcho = () => {
+                        const frames = held;
+                        held = null;
+                        for (const message of frames) socket.send(message);
+                    };
+                }
+                if (held) held.push(raw);
+                else socket.send(raw);
+            });
+        }));
+    let guest;
+    try {
+        await host.setViewportSize({ width: 320, height: 568 });
+        await host.locator('.phonetabs [data-show="rooms"]').click();
+        await host.locator('[data-start="bobross"]').click();
+        const hostPlayer = host.locator('[data-fake-yt]');
+        await expect(hostPlayer).toHaveAttribute('data-video-id', 'mT0RNrTDHkI');
+
+        guest = await fan(browser, 'DelayedPaintGuest');
+        const room = await host.evaluate(() => window.__lobby.active);
+        await guest.evaluate((channel) => window.__lobby.cmd('join', [channel]), room);
+        const guestPlayer = guest.locator('[data-fake-yt]');
+        await expect(guestPlayer).toHaveAttribute('data-video-id', 'mT0RNrTDHkI');
+
+        const picker = host.locator('[data-paint-lessons]');
+        const nextLesson = picker.getByRole('button', { name: 'S5 E5 · Quiet Pond', exact: true });
+        await picker.locator('summary').click();
+        await picker.getByRole('button', { name: 'S7 E11 · Grey Winter', exact: true }).press('Enter');
+        await expect.poll(() => typeof releaseEcho).toBe('function');
+        await host.keyboard.press('Tab');
+        await expect(nextLesson).toBeFocused();
+        await expect(guestPlayer).toHaveAttribute('data-video-id', lessonId);
+        await expect(hostPlayer).toHaveAttribute('data-video-id', 'mT0RNrTDHkI');
+
+        releaseEcho();
+        for (const player of [hostPlayer, guestPlayer]) {
+            await expect(player).toHaveAttribute('data-video-id', lessonId);
+            await expect(player).toHaveAttribute('data-state', 'playing');
+        }
+        await expect(picker).toHaveAttribute('open', '');
+        await expect(nextLesson).toBeFocused();
+    } finally {
+        await host.context().close();
+        await guest?.context().close();
     }
 });
 

@@ -354,18 +354,42 @@ export class HangoutLobby {
         const participationStartOwner = this.participationMode ? {
             engine: null, authority: this.authority, failureToken: this.storageFailureToken
         } : null;
+        const authorityCommit = this.authorityMode ? this.authority.effectCommit : null;
         this.engine = createLobby({
             incidentSources: !!this.incidentSourceMode,
             moderationAlerts: !!this.staffAlerts,
             moderationAlertStatus: () => this.staffAlertStatus,
             openGuestDemo: env.HANGOUT_OPEN_GUEST_DEMO === '1',
             openRooms: env.HANGOUT_OPEN_ROOMS === '1' || env.HANGOUT_OPEN_GUEST_DEMO === '1',
+            bandJamulusServer: env.HANGOUT_BAND_JAMULUS_SERVER,
             gameNight: gameNightEnabled(env),
             webJamChess: gameRoomGrantsEnabled(env) && arcadeEnabled(env, 'chess'),
-            ...(this.authorityMode ? { effectCommit: this.authority.effectCommit } : {}),
+            ...(authorityCommit ? { effectCommit: {
+                prepare: authorityCommit.prepare,
+                commit: async (context, effects, options) => {
+                    const result = await authorityCommit.commit(context, effects, options);
+                    if (result?.ok && !options?.costsOnly && effects.some(([, , alerts]) => alerts?.length)) {
+                        await this.refreshStaffAlerts(false);
+                    }
+                    return result;
+                }
+            } } : {}),
             ...(this.participationMode ? { participation: createLobbyParticipation({ env, authority: this.authority,
                 dispatchStart: request => this.dispatchParticipationStart(request, participationStartOwner) }) } : {}),
             deferPresence: marker => this.presence.mark(marker),
+            // The older collocated authority codec rejects unknown room
+            // fields. Keep that format compatible with its exact readers.
+            ...(!this.authorityMode ? { updateJamulusSocket: (id, room, handoff) => {
+                const ws = this.byId(id);
+                if (!ws || this.closedSockets.has(ws) || ws.readyState !== undefined && ws.readyState !== 1) return;
+                const current = ws.deserializeAttachment();
+                if (current?.id !== id) return;
+                const { jamulusHandoffs, ...attachment } = current;
+                const next = Array.isArray(jamulusHandoffs) && jamulusHandoffs.length <= LOBBY_LIMITS.roomsListed
+                    ? jamulusHandoffs.filter(value => value?.room !== room) : [];
+                if (handoff && next.length < LOBBY_LIMITS.roomsListed) next.push(handoff);
+                ws.serializeAttachment(next.length ? { ...attachment, jamulusHandoffs: next } : attachment);
+            } } : {}),
             aiModerationStatus: () => ({ ...this.aiModerator.status(), requested: eligibility.requested,
                 ...(eligibility.requested && !eligibility.allowed ? { state: 'not-qualified' } : {}),
                 eligibility, evidenceStorage: this.evidenceStorage }),
@@ -454,6 +478,7 @@ export class HangoutLobby {
             if (ws) { this.delivery.forget(ws); ws.close(4401, rejected.reason); }
         }
         if (this.participationMode) await confirmRestore(this.engine.refreshParticipation());
+        else this.engine.restoreJamulusHandoffs(live);
         const currentRooms = this.engine.roomSnapshot();
         if (JSON.stringify(currentRooms) !== roomsBeforeResume) await this.persistRequired('rooms', currentRooms);
         const currentSessions = this.engine.sessionSnapshot();
@@ -799,9 +824,9 @@ export class HangoutLobby {
         this.state.waitUntil?.(task);
         return task;
     }
-    async refreshPrivateReports(notify = true) {
+    async refreshPrivateReports(notify = true, { recover = false } = {}) {
         if (!this.privateReportQueue) return;
-        const cleanup = await this.privateReportQueue.prune();
+        const cleanup = await this.privateReportQueue.prune({ recover });
         const result = await this.privateReportQueue.snapshot();
         this.privateReportState = result.ok
             ? { storage: cleanup.ok ? result.storage : 'unavailable', reports: result.reports }
@@ -879,7 +904,13 @@ export class HangoutLobby {
     byId(id) { return this.state.getWebSockets(id)[0]; }
     async persistRequired(key, value, alerts) {
         try {
-            if (this.authorityMode) return await this.authority.records.transaction(tx => this.authority.writeParticipationEffects({ tx, effects: [alerts?.length ? [key, value, alerts] : [key, value]] }));
+            if (this.authorityMode) {
+                const result = await this.authority.records.transaction(tx => this.authority.writeParticipationEffects({
+                    tx, effects: [alerts?.length ? [key, value, alerts] : [key, value]]
+                }));
+                if (alerts?.length) await this.refreshStaffAlerts(false);
+                return result;
+            }
             if (key === 'rooms') {
                 await this.state.storage.transaction(async (txn) => {
                     const old = await txn.get('room-index');
@@ -909,6 +940,9 @@ export class HangoutLobby {
                     await tx.put(key, value);
                 });
             } else await this.state.storage.put(key, value);
+            // Refresh from committed storage before the staff panel redraws.
+            // Delivery stays on the alarm, outside the moderation action.
+            if (alerts?.length) await this.refreshStaffAlerts(false);
         } catch (error) { this.storageFailed(); throw error; }
     }
     async pruneLogs() {
@@ -971,7 +1005,7 @@ export class HangoutLobby {
                     await this.maintainArcade();
                     if (mediaEnabled(this.env)) await this.gameMedia.maintain().catch(() => {});
                     this.privateQueueActor = { kind: 'maintenance' };
-                    try { await this.refreshPrivateReports(); } finally { this.privateQueueActor = null; }
+                    try { await this.refreshPrivateReports(true, { recover: true }); } finally { this.privateQueueActor = null; }
                     due = await this.authority.due(); await schedule();
                 } catch { this.storageFailed(); await retryAlarm(); }
             });
@@ -1004,7 +1038,7 @@ export class HangoutLobby {
             await this.engine.tick(); await this.pruneLogs();
             await this.maintainArcade();
             if (mediaEnabled(this.env)) await this.gameMedia.maintain().catch(() => {});
-            await this.refreshPrivateReports();
+            await this.refreshPrivateReports(true, { recover: true });
             await this.scheduleLegacyAlarm(undefined, true);
         });
         await this.moderationAlerts?.deliver();

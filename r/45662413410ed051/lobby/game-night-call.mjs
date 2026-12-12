@@ -69,7 +69,7 @@ export function mountGameNightCall(container, toggle, { quickMic, personActions,
         const waitingForDevices = joined && entry && !entry.ready;
         toggle.hidden = !scope;
         toggle.textContent = blockedAudio().length ? 'Play audio' : connectionFailed ? 'Call issue'
-            : joined ? 'Call joined' : entry ? 'Joining audio…' : callWasInterrupted() ? 'Rejoin call' : 'Call';
+            : joined ? 'Call joined' : entry ? 'Joining audio…' : callWasInterrupted() ? 'Rejoin call' : 'Room call';
         toggle.setAttribute('aria-expanded', String(!container.hidden));
         status.textContent = connectionFailed ? 'A call connection failed. Leave and rejoin the call to try again.'
             : notice || (waitingForDevices ? 'Starting selected devices…' : joined ? 'You’re in the call.' : 'Your mic and camera start off.');
@@ -288,7 +288,7 @@ export function mountGameNightCall(container, toggle, { quickMic, personActions,
             audio: kind === 'audio' ? on : tracks.has('audio') || (pending?.kind === 'audio' && pending.sent === true),
             video: kind === 'video' ? on : tracks.has('video') || (adult.checked && pending?.kind === 'video' && pending.sent === true)
         };
-        if (!send('tracks', { ...next, adult18: adult.checked || !!tracks.get('video') })) {
+        if (!send('tracks', { ...next, adult18: next.video && (adult.checked || !!tracks.get('video')) })) {
             stop('Call disconnected. Join again when you’re ready.');
             return false;
         }
@@ -370,7 +370,6 @@ export function mountGameNightCall(container, toggle, { quickMic, personActions,
             applyEntryTracks();
             return;
         }
-        if (track.kind === 'video') adult.checked = true;
         pending = { kind: track.kind, fromEntry: true };
         requestTrack(pending, track);
     }
@@ -637,6 +636,9 @@ export function mountGameNightCall(container, toggle, { quickMic, personActions,
         cameraPolicy.textContent = canUseCamera ? 'Disable room cameras' : 'Allow room cameras';
         for (const kind of types) {
             if (allowed[kind]) continue;
+            // An unrelated roster can still say off before a cancelled camera
+            // start is approved. Wait for the matching on → off transition.
+            if (kind === 'video' && canUseCamera && !prior.video && awaitingMute.has(kind)) continue;
             const muted = awaitingMute.delete(kind);
             if (prior[kind] && pending?.kind === kind && !muted) cancelPendingTrack();
             if (tracks.has(kind)) detachTrack(kind);
@@ -695,8 +697,15 @@ export function mountGameNightCall(container, toggle, { quickMic, personActions,
             socket = connection;
             connection.addEventListener('close', () => {
                 if (socket !== connection) return;
+                const document = container.ownerDocument;
+                const focused = document.activeElement;
+                const micHadFocus = focused === buttons.audio || focused === quickMic;
                 markInterrupted();
                 stop('The call ended. Chat and games are still available.');
+                if (micHadFocus && focused.hidden && !toggle.hidden
+                    && (document.activeElement === focused || document.activeElement === document.body)) {
+                    toggle.focus({ preventScroll: true });
+                }
             });
             connection.addEventListener('message', event => {
                 if (socket !== connection) return;
@@ -704,7 +713,11 @@ export function mountGameNightCall(container, toggle, { quickMic, personActions,
                 try { frame = JSON.parse(event.data); } catch { return; }
                 if (frame.t === 'media-error') {
                     if (!joined) { stop('This call is full or unavailable.'); return; }
-                    if (frame.reason === 'tracks-unavailable' && pending) {
+                    if (frame.reason === 'tracks-unavailable' && !allowed.video && awaitingMute.delete('video')) {
+                        // A refused start never changes the roster. Release a new
+                        // camera request without rejecting it for the old one.
+                        if (pending?.kind === 'video' && pending.track && !pending.sent) sendTrackRequest(pending);
+                    } else if (frame.reason === 'tracks-unavailable' && pending) {
                         const fromEntry = pending.fromEntry;
                         cancelPendingTrack();
                         notice = 'This device isn’t allowed in the call right now.';
@@ -785,7 +798,25 @@ export function mountGameNightCall(container, toggle, { quickMic, personActions,
         stop('You left the call.');
         hideControls();
     });
-    adult.addEventListener('change', draw);
+    adult.addEventListener('change', () => {
+        if (!adult.checked && entry) {
+            // Capture can still be awaiting permission, or the selected camera
+            // may be queued behind microphone admission. Cancel both paths.
+            entry.cameraRevoked = true;
+            entry.tracks = entryTracks(entry, entry.tracks);
+        }
+        if (!adult.checked && pending?.kind === 'video') {
+            const sent = pending.sent;
+            cancelPendingTrack();
+            notice = '';
+            if (sent) {
+                awaitingMute.add('video');
+                if (!changeTracks('video', false)) return;
+            }
+            applyEntryTracks();
+        }
+        draw();
+    });
     for (const kind of types) buttons[kind].addEventListener('click', () => switchTrack(kind));
     quickMic?.addEventListener('click', () => switchTrack('audio'));
     cameraPolicy.addEventListener('click', () => send('camera-policy', { on: !canUseCamera }));
@@ -800,6 +831,7 @@ export function mountGameNightCall(container, toggle, { quickMic, personActions,
             if (!scope || socket || request || !supported) return false;
             const start = { tracks: [], ready: false, manageCamera, requestedCamera: false };
             entry = start;
+            adult.checked = !scope.audioOnly && adult18 === true;
             if (scope.hangOut) container.hidden = false;
             void capturedTracks.then(tracks => {
                 if (entry !== start) {
@@ -807,7 +839,7 @@ export function mountGameNightCall(container, toggle, { quickMic, personActions,
                     return;
                 }
                 start.tracks = entryTracks(start, tracks).filter(track => {
-                    if (track.kind !== 'video' || adult18 === true) return true;
+                    if (track.kind !== 'video' || (!scope.audioOnly && adult18 === true)) return true;
                     track.stop();
                     return false;
                 });

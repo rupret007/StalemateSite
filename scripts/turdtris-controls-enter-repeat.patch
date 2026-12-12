@@ -1,0 +1,16 @@
+diff --git a/turdtris.html b/turdtris.html
+--- a/turdtris.html
++++ b/turdtris.html
+@@ -3992,6 +3992,12 @@
+ let holdInterval = null;
+ let holdDelayTimeout = null;
+ if (mobileControls) {
++  mobileControls.addEventListener('keydown', (e) => {
++    if (e.key !== 'Enter' || !e.repeat) return;
++    const action = e.target.closest('[data-action]')?.dataset.action;
++    if (['rotate', 'drop', 'hold', 'pause'].includes(action)) e.preventDefault();
++  });
++
+   const clearHoldInterval = () => {
+     if (holdInterval) {
+       clearInterval(holdInterval);

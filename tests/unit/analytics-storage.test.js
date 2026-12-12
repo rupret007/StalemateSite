@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { JSDOM } from 'jsdom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -25,6 +26,39 @@ function boot({ denied = false, toggle = false, optOut = false } = {}) {
 afterEach(() => windows.splice(0).forEach(w => w.close()));
 
 describe('analytics storage failure', () => {
+    it('matches the recorded checksum for the shipped analytics client', () => {
+        const record = JSON.parse(readFileSync(new URL('../../js/count.PROVENANCE.json', import.meta.url), 'utf8'));
+        expect(createHash('sha256').update(source).digest('hex')).toBe(record.sha256);
+    });
+
+    it('keeps public referral attribution and omits IPs and local device names', () => {
+        const page = boot();
+        page.run();
+        const referral = referrer => page.w.goatcounter.get_data({ referrer }).r;
+        expect(referral('https://example.org/gigs?invite=private')).toBe('https://example.org');
+        for (const origin of ['https://ts.net', 'https://ts.net.example.org']) {
+            expect(referral(origin + '/shows')).toBe(origin);
+        }
+        for (const address of [
+            'http://192.0.2.10:8080/rehearsal', 'https://[2001:db8::1]/show',
+            'http://localhost:4173/', 'http://rehearsal/', 'https://stage.local./',
+            'http://mixer.home.arpa/', 'http://band.internal/', 'http://preview.lan/',
+            'https://piano.fixtureband.ts.net:8443/room', 'https://DESK.FixtureBand.TS.NET./'
+        ]) expect(referral(address)).toBe('');
+    });
+
+    it.each([['globalPrivacyControl', true], ['doNotTrack', '1']])(
+        'honors the browser privacy preference %s before sending or falling back to an image',
+        (preference, value) => {
+            const page = boot();
+            Object.defineProperty(page.w.navigator, preference, { value });
+            page.run();
+            page.w.goatcounter.count({ path: 'hub-open', event: true });
+            expect(page.send).not.toHaveBeenCalled();
+            expect(page.w.document.querySelector('img')).toBeNull();
+        }
+    );
+
     it.each([false, true])('skips counting without throwing when storage is denied (toggle=%s)', toggle => {
         const page = boot({ denied: true, toggle });
         expect(page.run).not.toThrow();

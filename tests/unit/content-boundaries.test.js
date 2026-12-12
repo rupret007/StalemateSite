@@ -65,9 +65,11 @@ describe('content boundaries', () => {
         expect(home).not.toMatch(/id="(music|video|follow|merch)"/);
         expect(disallowedEmbedAttributes(home)).toEqual([]);
         expect(home).toContain('data-contact-form');
-        expect(home).toContain('formsubmit.co/stalemate.punk@gmail.com');
+        expect(home).toContain('Open email draft');
+        expect(home).not.toContain('formsubmit.co');
         expect(home).not.toMatch(/\[(DATE\/VENUE|MAILING LIST TOOL|MERCH|BOOKING EMAIL|HANDLE|STREAM LINK|CITY) NEEDED\]/);
-        expect(home).not.toMatch(/\bTBA\b|coming soon|\blorem\b|\bplaceholder\b|\byour\b|\benter\b/i);
+        expect(home).not.toMatch(/\bTBA\b|coming soon|\blorem\b|\bplaceholder\b/i);
+        expect(home).not.toMatch(/\b(?:your|enter (?:a|an|your)) (?:band name|city|email(?: address)?|handle|link|name) here\b/i);
         expect(home).not.toMatch(/A1\s*·/);
         expect(home).not.toMatch(/E4\s*·/);
         expect(readme).toContain('original songs');

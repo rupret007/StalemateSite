@@ -476,3 +476,51 @@ test('private guest Bob Catchup keeps failed retry visible and Retry stays local
     expect(room.host.errors).toEqual([]);
     expect(room.guest.errors).toEqual([]);
 });
+
+test('a buffering guest can open the shared time separately and return to in-room playback', async ({ browser, baseURL }) => {
+    const guestPlayer = route => route.fulfill({
+        body: 'window.__ytAutoplayControl = {};\n' + FAKE_SOURCE,
+        contentType: 'text/javascript'
+    });
+    const room = await pair(browser, baseURL, 'channel', undefined, undefined, guestPlayer);
+    const host = room.host.page;
+    const guest = room.guest.page;
+    await room.load(VIDEO);
+    await expectPlaying(room, VIDEO);
+    const link = guest.locator('[data-act-watch-link]');
+    await expect(link).toBeHidden();
+    await guest.evaluate(() => window.__ytAutoplayControl.players[0].startBuffering());
+    await expect(guest.locator(room.tap)).toHaveText('Retry video', { timeout: 16000 });
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute('target', '_blank');
+    await expect(host.locator('[data-act-watch-link]')).toBeHidden();
+    await expect(host.locator('[data-fake-yt]')).toHaveAttribute('data-state', 'playing');
+
+    await link.focus();
+    await host.locator('[data-act-jump] summary').click();
+    const jump = host.locator('[data-act-jump-time]');
+    await jump.fill('1:05');
+    const jumpStartedAt = Date.now();
+    await jump.press('Enter');
+    const isEpisode = url => url.origin === 'https://www.youtube.com' && url.pathname === '/watch' && url.searchParams.get('v') === VIDEO;
+    await expect.poll(async () => Number(new URL(await link.getAttribute('href')).searchParams.get('t'))).toBeGreaterThanOrEqual(65);
+    await expect(link).toBeFocused();
+    await guest.context().route(isEpisode, route => route.fulfill({ contentType: 'text/plain', body: 'Independent player fixture' }));
+    const opened = guest.context().waitForEvent('page');
+    await link.click();
+    const separatePlayer = await opened;
+    await expect(separatePlayer).toHaveURL(isEpisode);
+    const seconds = Number(new URL(separatePlayer.url()).searchParams.get('t'));
+    expect(seconds).toBeGreaterThanOrEqual(65);
+    expect(seconds).toBeLessThanOrEqual(65 + Math.ceil((Date.now() - jumpStartedAt) / 1000));
+    await expect(separatePlayer.locator('body')).toHaveText('Independent player fixture');
+    await separatePlayer.close();
+    expect((await room.shared(guest)).playing).toBe(true);
+
+    await guest.evaluate(() => window.__ytAutoplayControl.players[0].finishPlayback());
+    await expect(link).toBeHidden();
+    await expect(guest.locator(room.tap)).toBeHidden();
+    await expectPlaying(room, VIDEO);
+    expect(room.guest.errors).toEqual([]);
+    expect(room.host.errors).toEqual([]);
+});

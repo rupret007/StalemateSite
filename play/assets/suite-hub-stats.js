@@ -136,14 +136,23 @@ export function decorateHubStatBadges(doc, storage) {
     const card = cards[i];
     const href = card.getAttribute('href') || '';
     const existing = card.querySelector('.suite-hub-stat');
+    const descriptionIds = (card.getAttribute('aria-describedby') || '').split(/\s+/)
+      .filter((id) => id && id !== existing?.id);
     if (existing) existing.remove();
     const badge = readHubStatBadge(getItem, href);
-    if (!badge) continue;
-    const el = doc.createElement('span');
-    el.className = 'suite-hub-stat';
-    el.textContent = badge.text;
-    if (badge.title) el.setAttribute('title', badge.title);
     const info = card.querySelector('.game-info');
-    if (info) info.appendChild(el);
+    if (badge && info) {
+      const el = doc.createElement('span');
+      el.className = 'suite-hub-stat';
+      el.textContent = badge.text;
+      if (badge.title) el.setAttribute('title', badge.title);
+      if (card.hasAttribute('aria-labelledby')) {
+        el.id = 'suite-hub-record-' + (i + 1);
+        descriptionIds.push(el.id);
+      }
+      info.appendChild(el);
+    }
+    if (descriptionIds.length) card.setAttribute('aria-describedby', descriptionIds.join(' '));
+    else card.removeAttribute('aria-describedby');
   }
 }

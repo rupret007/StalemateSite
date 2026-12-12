@@ -1,4 +1,4 @@
-const { test, expect } = require('./fixtures');
+const { test, expect, tapHeight } = require('./fixtures');
 
 const PAGES = [
     { path: '/', contactHref: /#contact$/ },
@@ -7,165 +7,161 @@ const PAGES = [
     { path: '/play/', contactHref: /\.\.\/#contact$/ }
 ];
 
-const FORMSUBMIT = 'https://formsubmit.co/stalemate.punk@gmail.com';
-
-test.describe('contact', () => {
-    for (const { path, contactHref } of PAGES) {
-        test(`Contact in primary nav and footer on ${path}`, async ({ page }) => {
-            await page.goto(path);
-            const headerContact = page.locator('.site-nav, nav[aria-label="Stalemate"]').getByRole('link', { name: 'Contact', exact: true });
-            await expect(headerContact.first()).toBeVisible();
-            await expect(headerContact.first()).toHaveAttribute('href', contactHref);
-
-            const footer = page.locator('.site-footer, footer').first();
-            const footerContact = footer.getByRole('link', { name: 'Contact', exact: true });
-            await expect(footerContact).toBeVisible();
-            await expect(footerContact).toHaveAttribute('href', contactHref);
-        });
-    }
-
-    test('homepage contact form fields, honeypot, and FormSubmit action', async ({ page }) => {
-        await page.goto('/#contact');
-        const form = page.locator('[data-contact-form]');
-        await expect(form).toHaveAttribute('action', FORMSUBMIT);
-        await expect(form.locator('input[name="name"]')).toBeVisible();
-        await expect(form.locator('input[name="email"]')).toBeVisible();
-        await expect(form.locator('textarea[name="message"]')).toBeVisible();
-        await expect(form.locator('input[name="_honey"]')).toBeHidden();
-        await expect(form.locator('input[name="_captcha"]')).toHaveAttribute('value', 'false');
-        await expect(form.locator('input[name="_next"]')).toHaveCount(1);
+for (const { path, contactHref } of PAGES) {
+    test('Contact in primary nav and footer on ' + path, async ({ page }) => {
+        await page.goto(path);
+        const header = page.locator('.site-nav, nav[aria-label="Stalemate"]');
+        const footer = page.locator('.site-footer, footer').first();
+        await expect(header.getByRole('link', { name: 'Contact', exact: true }).first()).toHaveAttribute('href', contactHref);
+        await expect(footer.getByRole('link', { name: 'Contact', exact: true })).toHaveAttribute('href', contactHref);
     });
+}
 
-    test('mailto backup is assembled in JS with a readable noscript fallback', async ({ page }) => {
-        await page.goto('/#contact');
-        const mailto = page.locator('[data-contact-mailto]');
-        await expect(mailto).toHaveAttribute('href', 'mailto:stalemate.punk@gmail.com');
-        await expect(mailto).toHaveText('stalemate.punk@gmail.com');
-        await expect(mailto).toBeVisible();
-        const noscript = await page.locator('noscript').evaluateAll((nodes) => nodes.map((n) => n.textContent).join('\n'));
-        expect(noscript).toContain('stalemate.punk@gmail.com');
-    });
+const values = {
+    name: 'Visitor & Example',
+    email: 'visitor+draft@example.invalid',
+    message: 'Venue: Loud Hall?\nCity: Plano\nDate: May 24\nEvent type: festival & benefit'
+};
+const expectedBody = values.message + '\n\nFrom: ' + values.name + '\nEmail: ' + values.email;
 
-    test('contact stays usable when the email-link script is blocked', async ({ page }) => {
-        await page.route('**/js/contact-mail.js', route => route.abort());
-        await page.goto('/#contact');
-        await expect(page.locator('[data-contact-email]')).toBeHidden();
-        await expect(page.locator('[data-contact-form]')).toBeVisible();
-        await expect(page.locator('#contact').getByRole('link', { name: 'Facebook' })).toBeVisible();
-    });
+async function fillDraft(page) {
+    await page.getByLabel('Name', { exact: true }).fill(values.name);
+    await page.getByLabel('Email', { exact: true }).fill(values.email);
+    await page.getByLabel('Message', { exact: true }).fill(values.message);
+}
 
-    test('Facebook remains a contact option on the homepage', async ({ page }) => {
-        await page.goto('/#contact');
-        const section = page.locator('#contact');
-        await expect(section.getByRole('link', { name: /Facebook/i })).toHaveAttribute(
-            'href',
-            'https://www.facebook.com/stalemate.band/'
-        );
-    });
-
-    test('form submit is intercepted and never hits FormSubmit live', async ({ page }) => {
-        await page.route(FORMSUBMIT, async (route) => {
-            const request = route.request();
-            if (request.method() !== 'POST') {
-                await route.continue();
+async function isolateDraftActions(page, clipboardDenied) {
+    await page.addInitScript(denied => {
+        window.openedDrafts = [];
+        window.copiedDrafts = [];
+        const click = HTMLAnchorElement.prototype.click;
+        HTMLAnchorElement.prototype.click = function () {
+            if (this.protocol === 'mailto:') {
+                window.openedDrafts.push(this.href);
                 return;
             }
-            const fields = request.postDataJSON();
-            const redirectTo = fields._next;
-            await route.fulfill({
-                status: 302,
-                headers: { Location: redirectTo }
-            });
-        });
+            return click.call(this);
+        };
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+            async writeText(text) {
+                if (denied) throw new DOMException('Clipboard unavailable', 'NotAllowedError');
+                window.copiedDrafts.push(text);
+            }
+        } });
+    }, clipboardDenied);
+}
 
-        await page.goto('/#contact');
-        await page.locator('[data-contact-form] input[name="name"]').fill('Test Fan');
-        await page.locator('[data-contact-form] input[name="email"]').fill('fan@example.com');
-        await page.locator('[data-contact-form] textarea[name="message"]').fill('Loud show!');
+test('keyboard opens an editable email draft without posting or exposing its fields', async ({ page }) => {
+    await isolateDraftActions(page, false);
+    const requests = [];
+    page.on('request', request => requests.push([request.method(), request.url(), request.postData()]));
+    await page.goto('/?contact=sent#contact');
+    const form = page.locator('[data-contact-form]');
+    await expect(form).toBeVisible();
+    await expect(form).toHaveAttribute('method', 'dialog');
+    await expect(form).not.toHaveAttribute('action');
+    await expect(page.locator('[data-contact-thanks], #contact-sent')).toHaveCount(0);
+    await fillDraft(page);
 
-        const [request] = await Promise.all([
-            page.waitForRequest((req) => req.method() === 'POST' && req.url() === FORMSUBMIT),
-            page.locator('[data-contact-form] button[type="submit"]').click()
-        ]);
+    const open = page.getByRole('button', { name: 'Open email draft' });
+    const copy = page.getByRole('button', { name: 'Copy draft' });
+    for (const control of [open, copy, page.getByRole('link', { name: 'stalemate.punk@gmail.com' })]) {
+        expect(tapHeight(await control.boundingBox())).toBeGreaterThanOrEqual(44);
+    }
+    await page.getByLabel('Email', { exact: true }).press('Enter');
+    await expect.poll(() => page.evaluate(() => window.openedDrafts.length)).toBe(1);
+    const draft = new URL(await page.evaluate(() => window.openedDrafts[0]));
+    expect(draft.protocol).toBe('mailto:');
+    expect(draft.pathname).toBe('stalemate.punk@gmail.com');
+    expect([...draft.searchParams.entries()]).toEqual([
+        ['subject', 'Stalemate booking or contact'], ['body', expectedBody]
+    ]);
+    await expect(page.locator('[data-contact-status]')).toContainText('Draft prepared');
+    await expect(page).toHaveURL(/\?contact=sent#contact$/);
 
-        const fields = request.postDataJSON();
-        expect(fields).toMatchObject({
-            name: 'Test Fan',
-            email: 'fan@example.com',
-            message: 'Loud show!',
-            _captcha: 'false',
-            _subject: 'New message from stalemate.band'
-        });
-        expect(fields._honey ?? '').toBe('');
-        expect(fields._next).toMatch(/\?contact=sent#contact$/);
-        expect(request.url()).toBe(FORMSUBMIT);
-        const thanks = page.locator('[data-contact-thanks]');
-        await expect(thanks).toBeFocused();
-        await expect(page.locator('[data-contact-form]')).toBeHidden();
-        await thanks.getByRole('link', { name: 'Send another message' }).click();
-        await expect(page.locator('[data-contact-form]')).toBeVisible();
-        await expect(page.locator('#contact-name')).toHaveValue('');
-        await expect.poll(() => new URL(page.url()).search).toBe('');
-    });
+    await copy.click();
+    await expect(page.locator('[data-contact-status]')).toHaveText('Draft copied. Paste it into your email app.');
+    expect(await page.evaluate(() => window.copiedDrafts[0])).toBe(
+        'To: stalemate.punk@gmail.com\nSubject: Stalemate booking or contact\n\n' + expectedBody
+    );
+    for (const [label, field] of [['Name', 'name'], ['Email', 'email'], ['Message', 'message']]) {
+        await expect(page.getByLabel(label, { exact: true })).toHaveValue(values[field]);
+    }
+    expect(requests.some(([method]) => method !== 'GET' && method !== 'HEAD')).toBe(false);
+    expect(JSON.stringify(requests)).not.toMatch(/visitor(?:%2B|\+)draft|loud(?:%20|\+)hall/i);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
+});
+
+test('clipboard denial exposes selected draft text without losing the visitor’s input', async ({ page }) => {
+    await isolateDraftActions(page, true);
+    await page.goto('/#contact');
+    await fillDraft(page);
+    await page.getByRole('button', { name: 'Copy draft' }).press('Enter');
+    const fallback = page.getByLabel('Draft to copy');
+    await expect(fallback).toBeFocused();
+    await expect(fallback).toHaveValue('To: stalemate.punk@gmail.com\nSubject: Stalemate booking or contact\n\n' + expectedBody);
+    expect(await fallback.evaluate(el => [el.selectionStart, el.selectionEnd])).toEqual([0, (await fallback.inputValue()).length]);
+    await expect(page.getByLabel('Message', { exact: true })).toHaveValue(values.message);
+    await expect(page.locator('#contact').getByRole('link', { name: 'Facebook' })).toBeVisible();
+    await page.getByLabel('Message', { exact: true }).fill('A corrected draft');
+    await expect(fallback).toBeHidden();
+});
+
+test('invalid and whitespace-only fields do not open or copy a draft', async ({ page }) => {
+    await isolateDraftActions(page, false);
+    await page.goto('/#contact');
+    await fillDraft(page);
+    const name = page.getByLabel('Name', { exact: true });
+    const email = page.getByLabel('Email', { exact: true });
+    const message = page.getByLabel('Message', { exact: true });
+    await name.fill('   ');
+    await message.fill('  \n ');
+    await page.getByRole('button', { name: 'Open email draft' }).click();
+    await expect(name).toBeFocused();
+    expect(await name.evaluate(field => field.validity.customError)).toBe(true);
+    await name.fill(values.name);
+    await page.getByRole('button', { name: 'Copy draft' }).click();
+    await expect(message).toBeFocused();
+    await message.fill(values.message);
+    await email.fill('broken-email');
+    await page.getByRole('button', { name: 'Copy draft' }).click();
+    await expect(email).toBeFocused();
+    expect(await page.evaluate(() => [window.openedDrafts.length, window.copiedDrafts.length])).toEqual([0, 0]);
+});
+
+test('direct email and Facebook remain available when the draft script is blocked', async ({ page }) => {
+    await page.route(url => url.pathname.endsWith('/js/contact-form.js'), route => route.abort());
+    await page.goto('/#contact');
+    await expect(page.locator('[data-contact-form]')).toBeHidden();
+    await expect(page.getByRole('link', { name: 'stalemate.punk@gmail.com' })).toHaveAttribute('href', 'mailto:stalemate.punk@gmail.com');
+    await expect(page.locator('#contact').getByRole('link', { name: 'Facebook' })).toHaveAttribute('href', 'https://www.facebook.com/stalemate.band/');
+});
+
+test('a single direct email and Facebook remain available when both contact scripts are blocked', async ({ page }) => {
+    await page.route(url => /\/js\/contact-(?:form|mail)\.js$/.test(url.pathname), route => route.abort());
+    await page.goto('/#contact');
+    const contact = page.locator('#contact');
+    await expect(contact.locator('[data-contact-form]')).toBeHidden();
+    const email = contact.getByRole('link', { name: 'stalemate.punk@gmail.com', exact: true });
+    await expect(email).toHaveCount(1);
+    await expect(email).toBeVisible();
+    await expect(email).toHaveAttribute('href', 'mailto:stalemate.punk@gmail.com');
+    expect(tapHeight(await email.boundingBox())).toBeGreaterThanOrEqual(44);
+    await expect(contact.getByRole('link', { name: 'Facebook' })).toBeVisible();
 });
 
 test.describe('contact without JavaScript', () => {
     test.use({ javaScriptEnabled: false });
 
-    test('the static redirect confirms delivery and gives users a way back to the form', async ({ page }) => {
-        await page.route(FORMSUBMIT, async (route) => {
-            expect(route.request().method()).toBe('POST');
-            const destination = new URL(route.request().postDataJSON()._next);
-            expect(destination.href).toBe('https://stalemate.band/#contact-sent');
-            await route.fulfill({
-                status: 302,
-                headers: { Location: new URL(destination.hash, page.url()).href }
-            });
-        });
-        await page.goto('/#contact');
-        await page.getByLabel('Name', { exact: true }).fill('Test Fan');
-        await page.getByLabel('Email', { exact: true }).fill('fan@example.com');
-        await page.getByLabel('Message', { exact: true }).fill('Loud show!');
-        await page.getByRole('button', { name: 'Send it' }).click();
-        await expect(page).toHaveURL(/#contact-sent$/);
-        const thanks = page.locator('#contact-sent');
-        await expect(thanks).toBeVisible();
-        await expect(thanks).toBeFocused();
+    test('a direct mailto and Facebook are available without a submittable web form', async ({ page }) => {
+        await page.goto('/#contact-sent');
         await expect(page.locator('[data-contact-form]')).toBeHidden();
-        await thanks.getByRole('link', { name: 'Send another message' }).click();
-        await expect(page.locator('[data-contact-form]')).toBeVisible();
+        await expect(page.locator('[data-contact-thanks], #contact-sent')).toHaveCount(0);
+        const email = page.locator('#contact').getByRole('link', { name: 'stalemate.punk@gmail.com', exact: true });
+        await expect(email).toHaveCount(1);
+        await expect(email).toBeVisible();
+        await expect(email).toHaveAttribute('href', 'mailto:stalemate.punk@gmail.com');
+        expect(tapHeight(await email.boundingBox())).toBeGreaterThanOrEqual(44);
+        await expect(page.locator('#contact').getByRole('link', { name: 'Facebook' })).toBeVisible();
     });
-});
-
-test('whitespace-only contact fields stay on the form until corrected', async ({ page }) => {
-    const sent = [];
-    await page.route(FORMSUBMIT, async route => {
-        const fields = route.request().postDataJSON();
-        sent.push(fields);
-        await route.fulfill({ status: 302, headers: { Location: fields._next } });
-    });
-
-    await page.goto('/#contact');
-    const name = page.getByLabel('Name', { exact: true });
-    const message = page.getByLabel('Message', { exact: true });
-    const send = page.getByRole('button', { name: 'Send it' });
-    await name.fill('   ');
-    await page.getByLabel('Email', { exact: true }).fill('fan@example.com');
-    await message.fill('  \n  ');
-    await send.click();
-    expect(await name.evaluate(field => field.validity.customError)).toBe(true);
-    await expect(name).toBeFocused();
-    expect(sent).toHaveLength(0);
-
-    await name.fill('Test Fan');
-    await send.click();
-    expect(await message.evaluate(field => field.validity.customError)).toBe(true);
-    await expect(message).toBeFocused();
-    expect(sent).toHaveLength(0);
-
-    await message.fill('Available for a show?');
-    await send.click();
-    await expect.poll(() => sent.length).toBe(1);
-    expect(sent[0]).toMatchObject({ name: 'Test Fan', message: 'Available for a show?' });
-    await expect(page.locator('[data-contact-thanks]')).toBeVisible();
 });

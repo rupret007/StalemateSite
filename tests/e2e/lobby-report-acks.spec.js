@@ -45,6 +45,31 @@ async function openFixture(page, baseURL, guestReportForm = false, roomReportFor
         expire: () => socket.close({ code: 4401, reason: 'session ended' }) };
 }
 
+test('short room report dialogs keep Cancel and Send reachable without scrolling', async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 667, height: 375 });
+    const fixture = await openFixture(page, baseURL, false, true);
+    fixture.publish({ t: 'join', ch: { name: '#room-report', keepRef: ROOM_INSTANCE, kind: 'chat', title: 'Room under test',
+        topic: '', count: 1, modes: { l: 8 }, names: [{ id: 'witness', nick: 'Witness', prefix: '' }] } });
+    const reportRoom = page.getByRole('button', { name: 'Report room', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Report', exact: true });
+    for (const viewport of [{ width: 667, height: 375 }, { width: 320, height: 568 }]) {
+        await page.setViewportSize(viewport);
+        await reportRoom.click();
+        await expect(dialog.getByLabel('Reason', { exact: true })).toBeFocused();
+        for (const action of ['Cancel', 'Send report']) {
+            const button = dialog.getByRole('button', { name: action, exact: true });
+            await expect(button).toBeInViewport({ ratio: 1 });
+            expect(await button.evaluate(node => {
+                const { left, right, top, bottom, height } = node.getBoundingClientRect();
+                return height >= 44 && [top + 2, bottom - 2].every(y => node.contains(document.elementFromPoint((left + right) / 2, y)));
+            })).toBe(true);
+        }
+        await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+        await expect(dialog).toBeHidden();
+        await expect(reportRoom).toBeFocused();
+    }
+    expect(fixture.reports).toHaveLength(0);
+});
 test('a guest can report the room with no chat message or participant target', async ({ page, baseURL }) => {
     const fixture = await openFixture(page, baseURL, false, true);
     fixture.publish({ t: 'join', ch: { name: '#room-report', keepRef: ROOM_INSTANCE, kind: 'chat', title: 'Room under test',
@@ -141,7 +166,7 @@ for (const type of ['participant', 'message']) test(`a visitor can leave from an
         ch: name, args: [name], roomInstance: ROOM_INSTANCE
     });
     fixture.publish({ t: 'part', ch: name });
-    await expect(page.locator('[data-chat-context]')).toHaveText('#stalemate');
+    await expect(page.locator('[data-chat-context]')).toHaveText('#lobby');
     await expect(note).toHaveValue('My synthetic concern before leaving');
     await expect(dialog.getByLabel('Reason', { exact: true })).toHaveValue('threat');
     expect(fixture.reports).toEqual([]);

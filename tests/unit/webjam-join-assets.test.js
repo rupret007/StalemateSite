@@ -12,14 +12,30 @@ const read = (name) => readFileSync(resolve(root, name), 'utf8');
 describe('pinned WebJam browser assets', () => {
     it('ships the licensed, hash-bound runtime without development files or dependencies', () => {
         expect(provenance.repository).toBe('https://github.com/rupret007/webjam');
-        expect(provenance.commit).toMatch(/^[a-f0-9]{40}$/);
+        expect(provenance.commit).toBe('da7e04580d31bd0fa1039e7e1cbf4c940336edea');
+        expect(Object.keys(provenance.modifications).sort()).toEqual(['app.js', 'audio.js', 'index.html', 'session.js', 'style.css']);
+        expect(provenance.files['session.js'].upstreamSha256).toBe('862e96a9f421c2ca9f9062564e6ff67e33a2cf8dd49d3c19aa685ce85f651972');
+        expect(provenance.backports).toEqual({
+            'app.js': [
+                { commit: 'dcde2c2451192cdb0ac8e13375fe4b61ff251972', source: 'web/join/app.js' },
+                { commit: '4a0d8e0b752ab8eb417b70b8dd885cdeef8d5a40', source: 'web/join/app.js' }
+            ]
+        });
+        expect(provenance.files['prejoin.js'].sourceCommit).toBe('8a04b3e1758b77b9986d61804f66873861037537');
         expect(provenance.license).toBe('MIT');
         expect(read('LICENSE')).toContain('Copyright (c) 2024 WebJam Contributors');
         expect(readdirSync(root).sort()).toEqual([...Object.keys(provenance.files), 'PROVENANCE.json'].sort());
         for (const [name, record] of Object.entries(provenance.files)) {
             const hash = createHash('sha256').update(readFileSync(resolve(root, name))).digest('hex');
             expect(hash, name).toBe(record.shippedSha256);
-            if (name !== 'index.html') expect(hash, name).toBe(record.upstreamSha256);
+            if (name === 'app.js') {
+                expect(record.upstreamSha256).toBe('bc58f36801524baa4928242f025e8fea0432d57c5c52b32b1879fb88c4da12f9');
+                expect(hash).not.toBe(record.upstreamSha256);
+            } else if (name in provenance.modifications) {
+                expect(hash, name).not.toBe(record.upstreamSha256);
+            } else {
+                expect(hash, name).toBe(record.upstreamSha256);
+            }
         }
     });
 

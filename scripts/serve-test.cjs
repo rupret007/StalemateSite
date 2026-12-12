@@ -102,6 +102,7 @@ async function main() {
             // The full browser matrix reuses this loopback relay across rooms.
             // Keep the production Worker's connection allowance separate.
             connectionsPerDay: 800,
+            bandJamulusServer: namespace.startsWith('jamulus-band-') ? 'band.example.test:22124' : undefined,
             devAdminKey: process.env.HANGOUT_DEV_ADMIN_KEY || 'local-dev-admin-key-0001',
             origins: origin,
             lobbyLimits: { pmMinLobbyMs: 1500,

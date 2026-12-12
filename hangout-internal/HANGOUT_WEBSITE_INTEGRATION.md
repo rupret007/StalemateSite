@@ -201,8 +201,12 @@ Use two separate browser contexts entering through the actual two site links:
 
 1. Join as guests, exchange text in the same lobby and inspect both entry badges
    in messages and People. Hide one badge; try neutral direct entry separately.
-2. Create and join a permitted room, draw together and exercise watch controls.
-   Invite a guest to a Jam room and verify the full WebJam invitation handoff.
+2. Start **Paint along**, invite a guest with **Invite people**, and follow the
+   same lesson. Check synchronized playback in **Watch together**. Open the
+   direct **Multiplayer** picker from each band site and verify the return
+   link. In **Jam**, verify **Share Jamulus address** and **Copy server address**
+   separately from the optional room call. Where enabled, also verify the full
+   WebJam invitation handoff.
 3. Confirm a fresh visitor receives no earlier chat. Test long text and controls
    at 375/390px, keyboard navigation, reconnect and expired-session recovery.
 4. Report only a benign synthetic message. An authorized moderator reviews it;

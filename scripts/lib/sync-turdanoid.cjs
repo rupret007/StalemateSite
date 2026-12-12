@@ -9,7 +9,8 @@ const { versionArcadeAssets } = require('./arcade-asset-versions.cjs');
 
 const ROOT = path.resolve(__dirname, '../..');
 const UPSTREAM = 'https://github.com/rupret007/Turdanoid.git';
-const PIN = 'cd109710cddea873a61b3932018b9be61f85a94d';
+const TURDTRIS_PAUSE_OVERLAY_REF = 'cd109710cddea873a61b3932018b9be61f85a94d';
+const PIN = TURDTRIS_PAUSE_OVERLAY_REF;
 const LEGACY_FOCUS_PIN = 'f9604242ac9fd2cbd28e94a524570ddbc228bd5c';
 const SOLO_PAGES = new Set(['TurdAnoid.html', 'turdtris.html', 'turdjack.html', 'crapeights.html',
     'turdrummy.html', 'turdspades.html', 'turdomania.html', 'chess.html', 'turdrush.html']);
@@ -20,6 +21,46 @@ const FILES = [
 ];
 const SONGS = ['manic.m4a', 'andrea.m4a', 'only-been-18.m4a', 'wham-bam.m4a', 'planet-of-the-flakes.m4a'];
 const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://stalemate.goatcounter.com; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https://stalemate.goatcounter.com; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'";
+
+function improveSoloCatalogSemantics(html) {
+    const card = /(<a href="([a-z0-9]+)\.html" class="game-card"[^>]*)(>[\s\S]*?<\/a>)/gi;
+    return html
+        .replaceAll('.game-card h2', '.game-card :is(h2, h3)')
+        .replaceAll('.title-row h2', '.title-row :is(h2, h3)')
+        .replaceAll(card, (original, opening, game, body) => {
+            const titleId = 'solo-title-' + game.toLowerCase();
+            const descriptionId = 'solo-description-' + game.toLowerCase();
+            const details = body.replace(/<h2>([^<]+)<\/h2>(<\/div>\s*)<p>/,
+                (_intro, title, gap) => '<h3><span id="' + titleId + '">' + title + '</span></h3>' + gap + '<p id="' + descriptionId + '">');
+            if (details === body) return original;
+            return opening + ' aria-labelledby="' + titleId + '" aria-describedby="' + descriptionId + '"' + details
+                .replace('<span class="emoji">', '<span class="emoji" aria-hidden="true">')
+                .replace('<span class="play">', '<span class="play" aria-hidden="true">');
+        });
+}
+
+function addSoloNoScript(html, file) {
+    const messages = {
+        'chess.html': 'Chess needs JavaScript to play on your device.',
+        'turdrush.html': 'JavaScript is needed to run Turd Rush.'
+    };
+    const message = messages[file] || 'This game needs JavaScript to play.';
+    const styles = `<noscript><style>
+  html, body { height:auto !important; min-height:100%; overflow:auto !important; }
+  body { display:block !important; margin:0 !important; background:#101817 !important; color:#f2f5eb; }
+  body > :not(.arcade-no-script) { display:none !important; }
+  .arcade-no-script main { box-sizing:border-box; width:min(calc(100% - 24px), 30rem); margin:clamp(12px, 7vh, 40px) auto; padding:clamp(16px, 5vw, 28px); border:1px solid #52645a; border-radius:12px; background:#1a2521; color:#f2f5eb; overflow-wrap:anywhere; }
+  .arcade-no-script h1 { margin:0 0 .75em; font:700 1.35rem/1.25 system-ui,sans-serif; }
+  .arcade-no-script a { display:inline-flex; align-items:center; min-height:44px; max-width:100%; color:#c9f487; font:600 1rem/1.35 system-ui,sans-serif; text-underline-offset:.2em; }
+  .arcade-no-script a:focus-visible { outline:2px solid #c9f487; outline-offset:3px; }
+</style></noscript>`;
+    const fallback = '<noscript class="arcade-no-script"><main><h1>' + message
+        + '</h1><a href="./#hub-games">Back to Arcade</a></main></noscript>';
+    return html
+        .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, '')
+        .replace('</head>', styles + '\n</head>')
+        .replace(/<body\b[^>]*>/i, '$&\n' + fallback);
+}
 
 function options(args) {
     let source = UPSTREAM;
@@ -90,6 +131,11 @@ function transform(stage) {
     for (const song of SONGS) fs.copyFileSync(path.join(overlaySource, song), path.join(stage, 'assets/stalemate', song));
     stripTests(path.join(stage, 'games'));
 
+    const suiteFile = path.join(stage, 'assets/turdsuite.js');
+    const suite = fs.readFileSync(suiteFile, 'utf8')
+        .replace("      a.href = './';", "      a.href = document.body?.dataset.arcadeGame ? './#hub-games' : './';");
+    fs.writeFileSync(suiteFile, suite);
+
     // Supply missing MIME metadata inside the isolated worker, without changing
     // pinned engine bytes or depending on access to the separate Apache host.
     const engineFile = path.join(stage, 'games/chess-engine.js');
@@ -119,6 +165,9 @@ function transform(stage) {
         const robots = filename === 'index.html' ? 'index,follow' : 'noindex,nofollow';
         html = html.replace(/<head\b[^>]*>/i, `$&\n<meta name="robots" content="${robots}">\n<meta http-equiv="Content-Security-Policy" content="${CSP}">`);
         if (filename === 'index.html') {
+            // Let the catalog links render while the ordered enhancements load.
+            html = html.replace(/<script src="((?:games\/(?:suite-progress-core|table-continue-core)|assets\/(?:suite-progress|turdsuite))\.js(?:\?[^"]*)?)">/g,
+              '<script defer src="$1">');
             html = html.replace(/<link\b[^>]*\brel=["']canonical["'][^>]*>\s*/gi, '')
                 .replace(/<meta\b[^>]*\bname=["']description["'][^>]*>\s*/gi, '');
             html = insert(html, '</head>', [
@@ -133,39 +182,43 @@ function transform(stage) {
                 .replace('Nine games. Pick your next round.', 'Nine single-player games. In Royal Flush Chess, choose 2 players to share one device.');
             html = html.replace('No sign-in • works on phone and desktop', 'No sign-in required')
                 .replace('    .meta-row {\n', '    .meta-row {\n      align-items: center;\n');
-            const gameNightLink = '<a class="arcade-hangout-link" href="https://stalemate-hangout-demo.jeffstory007.workers.dev/multiplayer/?via=stalemate" aria-describedby="arcade-multiplayer-route">Play multiplayer <span aria-hidden="true">→</span></a>';
-            const multiplayer = `    <section class="arcade-multiplayer" id="hub-multiplayer" tabindex="-1" aria-labelledby="arcade-multiplayer-title">
-      <div>
-        <h2 id="arcade-multiplayer-title">Play with friends</h2>
-        <p id="arcade-multiplayer-route">Choose a game and invite friends or add computer players.</p>
-      </div>
-      ${gameNightLink}
-    </section>`;
+            html = improveSoloCatalogSemantics(html);
+            const multiplayerUrl = 'https://stalemate-hangout-demo.jeffstory007.workers.dev/multiplayer/?via=stalemate';
+            const modeJump = `<a class="arcade-mode-jump" href="${multiplayerUrl}" aria-describedby="arcade-multiplayer-route">Multiplayer online</a>`;
+            const modeDescription = '<span id="arcade-multiplayer-route" hidden>Choose a game and invite friends or add computer players.</span>';
+            const modeHeading = heading => heading
+                .replace('<div class="arcade-grid-heading">',
+                    '<div class="arcade-grid-heading" id="hub-multiplayer" tabindex="-1" role="group" aria-label="Game modes">')
+                .replace(/\s*<\/div>$/, `\n        ${modeJump}\n        ${modeDescription}\n      </div>`);
             const hubActions = /    <div class="arcade-hub-actions">\n([\s\S]*?)\n    <\/div>\n/;
             const actions = html.match(hubActions);
             if (actions) {
                 html = html.replace("injectSkipLink(document, 'hub-games')", "injectSkipLink(document, 'hub-multiplayer', 'Skip to play options')");
-                fs.copyFileSync(path.join(ROOT, 'scripts/arcade-hub.css'), path.join(stage, 'assets/arcade-hub.css'));
+                const hubStyles = fs.readFileSync(path.join(ROOT, 'scripts/arcade-hub.css'), 'utf8').replace(/\r\n/g, '\n');
+                fs.writeFileSync(path.join(stage, 'assets/arcade-hub.css'), hubStyles);
                 html = html.replace(hubActions, '');
                 const games = /    (<div class="arcade-grid-heading">[^\n]*<\/div>)[\n ]+(<section\b[^>]*\bid="hub-games"[^>]*>)/;
                 if (games.test(html)) {
                     html = html.replace(games, (_section, title, opening) => {
                         const focusable = opening.includes(' tabindex=') ? opening
                             : opening.replace('id="hub-games"', 'id="hub-games" tabindex="-1"');
-                        return multiplayer + '\n\n    ' + focusable + '\n      ' + title;
+                        return '    ' + focusable + '\n      ' + modeHeading(title);
                     });
                 } else {
-                    html = insert(html, '    <div class="arcade-grid-heading">', multiplayer + '\n', filename);
+                    const heading = html.match(/<div class="arcade-grid-heading">[\s\S]*?<\/div>/);
+                    if (!heading) throw new Error(`${filename}: missing Arcade game mode heading`);
+                    html = html.replace(heading[0], modeHeading(heading[0]));
                 }
                 html = html.replace('    /* ---------- Card grid ---------- */',
                     '    /* ---------- Card grid ---------- */\n'
-                    + '    #hub-games { scroll-margin-block: 2rem .75rem; }\n    #hub-multiplayer:has(+ #hub-games:target) { margin-bottom: 2.25rem; }\n'
-                    + '    #hub-games > .arcade-grid-heading { grid-column: 1 / -1; margin-bottom: 0; }');
+                    + '    #hub-games, #hub-multiplayer { scroll-margin-block: 2rem .75rem; }\n'
+                    + '    #hub-games > .arcade-grid-heading { grid-column: 1 / -1; }');
                 const footer = '    <p class="footer-note">';
                 html = insert(html, footer,
                     '    <div class="arcade-hub-actions" role="group" aria-label="Progress and shortcuts">\n' +
                     actions[1] + '\n    </div>', filename);
             } else {
+                const gameNightLink = `<a class="arcade-hangout-link" href="${multiplayerUrl}">Multiplayer online <span aria-hidden="true">→</span></a>`;
                 html = html.replace(/(<p class="arcade-mode-shortcut">.*?)(<\/p>)/, '$1 ' + gameNightLink + '$2');
             }
             if (/changelog/i.test(html)) throw new Error('Hub changelog strip failed');
@@ -189,7 +242,14 @@ function transform(stage) {
         if (filename === 'chess.html') {
             html = html.replace("<a class=\"chess-skip\" href=\"#board\">Skip to chessboard</a>",
                 "<a class=\"chess-skip chess-setup-skip\" href=\"#new-game\">Skip to match setup</a>\n<a class=\"chess-skip chess-board-skip\" href=\"#board\">Skip to chessboard</a>")
-                .replace("<form id=\"new-game\">", "<form id=\"new-game\" tabindex=\"-1\">");
+                .replace("<form id=\"new-game\">", "<form id=\"new-game\" tabindex=\"-1\">")
+                .replace('class="chess-hub" href="./"', 'class="chess-hub" href="./#hub-games"')
+                .replace('href="./">Return to the arcade</a>', 'href="./#hub-games">Return to the arcade</a>');
+        }
+        if (filename === 'turdrush.html') {
+            html = html.replace('class="rush-hub suite-back-pill" href="./"', 'class="rush-hub suite-back-pill" href="./#hub-games"')
+                .replace('href="./" class="rush-secondary"', 'href="./#hub-games" class="rush-secondary"')
+                .replace('href="./">Back to arcade</a>', 'href="./#hub-games">Back to arcade</a>');
         }
         if (filename === 'TurdAnoid.html') {
             html = insert(html, '</head>', '<link rel="stylesheet" href="stalemate/stalemate-overlay.css">', filename);
@@ -218,6 +278,7 @@ function transform(stage) {
         html = insert(html, '</body>', filename === 'index.html'
             ? '<script src="../site-base.js" defer></script>\n<script src="' + siteMusicScript('site-player.js') + '" defer></script>\n' + bodyScripts
             : bodyScripts, filename);
+        if (SOLO_PAGES.has(filename)) html = addSoloNoScript(html, filename);
         fs.writeFileSync(path.join(stage, filename), html);
     }
 }
@@ -241,7 +302,16 @@ function main() {
             // fetch accepts branch, tag and arbitrary reachable commit SHA.
             git(['fetch', '--quiet', '--depth=1', 'origin', ref], tmp);
             sha = git(['rev-parse', '--verify', 'FETCH_HEAD^{commit}'], tmp);
-            git(['-c', 'advice.detachedHead=false', 'checkout', '--quiet', '--detach', sha], tmp);
+            const checkoutConfig = sha === TURDTRIS_PAUSE_OVERLAY_REF ? ['-c', 'core.autocrlf=false'] : [];
+            git([...checkoutConfig, '-c', 'advice.detachedHead=false', 'checkout', '--quiet', '--detach', sha], tmp);
+        }
+        if (sha === TURDTRIS_PAUSE_OVERLAY_REF) {
+            git(['-c', 'core.autocrlf=false', 'apply',
+                path.join(ROOT, 'scripts/turdtris-pause-focus.patch'), path.join(ROOT, 'scripts/turdtris-controls-enter-repeat.patch'),
+                path.join(ROOT, 'scripts/arcade-cover-parity.patch'),
+                path.join(ROOT, 'scripts/crapeights-opening-hand.patch'), path.join(ROOT, 'scripts/arcade-record-description.patch'),
+                path.join(ROOT, 'scripts/arcade-progress-description.patch'),
+                path.join(ROOT, 'scripts/turdrush-controls-enter-repeat.patch')], tmp);
         }
         if (sha === LEGACY_FOCUS_PIN) {
             git(['apply', path.join(ROOT, 'scripts/turdtris-start-guide-focus.patch')], tmp);

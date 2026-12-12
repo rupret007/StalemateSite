@@ -35,6 +35,18 @@ export const gameNightLabels = Object.freeze({
     turdrush: 'Turd Rush Race', turdanoid: 'Turdanoid Brick Race'
 });
 
+export const gameNightDescriptions = Object.freeze({
+    chess: 'Play for checkmate.',
+    turdspades: 'Bid tricks with a partner.',
+    turdanoid: 'Race to break the most bricks.',
+    crapeights: 'Match cards. Eights are wild.',
+    turdrummy: 'Draw cards for sets or runs.',
+    turdjack: 'Blackjack at a shared table.',
+    turdtris: 'Race to clear 40 lines.',
+    turdomania: 'Pop tiles for the higher score.',
+    turdrush: 'Race, jump, slide, and dodge.'
+});
+
 export const multiplayerCover = game => `/multiplayer/art/${game}.svg`;
 
 // Beta Game Night lobby card order (Map insertion order in lobby.js). TurdSpades is one

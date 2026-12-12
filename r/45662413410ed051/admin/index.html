@@ -15,7 +15,7 @@
     <link rel="stylesheet" href="admin.css">
 </head>
 <body class="admin">
-    <div class="titlebar"><span>Moderation panel — #stalemate ops</span><span class="dots" aria-hidden="true">▁ ▢ ✕</span></div>
+    <div class="titlebar"><span>Moderation panel — #lobby ops</span><span class="dots" aria-hidden="true">▁ ▢ ✕</span></div>
     <section class="gate" data-gate>
         <div class="gate-card">
             <h1>Moderation panel</h1>
@@ -61,7 +61,7 @@
         <section class="card" data-view="queue">
             <h2 tabindex="-1" data-reports-heading>Reports</h2>
             <p class="state" data-report-capacity role="status" hidden>The active report queue is full. Review saved reports and direct visitors to the moderation contact as needed.</p>
-            <p class="state" data-staff-alerts role="status" hidden></p>
+            <p class="staff-alert-status" data-staff-alerts role="status" hidden></p>
             <p class="state" data-moderation-storage role="status" hidden>Moderation state could not be saved. Check storage before relying on this queue.</p>
             <p class="state" data-report-refusal role="status" hidden></p>
             <ul class="list" data-reports></ul>
@@ -100,7 +100,7 @@
                 <ul class="list" data-room-bans></ul>
             </section>
         </section>
-        <section class="card" data-view="rooms" hidden><h2>Open rooms</h2><ul class="list" data-rooms></ul><p class="small">Ordinary private chat stays encrypted, and private rooms are not listed here. Visitors may explicitly share selected details in Private-room reports.</p></section>
+        <section class="card" data-view="rooms" hidden><h2 data-rooms-heading tabindex="-1">Open rooms</h2><ul class="list" data-rooms></ul><p class="small">Ordinary private chat stays encrypted, and private rooms are not listed here. Visitors may explicitly share selected details in Private-room reports.</p></section>
         <section class="card" data-view="stats" hidden>
             <p class="small">Joining again counts as another join. Dates and hours use UTC.</p>
             <button class="btn btn--small btn--ghost" type="button" data-refresh-stats>Refresh stats</button>

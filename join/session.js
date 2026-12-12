@@ -19,10 +19,17 @@ export class WebJoinSession {
     this.controller = new AbortController();
     this.mailbox = new Mailbox(origin, invite, { signal: this.controller.signal });
     this.authorized = false; this.quotaBytes = SESSION_BYTES; this.previousBytes = 0;
-    this.stream.getAudioTracks().forEach((track) => { track.enabled = false; });
+    this.input = stream.getAudioTracks()[0];
+    if (this.input) this.input.enabled = false;
+  }
+  inputLost() {
+    this.fail(new Error("Microphone disconnected. Reconnect it and join again. If needed, ask the host for a new invite."));
   }
   async join() {
     const signal = this.controller.signal;
+    if (signal.aborted) return;
+    if (this.input?.readyState !== "live") return this.inputLost();
+    this.input.addEventListener("ended", () => this.inputLost(), { once: true, signal });
     this.onStatus("Checking the host invitation…");
     const offer = validateOffer(this.invite, await open(this.invite, await this.mailbox.receive("offer")));
     const remoteSDP = policySdp(offer.sdp, { remote: true });
@@ -35,11 +42,13 @@ export class WebJoinSession {
     // candidates let restrictive networks fall back within the same deadline.
     this.onStatus("Connecting directly, with free relay fallback…");
     pc.addEventListener("track", (event) => {
+      if (signal.aborted) return;
       tuneReceiver(event.receiver);
       const stream = event.streams[0] || new MediaStream([event.track]);
       if (this.authorized) this.onTrack(stream); else this.pendingStream = stream;
     });
     pc.addEventListener("connectionstatechange", () => {
+      if (signal.aborted) return;
       if (["failed", "closed"].includes(pc.connectionState) && !signal.aborted) this.fail(new Error("Connection ended. Ask the host for a new invite."));
       if (pc.connectionState === "disconnected") this.disconnectTimer ??= setTimeout(() => this.fail(new Error("The network connection timed out.")), 10000);
       if (pc.connectionState === "connected") { clearTimeout(this.disconnectTimer); this.disconnectTimer = null; }
@@ -50,6 +59,7 @@ export class WebJoinSession {
       this.enrollmentReject = reject;
       pc.addEventListener("datachannel", (event) => {
         const channel = event.channel;
+        if (signal.aborted) { channel.close(); return; }
         if (channelSeen || channel.label !== "webjoin-enrollment" || !channel.ordered || channel.maxRetransmits !== null || channel.maxPacketLifeTime !== null) { channel.close(); reject(new Error("Unexpected enrollment channel")); return; }
         channelSeen = true; this.channel = channel;
         let sent = false;
@@ -60,6 +70,8 @@ export class WebJoinSession {
         };
         channel.addEventListener("open", prove);
         channel.addEventListener("message", (message) => {
+          if (signal.aborted) return;
+          if (this.input.readyState !== "live") { this.inputLost(); return; }
           if (!sent || message.data !== "authorized" || this.authorized) { reject(new Error("Invalid enrollment response")); this.fail(new Error("Invalid enrollment response")); return; }
           this.authorized = true; resolve();
         });
@@ -70,20 +82,24 @@ export class WebJoinSession {
     // Observe early channel errors while gathering/sending the answer.
     enrolled.catch(() => {});
     await pc.setRemoteDescription({ type: "offer", sdp: remoteSDP });
-    pc.addTrack(this.stream.getAudioTracks()[0], this.stream);
+    if (signal.aborted) return;
+    if (this.input.readyState !== "live") return this.inputLost();
+    pc.addTrack(this.input, this.stream);
     const description = await pc.createAnswer();
     await pc.setLocalDescription({ type: "answer", sdp: musicSdp(description.sdp) });
     await waitFor(pc, "icegatheringstatechange", () => pc.iceGatheringState === "complete", signal, 15000, "Network discovery timed out. Try another network or the app.");
     const sdp = policySdp(pc.localDescription.sdp);
     answer = { ...offer, kind: "answer", guest_pin: sdpFingerprint(sdp), sdp };
     await this.mailbox.send("answer", await seal(this.invite, answer));
+    if (signal.aborted) return;
     let timer;
     const stopped = new Promise((_, reject) => { signal.addEventListener("abort", () => reject(new DOMException("Stopped", "AbortError")), { once: true }); });
     try {
       await Promise.race([enrolled, stopped, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("Host authentication timed out. Ask for a new invite.")), 30000); })]);
     } finally { clearTimeout(timer); }
     if (signal.aborted) throw new DOMException("Stopped", "AbortError");
-    this.stream.getAudioTracks().forEach((track) => { track.enabled = true; });
+    if (this.input.readyState !== "live") return this.inputLost();
+    this.input.enabled = true;
     if (this.pendingStream) this.onTrack(this.pendingStream);
     this.pendingStream = null;
     this.onStatus("Connected — Web Join, higher delay (about 60–120 ms).");
@@ -93,10 +109,12 @@ export class WebJoinSession {
   }
   async updateStats() {
     if (this.statsPending || this.controller.signal.aborted || !this.authorized) return;
+    if (this.input.readyState !== "live") return this.inputLost();
     this.statsPending = true;
     let timer;
     try {
       const stats = await Promise.race([this.pc.getStats(), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(BUSY_MESSAGE)), 3000); })]);
+      if (this.controller.signal.aborted) return;
       let bytes = 0, transports = 0;
       for (const report of stats.values()) if (report.type === "transport") {
         if (!Number.isSafeInteger(report.bytesSent) || report.bytesSent < 0 || !Number.isSafeInteger(report.bytesReceived) || report.bytesReceived < 0) throw new Error(BUSY_MESSAGE);

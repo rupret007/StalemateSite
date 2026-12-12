@@ -29,7 +29,7 @@ it.each([
     expect(reply.status).toBe(200);
     const script = (await reply.text()).replace(/^import [^\n]+\n/, '');
     const location = { origin, search, hash, replace: vi.fn() };
-    const retry = { hidden: false, addEventListener: vi.fn() };
+    const retry = { hidden: true, addEventListener: vi.fn() };
     const elements = { '#status': {}, '#retry': retry };
     const document = { querySelector: selector => elements[selector] ?? null };
     const fetch = vi.fn(async () => new Response(null, { status: 200 }));
@@ -41,6 +41,132 @@ it.each([
         ['/beta/demo/enter', expect.objectContaining({ method: 'POST', body: '{}' })],
         ['/beta/state', { signal: fetch.mock.calls[0][1].signal }]
     ]);
+});
+
+it.each([
+    ['/', '/beta/privacy', 'Read the house rules'],
+    ['/beta/?via=rad-dad', 'https://raddadband.com/#hang-out', 'Back to Rad Dad'],
+    ['/beta/?via=stalemate', 'https://stalemate.band/#hang-out', 'Back to Stalemate'],
+    ['/beta/?via=rad-dad&via=stalemate', '/beta/privacy', 'Read the house rules'],
+    ['/beta/?via=https%3A%2F%2Fother.test&return=https%3A%2F%2Fother.test', '/beta/privacy', 'Read the house rules'],
+    ['/multiplayer/?table=chess&via=rad-dad', '/multiplayer/?via=rad-dad', 'Back to game picker'],
+    ['/multiplayer/?table=chess&via=unknown', '/multiplayer/', 'Back to game picker']
+])('offers a validated return and no-script explanation at %s', async (path, href, label) => {
+    const config = env({ HANGOUT_OPEN_GUEST_DEMO: '1', HANGOUT_OPEN_GAME_NIGHT: '1' });
+    const response = await betaFetch(new Request('https://beta.example' + path), config);
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    const document = new JSDOM(html).window.document;
+    expect(document.querySelector('body noscript').textContent).toContain('needs JavaScript');
+    expect(document.querySelector('main a').getAttribute('href')).toBe(href);
+    expect(document.querySelector('main a').textContent).toBe(label);
+    expect(document.querySelector('[data-startup-help]').textContent).toContain('reload this page');
+    expect(document.querySelector('#retry').hidden).toBe(true);
+    expect(response.headers.get('Set-Cookie')).toBeNull();
+    expect(response.headers.get('Content-Security-Policy')).toContain("frame-ancestors 'none'");
+    expect(config.ASSETS.fetch).not.toHaveBeenCalled();
+});
+
+it('escapes configured public return labels and keeps the protected entry unchanged', async () => {
+    const extra = { HANGOUT_ENTRY_SITES: JSON.stringify([{ id: 'makers', label: 'Makers & "Friends"', home: 'https://makers.example/' }]) };
+    const request = new Request('https://beta.example/beta/?via=makers');
+    const open = await betaFetch(request, env({ ...extra, HANGOUT_OPEN_GUEST_DEMO: '1' }));
+    const openHtml = await open.text();
+    expect(openHtml).toContain('href="https://makers.example/">Back to Makers &amp; &quot;Friends&quot;');
+    const protectedReply = await betaFetch(request, env(extra));
+    const protectedHtml = await protectedReply.text();
+    expect(protectedHtml).toContain('Your private invitation');
+    expect(protectedHtml).not.toContain('data-startup-help');
+    expect(protectedHtml).not.toContain('Back to Makers');
+});
+
+it.each([
+    ['/beta/demo/enter', 'native'],
+    ['/beta/state', 'native'],
+    ['/beta/demo/enter', 'fallback'],
+    ['/beta/state', 'fallback'],
+])('offers a fresh retry when %s times out with the %s deadline', async (stalled, timing) => {
+    const origin = 'https://beta.example';
+    const config = env({ HANGOUT_OPEN_GUEST_DEMO: '1', HANGOUT_BETA_INVITE_KEY: undefined });
+    const reply = await betaFetch(new Request(origin + '/beta/demo.js'), config);
+    const script = (await reply.text()).replace(/^import [^\n]+\n/, '');
+    const location = { origin, search: '?via=rad-dad', hash: '', replace: vi.fn() };
+    const retry = { hidden: true, addEventListener: vi.fn(), setAttribute: vi.fn(), removeAttribute: vi.fn() };
+    const status = {};
+    const document = { querySelector: selector => ({ '#status': status, '#retry': retry })[selector] ?? null };
+    const first = new AbortController();
+    const second = new AbortController();
+    const timeout = vi.fn().mockReturnValueOnce(first.signal).mockReturnValueOnce(second.signal);
+    const schedule = vi.fn((callback, milliseconds) => schedule.mock.calls.length);
+    const cancel = vi.fn();
+    let stalledOnce = false;
+    const fetch = vi.fn(async (url, { signal } = {}) => {
+        if (url !== stalled || stalledOnce) return new Response(null, { status: 200 });
+        stalledOnce = true;
+        return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
+    });
+    const imports = ['createEntrySiteRegistry', 'entrySourceFromParams', 'openRoomFragment', 'openRoomTarget', 'requestsGameNight'];
+    const bootstrap = new Function('location', 'fetch', 'document', 'AbortSignal', 'AbortController', 'setTimeout', 'clearTimeout', ...imports, script);
+    bootstrap(location, fetch, document, timing === 'native' ? { timeout } : {},
+        AbortController, schedule, cancel, ...imports.map(name => entrySites[name]));
+    await vi.waitFor(() => expect(fetch.mock.calls.some(([url]) => url === stalled)).toBe(true));
+    if (timing === 'native') first.abort(new DOMException('Timed out', 'TimeoutError'));
+    else schedule.mock.calls[0][0]();
+    await vi.waitFor(() => expect(retry.hidden).toBe(false));
+    expect(status.textContent).toBe('The connection timed out.');
+    expect(location.replace).not.toHaveBeenCalled();
+    const onRetry = retry.addEventListener.mock.calls.find(([event]) => event === 'click')[1];
+    await onRetry();
+    if (timing === 'native') {
+        expect(timeout.mock.calls).toEqual([[15000], [15000]]);
+        expect(schedule).not.toHaveBeenCalled();
+    } else {
+        expect(schedule.mock.calls.map(([, milliseconds]) => milliseconds)).toEqual([15000, 15000]);
+        expect(cancel.mock.calls).toEqual([[1], [2]]);
+    }
+    const signals = fetch.mock.calls.map(([, request]) => request.signal);
+    expect(signals[0].aborted).toBe(true);
+    expect(signals.at(-2)).toBe(signals.at(-1));
+    expect(signals.at(-1).aborted).toBe(false);
+    expect(location.replace).toHaveBeenCalledExactlyOnceWith(new URL(root + 'lobby/?via=rad-dad', origin));
+});
+
+it('keeps keyboard focus on public retry and starts at most one admission at a time', async () => {
+    const origin = 'https://beta.example';
+    const config = env({ HANGOUT_OPEN_GUEST_DEMO: '1', HANGOUT_BETA_INVITE_KEY: undefined });
+    const reply = await betaFetch(new Request(origin + '/beta/demo.js'), config);
+    const script = (await reply.text()).replace(/^import [^\n]+\n/, '');
+    const { window } = new JSDOM('<p id="status"></p><button id="retry" hidden>Try again</button>');
+    try {
+        const { document } = window;
+        const location = { origin, search: '', hash: '', replace: vi.fn() };
+        const retry = document.querySelector('#retry');
+        let finishRetry;
+        const fetch = vi.fn()
+            .mockResolvedValueOnce(Response.json({ error: 'Network busy' }, { status: 503 }))
+            .mockImplementationOnce(() => new Promise(resolve => { finishRetry = resolve; }))
+            .mockResolvedValue(new Response(null, { status: 200 }));
+        const imports = ['createEntrySiteRegistry', 'entrySourceFromParams', 'openRoomFragment', 'openRoomTarget', 'requestsGameNight'];
+        const bootstrap = new Function('location', 'fetch', 'document', ...imports, script);
+        bootstrap(location, fetch, document, ...imports.map(name => entrySites[name]));
+        await vi.waitFor(() => expect(retry.hidden).toBe(false));
+        retry.focus();
+        retry.click();
+        retry.click();
+        expect(retry.getAttribute('aria-disabled')).toBe('true');
+        expect(retry.hidden).toBe(false);
+        expect(document.activeElement).toBe(retry);
+        expect(fetch).toHaveBeenCalledTimes(2);
+        finishRetry(Response.json({ error: 'Try later' }, { status: 503 }));
+        await vi.waitFor(() => expect(retry.getAttribute('aria-disabled')).toBeNull());
+        expect(document.activeElement).toBe(retry);
+        expect(document.querySelector('#status').textContent).toBe('Try later');
+        retry.click();
+        await vi.waitFor(() => expect(location.replace).toHaveBeenCalledExactlyOnceWith(new URL(root + 'lobby/', origin)));
+        expect(fetch.mock.calls.map(([request]) => request)).toEqual([
+            '/beta/demo/enter', '/beta/demo/enter', '/beta/demo/enter', '/beta/state'
+        ]);
+    } finally { window.close(); }
 });
 
 it('explains an invalid Game Night link before loading the lobby', async () => {
@@ -625,6 +751,85 @@ describe('explicit recovery and lifecycle fencing in the served invitation porta
             } finally { release(Response.json({ ok: true })); h.dom.window.close(); }
         });
     }
+
+    function modelBrowserFocusLoss(doc) {
+        // JSDOM leaves focus on a disabled and hidden button until focus is moved explicitly.
+        doc.body.tabIndex = -1;
+        doc.body.focus();
+        expect(doc.activeElement).toBe(doc.body);
+    }
+
+    it.each(['#retry', '#retry-leave'])('recovers keyboard focus on %s only if the page lost it', async selector => {
+        const leaving = selector === '#retry-leave';
+        const failure = () => Response.json({}, { status: 503 });
+        let operationCalls = 0;
+        let finishRetry;
+        const h = await portal(path => {
+            if (leaving && path === '/beta/state') return state();
+            expect(path).toBe(leaving ? '/beta/logout' : '/beta/state');
+            if (++operationCalls === 1) return failure();
+            return new Promise(resolve => { finishRetry = resolve; });
+        });
+        try {
+            const { document: doc } = h.dom.window;
+            if (leaving) {
+                await vi.waitFor(() => expect(doc.querySelector('#inside').hidden).toBe(false));
+                doc.querySelector('#logout button').click();
+            }
+            const retry = doc.querySelector(selector);
+            await vi.waitFor(() => expect(retry.hidden).toBe(false));
+            expect(doc.activeElement).toBe(doc.body);
+
+            retry.focus();
+            retry.click();
+            expect(retry.hidden).toBe(true);
+            expect(retry.disabled).toBe(true);
+            modelBrowserFocusLoss(doc);
+            finishRetry(failure());
+            await vi.waitFor(() => expect(retry.hidden).toBe(false));
+            expect(retry.disabled).toBe(false);
+            expect(doc.activeElement).toBe(retry);
+
+            retry.click();
+            expect(retry.disabled).toBe(true);
+            const rules = doc.querySelector('a[href="/beta/privacy"]');
+            rules.focus();
+            finishRetry(failure());
+            await vi.waitFor(() => expect(retry.hidden).toBe(false));
+            expect(doc.activeElement).toBe(rules);
+            expect(operationCalls).toBe(3);
+        } finally { h.dom.window.close(); }
+    });
+
+    it('restores the link retry button when the follow-up access check fails', async () => {
+        const failure = () => Response.json({}, { status: 503 });
+        let finishCheck;
+        const h = await portal((path, options, attempt) => {
+            if (path === '/beta/unlock') return attempt === 1 ? failure() : Response.json({ ok: true });
+            expect(path).toBe('/beta/state');
+            return new Promise(resolve => { finishCheck = resolve; });
+        }, window => { window.location.hash = 'invite=synthetic-preview-invite'; });
+        try {
+            const { document: doc } = h.dom.window;
+            const retry = doc.querySelector('#retry');
+            await vi.waitFor(() => expect(retry.hidden).toBe(false));
+            retry.focus();
+            retry.click();
+            expect(retry.hidden).toBe(true);
+            expect(retry.disabled).toBe(true);
+            modelBrowserFocusLoss(doc);
+            await vi.waitFor(() => expect(finishCheck).toBeTypeOf('function'));
+            finishCheck(failure());
+            await vi.waitFor(() => expect(retry.hidden).toBe(false));
+            expect(retry.disabled).toBe(false);
+            expect(doc.activeElement).toBe(retry);
+            expect(h.calls).toEqual([
+                { path: '/beta/unlock', method: 'POST' },
+                { path: '/beta/unlock', method: 'POST' },
+                { path: '/beta/state', method: 'GET' }
+            ]);
+        } finally { h.dom.window.close(); }
+    });
 
     it('retries a link invitation after a temporary refusal without asking for the invite again', async () => {
         const h = await portal((path, options, attempt) => {

@@ -76,14 +76,14 @@ test.describe('GoatCounter analytics', () => {
     expect(v).toEqual([]);
   });
 
-  test('keeps page reports useful without tracking raw query, fragment, or missing URL', async ({ page, baseURL }) => {
+  test('keeps public referral attribution without tracking raw query, fragment, or missing URL', async ({ page }) => {
     const hits = [];
     await page.route(`**/*${GC_HOST}/**`, async (route) => {
       hits.push(new URL(route.request().url()).searchParams);
       await route.fulfill({ status: 204, body: '' });
     });
 
-    const referer = new URL('/room/private-referral?key=private-query#private-fragment', baseURL).href;
+    const referer = 'https://example.org/room/private-referral?key=private-query#private-fragment';
     await page.goto('/play/?name=private-value#private-hash', { referer });
     await expect.poll(() => hits.some(hit => hit.get('p') === '/play/')).toBe(true);
 
@@ -91,10 +91,21 @@ test.describe('GoatCounter analytics', () => {
     expect(missing.status()).toBe(404);
     await expect.poll(() => hits.some(hit => hit.get('p') === '/404.html')).toBe(true);
     for (const hit of hits) {
-      expect(hit.get('r')).toBe(new URL(baseURL).origin);
+      expect(hit.get('r')).toBe('https://example.org');
       expect(hit.has('q')).toBe(false);
       expect(hit.toString()).not.toContain('private-');
     }
+  });
+
+  test('omits a rehearsal server address from the actual pageview request', async ({ page }) => {
+    const hits = [];
+    await page.route(`**/*${GC_HOST}/**`, async route => {
+      hits.push(new URL(route.request().url()).searchParams);
+      await route.fulfill({ status: 204, body: '' });
+    });
+    await page.goto('/play/', { referer: 'http://192.0.2.10:8080/rehearsal' });
+    await expect.poll(() => hits.some(hit => hit.get('p') === '/play/')).toBe(true);
+    for (const hit of hits) expect(hit.has('r')).toBe(false);
   });
 
   test('reports the homepage and Arcade foreground milestones to the correct site', async ({ page }) => {

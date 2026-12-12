@@ -11,7 +11,7 @@ Official site for **Stalemate**, a punk rock band with original songs. The homep
 
 The band links to Instagram, YouTube, and Facebook. [Stalemate Linktree](https://linktr.ee/stalemateband)
 
-The public pages carry only confirmed facts. No empty shelves, dummy embeds or fill-in copy. The homepage contact form posts to [FormSubmit](https://formsubmit.co/) (`stalemate.punk@gmail.com`); FormSubmit sends a one-time activation email if the address has yet to be activated. Visitors can also email the band directly.
+The public pages carry only confirmed facts. No empty shelves, dummy embeds or fill-in copy. The homepage contact form prepares an email draft for `stalemate.punk@gmail.com`. Visitors can open or copy the draft and send it in their own email app. The direct email link works without JavaScript.
 
 ## Facts still needed
 
@@ -84,9 +84,35 @@ npm run package:pages
 
 The importer records the full resolved upstream revision in `play/VENDORED.txt`, copies the shared playlist audio, applies site security/branding/analytics, and removes upstream test files. Chessground, chess.js, Stockfish and the Spatial artwork retain their separate notices and corresponding source under `play/assets/chess/`; see its `credits.html`. Validate with the Node 24 runtime used by this site’s CI.
 
-## Hang Out homepage entry
+## Play and Hang Out entrances
 
-The homepage Hang Out link takes visitors to the shared app with the Stalemate entry label. The Arcade remains available from the homepage and the Play solo link.
+The public band sites offer three choices. **Play solo** opens the band’s
+Arcade. **Multiplayer** opens the shared game picker directly. **Hang Out**
+opens the shared lobby. Both online entrances let visitors return to the band
+site they came from.
+
+| Band | Play solo | Multiplayer | Hang Out |
+| --- | --- | --- | --- |
+| Rad Dad | [Solo Arcade](https://raddadband.com/play/#hub-games) | [Game picker](https://stalemate-hangout-demo.jeffstory007.workers.dev/multiplayer/?via=rad-dad) | [Lobby](https://stalemate-hangout-demo.jeffstory007.workers.dev/?via=rad-dad) |
+| Stalemate | [Solo Arcade](https://stalemate.band/play/#hub-games) | [Game picker](https://stalemate-hangout-demo.jeffstory007.workers.dev/multiplayer/?via=stalemate) | [Lobby](https://stalemate-hangout-demo.jeffstory007.workers.dev/?via=stalemate) |
+
+In **Watch Together**, share a YouTube link to start the player. In **Paint
+Along**, choose a lesson and paint with your own supplies. Use **Room call** to
+choose whether to join with a microphone or camera. On a short phone, you can
+start the video first and open the call choices when you need them.
+
+In a Jam room, use the room call to talk and Jamulus to play music. The host
+shares a Jamulus server address and pauses room talk when everyone is ready.
+A guest who only has a Jamulus address available sees it directly in the room,
+with **Copy server address** ahead of the optional call controls on a phone.
+If WebJam is also available, guests can choose either music option.
+On a compatible device, install the Jamulus app once, then paste the copied
+address into **Connect → Server Address**. The host can
+resume room talk when everyone has muted or disconnected in Jamulus. If the
+last music connection is removed, the room call controls come back and each
+person can choose whether to rejoin. If the host who shared the server address
+disconnects, a host can share it again when the group is ready.
+[Jamulus setup guide](https://jamulus.app/wiki/Getting-Started)
 
 Before publishing this entry, test the shared app build at the final destination. Open it from both band sites, check that each can return to its own site, and send a room link from one entry to a guest who arrived from the other. Confirm homepage copy matches the activities enabled there. Use the browser checks at both the domain root and the GitHub Pages project path.
 

@@ -54,14 +54,26 @@ function openRoomReference(room, ref) {
     return typeof room === 'string' && /^#[a-z0-9-]{2,30}$/.test(room) && room !== '#stalemate'
         && typeof ref === 'string' && /^[a-f0-9]{32}$/.test(ref) ? { room, ref } : null;
 }
+function validOpenRoomTable(room, table) {
+    return gameNightRoomName(room) && GAME_NIGHT_TABLES.has(table);
+}
 export function openRoomTarget(hash) {
     const params = new URLSearchParams(hash.replace(/^#/, ''));
-    return [...params.keys()].sort().join(',') === 'ref,room'
-        ? openRoomReference(params.get('room'), params.get('ref')) : null;
+    const reference = openRoomReference(params.get('room'), params.get('ref'));
+    if (!reference) return null;
+    const keys = [...params.keys()].sort().join(',');
+    if (keys === 'ref,room') return reference;
+    const table = params.get('table');
+    return keys === 'ref,room,table' && validOpenRoomTable(reference.room, table) ? { ...reference, table } : null;
 }
 export function openRoomFragment(target) {
-    return openRoomReference(target?.room, target?.ref)
-        ? '#' + new URLSearchParams({ room: target.room, ref: target.ref }) : '';
+    const reference = openRoomReference(target?.room, target?.ref);
+    if (!reference) return '';
+    if (target.table !== undefined) {
+        if (!validOpenRoomTable(reference.room, target.table)) return '';
+        reference.table = target.table;
+    }
+    return '#' + new URLSearchParams(reference);
 }
 
 // A room link carries navigation only. The lobby checks the invitation and

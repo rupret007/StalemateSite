@@ -10,6 +10,7 @@ import WebSocket from 'ws';
 import { startRelay } from './hangout-relay-dev.mjs';
 import { DELIVERY_LIMITS } from '../hangout-worker/src/socket-delivery.mjs';
 import { LOBBY_LIMITS } from '../hangout-worker/src/lobby-core.mjs';
+import { checkText } from '../hangout-worker/src/filter.mjs';
 
 const PREVIEW = 'local-preview-key-0001';
 const ORIGIN = 'http://127.0.0.1:4320';
@@ -20,12 +21,35 @@ const percentiles = samples => {
     return { samples: sorted.length, p50Ms: p(.5), p95Ms: p(.95), p99Ms: p(.99), maxMs: sorted.length ? Number(sorted.at(-1).toFixed(3)) : null };
 };
 
-export async function measureLocalCommunity({ clients = 50, rounds = 5, rooms = 0 } = {}) {
+const markerText = label => `Loopback marker ${label}`;
+
+// Alphabetic counters eventually spell blocked words. Verify the actual messages
+// before opening sockets so a filter change can't waste another overnight run.
+export function soakSchedule(minutes, withRooms) {
+    return Array.from({ length: minutes }, (_, minute) => {
+        const tick = 'tick' + String(minute).padStart(4, '0');
+        const lobby = 'soak lobby ' + tick;
+        const room = withRooms ? 'soak room ' + tick : null;
+        for (const label of room ? [lobby, room] : [lobby]) {
+            const text = markerText(label);
+            const result = checkText(text, undefined, { rejectForwarding: true });
+            assert.equal(result.verdict, 'ok', `Invalid load fixture: ${label} (${result.reason})`);
+            assert.equal(result.text, text, `Load fixture changed during normalization: ${label}`);
+        }
+        return { lobby, room };
+    });
+}
+
+export async function measureLocalCommunity({ clients = 50, rounds = 5, rooms = 0, soakMinutes = 0, onSoakProgress = () => {} } = {}) {
     if (!Number.isInteger(clients) || clients < 2 || clients > 150 || !Number.isInteger(rounds) || rounds < 1 || rounds > Math.min(20, clients)
         || !Number.isInteger(rooms) || rooms < 0 || rooms > Math.min(30, clients) || rooms && Math.ceil(clients / rooms) > 8) {
         throw new Error('Use 2–150 clients, 1–20 rounds no greater than clients, and 0–30 rooms with at most 8 clients per room.');
     }
-    const began = performance.now(), deadline = began + 90000, startedAt = new Date().toISOString();
+    if (!Number.isInteger(soakMinutes) || soakMinutes < 0 || soakMinutes > 1440)
+        throw new Error('Use 0–1440 minutes for the optional sustained load test.');
+    const schedule = soakSchedule(soakMinutes, rooms > 0);
+    const startedAt = new Date().toISOString(), began = performance.now();
+    const interval = 60_000, deadline = began + 90_000 + soakMinutes * interval;
     const stored = new Map(), writes = {}, peers = new Set(), markers = new Map(), memory = process.memoryUsage();
     let peakRss = memory.rss, peakHeap = memory.heapUsed, relay;
     const memoryTimer = setInterval(() => { const sample = process.memoryUsage(); peakRss = Math.max(peakRss, sample.rss); peakHeap = Math.max(peakHeap, sample.heapUsed); }, 100);
@@ -69,7 +93,10 @@ export async function measureLocalCommunity({ clients = 50, rounds = 5, rooms = 
             if (frame.t === 'line' && typeof frame.text === 'string' && frame.text.startsWith('Loopback marker ')) {
                 peer.received.add(frame.text);
                 const marker = markers.get(frame.text);
-                if (marker && marker.expected.has(peer)) { marker.expected.delete(peer); marker.latencies.push(performance.now() - marker.started); }
+                if (marker) {
+                    if (marker.expected.delete(peer)) marker.latencies.push(performance.now() - marker.started);
+                    else marker.unexpected += 1;
+                }
             }
             if (acknowledge && Number.isSafeInteger(frame.transportSeq) && frame.transportSeq > latest) {
                 latest = frame.transportSeq; sinceAck += 1;
@@ -83,14 +110,58 @@ export async function measureLocalCommunity({ clients = 50, rounds = 5, rooms = 
         assert(peer.ready && !peer.failed && peer.closed === null, 'Local guest admission failed');
         return peer;
     };
-    const sendMarker = async (writer, recipients, label, channel = '#stalemate') => {
-        const text = `Loopback marker ${label}`;
-        const marker = { expected: new Set(recipients), latencies: [], started: performance.now() }; markers.set(text, marker);
+    const sendMarker = async (writer, recipients, label, channel = '#stalemate', checkIsolation = false) => {
+        const text = markerText(label);
+        const marker = { expected: new Set(recipients), latencies: [], started: performance.now(), unexpected: 0 }; markers.set(text, marker);
         writer.ws.send(JSON.stringify({ t: 'say', ch: channel, text }));
-        await Promise.all(recipients.map(peer => waitFor(peer, () => peer.received.has(text), `message ${label} in ${channel} from ${writer.nick}`)));
+        try {
+            await Promise.all(recipients.map(peer => waitFor(peer, () => peer.received.has(text), `message ${label} in ${channel} from ${writer.nick}`)));
+        } catch (error) {
+            // A rejected send is visible only to its writer. The first waiter is often another guest.
+            throw new Error(`${error.message}; writerNotices=${JSON.stringify(writer.notices)}`, { cause: error });
+        }
         assert.equal(marker.expected.size, 0, 'Missing expected local delivery');
+        if (checkIsolation) {
+            await pause(100);
+            assert.equal(marker.unexpected, 0, 'Duplicate delivery or delivery outside the selected room');
+            markers.delete(text);
+            for (const peer of recipients) peer.received.delete(text);
+        }
         return marker.latencies;
     };
+    async function sustainTraffic(joined, channels) {
+        const start = performance.now();
+        const endedAt = new Date(Date.now() + soakMinutes * interval).toISOString();
+        const summaries = [];
+        let lobbySamples = [], roomSamples = [];
+        onSoakProgress({ phase: 'started', guests: joined.length, rooms: channels.length, minutes: soakMinutes, expectedEnd: endedAt });
+        for (let minute = 0; minute < soakMinutes; minute++) {
+            assert(joined.every(peer => !peer.failed && peer.closed === null), 'A healthy soak guest disconnected');
+            lobbySamples.push(...await sendMarker(joined[minute % joined.length], joined, schedule[minute].lobby, '#stalemate', true));
+            if (channels.length) {
+                const roomIndex = minute % channels.length;
+                const recipients = joined.filter((_, index) => index % channels.length === roomIndex);
+                roomSamples.push(...await sendMarker(recipients[0], recipients, schedule[minute].room, channels[roomIndex], true));
+            }
+            const next = start + (minute + 1) * interval;
+            await pause(Math.max(0, next - performance.now()));
+            assert(performance.now() - next < interval, 'Soak measurement interrupted for more than one interval');
+            if (minute === 0 || (minute + 1) % 60 === 0 || minute + 1 === soakMinutes) {
+                const point = {
+                    elapsedMinutes: minute + 1,
+                    lobby: percentiles(lobbySamples), rooms: percentiles(roomSamples),
+                    requestUnitsUsed: relay.lobby.snapshot().budget.requests,
+                    rssBytes: process.memoryUsage().rss, peakRssBytes: peakRss
+                };
+                summaries.push(point);
+                onSoakProgress({ phase: 'checkpoint', ...point });
+                lobbySamples = [];
+                roomSamples = [];
+            }
+        }
+        return { durationMinutes: soakMinutes, intervalMs: interval, expectedEnd: endedAt, summaries };
+    }
+
     const terminate = async peer => {
         if (peer.closed !== null) return;
         peer.ws.terminate(); await waitFor(peer, () => peer.closed !== null, 'socket closure');
@@ -118,9 +189,9 @@ export async function measureLocalCommunity({ clients = 50, rounds = 5, rooms = 
         }
         const hot = [];
         for (let i = 0; i < rounds; i += 1) hot.push(...await sendMarker(joined[i], joined, `lobby ${word(i)}`));
+        const channels = Array.from({ length: rooms }, (_, i) => `#load-room-${word(i)}`);
         let wide = null;
         if (rooms) {
-            const channels = Array.from({ length: rooms }, (_, i) => `#load-room-${word(i)}`);
             for (let i = 0; i < joined.length; i += 1) {
                 const peer = joined[i], channel = channels[i % rooms];
                 peer.ws.send(JSON.stringify({ t: 'cmd', name: 'join', args: [channel], ch: '#stalemate' }));
@@ -134,6 +205,7 @@ export async function measureLocalCommunity({ clients = 50, rounds = 5, rooms = 
             wide = { rooms, messages: Math.max(rounds, rooms), delivery: percentiles(latencies) };
         }
         await pause(3100); // Keep the unchanged per-person lobby slow mode.
+        const soak = soakMinutes ? await sustainTraffic(joined, channels) : null;
         const departed = joined.pop(), token = departed.token; await terminate(departed);
         await pause(25);
         await sendMarker(joined[0], joined, 'while disconnected');
@@ -197,7 +269,7 @@ export async function measureLocalCommunity({ clients = 50, rounds = 5, rooms = 
             version: 1, scope: 'isolated loopback real WebSockets and application engine; no production requests', startedAt,
             parameters: { clients, rounds, rooms }, elapsedMs: Number((performance.now() - began).toFixed(3)),
             join: percentiles(joins), hotLobby: { messages: rounds, delivery: percentiles(hot) }, manyRooms: wide,
-            admission,
+            admission, ...(soak ? { soak } : {}),
             recovery: { reconnectHasNoBacklog: true, reconnectBurst, restartHasNoBacklog: true, restoredRooms: rooms, ordinaryChatAbsentFromStoredState: true },
             pressure: { unacknowledgingPeerCloseCode: probe.closed, healthyPeersContinued: true, limits: DELIVERY_LIMITS },
             requestAccounting, beforeRestart, afterRestart,
@@ -215,8 +287,17 @@ export async function measureLocalCommunity({ clients = 50, rounds = 5, rooms = 
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-    const { values } = parseArgs({ options: { clients: { type: 'string', default: '50' }, rounds: { type: 'string', default: '5' }, rooms: { type: 'string', default: '0' } } });
-    measureLocalCommunity({ clients: Number(values.clients), rounds: Number(values.rounds), rooms: Number(values.rooms) })
+    const { values } = parseArgs({ options: {
+        clients: { type: 'string', default: '50' },
+        rounds: { type: 'string', default: '5' },
+        rooms: { type: 'string', default: '0' },
+        'soak-minutes': { type: 'string', default: '0' }
+    } });
+    measureLocalCommunity({
+        clients: Number(values.clients), rounds: Number(values.rounds), rooms: Number(values.rooms),
+        soakMinutes: Number(values['soak-minutes']),
+        onSoakProgress: event => process.stderr.write(JSON.stringify(event) + '\n')
+    })
         .then(result => process.stdout.write(`${JSON.stringify(result, null, 2)}\n`))
         .catch(error => { process.stderr.write(`${error.message}\n`); process.exitCode = 1; });
 }

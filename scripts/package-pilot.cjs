@@ -9,6 +9,13 @@ if (!['pilot', 'beta'].includes(target)) throw new Error('Choose pilot or beta a
 const out = path.join(root, `.${target}-assets`);
 fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
 for (const dir of ['r', 'assets', ...(target === 'beta' ? ['join'] : [])]) fs.cpSync(path.join(root, dir), path.join(out, dir), { recursive: true });
+fs.copyFileSync(path.join(root, 'countdown.js'), path.join(out, 'countdown.js'));
+// The room styles reuse the solo Arcade artwork at the Worker’s static assets path.
+const roomTableArt = ['turdsuite-table-art.css', 'table-art/card-back-weave.svg', 'table-art/paper-texture.svg'];
+fs.mkdirSync(path.join(out, 'assets', 'table-art'), { recursive: true });
+for (const file of roomTableArt) {
+    fs.copyFileSync(path.join(root, 'play', 'assets', file), path.join(out, 'assets', file));
+}
 const rooms = path.join(out, 'r');
 const roomDirectories = fs.readdirSync(rooms, { withFileTypes: true })
     .filter(room => room.isDirectory())
@@ -17,9 +24,10 @@ for (const room of roomDirectories) {
     const index = path.join(room, 'index.html');
     if (!fs.existsSync(index)) continue;
     const html = fs.readFileSync(index, 'utf8');
-    // Protected rooms return to their own authenticated lobby.
-    const privateLobby = html.replace(/(<a class="show-link lobby-link" href=")https:[^"]+"/, '$1lobby/"');
-    if (privateLobby !== html) fs.writeFileSync(index, privateLobby);
+    // Protected rooms return to their own authenticated lobby, but show information is on the band site.
+    const privateRoom = html.replace(/(<a class="show-link lobby-link" href=")https:[^"]+"/, '$1lobby/"')
+        .replace(/(<a class="show-link" data-next-show\b[^>]* href=")\.\.\/\.\.\/#home"/, '$1https://stalemate.band/#home"');
+    if (privateRoom !== html) fs.writeFileSync(index, privateRoom);
 }
 if (target === 'beta') {
     const gameNightModules = roomDirectories
@@ -50,9 +58,22 @@ if (target === 'beta') {
     }
 
     const chessJoin = path.join(root, 'hangout-worker', 'web-join-chess');
+    const joinOutput = path.join(out, 'join');
+    const provenanceFile = path.join(joinOutput, 'PROVENANCE.json');
+    const joinProvenance = JSON.parse(fs.readFileSync(provenanceFile, 'utf8'));
+    const chessProvenance = JSON.parse(fs.readFileSync(path.join(chessJoin, 'PROVENANCE.json'), 'utf8'));
+    joinProvenance.chessOverlay = { commit: chessProvenance.commit, sourcePR: chessProvenance.sourcePR };
     for (const file of ['index.html', 'session.js', 'game-offer.js']) {
-        fs.copyFileSync(path.join(chessJoin, file), path.join(out, 'join', file));
+        fs.copyFileSync(path.join(chessJoin, file), path.join(joinOutput, file));
+        const overlay = chessProvenance.files[file];
+        const previous = joinProvenance.files[file];
+        joinProvenance.files[file] = {
+            source: overlay.source, sourceCommit: overlay.sourceCommit || chessProvenance.commit,
+            upstreamSha256: previous?.upstreamSha256 || overlay.sha256, shippedSha256: overlay.sha256
+        };
+        if (overlay.adaptation) joinProvenance.modifications[file] = overlay.adaptation;
     }
+    fs.writeFileSync(provenanceFile, JSON.stringify(joinProvenance, null, 2) + '\n');
     const browser = path.join(root, 'hangout-worker', 'arcade-browser');
     const serverReceipt = path.join(root, 'hangout-worker', 'arcade', 'VENDORED.txt');
     if (fs.existsSync(serverReceipt)) {

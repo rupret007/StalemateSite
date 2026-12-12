@@ -52,7 +52,12 @@
 		if (!referrer) return ''
 		try {
 			var url = new URL(referrer)
-			if (url.protocol === 'https:' || url.protocol === 'http:') return url.origin
+			if (url.protocol !== 'https:' && url.protocol !== 'http:') return ''
+			var host = url.hostname.replace(/\.$/, '')
+			// Rehearsal links can come directly from a phone, a LAN mixer, or a private tailnet device.
+			if (host.indexOf('.') === -1 || host.indexOf(':') !== -1 || /^[\d.]+$/.test(host) ||
+				/(?:^|\.)(?:localhost|local|internal|lan|home\.arpa)$/.test(host) || host.endsWith('.ts.net')) return ''
+			return url.origin
 		} catch (err) { /* Empty or invalid referrer. */ }
 		return ''
 	}
@@ -120,6 +125,8 @@
 
 	// Filter some requests that we (probably) don't want to count.
 	window.goatcounter.filter = function() {
+		if (navigator.globalPrivacyControl === true || navigator.doNotTrack === '1')
+			return 'browser privacy preference'
 		if (skipForStorageFailure)
 			return 'storage unavailable'
 		if ('visibilityState' in document && document.visibilityState === 'prerender')

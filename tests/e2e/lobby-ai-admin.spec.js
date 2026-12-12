@@ -52,7 +52,9 @@ for (const kind of ['room', 'participant']) {
         const reportKind = kind === 'room' ? { roomReport: true } : { personReport: true, from: 'RoomGuest' };
         const report = { id: 'm0' + (kind === 'room' ? 'room' : 'person') + instance + 'b'.repeat(32), ch: room.name,
             ...reportKind, roomInstance: instance, text: 'A concern about the room.', context: [] };
+        await page.setViewportSize({ width: 320, height: 568 });
         const fixture = await openFixture(page, baseURL, snapshot({ rooms: [room], reports: [report] }));
+        await expect(page.getByRole('heading', { name: 'Reports', exact: true })).toBeFocused();
         const queue = page.locator('[data-reports]');
         await expect(queue).toContainText(kind === 'room' ? 'Room report · #night-owls' : 'Participant report about RoomGuest in #night-owls');
         await expect(queue.getByRole('button', { name: 'Delete' })).toHaveCount(0);
@@ -60,9 +62,19 @@ for (const kind of ['room', 'participant']) {
         const exactRoom = page.locator('[data-room-ref="' + instance + '"]');
         await expect(exactRoom).toBeFocused();
         await expect(exactRoom.getByRole('button', { name: 'Close' })).toBeVisible();
+        fixture.publish(snapshot({ rooms: [{ ...room, count: 2 }], reports: [report] }));
+        await expect(exactRoom).toContainText('2/8');
+        await expect(exactRoom).toBeFocused();
+        await page.keyboard.press('Tab');
+        const back = exactRoom.getByRole('button', { name: 'Back to reports', exact: true });
+        await expect(back).toBeFocused();
+        expect((await back.boundingBox()).height).toBeGreaterThanOrEqual(44);
+        fixture.publish(snapshot({ rooms: [{ ...room, count: 3 }], reports: [report] }));
+        await expect(exactRoom).toContainText('3/8');
+        await expect(back).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(queue.getByRole('button', { name: 'Review room', exact: true })).toBeFocused();
         expect(fixture.commands).toEqual([]);
-
-        await page.locator('[data-tab="queue"]').click();
         fixture.publish(snapshot({ rooms: [{ ...room, keepRef: 'c'.repeat(32) }], reports: [report] }));
         await expect(queue).toContainText('Room closed or changed.');
         await expect(queue.getByRole('button', { name: 'Review room' })).toHaveCount(0);
@@ -203,7 +215,7 @@ test('guests see the conditional AI disclosure and its exclusions before enterin
     await expect(page.getByRole('heading', { name: 'How AI review works' })).toBeVisible();
     await expect(page.locator('.terms')).toContainText('not a public chat archive');
     await page.mouse.wheel(0, 10000);
-    await expect(page.getByRole('link', { name: 'Back to #stalemate', exact: true })).toBeInViewport();
+    await expect(page.getByRole('link', { name: 'Back to #lobby', exact: true })).toBeInViewport();
 });
 
 test('community moderators see review actions without band configuration controls', async ({ page, baseURL }) => {
@@ -270,7 +282,7 @@ test('selected admin people and individual ban rules use exact identities and th
 test('older admin capabilities disable ambiguous person controls while exact evidence actions stay usable', async ({ page, baseURL }) => {
     const state = snapshot({ users: [{ id: 'original-connection', nick: 'Original', role: 'fan', channels: ['#stalemate'] }],
         rooms: [{ name: '#stalemate', kind: 'lobby', keepRef: 'a'.repeat(32), modes: {} }],
-        reports: [{ id: 'exact-message', from: 'HistoricalName', ch: '#stalemate', count: 1, text: 'Retained exact evidence', context: [] }],
+        reports: [{ id: 'exact-message', from: 'HistoricalName', ch: '#stalemate', count: 1, text: 'Retained exact evidence', context: [], reviewRef: 'f'.repeat(32) }],
         bans: [{ mask: 'dev:StoredExactRule', nick: 'HistoricalName', by: 'Reviewer', at: 1800000000000, reason: 'Stored rule' }] });
     const fixture = await openFixture(page, baseURL, state, { personTargetFeature: '1' });
     await page.click('[data-tab="people"]');
@@ -279,7 +291,7 @@ test('older admin capabilities disable ambiguous person controls while exact evi
     await expect(page.locator('[data-bans]').getByRole('button', { name: 'Unban this rule', exact: true })).toBeDisabled();
     await page.click('[data-tab="queue"]');
     await page.locator('[data-reports]').getByRole('button', { name: 'Delete', exact: true }).click();
-    await expect.poll(() => fixture.commands).toEqual([{ t: 'cmd', name: 'delete', args: ['exact-message'], ch: '#stalemate' }]);
+    await expect.poll(() => fixture.commands).toEqual([{ t: 'cmd', name: 'reportdelete', args: ['exact-message', 'f'.repeat(32)], ch: '#stalemate' }]);
 });
 
 test('mobile staff review distinguishes room and sitewide bans and waits for the matching room instance', async ({ page, baseURL }) => {

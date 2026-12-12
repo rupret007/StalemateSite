@@ -21,8 +21,8 @@ const markup = `
 <p class="small arcade-card-error" data-jack-error role="status"></p>
 <div class="arcade-card-actions" data-jack-lobby>
     <button class="btn btn--small" type="button" data-jack-main hidden></button>
-    <button class="btn btn--small" type="button" data-jack-flex hidden>Open flexible Crapjack</button>
-    <button type="button" class="btn btn--small btn--ghost" data-start-rematch hidden>Start now</button>
+    <button class="btn btn--small" type="button" data-jack-flex hidden>Set up with computers</button>
+    <button type="button" class="btn btn--small btn--ghost" data-start-rematch hidden>Start rematch now</button>
     <button class="btn btn--small btn--ghost" type="button" data-jack-lobby-leave hidden></button>
     <div class="arcade-card-actions" data-jack-seats hidden></div>
 </div>
@@ -82,6 +82,7 @@ export function mountArcadeTurdJack(container, onMatch) {
     const controls = [...panel.querySelectorAll('[data-jack-action]')];
     let scope = null, model = null, canOpen = false, flexible = false, savedMode, connection = 'connecting', connectionError;
     let pending = false, timer, confirmation = '';
+    let wagerRound;
 
     function clearPending() { clearTimeout(timer); pending = false; }
     function closeConfirmation() { confirmation = ''; if (confirm.open) confirm.close(); }
@@ -220,16 +221,24 @@ export function mountArcadeTurdJack(container, onMatch) {
         const wager = actions.includes('wager');
         $('[data-jack-wager]').hidden = !wager;
         if (wager) {
-            const prior = chips.value;
+            const round = match.id + ':' + match.round;
+            const enteringRound = wagerRound !== round;
+            wagerRound = round;
+            // On return, show the confirmed stake until the player makes a new local choice.
+            const selected = enteringRound && own.wager !== null ? String(own.wager) : chips.value;
             const choices = [0, ...match.stakes].filter(value => value <= own.chips);
-            if (choices.length !== chips.length || choices.some((value, index) => String(value) !== chips.options[index].value)) {
+            const rebuild = choices.length !== chips.length
+                || choices.some((value, index) => String(value) !== chips.options[index].value);
+            if (rebuild) {
                 chips.replaceChildren(...choices.map(value => {
                     const option = document.createElement('option');
                     option.value = value;
                     option.textContent = value ? value + ' chips' : 'Sit out';
                     return option;
                 }));
-                chips.value = choices.includes(Number(prior)) && prior ? prior : String(choices[1] ?? 0);
+            }
+            if (enteringRound || rebuild) {
+                chips.value = selected && choices.includes(Number(selected)) ? selected : String(choices[1] ?? 0);
             }
             updateWagerChip();
         }
@@ -273,7 +282,7 @@ export function mountArcadeTurdJack(container, onMatch) {
         } else if (!model) {
             message = canOpen ? (flexible ? 'Choose a human table or let computers fill empty seats. Play chips only.'
                 : 'Open a shared dealer table for two to four players. Play chips only.') : 'Waiting for the host to open a table.';
-            if (canOpen) { action = 'open'; label = savedMode === 'flex' ? 'Reopen flexible Crapjack' : 'Open Crapjack table'; }
+            if (canOpen) { action = 'open'; label = savedMode === 'flex' ? 'Reopen with computers' : 'Open Crapjack table'; }
         } else if (model?.waiting) {
             message = `${occupied.length}/4 seated${seat ? ' · You’re ' + seatName(seat) : ''} · Play chips only`;
             if (!seat && model.hasOpenSeat === false) message += ' · No open seats right now.';
@@ -346,6 +355,7 @@ export function mountArcadeTurdJack(container, onMatch) {
             button.disabled = pending;
         });
         table.hidden = !match;
+        table.toggleAttribute('data-match-over', Boolean(match?.result));
         if (match) renderMatch(match, seat);
         else $('[data-jack-hands]').replaceChildren();
     }
@@ -400,6 +410,7 @@ export function mountArcadeTurdJack(container, onMatch) {
             panel.open = true;
             return panel;
         },
+        sync: client.sync,
         setRoom(next) {
             if (scope?.room === next?.room && scope?.ref === next?.ref && scope?.actor === next?.actor) return;
             scope = next;

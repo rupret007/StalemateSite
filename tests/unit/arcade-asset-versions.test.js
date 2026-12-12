@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -11,6 +11,23 @@ it('publishes the arcade hub stylesheet under the hash of its current bytes', ()
     const html = readFileSync(new URL('../../play/index.html', import.meta.url), 'utf8');
     const stamp = createHash('sha256').update(css).digest('hex').slice(0, 16);
     expect(html).toContain(`href="assets/arcade-hub.css?v=${stamp}"`);
+});
+
+it('pins the shipped Stalemate music scripts to their current bytes', () => {
+    const root = new URL('../../', import.meta.url);
+    const read = file => readFileSync(new URL(file, root));
+    const stamp = file => createHash('sha256').update(read(file)).digest('hex').slice(0, 16);
+    const arcadePages = readdirSync(new URL('play/', root)).filter(file => file.endsWith('.html')).map(file => 'play/' + file);
+    const musicPreference = stamp('js/music-preference.js');
+    for (const file of ['index.html', '404.html', 'qr/index.html', ...arcadePages]) {
+        const html = read(file).toString('utf8');
+        for (const [, query] of html.matchAll(/<script\b[^>]*\bsrc=["'](?:\.\.\/)?js\/music-preference\.js([?#][^"']*)?["']/gi)) {
+            const reference = new URL('js/music-preference.js' + (query || ''), root);
+            expect(reference.searchParams.get('v'), file + ': music-preference.js').toBe(musicPreference);
+        }
+    }
+    expect(read('play/index.html').toString('utf8'), 'play/index.html: site-player.js')
+        .toContain('src="../js/site-player.js?v=' + stamp('js/site-player.js') + '"');
 });
 
 const roots = [];

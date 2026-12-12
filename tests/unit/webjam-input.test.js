@@ -1,0 +1,140 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { WebJoinSession } from '../../join/session.js';
+import { RELAY_IPS } from '../../join/policy.js';
+
+// The fixture delivers its own offer and authorization. Test the actual
+// session's track, permission and teardown behavior without using a device.
+vi.mock('../../join/crypto.js', () => ({
+    open: (_invite, offer) => offer,
+    validateOffer: (_invite, offer) => offer,
+    seal: (_invite, answer) => answer,
+    sdpFingerprint: () => 'fixture-pin',
+    enrollmentProof: () => 'fixture-proof'
+}));
+
+const sdp = `v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=rtpmap:111 opus/48000/2\r\na=candidate:1 1 UDP 1 ${RELAY_IPS[0]} 22124 typ relay\r\n`;
+
+class TestPeer extends EventTarget {
+    static async generateCertificate() { return {}; }
+    iceGatheringState = 'complete';
+    close = vi.fn();
+    async setRemoteDescription() {}
+    addTrack() {}
+    async createAnswer() { return { sdp }; }
+    async setLocalDescription(description) { this.localDescription = description; }
+}
+
+class TestInput extends EventTarget {
+    kind = 'audio';
+    readyState = 'live';
+    enabled = true;
+    stop() { this.readyState = 'ended'; }
+    disconnect() {
+        this.stop();
+        this.dispatchEvent(new Event('ended'));
+    }
+}
+
+const sessions = [];
+afterEach(() => {
+    for (const session of sessions.splice(0)) session.close();
+    vi.unstubAllGlobals();
+});
+
+function guest({ ended = false, autoAuthorize = false } = {}) {
+    vi.stubGlobal('RTCPeerConnection', TestPeer);
+    const getUserMedia = vi.fn(() => { throw new Error('A new capture needs the guest to choose Join again.'); });
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } });
+    const input = new TestInput();
+    if (ended) input.stop();
+    const onStatus = vi.fn(), onError = vi.fn();
+    const session = new WebJoinSession({
+        origin: 'https://fixture.example.test', invite: {}, onError, onStatus,
+        stream: { getAudioTracks: () => [input], getTracks: () => [input] }
+    });
+    sessions.push(session);
+    session.mailbox.receive = async () => ({ sdp });
+    session.mailbox.credentials = async () => ({ iceServers: [], expiresAt: Date.now() + 60000, quotaBytes: 65536 });
+    let proofSent;
+    const awaitingHost = new Promise(resolve => { proofSent = resolve; });
+    const channel = new EventTarget();
+    const authorize = () => channel.dispatchEvent(Object.assign(new Event('message'), { data: 'authorized' }));
+    Object.assign(channel, {
+        label: 'webjoin-enrollment', ordered: true, maxRetransmits: null, maxPacketLifeTime: null,
+        readyState: 'open', close: vi.fn(),
+        send() {
+            proofSent();
+            if (autoAuthorize) queueMicrotask(authorize);
+        }
+    });
+    const fixture = { session, input, onStatus, onError, getUserMedia, awaitingHost, authorize };
+    session.mailbox.send = async () => {
+        fixture.peer = session.pc;
+        fixture.peer.dispatchEvent(Object.assign(new Event('datachannel'), { channel }));
+    };
+    return fixture;
+}
+
+function expectInputFailure(fixture, rejected) {
+    const feedback = [rejected?.message, ...fixture.onError.mock.calls.map(([error]) => error.message)].join(' ');
+    expect(feedback).toMatch(/microphone/i);
+    expect(feedback).toMatch(/reconnect|join again|rejoin/i);
+    expect(fixture.session.authorized).toBe(false);
+    expect(fixture.session.controller.signal.aborted).toBe(true);
+    expect(fixture.getUserMedia).not.toHaveBeenCalled();
+}
+
+it('declines a checked microphone that already ended before the guest handed it to Web Join', async () => {
+    const fixture = guest({ ended: true, autoAuthorize: true });
+    const rejected = await fixture.session.join().then(() => null, error => error);
+    expectInputFailure(fixture, rejected);
+    expect(fixture.onStatus).not.toHaveBeenCalledWith(expect.stringMatching(/^Connected/));
+});
+
+it('ends pending enrollment when the guest input disconnects before the host grants access', async () => {
+    const fixture = guest();
+    const joined = fixture.session.join().then(() => null, error => error);
+    await fixture.awaitingHost;
+    expect(fixture.input.enabled).toBe(false);
+    fixture.input.disconnect();
+    // The host response may already be queued when input capture ends.
+    fixture.authorize();
+    expectInputFailure(fixture, await joined);
+    expect(fixture.onError).toHaveBeenCalledTimes(1);
+    expect(fixture.peer.close).toHaveBeenCalledTimes(1);
+    expect(fixture.onStatus).not.toHaveBeenCalledWith(expect.stringMatching(/^Connected/));
+});
+
+it('does not enable an ended microphone when authorization beats the queued ended event', async () => {
+    const fixture = guest();
+    const joined = fixture.session.join().then(() => null, error => error);
+    await fixture.awaitingHost;
+    fixture.input.stop();
+    fixture.authorize();
+    expectInputFailure(fixture, await joined);
+    expect(fixture.input.enabled).toBe(false);
+    expect(fixture.onStatus).not.toHaveBeenCalledWith(expect.stringMatching(/^Connected/));
+});
+
+it('ends an authorized call once when the local microphone disappears', async () => {
+    const fixture = guest({ autoAuthorize: true });
+    await fixture.session.join();
+    expect(fixture.session.authorized).toBe(true);
+    expect(fixture.input.enabled).toBe(true);
+    fixture.input.disconnect();
+    fixture.input.dispatchEvent(new Event('ended'));
+    expectInputFailure(fixture);
+    expect(fixture.onError).toHaveBeenCalledTimes(1);
+    expect(fixture.peer.close).toHaveBeenCalledTimes(1);
+});
+
+it('ordinary leave releases the microphone without an unplug error or another permission request', async () => {
+    const fixture = guest({ autoAuthorize: true });
+    await fixture.session.join();
+    fixture.session.close();
+    fixture.input.dispatchEvent(new Event('ended'));
+    expect(fixture.input.readyState).toBe('ended');
+    expect(fixture.peer.close).toHaveBeenCalledTimes(1);
+    expect(fixture.onError).not.toHaveBeenCalled();
+    expect(fixture.getUserMedia).not.toHaveBeenCalled();
+});

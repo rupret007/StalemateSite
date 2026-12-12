@@ -147,7 +147,7 @@ describe('open-demo room links', () => {
         expect(window.location.hash).toBe(hash);
         ws.receive(result);
         expect(window.location.hash).toBe('');
-        expect(window.document.querySelector('[data-chat-context]').textContent).toBe('#stalemate');
+        expect(window.document.querySelector('[data-chat-context]').textContent).toBe('#lobby');
     });
 
     it('accepts an untagged initial link result from an older open-room relay', async () => {
@@ -156,7 +156,7 @@ describe('open-demo room links', () => {
         expect(linkRequest(ws)).toMatch(/^[a-f0-9]{32}$/);
         ws.receive({ t: 'room-invite-result', room, ref, accepted: false });
         expect(window.location.hash).toBe('');
-        expect(window.document.querySelector('[data-chat-context]').textContent).toBe('#stalemate');
+        expect(window.document.querySelector('[data-chat-context]').textContent).toBe('#lobby');
     });
 
     it('continues sending exact room links to older open-demo servers', async () => {
@@ -277,6 +277,33 @@ describe('private entry recovery after a rejected socket admission', () => {
         expect(connection.textContent).toBe('Connected');
         expect(retry.hidden).toBe(true);
         expect(draft.value).toBe('Unsent room note');
+    });
+
+    it.each([false, true])('renders one reconnect status between a network drop and the next socket (welcomed: %s)', async welcomed => {
+        const view = await visitor('rad-dad', undefined, { beta: true });
+        const { window, ws, welcome, join } = view;
+        window.Math.random = () => 0.5;
+        if (welcomed) { welcome(); join(); }
+        const state = window.document.querySelector('[data-connection]');
+        const changes = [];
+        const observer = new window.MutationObserver(records => changes.push(...records));
+        observer.observe(state, { childList: true });
+        try {
+            await ws.close(1012);
+            expect(state.textContent).toBe('Reconnecting…');
+            const retry = await nextRetry(view, 875);
+            changes.push(...observer.takeRecords());
+            expect(changes).toHaveLength(1);
+            expect(state.textContent).toBe('Reconnecting…');
+            expect(window.document.querySelector('[data-send]').disabled).toBe(true);
+            retry.open();
+            retry.receive({ t: 'hello', role: 'fan', lock: 'off', budget: 'ok' });
+            welcome(retry);
+            expect(state.textContent).toBe('Connected');
+            expect(window.document.querySelector('[data-send]').disabled).toBe(false);
+        } finally {
+            observer.disconnect();
+        }
     });
 
     it('lets a first-time guest start a new retry cycle after pre-welcome disconnects', async () => {

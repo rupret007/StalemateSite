@@ -56,6 +56,27 @@ describe('js/track.js', () => {
     expect(count.mock.calls[0][0].path).toBe('nav-listen');
   });
 
+  it('drops unapproved labels both before and after the counter is available', () => {
+    const count = vi.fn();
+    win.smTrack('nav-private-fixture');
+    win.smTrack('show-ticket-private-fixture');
+    win.smTrack('show-cta-hero');
+    win.goatcounter = { count };
+    win.smTrackFlush();
+    win.smTrack('hub-card-private-fixture');
+    win.smTrack('play-turdtris-level-12345');
+    win.smTrack('hub-card-game-chess');
+    win.smTrack('play-turdtris-level-10plus');
+    win.smTrack('play-turdtris-dur-15m+');
+    expect(count.mock.calls.map(([event]) => event.path)).toEqual([
+      'show-cta-hero', 'hub-card-game-chess', 'play-turdtris-level-10plus', 'play-turdtris-dur-15m'
+    ]);
+  });
+
+  it('can be evaluated during static rendering without a browser', () => {
+    expect(() => Function('window', trackSource)(undefined)).not.toThrow();
+  });
+
   it('keeps provider failures from interrupting site and game callers', () => {
     const count = vi.fn().mockImplementationOnce(() => {
       throw new Error('Provider unavailable');

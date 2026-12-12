@@ -26,9 +26,9 @@ const markup = `
 <p class="small arcade-card-error" data-rummy-error role="status"></p>
 <div class="arcade-card-actions">
     <button class="btn btn--small" type="button" data-rummy-main hidden></button>
-    <button class="btn btn--small" type="button" data-rummy-flex hidden>Open flexible Rummy</button>
+    <button class="btn btn--small" type="button" data-rummy-flex hidden>Set up with computers</button>
     <button class="btn btn--small" type="button" data-rummy-start hidden></button>
-    <button type="button" class="btn btn--small btn--ghost" data-start-rematch hidden>Start now</button>
+    <button type="button" class="btn btn--small btn--ghost" data-start-rematch hidden>Start rematch now</button>
 </div>
 <div class="arcade-cards-court" data-card-table data-rummy-table hidden>
     <div class="arcade-card-score" aria-label="Match scores">
@@ -45,10 +45,14 @@ const markup = `
             <button class="btn btn--small btn--ghost arcade-cards-discard-action" type="button" data-rummy-action="draw-discard"><span data-rummy-discard-label>Take discard</span> <b class="arcade-cards-pile-face" data-rummy-discard-face aria-hidden="true" hidden></b></button>
         </div>
     </div>
-    <p class="small arcade-card-hand-label" data-rummy-hand-label>
+    <div class="small arcade-card-hand-label arcade-card-actions" data-rummy-hand-label>
         <span data-rummy-hand-caption></span>
         <strong data-rummy-deadwood hidden></strong>
-    </p>
+        <select data-rummy-sort aria-label="Sort hand" hidden>
+            <option value="suit">Sort by suit</option>
+            <option value="rank">Sort by rank</option>
+        </select>
+    </div>
     <div class="arcade-card-hand" aria-label="Your hand" role="group" tabindex="-1" data-rummy-hand></div>
     <div class="arcade-card-actions">
         <button class="btn btn--small" type="button" data-rummy-action="discard">Discard</button>
@@ -80,6 +84,7 @@ export function mountArcadeTurdRummy(container, onMatch) {
     const status = $('[data-rummy-status]'), error = $('[data-rummy-error]'), main = $('[data-rummy-main]');
     const flex = $('[data-rummy-flex]'), start = $('[data-rummy-start]');
     const hand = $('[data-rummy-hand]'), table = $('[data-rummy-table]'), confirm = $('[data-rummy-confirm]');
+    const handLabel = $('[data-rummy-hand-label]'), sort = $('[data-rummy-sort]');
     const actions = [...panel.querySelectorAll('[data-rummy-action]')];
     let scope = null, model = null, canOpen = false, flexible = false, savedMode, connection = 'connecting', connectionError;
     let selected = null, pending = false, timer, confirmation = null;
@@ -216,7 +221,11 @@ export function mountArcadeTurdRummy(container, onMatch) {
             && !match.result && !match.roundResult && match.turn === seat);
         const away = model?.disconnectedSeats || [];
         const computer = value => flexMode && (match?.computerSeats?.includes(value) || away.includes(value));
-        const name = value => value === seat ? 'You' : side[value] + (computer(value) ? ' (computer)' : '');
+        const name = value => {
+            if (value === seat) return 'You';
+            if (seat) return computer(value) ? 'Computer opponent' : 'Opponent';
+            return side[value] + (computer(value) ? ' (computer)' : '');
+        };
         let command = '', label = '', message = 'Connecting to the table…';
         if (connection === 'unavailable') {
             message = matchConnectionErrors[connectionError] || 'The table couldn’t reconnect. Try again from this room.';
@@ -230,7 +239,7 @@ export function mountArcadeTurdRummy(container, onMatch) {
         } else if (!model) {
             message = canOpen ? (flexible ? 'Choose head-to-head or a flexible table that can fill in with a computer.'
                 : 'Open a head-to-head table for this room.') : 'Waiting for the host to open a table.';
-            if (canOpen) { command = 'open'; label = savedMode === 'flex' ? 'Reopen flexible Rummy' : 'Open Rummy table'; }
+            if (canOpen) { command = 'open'; label = savedMode === 'flex' ? 'Reopen with computers' : 'Open Rummy table'; }
         } else if (model?.waiting) {
             message = flexMode ? (seat ? 'Start with a friend or let a computer fill the open seat.' : 'Join the host before the match starts.')
                 : seat ? 'Waiting for an opponent.' : 'One seat is open.';
@@ -276,6 +285,7 @@ export function mountArcadeTurdRummy(container, onMatch) {
         main.disabled = pending;
         const settled = Boolean(match?.result || match?.roundResult);
         table.hidden = !match;
+        table.toggleAttribute('data-match-over', Boolean(match?.result));
         if (!match) { showHand([], false); return; }
         for (const player of ['a', 'b']) {
             const score = $(`[data-rummy-score="${player}"]`);
@@ -293,9 +303,9 @@ export function mountArcadeTurdRummy(container, onMatch) {
             for (const card of meld.cards) meldNames.set(card.id, meld.type === 'set' ? 'Set' : 'Run');
         }
         const afterDiscard = canSelect && selected !== null ? analyzeHand(match.hand.filter(card => card.id !== selected)).deadwoodScore : null;
-        const handLabel = $('[data-rummy-hand-label]');
         const deadwood = $('[data-rummy-deadwood]');
         handLabel.hidden = settled && (!seat || !match.hand.length);
+        sort.hidden = !active || !match.hand.length;
         $('[data-rummy-hand-caption]').textContent = seat
             ? (settled ? 'Final hand' : 'Your hand') + ' · ' + match.hand.length + ' cards'
             : 'Watching · hands are private';
@@ -327,9 +337,13 @@ export function mountArcadeTurdRummy(container, onMatch) {
                 button.setAttribute('aria-label', match.top ? `${match.canTakeDiscard ? 'Take' : 'Discard'} ${describe(match.top)}` : 'Discard pile empty');
             }
         }
-        showHand(seat ? match.hand : [], connection === 'ready' && canSelect, match.blocked, match.drawn, meldNames);
+        const cards = sort.value === 'rank'
+            ? [...match.hand].sort((left, right) => left.rank - right.rank || left.id - right.id)
+            : match.hand;
+        showHand(seat ? cards : [], connection === 'ready' && canSelect, match.blocked, match.drawn, meldNames);
     }
 
+    sort.addEventListener('change', draw);
     hand.addEventListener('click', event => {
         const button = event.target.closest('[data-rummy-card]');
         if (!button || button.disabled) return;
@@ -383,6 +397,7 @@ export function mountArcadeTurdRummy(container, onMatch) {
             panel.open = true;
             return panel;
         },
+        sync: client.sync,
         setRoom(next) {
             if (scope?.room === next?.room && scope?.ref === next?.ref && scope?.actor === next?.actor) return;
             scope = next;

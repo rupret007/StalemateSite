@@ -14,6 +14,8 @@ import { validPublicReportOrigin } from './lobby-incident-sources.mjs';
 
 export const BOT = 'StaleBot';
 export const LOBBY = '#stalemate';
+export const LOBBY_LABEL = '#lobby';
+const channelLabel = name => name === LOBBY ? LOBBY_LABEL : name === LOBBY_LABEL ? `${name} (room)` : name;
 // A stored report is queued evidence. These strings must not say a moderator
 // received it, is present, or is reading it now.
 // Keep the durable row compatible with releases that validate its exact keys.
@@ -49,6 +51,7 @@ function reportedSafetyConcern(text) {
 }
 export const REPORT_QUEUED_NOTICE = `${REPORT_QUEUED_LABEL}. This is not a promise that someone is reading it now. Appeals are in House rules.`;
 export const REPORT_ALREADY_QUEUED_NOTICE = 'Already in the report queue. That is not proof a moderator has read it.';
+const REPORT_REVIEWED_NOTICE = 'This report has already been reviewed. Use the moderation contact in House rules to share new details.';
 export const KINDS = Object.freeze({ chat: '💬 Chat', bobross: '🎨 Bob Ross paint-along', watch: '📺 Watch together', jam: '🎸 Jam', game: '🎮 Game Night' });
 const MIN = 60 * 1000;
 const HOUR = 60 * MIN;
@@ -140,6 +143,24 @@ export function validWebJoin(link, origins = []) {
     if (u.protocol !== 'https:' || !origins.includes(u.origin) || !u.hash || u.search) return '';
     return u.href.length <= 2000 ? u.href : '';
 }
+
+// Only the official Web Join fragment has a known deadline. Other allowlisted
+// handoffs remain opaque, even when an older provider also uses a field named e.
+const WEB_JOIN_MAX_WINDOW_MS = 630000;
+function webJoinDeadline(link) {
+    const url = new URL(link);
+    if (url.pathname !== '/join/') return null;
+    const fields = new URLSearchParams(url.hash.slice(1));
+    if ([...fields].length !== 4 || !['k', 's', 'g', 'e'].every(key => fields.getAll(key).length === 1)) return null;
+    const capability = fields.get('k'), session = fields.get('s');
+    // Exactly 32 bytes in base64url, with canonical final padding bits.
+    if (!/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(capability) || /^A+$/.test(capability)
+        || !/^[0-9a-f]{64}$/.test(session) || /^0+$/.test(session)) return null;
+    const generation = fields.get('g'), seconds = fields.get('e');
+    if (!/^[1-9][0-9]*$/.test(generation) || Number(generation) > 0xffffffff
+        || !/^[1-9][0-9]*$/.test(seconds) || !Number.isSafeInteger(Number(seconds))) return null;
+    return Number(seconds) * 1000;
+}
 // Accept a plain Jamulus server address, never a URL, credential or invite.
 export function validJamulusAddress(value) {
     if (typeof value !== 'string') return '';
@@ -152,6 +173,13 @@ export function validJamulusAddress(value) {
         try { new URL('http://' + host); } catch { return ''; }
     } else if (!host.split('.').every(label => /^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/i.test(label))) return '';
     return address;
+}
+// Compare validated addresses only. Preserve the host's spelling for Join/Copy.
+// DNS lookups would expose private addresses and aren't needed for literal IPv6.
+function jamulusEndpoint(address) {
+    const [, host, port] = /^(\[.+\]|[^:]+)(?::(\d+))?$/.exec(address);
+    const name = host.startsWith('[') ? new URL('http://' + host).hostname : host.toLowerCase();
+    return name + ':' + (port ? Number(port) : 22124);
 }
 const lc = (s) => String(s || '').toLowerCase();
 const parseDuration = (s, fallback) => {
@@ -169,7 +197,7 @@ export const COMMANDS = Object.freeze({
     kick: 'chanop', ban: 'chanop', unban: 'chanop', invite: 'chanop', op: 'chanop', deop: 'chanop', voice: 'chanop',
     devoice: 'chanop', jamlink: 'chanop', discord: 'chanop', gameoutside: 'chanop', mode: 'chanop', close: 'chanop', lock: 'chanop',
     mute: 'moderator', gban: 'moderator', purge: 'moderator', shield: 'band', shieldoff: 'band', lobby: 'band', filter: 'band',
-    camoff: 'moderator', approve: 'moderator', dismiss: 'moderator', aidismiss: 'moderator', privatereport: 'moderator', log: 'moderator', delete: 'moderator', slow: 'band'
+    camoff: 'moderator', approve: 'moderator', dismiss: 'moderator', aidismiss: 'moderator', privatereport: 'moderator', log: 'moderator', delete: 'moderator', reportdelete: 'moderator', slow: 'band'
 });
 // These commands choose their own explicit target or have a documented global
 // effect. Every other command needs a real channel, never an implicit fallback
@@ -177,16 +205,19 @@ export const COMMANDS = Object.freeze({
 const CONTEXT_INDEPENDENT_COMMANDS = new Set([
     'join', 'gameopen', 'quit', 'nick', 'msg', 'query', 'whois', 'away', 'ignore', 'unignore', 'list', 'help',
     'accept', 'decline', 'block', 'unblock', 'pm', 'mute', 'gban', 'purge', 'shield', 'shieldoff',
-    'lobby', 'filter', 'slow', 'approve', 'dismiss', 'aidismiss', 'privatereport', 'log', 'delete'
+    'lobby', 'filter', 'slow', 'approve', 'dismiss', 'aidismiss', 'privatereport', 'log', 'delete', 'reportdelete'
 ]);
 const isPrivateContext = where => typeof where === 'string' && /^pm:/i.test(where);
 const validPmRef = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
 const PERSON_COMMANDS = new Set(['msg', 'query', 'whois', 'ignore', 'unignore', 'block', 'unblock', 'slap',
     'kick', 'ban', 'invite', 'op', 'deop', 'voice', 'devoice', 'cohost', 'transfer', 'mute', 'gban', 'purge']);
 const NAMED_PERSON_COMMANDS = new Set([...PERSON_COMMANDS, 'accept', 'decline', 'report', 'mode']);
+const JAMULUS_SOCKET_UPDATE = Symbol('Jamulus socket update');
 const PERSON_ROOM_COMMANDS = new Set(['slap', 'kick', 'ban', 'invite', 'op', 'deop', 'voice', 'devoice', 'cohost', 'transfer']);
 
-export function createLobby({ now = () => Date.now(), send: sendImpl = () => {}, close: closeImpl = () => {}, persist: persistImpl = () => {}, deferPresence: deferPresenceImpl = null, participation = null, effectCommit = null, incidentSources = false, moderationAlerts = false, moderationAlertStatus = null, openGuestDemo = false, openRooms = openGuestDemo, gameNight = false, webJamChess = false, reviewPublicText = null, aiModerationStatus = () => ({ enabled: false, mode: 'review-only', state: 'disabled' }), limits = LOBBY_LIMITS } = {}) {
+export function createLobby({ now = () => Date.now(), send: sendImpl = () => {}, close: closeImpl = () => {}, persist: persistImpl = () => {}, deferPresence: deferPresenceImpl = null, updateJamulusSocket = null, participation = null, effectCommit = null, incidentSources = false, moderationAlerts = false, moderationAlertStatus = null, openGuestDemo = false, openRooms = openGuestDemo, gameNight = false, webJamChess = false, bandJamulusServer, reviewPublicText = null, aiModerationStatus = () => ({ enabled: false, mode: 'review-only', state: 'disabled' }), limits = LOBBY_LIMITS } = {}) {
+    const bandServer = validJamulusAddress(bandJamulusServer);
+    const bandEndpoint = bandServer && jamulusEndpoint(bandServer);
     if (typeof incidentSources !== 'boolean') throw Error('incident-source-configuration');
     const L = { ...LOBBY_LIMITS, ...limits };
     const entrySites = L.entrySites || ENTRY_SITES;
@@ -209,12 +240,15 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
     let controlled = null, participationBusy = false, participationBroken = false, safetyDrainScheduled = false;
     const safetyQueue = [];
     const participationConfigured = participation !== null;
+    const jamulusSocketsEnabled = typeof updateJamulusSocket === 'function' && !participationConfigured;
     const participationReady = participation && ['prepare', 'allows', 'commit', 'providerAllowed', 'startProvider', 'revisionFor'].every(name => typeof participation[name] === 'function');
     const effectCommitConfigured = effectCommit !== null;
     const effectCommitReady = effectCommit && ['prepare', 'commit'].every(name => typeof effectCommit[name] === 'function');
     const commitConfigured = participationConfigured || effectCommitConfigured;
+    const publishFrame = (id, frame) => frame.t === JAMULUS_SOCKET_UPDATE
+        ? updateJamulusSocket?.(id, frame.room, frame.handoff) : sendImpl(id, frame);
     const send = (id, frame) => {
-        if (!controlled) return sendImpl(id, frame);
+        if (!controlled) return publishFrame(id, frame);
         controlled.bytes += encoder.encode(JSON.stringify(frame)).byteLength;
         if (controlled.frames.length >= 8192 || controlled.bytes > 16 * 1024 * 1024) { controlled.capacity = true; return; }
         controlled.frames.push([id, frame]);
@@ -303,7 +337,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
     const connectionBinding = c => Object.fromEntries(bindingFields.filter(key => c[key] !== undefined).map(key => [key, c[key]]));
     const connectionView = c => ({ id: c.id, dev: c.dev, account: c.account, role: c.role, admin: c.admin, ...connectionBinding(c) });
     const SAFE_COMMANDS = new Set(['help', 'h', '?', 'list', 'names', 'who', 'whois', 'w',
-        'ignore', 'unignore', 'unblock', 'decline', 'deny', 'pm', 'admin-refresh', 'dismiss', 'aidismiss', 'privatereport', 'delete', 'purge', 'mute', 'gban', 'shield', 'shieldoff', 'lobby', 'filter', 'slow', 'camoff', 'log']);
+        'ignore', 'unignore', 'unblock', 'decline', 'deny', 'pm', 'admin-refresh', 'dismiss', 'aidismiss', 'privatereport', 'delete', 'reportdelete', 'purge', 'mute', 'gban', 'shield', 'shieldoff', 'lobby', 'filter', 'slow', 'camoff', 'log']);
     const CHECKPOINT_FALLBACK_COMMANDS = new Set(['block', 'report', 'part', 'leave', 'quit', 'exit', 'bye']);
     function safetyMessage(raw, checkpointFallback = false) {
         const maxBytes = Math.min(L.frameBytes, L.actFrameBytes);
@@ -486,7 +520,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             }
         }
         if (!failure) {
-            for (const [id, frame] of stage.frames) try { sendImpl(id, frame); } catch { /* gone */ }
+            for (const [id, frame] of stage.frames) try { publishFrame(id, frame); } catch { /* gone */ }
             for (const marker of stage.presence) deferPresenceImpl?.(marker);
             for (const closing of stage.closes) try { closeImpl(...closing); } catch { /* gone */ }
             for (const provider of stage.providers) provider();
@@ -583,6 +617,9 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
     const hosts = (c, room) => !!room && (owns(c, room) || room.ops.has(c.dev) || !!c.account && room.cohosts.has(c.account));
     const capabilities = (c) => ({ moderate: !c.safetyOnly && isStaff(c), configure: !c.safetyOnly && isBand(c), register: !c.safetyOnly && !!c.account });
     const ch = (name) => channels.get(lc(name));
+    // Preserve existing rooms with this name. New joins to the public name
+    // resolve to the existing shared lobby instead of creating a second one.
+    const commandRoom = name => ch(name) || (lc(name) === LOBBY_LABEL ? ch(LOBBY) : undefined);
     const isNamedParticipant = (c) => !!c.nick && (!c.dashboardOnly || c.channels.size > 0);
     const byNick = (nick, { includePanel = false } = {}) => {
         const wanted = lc(String(nick || '').replace(/^[@+]/, ''));
@@ -591,9 +628,8 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
     };
     const isOp = (c, chan) => isStaff(c) || hosts(c, chan);
     const prefix = (c, chan) => (isOp(c, chan) ? '@' : chan && chan.voice.has(c.dev) ? '+' : '');
-    const bot = (c, text, kind = 'info', gameOpenRequest, reportId) => out(c, {
-        t: 'notice', from: BOT, text, kind, ts: now(),
-        ...(gameOpenRequest ? { gameOpenRequest } : {}), ...(reportId ? { reportId } : {})
+    const bot = (c, text, kind = 'info', context) => out(c, {
+        t: 'notice', from: BOT, text, kind, ts: now(), ...context
     });
     const log = (by, action, target = '', reason = '', where = '') => {
         const e = { at: now(), by, action, target, reason, ch: where };
@@ -604,7 +640,10 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             rememberSafetyFields(net.stats.reports, 'autoHidden');
             net.stats.reports.autoHidden += 1;
         }
-        if (action === 'dismiss-report') net.stats.reports.dismissed += 1;
+        if (action === 'dismiss-report') {
+            rememberSafetyFields(net.stats.reports, 'dismissed');
+            net.stats.reports.dismissed += 1;
+        }
         rememberSafetyCollection(net.modlog);
         net.modlog.push(e);
         if (net.modlog.length > L.modlogKeep) net.modlog.splice(0, net.modlog.length - L.modlogKeep);
@@ -612,6 +651,21 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         pushAdmin();
         return e;
     };
+    const reportIsOpen = report => !!report && !report.done && now() - report.at < MODERATION_QUEUE_TTL;
+    const reportReviewRefs = new WeakMap();
+    function reportReviewRef(report) {
+        let ref = reportReviewRefs.get(report);
+        if (!ref) {
+            ref = crypto.randomUUID().replaceAll('-', '');
+            reportReviewRefs.set(report, ref);
+        }
+        return ref;
+    }
+    const reportAlreadyHandled = c => bot(c, 'This report is no longer in the queue. No action was taken.', 'staff-action');
+    function reportReviewChanged(c) {
+        pushAdmin();
+        return bot(c, 'This report changed. Review the current report before taking action.', 'staff-action');
+    }
     // A room host can remove a participant locally. That action must not
     // silently close evidence queued for a site moderator.
     function resolveActionedReports(matches) {
@@ -716,11 +770,108 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
     // stored room, its identity, or the view of a room that stays restricted.
     const roomTitle = room => publiclyListed(room) && badLink(room.title, true) ? defaultRoomTitle(roomKind(room)) : room.title;
     const roomTopic = room => publiclyListed(room) && badLink(room.topic, true) ? '' : room.topic;
-    const chanView = (chan, viewer) => ({ name: chan.name, kind: roomKind(chan), title: roomTitle(chan), topic: roomTopic(chan), modes: { ...chan.modes, k: chan.modes.k ? true : false }, count: chan.members.size, keepRef: chan.keepRef, persistent: !!chan.owner, expiresAt: chan.owner ? chan.renewed + ROOM_TTL : null, names: names(chan), mediaBlocked: mediaBlocked(chan, viewer), jam: chan.jam && !viewer?.gameGuest ? { desktop: chan.jam.desktop, invitation: chan.jam.invitation || chan.jam.desktop, web: chan.jam.web, webReady: !!chan.jam.web, cameras: true, ...(chan.nativeJamulus ? { nativeAddress: chan.nativeJamulus.address } : {}), ...(chan.jam.audioMode === 'music' ? { audioMode: 'music' } : {}) } : null,
+    const webJoinExpired = (jam, at) => jam?.webExpiresAt !== undefined && jam.webExpiresAt <= at;
+    const activeWebJoinLink = jam => webJoinExpired(jam, now()) ? '' : jam.web;
+    function jamView(chan, viewer) {
+        const jam = chan.jam;
+        if (!jam || viewer?.gameGuest) return null;
+        const web = activeWebJoinLink(jam);
+        const address = roomsBroken ? undefined : chan.nativeJamulus?.address;
+        const canSelect = bandServer && !roomsBroken && viewer && !viewer.safetyOnly && chan.members.has(viewer.id)
+            && isOp(viewer, chan) && !net.shield && participationAllows(viewer, 'publicArtifact', null, false);
+        return { desktop: jam.desktop, invitation: jam.invitation || jam.desktop, web, webReady: !!web, cameras: true,
+            ...(canSelect ? { bandServerAvailable: true } : {}),
+            ...(address ? { nativeAddress: address } : {}),
+            ...(bandEndpoint && address && jamulusEndpoint(address) === bandEndpoint ? { bandServer: true } : {}),
+            ...(jam.audioMode === 'music' ? { audioMode: 'music' } : {}) };
+    }
+    const chanView = (chan, viewer) => ({ name: chan.name, kind: roomKind(chan), title: roomTitle(chan), topic: roomTopic(chan), modes: { ...chan.modes, k: chan.modes.k ? true : false }, count: chan.members.size, keepRef: chan.keepRef, persistent: !!chan.owner, expiresAt: chan.owner ? chan.renewed + ROOM_TTL : null, names: names(chan), mediaBlocked: mediaBlocked(chan, viewer), jam: jamView(chan, viewer),
         ...(openAdmission(chan) ? { openAdmission: true } : {}),
         ...(roomKind(chan) === 'game' ? { gameCall: viewer?.gameGuest ? '' : chan.gameCall?.url || '', gameOutside: viewer?.gameGuest ? '' : chan.gameOutside?.url || '' } : {}) });
+    const hasWebJamConnection = jam => !!(activeWebJoinLink(jam) || jam.invitation || jam.desktop);
+    const hasJamMusicConnection = chan => !!chan.nativeJamulus || hasWebJamConnection(chan.jam);
+    const jamulusPublisher = chan => chan.nativeJamulus?.by || chan.nativeJamulusPauseBy;
+    const activeJamulusHost = (chan, host) => host && !host.safetyOnly && !host.gameGuest &&
+        chan.members.has(host.id) && isOp(host, chan);
+    function restoreJamTalkAfterRemoval(chan) {
+        if (chan.jam.audioMode !== 'music' || chan.nativeJamulusPauseBy || hasJamMusicConnection(chan)) return;
+        rememberSafetyFields(chan.jam, 'audioMode');
+        delete chan.jam.audioMode;
+    }
+    function jamulusSocketUpdate(id, room, handoff = null) {
+        if (!jamulusSocketsEnabled) return;
+        // This private notification follows the same committed ordering as the
+        // public room update, but publishFrame() never sends it to any client.
+        const frame = { t: JAMULUS_SOCKET_UPDATE, room, handoff };
+        if (outputBatch) outputBatch.push([id, frame]);
+        else send(id, frame);
+    }
+    function syncJamulusSocket(chan) {
+        const by = jamulusPublisher(chan);
+        if (!by || !chan.nativeJamulusResume) return;
+        jamulusSocketUpdate(by, chan.name, { room: chan.name, ref: chan.keepRef, by,
+            resume: chan.nativeJamulusResume,
+            ...(chan.nativeJamulus ? {
+                address: chan.nativeJamulus.address,
+                ...(chan.jam.audioMode === 'music' ? { music: true } : {})
+            } : { pause: true }) });
+    }
+    function replaceJamulusHandoff(chan, by, address) {
+        const previous = jamulusPublisher(chan);
+        if (previous && previous !== by) jamulusSocketUpdate(previous, chan.name);
+        chan.nativeJamulus = address ? { address, by } : null;
+        chan.nativeJamulusPauseBy = address ? undefined : by;
+        if (jamulusSocketsEnabled) chan.nativeJamulusResume = crypto.randomUUID().replaceAll('-', '');
+    }
+    function clearJamulusHandoff(chan) {
+        const by = jamulusPublisher(chan);
+        if (!by && !chan.nativeJamulusResume) return;
+        rememberSafetyFields(chan, 'nativeJamulus', 'nativeJamulusPauseBy', 'nativeJamulusResume');
+        if (by) jamulusSocketUpdate(by, chan.name);
+        chan.nativeJamulus = null;
+        chan.nativeJamulusPauseBy = undefined;
+        chan.nativeJamulusResume = undefined;
+        restoreJamTalkAfterRemoval(chan);
+    }
+    function restoreJamulusHandoffs(live) {
+        if (!jamulusSocketsEnabled) return;
+        const matches = new Map(), conflicts = new Map();
+        for (const { id, jamulusHandoffs } of live) {
+            const host = conns.get(id);
+            if (!host || !Array.isArray(jamulusHandoffs) || jamulusHandoffs.length > L.roomsListed) continue;
+            for (const handoff of jamulusHandoffs) {
+                const chan = typeof handoff?.room === 'string' ? ch(handoff.room) : null;
+                const addressBacked = handoff?.address && validJamulusAddress(handoff.address) === handoff.address && !Object.hasOwn(handoff, 'pause');
+                const pausedWithoutAddress = openGuestDemo && handoff?.pause === true &&
+                    !Object.hasOwn(handoff, 'address') && !Object.hasOwn(handoff, 'music');
+                if (!roomsBroken && !net.shield && chan?.kind === 'jam' && handoff.room === chan.name &&
+                    activeJamulusHost(chan, host) && handoff.by === id && chan.keepRef === handoff.ref &&
+                    chan.nativeJamulusResume && chan.nativeJamulusResume === handoff.resume &&
+                    (addressBacked || pausedWithoutAddress)) {
+                    if (matches.has(chan)) {
+                        if (!conflicts.has(chan)) conflicts.set(chan, [matches.get(chan)]);
+                        conflicts.get(chan).push(handoff);
+                    } else matches.set(chan, handoff);
+                } else if (typeof handoff?.room === 'string') jamulusSocketUpdate(id, handoff.room);
+            }
+        }
+        for (const [chan, handoff] of matches) {
+            const conflicting = conflicts.get(chan);
+            if (conflicting) {
+                for (const candidate of conflicting) jamulusSocketUpdate(candidate.by, chan.name);
+                continue;
+            }
+            if (handoff.pause === true) chan.nativeJamulusPauseBy = handoff.by;
+            else chan.nativeJamulus = { address: handoff.address, by: handoff.by };
+            if (handoff.pause === true || handoff.music === true) chan.jam.audioMode = 'music';
+        }
+        for (const chan of channels.values()) if (!jamulusPublisher(chan) && chan.nativeJamulusResume)
+            chan.nativeJamulusResume = undefined;
+    }
     const sendChan = (chan, { presence = false } = {}) => {
-        for (const field of ['gameCall', 'gameOutside', 'nativeJamulus']) {
+        const publisher = jamulusPublisher(chan);
+        if (publisher && !activeJamulusHost(chan, conns.get(publisher))) clearJamulusHandoff(chan);
+        for (const field of ['gameCall', 'gameOutside']) {
             if (!chan[field]) continue;
             const host = conns.get(chan[field].by);
             if (!host || !chan.members.has(host.id) || !isOp(host, chan)) {
@@ -730,7 +881,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         }
         if (presence && typeof deferPresence === 'function') return queuePresence({ channel: chan.name, generation: chan.generation });
         const view = chanView(chan);
-        for (const member of membersOf(chan)) out(member, { t: 'chan', ch: { ...view, jam: member.gameGuest ? null : view.jam, ...(member.gameGuest && roomKind(chan) === 'game' ? { gameCall: '', gameOutside: '' } : {}), mediaBlocked: mediaBlocked(chan, member) } });
+        for (const member of membersOf(chan)) out(member, { t: 'chan', ch: { ...view, jam: jamView(chan, member), ...(member.gameGuest && roomKind(chan) === 'game' ? { gameCall: '', gameOutside: '' } : {}), mediaBlocked: mediaBlocked(chan, member) } });
         for (const c of membersOf(chan)) if (owns(c, chan)) out(c, { t: 'ownership', ch: chan.name,
             cohosts: [...chan.cohosts].map((id) => ({ id, label: chan.cohostLabels[id] || 'Verified co-host' })) });
     };
@@ -855,7 +1006,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             reports: [...reports.entries()].filter(([, r]) => !r.done && now() - r.at < MODERATION_QUEUE_TTL).map(([id, r]) => ({
                 id, ch: r.ch, from: r.from, text: r.text, count: r.devs.size, hidden: r.hidden, context: [...r.context],
                 ...(r.safetyConcern ? { safetyConcern: true } : {}),
-                queuedAt: r.at, expiresAt: r.at + MODERATION_QUEUE_TTL,
+                queuedAt: r.at, expiresAt: r.at + MODERATION_QUEUE_TTL, reviewRef: reportReviewRef(r),
                 ...(personReportId(id) ? { personReport: true } : {}),
                 ...(personReportRoom(id) ? { roomInstance: personReportRoom(id) } : {}),
                 ...(roomReportId(id) ? { roomReport: true, roomInstance: id.slice(6, 38) } : {})
@@ -952,6 +1103,8 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             ch: r.ch, from: r.from, text: r.text, at: r.at, hidden: r.hidden,
             context: r.context.filter(line => line !== REPORT_SAFETY_MARKER),
             devs: new Set(r.devs), iphs: new Set(r.iphs), authorDev: r.authorDev, done: false,
+            // A pre-restart tab cannot act on recovered message evidence without reviewing the new snapshot.
+            ...(!(personReportId(r.id) || roomReportId(r.id)) ? { requiresReviewRef: true } : {}),
             ...(r.context.includes(REPORT_SAFETY_MARKER) || ((personReportId(r.id) || roomReportId(r.id))
                 ? reportedSafetyConcern(r.text)
                 : r.context.some(line => line.startsWith('Reporter’s reason · ')
@@ -1166,7 +1319,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             participationMedia.delete(c.id);
         }
         c.cams.delete(lc(chan.name));
-        event(chan, quitting ? `${nickOf(c)} has quit (${why || 'Quit'})` : `${nickOf(c)} has left ${chan.name}${why ? ` (${why})` : ''}`);
+        event(chan, quitting ? `${nickOf(c)} has quit (${why || 'Quit'})` : `${nickOf(c)} has left ${channelLabel(chan.name)}${why ? ` (${why})` : ''}`);
         sendChan(chan, { presence: true });
         if (chan.kind !== 'lobby' && chan.members.size === 0) {
             rememberSafetyFields(chan, 'emptySince');
@@ -1180,14 +1333,14 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         if (chan.members.has(c.id)) return true;
         if (chan.kind !== 'lobby' && !chan.members.size && [...channels.values()].filter((r) => r.kind !== 'lobby' && r.members.size).length >= L.roomsListed) return bot(c, 'All 30 active room slots are busy. Try again shortly.', 'error');
         if (!isBand(c)) {
-            if (!owns(c, chan) && banned(chan.bans, c)) return bot(c, `You're banned from ${chan.name}.`, 'error'), false;
-            if (!owns(c, chan) && (chan.kicks[c.dev] || 0) > now()) return bot(c, `Kicked from ${chan.name} recently. Give it a few minutes.`, 'error'), false;
-            if (!openAdmission(chan) && chan.modes.locked && !hosts(c, chan)) return bot(c, `${chan.name} is locked right now.`, 'error'), false;
-            if (!openAdmission(chan) && chan.modes.i && !gameInvitation && !chan.invites.has(c.dev) && !hosts(c, chan)) return bot(c, `${chan.name} is invite-only (+i). Ask an @ to /invite you.`, 'error'), false;
-            if (!openAdmission(chan) && chan.modes.k && key !== chan.modes.k && !hosts(c, chan)) return bot(c, `${chan.name} needs a key (+k): /join ${chan.name} key`, 'error'), false;
+            if (!owns(c, chan) && banned(chan.bans, c)) return bot(c, `You're banned from ${channelLabel(chan.name)}.`, 'error'), false;
+            if (!owns(c, chan) && (chan.kicks[c.dev] || 0) > now()) return bot(c, `Kicked from ${channelLabel(chan.name)} recently. Give it a few minutes.`, 'error'), false;
+            if (!openAdmission(chan) && chan.modes.locked && !hosts(c, chan)) return bot(c, `${channelLabel(chan.name)} is locked right now.`, 'error'), false;
+            if (!openAdmission(chan) && chan.modes.i && !gameInvitation && !chan.invites.has(c.dev) && !hosts(c, chan)) return bot(c, `${channelLabel(chan.name)} is invite-only (+i). Ask an @ to /invite you.`, 'error'), false;
+            if (!openAdmission(chan) && chan.modes.k && key !== chan.modes.k && !hosts(c, chan)) return bot(c, `${channelLabel(chan.name)} needs a key (+k): /join ${chan.name} key`, 'error'), false;
             if (chan.members.size >= chan.modes.l - (chan.owner && !owns(c, chan) && !membersOf(chan).some((m) => owns(m, chan)) ? 1 : 0)) {
                 onFull?.();
-                bot(c, `${chan.name} is full (+l ${chan.modes.l}).`, 'error');
+                bot(c, `${channelLabel(chan.name)} is full (+l ${chan.modes.l}).`, 'error');
                 return false;
             }
         }
@@ -1206,13 +1359,13 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         // The bounded moderation context above is not a visitor backlog.
         out(c, { t: 'join', ch: chanView(chan, c), act, ...(act?.video ? { ts: now() } : {}),
             ...(created ? { created: true } : {}), ...(roomLinkRetry ? { roomLinkRetry } : {}) });
-        event(chan, `${nickOf(c)} has joined ${chan.name}`);
-        if (chan.kind === 'lobby') bot(c, `welcome to #stalemate, ${c.nick}. Use the flag beside a message to report it.`);
+        event(chan, `${nickOf(c)} has joined ${channelLabel(chan.name)}`);
+        if (chan.kind === 'lobby') bot(c, `welcome to ${LOBBY_LABEL}, ${c.nick}. Use the flag beside a message to report it.`);
         else if (chan.kind === 'jam') bot(c, openGuestDemo
             ? `welcome to ${chan.name}. Use the room call to talk and Jamulus to play together. Your host can share the server address.`
             : `welcome to ${chan.name}. Use Jamulus to play together, or join a WebJam invite when your host shares one. Ethernet is recommended for music.`);
         else if (roomKind(chan) === 'game') bot(c, 'Chat starts when you join. Use the flag beside a message to report it.');
-        else if (chan.kind === 'chat') bot(c, `welcome to ${chan.name}. The room host runs this conversation; site moderators handle abuse. Chat starts when you join. If this room has a call, you can choose whether to use audio or a camera.`);
+        else if (chan.kind === 'chat') bot(c, `welcome to ${channelLabel(chan.name)}. The room host runs this conversation; site moderators handle abuse. Chat starts when you join. If this room has a call, you can choose whether to use audio or a camera.`);
         else bot(c, `welcome to ${chan.name}. The room host runs this activity; site moderators handle abuse. Cameras stay off unless you turn yours on (18+).`);
         sendChan(chan, { presence: true });
         pushList({ presence: true });
@@ -1296,7 +1449,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             const roomLinkRetry = (roomLinkJoin || roomLinkPart) && validPmRef(f.roomLinkRetry) ? f.roomLinkRetry : undefined;
             let roomFull = false, retryAfter = 0;
             const roomLink = roomLinkJoin || roomLinkPart ? {
-                roomLinkRetry, onFull: () => { roomFull = true; }, onRateLimit: seconds => { retryAfter = seconds; }
+                roomInvite: roomLinkJoin, roomLinkRetry, onFull: () => { roomFull = true; }, onRateLimit: seconds => { retryAfter = seconds; }
             } : null;
             const outcome = command(c, f.ch, name, args, ref, roomLink || result, f);
             if (name === 'invite' && validPmRef(f.roomPersonInvite)) {
@@ -1306,8 +1459,10 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             if (name === 'join' && (offerRequest || roomLinkJoin) && validPmRef(ref) && /^#[a-z0-9-]{2,30}$/.test(args[0])) {
                 const room = ch(args[0]);
                 const available = room?.keepRef === ref;
+                const stalePublicLink = openGuestDemo && roomLinkJoin && !available;
                 out(c, { t: 'room-invite-result', room: args[0], ref, accepted: available && room.members.has(c.id),
-                    ...(offerRequest ? { offerRequest, available } : {}), ...(roomFull ? { retry: 'full' } : {}),
+                    ...(offerRequest ? { offerRequest, available } : stalePublicLink ? { available: false } : {}),
+                    ...(roomFull ? { retry: 'full' } : {}),
                     ...(available && retryAfter ? { retry: 'rate-limit' } : {}), ...(roomLinkRetry ? { roomLinkRetry } : {}) });
             }
             if (roomLinkPart) {
@@ -1516,7 +1671,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         if (reviewsRule && (frame.t !== 'cmd' || !exactRule || !isStaff(c) || !c.admin || !validPmRef(frame.banReviewRef))) return stalePerson(c);
         if (!allowed(c, scope, chan)) {
             log(nickOf(c), 'denied', `/${name}`, 'not permitted', chan ? chan.name : '');
-            return out(c, { t: 'denied', cmd: name, text: `* /${name}: permission denied. ${scope === 'band' ? 'Band administrators only.' : scope === 'moderator' ? 'Site moderators only.' : `You need @ in ${chan ? chan.name : 'that room'}.`}` });
+            return out(c, { t: 'denied', cmd: name, text: `* /${name}: permission denied. ${scope === 'band' ? 'Band administrators only.' : scope === 'moderator' ? 'Site moderators only.' : `You need @ in ${chan ? channelLabel(chan.name) : 'that room'}.`}` });
         }
         if (c.role === 'moderator' && chan.kind === 'lobby' && ['mode', 'lock', 'op', 'deop', 'voice', 'devoice', 'topic'].includes(name)) return bot(c, 'Site configuration is restricted to band administrators.', 'error');
         const directInvite = name === 'invite' && intent.bound && validPmRef(frame.roomPersonInvite);
@@ -1580,7 +1735,10 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         for (const [dev, grantedAccount] of room.opAccounts) if (grantedAccount === account) removeDeviceOp(room, dev);
         for (const person of conns.values()) if (person.account === account && !room.opAccounts.has(person.dev)) removeDeviceOp(room, person.dev);
     }
-    const roomMetadata = (room) => ({ ...roomRecord(room), keepRef: room.keepRef, opAccounts: [...room.opAccounts] });
+    // The opaque nonce fences socket data across clear/replacement and is
+    // stripped by a legacy reader that rewrites the previous room schema.
+    const roomMetadata = room => ({ ...roomRecord(room), keepRef: room.keepRef, opAccounts: [...room.opAccounts],
+        ...(room.kind === 'jam' && validPmRef(room.nativeJamulusResume) ? { nativeJamulusResume: room.nativeJamulusResume } : {}) });
     function roomSnapshot() { return { version: 1, rooms: [...channels.values()].filter((r) => r.kind !== 'lobby').map(roomMetadata) }; }
     function validOpAccounts(room) {
         // The optional field keeps existing ops arrays readable without inventing
@@ -1734,7 +1892,11 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             // Calls and boards are live-only, and Game Night returns as invite-only.
             room.gameCall = null;
             room.gameOutside = null;
+            room.jam = room.kind === 'jam' ? { desktop: '', web: '' } : null;
             room.nativeJamulus = null;
+            room.nativeJamulusPauseBy = undefined;
+            room.nativeJamulusResume = jamulusSocketsEnabled && room.kind === 'jam' && validPmRef(r.nativeJamulusResume)
+                ? r.nativeJamulusResume : undefined;
             if (roomKind(room) === 'game') { room.modes.i = true; room.modes.C = false; }
             // Decode through the activity validators; malformed media state cannot become a frame.
             room.act = { strokes: [], video: null };
@@ -1898,9 +2060,18 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             name = name.toLowerCase();
             if (name.startsWith('&')) return bot(c, 'Private rooms live outside the lobby and are end-to-end encrypted. Use “Start a private room”.', 'error');
             if (!/^#[a-z0-9-]{2,30}$/.test(name)) return bot(c, 'Room names look like #bobross-tuesday (letters, numbers, dashes).', 'error');
-            const existing = ch(name);
-            if (roomInstance !== undefined && (typeof roomInstance !== 'string' || !/^[a-f0-9]{32}$/.test(roomInstance) || !existing || existing.keepRef !== roomInstance))
+            const existing = commandRoom(name);
+            if (roomInstance !== undefined && (typeof roomInstance !== 'string' || !/^[a-f0-9]{32}$/.test(roomInstance) || !existing || existing.keepRef !== roomInstance)) {
+                if (openGuestDemo && roomLink?.roomInvite) {
+                    // Older clients still read this notice. The current client has a persistent room-link status.
+                    const context = roomLink.roomLinkRetry ? { roomLinkUnavailable: roomLink.roomLinkRetry } : undefined;
+                    return bot(c, 'This room link is no longer available.', 'error', context);
+                }
                 return bot(c, 'That room changed or closed while you signed in. Choose a room to continue.', 'error');
+            }
+            if (name === LOBBY_LABEL && existing?.kind === 'lobby' && c.channels.has(LOBBY)) {
+                return bot(c, 'Select the shared lobby tab at the top of Chat to return.');
+            }
             if (existing) return enter(c, existing, { key, ...roomLink });
             const reason = create(c, name, key, titleWords.join(' '));
             if (reason) return bot(c, reason, 'error');
@@ -1917,7 +2088,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
                     const name = attempt === 0 ? request : newGameNightRoomName();
                     if (ch(name) || roomNameFilter(name).verdict !== 'ok') continue;
                     reason = create(c, name, '', '');
-                    if (reason) bot(c, reason, 'error', request);
+                    if (reason) bot(c, reason, 'error', { gameOpenRequest: request });
                     room = ch(name);
                     break;
                 }
@@ -1926,8 +2097,8 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             return out(c, { t: 'game-room-open', request, ok: !!opened, ...(opened ? { room: room.name, ref: room.keepRef } : reason ? { reason } : {}) });
         },
         part(c, chan, [maybe]) {
-            const target_ = maybe && ch(maybe) ? ch(maybe) : chan;
-            if (target_.kind === 'lobby' && !isBand(c)) return bot(c, 'You can’t part #stalemate, but you can /quit.', 'error');
+            const target_ = commandRoom(maybe) || chan;
+            if (target_.kind === 'lobby' && !isBand(c)) return bot(c, `You can’t leave ${LOBBY_LABEL} without quitting Hang Out. Use /quit to disconnect.`, 'error');
             return leave(c, target_);
         },
         quit(c, _chan, args) {
@@ -2040,7 +2211,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             const mins = Math.round((now() - t.since) / MIN);
             const visible = [...t.channels].filter((name) => { const room = ch(name); return room && visibleRoom(c, room); });
             const away = t.away === 'away' || badLink(t.away, true) ? ' · away' : t.away ? ` · away: ${t.away}` : '';
-            return bot(c, `${t.nick}${isBand(t) ? ' ⭐ BAND' : ''} · on ${visible.join(' ')} · here ${mins}m${away}`);
+            return bot(c, `${t.nick}${isBand(t) ? ' ⭐ BAND' : ''} · on ${visible.map(channelLabel).join(' ')} · here ${mins}m${away}`);
         },
         away(c, _chan, args) {
             const note = args.join(' ');
@@ -2062,10 +2233,10 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         },
         unignore(c, _chan, [n], _roomInstance, _messageResult, boundPeer) { if (boundPeer) c.ignoredPeerIds.delete(boundPeer.id); else c.ignores.delete(lc(n)); bot(c, `Unignored ${String(boundPeer?.nick || n || '').slice(0, 20)}.`); return personPreferences(c); },
         list(c) { return out(c, { t: 'list', rooms: directory(c), show: true }); },
-        names(c, chan, [maybe]) { const room = maybe && ch(maybe) ? ch(maybe) : chan; if (!visibleRoom(c, room)) return bot(c, 'That room is unavailable.', 'error'); return bot(c, `${room.name}: ${names(room).map((n) => `${n.prefix}${n.nick}`).join(' ')}`); },
+        names(c, chan, [maybe]) { const room = commandRoom(maybe) || chan; if (!visibleRoom(c, room)) return bot(c, 'That room is unavailable.', 'error'); return bot(c, `${channelLabel(room.name)}: ${names(room).map((n) => `${n.prefix}${n.nick}`).join(' ')}`); },
         topic(c, chan, args) {
             if (!visibleRoom(c, chan) || args.length && !chan.members.has(c.id) && !isOp(c, chan)) return bot(c, 'Join the room to view or change its topic.', 'error');
-            if (!args.length) return bot(c, `${chan.name} topic: ${roomTopic(chan) || '(none)'}`);
+            if (!args.length) return bot(c, `${channelLabel(chan.name)} topic: ${roomTopic(chan) || '(none)'}`);
             if (chan.modes.t && !isOp(c, chan) || (chan.kind === 'lobby' && !isBand(c))) { log(nickOf(c), 'denied', '/topic', 'not op', chan.name); return out(c, { t: 'denied', cmd: 'topic', text: '* /topic: only @ can set the topic (+t).' }); }
             requireParticipation(c, 'publicArtifact');
             const listed = publiclyListed(chan);
@@ -2090,7 +2261,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             const t = boundPeer || target(c, n); if (!t) return undefined;
             if (isStaff(t) && !isBand(c)) return bot(c, 'Only band administrators can act on site staff.', 'error');
             if (owns(t, chan) && !isStaff(c)) return bot(c, 'Only site moderators can remove a registered room owner.', 'error');
-            if (!chan.members.has(t.id)) return bot(c, `${t.nick} isn't in ${chan.name}.`, 'error');
+            if (!chan.members.has(t.id)) return bot(c, `${t.nick} isn't in ${channelLabel(chan.name)}.`, 'error');
             const note = why.join(' ');
             const reason = publiclyListed(chan) && !isStaff(c)
                 ? screenPublicNotice(c, note, 'kicked', 'room-kick-note', chan.name)
@@ -2186,7 +2357,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             const on = m[1] === '+';
             const k = m[2];
             if (openAdmission(chan) && (k === 'i' || k === 'k')) return bot(c, 'Demo rooms are open to guests.', 'error');
-            if (chan.kind === 'lobby' && ['k', 'i'].includes(k)) return bot(c, 'Use /lobby lock|readonly for #stalemate.', 'error');
+            if (chan.kind === 'lobby' && ['k', 'i'].includes(k)) return bot(c, `Use /lobby lock|readonly for ${LOBBY_LABEL}.`, 'error');
             if (roomKind(chan) === 'game' && k === 'i' && !on) return bot(c, 'Game Night stays invite-only. Use Invite players to bring someone in.', 'error');
             if (k === 'k') { if (on && !/^[A-Za-z0-9]{3,20}$/.test(arg || '')) return bot(c, '+k needs a 3-20 letter key.', 'error'); chan.modes.k = on ? arg : ''; }
             else if (k === 'l') { const n = Number(arg); const cap = chan.kind === 'lobby' ? L.lobbyMax : L.roomMax; chan.modes.l = on && Number.isInteger(n) && n > 0 ? Math.min(n, cap) : cap; }
@@ -2204,34 +2375,60 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         // allowed origin is configured.
         jamlink(c, chan, [which, link], instance, result) {
             if (!chan.jam) return bot(c, '/jamlink only works in a #jam room.', 'error');
-            if (which === 'jamulus') {
+            if (which === 'jamulus' || which === 'band') {
                 if (instance !== chan.keepRef || !chan.members.has(c.id) || !isOp(c, chan))
                     return bot(c, 'Choose your current Jam room to share a server.', 'error');
                 const reply = status => out(c, { t: 'jamulus-result', ch: chan.name, ref: chan.keepRef, status });
-                if (link !== '') {
+                const useBand = which === 'band';
+                if (useBand && (link !== undefined || !bandServer)) return reply('unavailable');
+                if (useBand || link !== '') {
                     if (net.shield || !participationAllows(c, 'publicArtifact')) return reply('unavailable');
-                    const address = validJamulusAddress(link);
+                    const address = useBand ? bandServer : validJamulusAddress(link);
                     if (!address) return reply('invalid');
-                    chan.nativeJamulus = { address, by: c.id };
-                } else chan.nativeJamulus = null;
+                    replaceJamulusHandoff(chan, c.id, address);
+                    syncJamulusSocket(chan);
+                } else if (chan.nativeJamulus) clearJamulusHandoff(chan);
                 sendChan(chan);
                 return reply(link === '' ? 'removed' : 'shared');
             }
             if (which === 'audio') {
-                if (instance !== chan.keepRef || !chan.members.has(c.id) || !isOp(c, chan) ||
-                    !['talk', 'music'].includes(link) || link === 'music' && !openGuestDemo && !(chan.jam.web || chan.jam.invitation || chan.jam.desktop || chan.nativeJamulus)) {
-                    return bot(c, chan.nativeJamulus ? 'Only the current Jam host can switch room talk.' : 'Share a music connection before switching to music.', 'error');
-                }
+                if (instance !== chan.keepRef || !chan.members.has(c.id) || !isOp(c, chan))
+                    return bot(c, 'Choose your current Jam room to switch audio.', 'error');
+                if (!['talk', 'music'].includes(link)) return bot(c, 'Choose room talk or music.', 'error');
+                if (net.shield) return bot(c, 'Jam audio changes are paused while the shield is on.', 'error');
+                if (link === 'music' && chan.jam.audioMode !== 'music' && !openGuestDemo && !hasJamMusicConnection(chan))
+                    return bot(c, 'Share a music connection before switching to music.', 'error');
+                if (link === 'talk' && chan.nativeJamulusPauseBy) clearJamulusHandoff(chan);
+                else if (link === 'music' && openGuestDemo && jamulusSocketsEnabled && !hasJamMusicConnection(chan) &&
+                    chan.nativeJamulusPauseBy !== c.id) replaceJamulusHandoff(chan, c.id);
                 chan.jam.audioMode = link;
+                syncJamulusSocket(chan);
                 return sendChan(chan);
             }
-            if (lc(which) === 'clear') { chan.jam = { desktop: '', web: '' }; event(chan, `${c.nick} cleared the jam links`); return sendChan(chan); }
+            if (!chan.members.has(c.id) && !isStaff(c))
+                return bot(c, 'Join this Jam room to share or clear WebJam links.', 'error');
+            if (lc(which) === 'clear') {
+                const hadWebJamConnection = hasWebJamConnection(chan.jam);
+                const { audioMode } = chan.jam;
+                chan.jam = { desktop: '', web: '', ...(audioMode === 'music' ? { audioMode } : {}) };
+                if (hadWebJamConnection) restoreJamTalkAfterRemoval(chan);
+                event(chan, `${c.nick} cleared the WebJam links`);
+                return sendChan(chan);
+            }
             if (net.shield) return bot(c, 'WebJam invitation sharing is paused while the shield is on.', 'error');
             requireParticipation(c, 'publicArtifact');
             const v = which === 'web' ? validWebJoin(link, L.webJoinOrigins) : which === 'invitation' ? validWebjamInvitation(link) : validWebjamInvite(which === 'desktop' ? link : which);
             if (!v) return bot(c, which === 'web' ? 'Browser joining is not configured for this beta.' : 'Paste the complete message from WebJam’s Copy Invite into the room’s invitation box (maximum 8 KB).', 'error');
-            if (which === 'web') chan.jam.web = v;
-            else { chan.jam.invitation = v; chan.jam.desktop = validWebjamInvite(v); }
+            if (which === 'web') {
+                const expiresAt = webJoinDeadline(v);
+                const at = now();
+                if (expiresAt !== null && (expiresAt <= at || expiresAt > at + WEB_JOIN_MAX_WINDOW_MS))
+                    return bot(c, 'This Web Join invite is invalid or expired. Ask the host for a new link.', 'error');
+                rememberSafetyFields(chan.jam, 'web', 'webExpiresAt');
+                chan.jam.web = v;
+                if (expiresAt !== null) chan.jam.webExpiresAt = expiresAt;
+                else delete chan.jam.webExpiresAt;
+            } else { chan.jam.invitation = v; chan.jam.desktop = validWebjamInvite(v); }
             event(chan, which === 'web'
                 ? `${c.nick} shared a WebJam browser invitation. Use Join in browser; headphones required. Browser audio has higher delay.`
                 : `${c.nick} shared a WebJam desktop invitation. Copy the full invitation into WebJam’s Join screen. Ethernet beats Wi-Fi.`);
@@ -2280,7 +2477,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             return pushList();
         },
         close(c, chan) {
-            if (chan.kind === 'lobby') return bot(c, '#stalemate can’t be closed. Use /lobby lock.', 'error');
+            if (chan.kind === 'lobby') return bot(c, `${LOBBY_LABEL} can’t be closed. Use /lobby lock.`, 'error');
             if (chan.owner && !owns(c, chan) && !isStaff(c)) return bot(c, 'Only the owner or site moderators can close a registered room.', 'error');
             return closeRoom(chan, c.nick, isBand(c) ? 'closed by the band' : 'closed by the host');
         },
@@ -2339,6 +2536,15 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             resolveActionedReports((_report, reportId) => reportId === id);
             return log(c.nick, 'delete', id, '', chan.name);
         },
+        reportdelete(c, chan, [id, ref]) {
+            if (!c.admin) return bot(c, 'Report review requires a staff sign-in.', 'error');
+            const r = reports.get(id);
+            if (!reportIsOpen(r)) return reportAlreadyHandled(c);
+            if (!ref || ref !== reportReviewRefs.get(r)) return reportReviewChanged(c);
+            if (personReportId(id) || roomReportId(id)) return bot(c, 'This report does not include a message to delete.', 'error');
+            handlers.delete(c, chan, [id]);
+            return bot(c, 'Message deleted and report closed.', 'staff-action');
+        },
         shield(c) { return shield(true, c.nick); },
         shieldoff(c) { return shield(false, c.nick); },
         lobby(c, chan, [v]) {
@@ -2383,16 +2589,19 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             publish(room, clean, dev);
             return log(c.nick, 'approve', h.from, h.reason, h.ch);
         },
-        dismiss(c, _chan, [id]) {
+        dismiss(c, _chan, [id, ref]) {
             if (held.delete(id)) { heldChannels.delete(id); if (!lines.has(id)) lineMeta.delete(id); saveModerationQueue(); return log(c.nick, 'reject-held', id); }
             const r = reports.get(id);
-            if (!r) return bot(c, 'No such report.', 'error');
+            if (!reportIsOpen(r)) return reportAlreadyHandled(c);
+            if ((ref || r.requiresReviewRef) && (!ref || ref !== reportReviewRefs.get(r))) return reportReviewChanged(c);
+            rememberSafetyFields(r, 'done', 'hidden');
             r.done = true;
             // Dismissing a report updates moderation state only. Rebroadcasting old text
             // would disclose pre-join messages to people who arrived afterward.
             r.hidden = false;
             saveModerationQueue();
-            return log(c.nick, 'dismiss-report', r.from, '', r.ch);
+            log(c.nick, 'dismiss-report', r.from, '', r.ch);
+            return bot(c, 'Report dismissed.', 'staff-action');
         },
         aidismiss(c, _chan, [id]) {
             if (!aiReviews.delete(id)) return bot(c, 'No AI review with that message id.', 'error');
@@ -2418,15 +2627,15 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             || !/^[A-Za-z0-9_-]{1,64}$/.test(result.id || '')) {
             return bot(c, 'Private report changes are not confirmed. Check staff sign-in and storage, then retry.', 'error');
         }
-        if (result.duplicate) return bot(c, `Private report was already ${result.status}. No new action was taken.`);
+        if (result.duplicate) return bot(c, `Private report was already ${result.status}. No new action was taken.`, 'staff-action');
         log(c.nick, `private-report-${result.status === 'resolved' ? 'resolve' : 'dismiss'}`, result.id);
-        return bot(c, `Private report ${result.status}. No chat was deleted or participant punished.`);
+        return bot(c, `Private report ${result.status}. No chat was deleted or participant punished.`, 'staff-action');
     }
 
     function setRank(c, chan, n, set, on, flag, boundPeer) {
-        if (chan.kind === 'lobby') return bot(c, 'In #stalemate authenticated site staff are the ops. Use this inside a room.', 'error');
+        if (chan.kind === 'lobby') return bot(c, `In ${LOBBY_LABEL}, site moderators manage the chat. Use this command in an activity room.`, 'error');
         const t = boundPeer || target(c, n); if (!t) return undefined;
-        if (!chan.members.has(t.id)) return bot(c, `${t.nick} isn't in ${chan.name}.`, 'error');
+        if (!chan.members.has(t.id)) return bot(c, `${t.nick} isn't in ${channelLabel(chan.name)}.`, 'error');
         if (chan.owner && set === 'ops' && !owns(c, chan) && !isBand(c)) return bot(c, 'Only the owner manages co-hosts.', 'error');
         if (!on && owns(t, chan)) return bot(c, 'The room owner keeps host access.', 'error');
         if (on && chan[set].size >= 150) return bot(c, 'Room grants are full; remove an existing grant first.', 'error');
@@ -2505,6 +2714,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
     }
 
     function closeRoom(chan, by, why) {
+        clearJamulusHandoff(chan);
         for (const m of membersOf(chan)) { out(m, { t: 'closed', ch: chan.name, by, reason: why }); m.channels.delete(chan.name); m.cams.delete(lc(chan.name)); }
         channels.delete(lc(chan.name));
         for (const [id, pending] of aiPending) if (pending.chan === chan) aiPending.delete(id);
@@ -2524,7 +2734,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         if (!chan || !chan.members.has(c.id)) return bot(c, 'Join the room first.', 'error');
         if (on && roomInstance !== undefined && chan.keepRef !== roomInstance) return bot(c, 'The camera room changed. Choose the current room again.', 'error');
         if (!on) { c.cams.delete(lc(chan.name)); out(c, { t: 'cam', ch: chan.name, on: false }); return sendChan(chan); }
-        if (chan.kind === 'lobby') return bot(c, 'No cameras in #stalemate. Start or join an activity room.', 'error');
+        if (chan.kind === 'lobby') return bot(c, `No cameras in ${LOBBY_LABEL}. Start or join an activity room.`, 'error');
         if (chan.kind === 'chat') return bot(c, 'Cameras belong in activity rooms. Start or join one to turn yours on.', 'error');
         if (net.shield) return bot(c, 'Shield is on: cameras are off everywhere for now.', 'error');
         if (!chan.modes.C) return bot(c, `Cameras are off in ${chan.name} (-C).`, 'error');
@@ -2925,7 +3135,8 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         };
         const existing = reports.get(id);
         if (existing && now() - existing.at < MODERATION_QUEUE_TTL) {
-            return existing.devs.has(c.dev) ? confirm(true) : reject('Try again from the room’s Report room button.');
+            if (!existing.devs.has(c.dev)) return reject('Try again from the room’s Report room button.');
+            return existing.done ? reject(REPORT_REVIEWED_NOTICE) : confirm(true);
         }
         for (const [otherId, row] of reports) {
             if (roomReportId(otherId) && otherId.slice(6, 38) === roomInstance && row.ch === room.name && !row.done
@@ -2959,8 +3170,10 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         const boundRoom = personReportRoom(id);
         if (boundRoom && boundRoom !== roomInstance) return reject('Try again from the person’s menu.');
         const previous = reports.get(id);
-        if (previous && now() - previous.at < MODERATION_QUEUE_TTL)
-            return previous.devs.has(c.dev) ? saved(true) : reject('Try again from the person’s menu.');
+        if (previous && now() - previous.at < MODERATION_QUEUE_TTL) {
+            if (!previous.devs.has(c.dev)) return reject('Try again from the person’s menu.');
+            return previous.done ? reject(REPORT_REVIEWED_NOTICE) : saved(true);
+        }
         const room = typeof channel === 'string' && ch(channel), subject = moderationIdentity(peer) && conns.get(peer);
         if (!subject?.nick || subject.dev === c.dev || !room || room.keepRef !== roomInstance
             || !room.members.has(c.id) || !room.members.has(subject.id)) {
@@ -2990,7 +3203,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         const reportId = moderationId(id) ? id : undefined;
         const reject = (text, notifyLegacy = false) => {
             if (reportId) out(c, { t: 'report-status', id: reportId, submitted: false, text });
-            if (notifyLegacy) return bot(c, text, 'error', undefined, reportId);
+            if (notifyLegacy) return bot(c, text, 'error', reportId ? { reportId } : undefined);
         };
         if (!limited(c, 'report', 5, 5 / 60, false, { reportRejection: reject })) return;
         if (reportNoteContainsCredential(form?.note)) return reject(reportCredentialHint, true);
@@ -3010,7 +3223,14 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         if (!meta || !meta.recipients.has(c.id)) return bot(c, 'You can only report a message delivered to this connection.', 'error');
         if (meta.authorDev === c.dev) return bot(c, 'You can’t report yourself.', 'error');
         let r = reports.get(id);
-        if (!r) {
+        const retained = r && now() - r.at < MODERATION_QUEUE_TTL;
+        const previouslyReviewed = retained && r.done;
+        if (retained && (r.reviewedDevs?.has(c.dev) || (r.done && r.devs.has(c.dev)))) return reject(REPORT_REVIEWED_NOTICE, true);
+        if (!reportIsOpen(r)) {
+            // A new witness gets a new review and contributes only evidence they received.
+            // Keep prior voters in memory while the message remains appealable. Review
+            // references and already dismissed reports do not change the stored format.
+            const reviewedDevs = previouslyReviewed ? new Set([...(r.reviewedDevs ?? []), ...r.devs].slice(-L.lobbyMax)) : undefined;
             if (!reportSpace())
                 return reject('The report queue is full. Try again later or use the moderation contact in House rules.', true);
             const chan = ch(l.ch);
@@ -3023,6 +3243,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
                 .filter(line => line.id === id || lineMeta.get(line.id)?.recipients?.has(c.id));
             const context = nearby.map(line => `<${line.from}> ${line.text}`);
             r = { devs: new Set(), iphs: new Set(), ch: l.ch, from: l.from, text: l.text, hidden: false, context, at: now(), authorDev: meta.authorDev,
+                ...(reviewedDevs ? { reviewedDevs, requiresReviewRef: true } : {}),
                 ...(meta.publicOrigin ? { publicOrigin: { ...meta.publicOrigin } } : {}) };
             reports.set(id, r);
         }
@@ -3075,7 +3296,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         if (on) for (const room of channels.values()) {
             room.gameCall = null;
             room.gameOutside = null;
-            room.nativeJamulus = null;
+            clearJamulusHandoff(room);
             if (room.jam) room.jam = { desktop: '', web: '' };
             if (room.kind !== 'lobby') { room.modes.C = false; camsOff(room, by); }
         }
@@ -3102,6 +3323,14 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         for (const room of [...channels.values()]) {
             for (const [key, until] of Object.entries(room.kicks)) if (until <= t) delete room.kicks[key];
             if (room.kind === 'lobby') continue;
+            if (webJoinExpired(room.jam, t)) {
+                rememberSafetyFields(room.jam, 'web', 'webExpiresAt');
+                room.jam.web = '';
+                delete room.jam.webExpiresAt;
+                // The native app may already have accepted this browser guest.
+                // Retire the link without changing the host's current audio mode.
+                sendChan(room);
+            }
             if (room.transfer?.until <= t) room.transfer = null;
             if (room.owner && membersOf(room).some((m) => owns(m, room) || m.account && room.cohosts.has(m.account))) room.renewed = t;
             if (room.owner && t - room.renewed >= ROOM_TTL) { closeRoom(room, BOT, 'registration expired after 90 inactive days'); continue; }
@@ -3223,6 +3452,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         restoreModerationQueue: (...args) => commitConfigured ? controlledRun(restoreModerationQueue, args, true) : restoreModerationQueue(...args),
         restoreAiReviews: (...args) => commitConfigured ? controlledRun(restoreAiReviews, args, true) : restoreAiReviews(...args),
         applyAiReview: (...args) => commitConfigured ? controlledRun(applyAiReview, args, true) : applyAiReview(...args),
+        restoreJamulusHandoffs,
         refreshParticipation: () => commitConfigured ? controlledRun(refreshParticipationState, [], true) : undefined,
         // The DO's separately awaited private-queue delivery must check current
         // engine readiness too; a stored staff role alone is not this fence.

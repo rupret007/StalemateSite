@@ -1,4 +1,4 @@
-@import url("../../../play/assets/turdsuite-table-art.css");
+@import url("../../../assets/turdsuite-table-art.css");
 
 /* A little IRC, a little DIY venue. All fonts and artwork stay local. */
 :root {
@@ -31,7 +31,8 @@ button, summary { cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: .45; }
 button, input, select { border-radius: 4px; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible, .toast:focus-visible,
-.rooms h2[tabindex="-1"]:focus-visible, [data-people-title]:focus-visible { outline: 2px solid var(--lime); outline-offset: 3px; }
+.rooms h2[tabindex="-1"]:focus-visible, [data-people-title]:focus-visible,
+[data-game-night] details > [role="status"][tabindex="-1"]:focus-visible { outline: 2px solid var(--lime); outline-offset: 3px; }
 ::selection { background: var(--lime); color: var(--ink); }
 a { color: var(--blue); text-underline-offset: 3px; }
 h1, h2, h3, p { margin-top: 0; }
@@ -189,6 +190,14 @@ body:has(> [data-gate]:not([hidden])) .connection-tools [data-connection][data-s
 .channel-roster { display: none; }
 .tabs button { flex: none; min-height: 45px; padding: 10px 15px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font: 12px var(--mono); white-space: nowrap; border-radius: 3px 3px 0 0; }
 .tabs button[aria-selected=true] { background: #22291e; color: var(--lime); border-bottom-color: var(--lime); }
+@media (forced-colors: active) {
+  .tabs button[aria-selected="true"],
+  .phonetabs button[aria-current="true"] {
+    text-decoration: underline;
+    text-decoration-thickness: .1em;
+    text-underline-offset: .24em;
+  }
+}
 .tabs .has-mention { color: var(--amber); }
 .channel-switcher {
   display: flex;
@@ -307,6 +316,10 @@ body:has(> [data-gate]:not([hidden])) .connection-tools [data-connection][data-s
 .roombar { display: flex; flex: none; flex-wrap: wrap; gap: 6px; align-items: center; padding: 12px 20px; background: var(--surface); border-bottom: 1px solid var(--line); }
 .modes { flex: 1 1 150px; color: var(--muted); font: 10px/1.6 var(--mono); }
 .host-status { flex-basis: 100%; color: #8b958c; font-size: 10px; }
+.jam-chat-audio-note { display: none; color: var(--amber); }
+#chat-pane[data-activity-view="chat"] .jam-chat-audio-note:not([hidden]) { display: inline; }
+#chat-pane:not([data-activity-view="chat"]) .jam-chat-audio-resume { display: none; }
+.roombar .btn.jam-chat-audio-resume { min-height: 44px; }
 .roombar .btn:is(.room-camera, .call-mic-shortcut) { min-height: 44px; min-width: 44px; }
 .roombar [data-room-chat-toggle][data-unread] { position: relative; }
 .roombar [data-room-chat-toggle][data-unread]::after {
@@ -326,6 +339,8 @@ body:has(> [data-gate]:not([hidden])) .connection-tools [data-connection][data-s
 .jam-native-alternative { border: 1px solid var(--line); border-radius: .5rem; }
 .jam-native-alternative > summary { min-height: 44px; padding: .65rem .75rem; font-weight: 700; }
 .jam-native-alternative > .jam-native { margin: 0 .5rem .5rem; }
+.jam-native-alternative[data-address-first] { border: 0; }
+.jam-native-alternative[data-address-first] > .jam-native { margin: 0; }
 .jam-native h4 { margin: 0; color: var(--cream); font: 700 .95rem/1.35 system-ui, sans-serif; }
 .jam-native p { margin: 0; }
 .jam-native-ready, .jam-native-form, .jam-native-help-body { display: grid; gap: .4rem; }
@@ -343,19 +358,33 @@ body:has(> [data-gate]:not([hidden])) .connection-tools [data-connection][data-s
   margin: 0; padding-block-start: .45rem; border-block-start: 1px solid var(--line);
 }
 .jam-native > [data-jam-audio-mode] p { flex: 1 1 auto; }
+.am-op .jam-native-help p.op-only { display: block; }
 .jam-native details[open] .jam-actions { margin-block: .45rem .25rem; }
-.jam-native :is([data-jam-native-status], [data-jam-native-copy-status]):empty { display: none; }
+.jam-native :is([data-jam-native-status], [data-jam-native-copy-status]):empty {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+}
 @media (max-width: 560px) {
   .jam-native { gap: .4rem; }
   .jam-native-ready .jam-native-address-row { display: grid; grid-template-columns: minmax(0, 1fr); }
   .jam-native-form .jam-native-address-row input { flex-basis: 100%; }
 }
 @media (max-width: 360px), (max-width: 980px) and (max-height: 450px) and (orientation: landscape) {
-  .open-demo .jam:has(> .jam-native:not([hidden])) > .jam-title {
+  .open-demo .jam:has(> .jam-native:not([hidden])) > .jam-title,
+  .jam:has(> .jam-native-alternative[data-address-first]) > .jam-title,
+  .jam:has(> .jam-native-alternative .jam-native-form:not([hidden])) > .jam-title,
+  .jam-native-alternative > .jam-native:has(> .jam-native-form:not([hidden])) > h4 {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
   }
-  .open-demo .jam-native-ready .jam-native-address-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .open-demo .jam-native:has([data-jam-band-selected]:not([hidden])) label[for="jam-native-address"] {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
   .open-demo .jam-native-form:not(:has([data-jam-native-remove]:not([hidden]))) .jam-native-address-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+@media (max-width: 980px) and (max-height: 450px) and (orientation: landscape) {
+  .open-demo .jam-native-ready .jam-native-address-row,
+  .jam-native-alternative[data-address-first] .jam-native-ready .jam-native-address-row {
     display: grid; grid-template-columns: minmax(0, 1fr) auto;
   }
 }
@@ -389,10 +418,21 @@ body:has(> [data-gate]:not([hidden])) .connection-tools [data-connection][data-s
 .game-offer { display: flex; flex: none; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 6px 12px; border-block-end: 1px solid var(--line); background: var(--raised); }
 .game-offer p { flex: 1 1 180px; margin: 0; overflow-wrap: anywhere; color: var(--cream); font-size: 13px; }
 .game-offer .btn { flex: none; }
-.game-offer :is([data-game-offer-join], [data-room-link-try], [data-room-link-dismiss]) { min-height: 44px; }
+.game-offer :is([data-game-offer-join], [data-room-link-try], [data-room-link-browse], [data-room-link-dismiss]) { min-height: 44px; }
 /* A pending offer stays until answered. Let the transcript give up height so
    the composer and Send remain visible above it on a phone. */
 @media (min-height: 451px) { .irc:has(.game-offer:not([hidden])) .buffer { min-height: 48px; } }
+@media (max-width: 900px) and (max-height: 620px) {
+  /* Keep the composer inside the resized chat pane while a room invitation is open. */
+  .irc:has(> .irc-notices > .game-offer:not([hidden])) #chat-pane[data-activity-view="chat"] {
+    overflow-y: auto;
+  }
+  .irc:has(> .irc-notices > .game-offer:not([hidden])) #chat-pane[data-activity-view="chat"] > .say {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+  }
+}
 .game-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; margin-bottom: 8px; }
 .game-heading .jam-title, .game-heading .game-note { margin: 0; }
 .game-seat-return { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-block-start: 4px; }
@@ -400,7 +440,15 @@ body:has(> [data-gate]:not([hidden])) .connection-tools [data-connection][data-s
 .game-invite-heading { margin: 0 0 6px; color: var(--cream); font-size: .85rem; }
 .game-invite-online:has([data-game-invite-people]:empty) { display: none; }
 [data-game-invite-link]:not([hidden]) + .game-invite-online { margin-block-start: 10px; padding-block-start: 10px; border-block-start: 1px solid var(--line); }
-.arcade-game-picker { max-width: 9.5rem; min-width: 0; }
+.arcade-game-picker { min-inline-size: 8rem; max-inline-size: 100%; min-block-size: 44px; margin-inline-start: auto; }
+.game-heading > [data-game-waiting] { flex-basis: 100%; }
+.arcade-entry-back { display: inline-flex; align-items: center; min-block-size: 44px; color: var(--lime); margin-block-start: .45rem; }
+.arcade-only :is(.gate-features, .title-extra, .brand-caption) { display: none; }
+.arcade-only .phonetabs > [data-show="rooms"] { display: none; }
+.arcade-only[data-show] .phonetabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 901px) and (min-height: 451px), (min-width: 981px) {
+  .arcade-only > .irc { grid-template-columns: minmax(0, 1fr) minmax(10rem, 15rem); }
+}
 .game-night:has(.arcade-card-table[open]) { max-height: 68dvh; overscroll-behavior: contain; overflow-anchor: none; }
 .chat:has(> .game-night:not([hidden]) > details[open] :is([data-card-table], [data-chess-playing]):not([hidden])) > .quick {
   display: none;
@@ -412,9 +460,28 @@ body:has(> [data-gate]:not([hidden])) .connection-tools [data-connection][data-s
   padding: 4px 8px;
   border-inline-start: 3px solid var(--lime);
   border-radius: 0 4px 4px 0;
-  background: #203329;
+  background: linear-gradient(110deg, #293b30, #202f29 66%);
+  box-shadow: inset 0 1px #d1ecbb23, inset 0 -1px #172318;
   color: var(--cream);
   font-weight: 700;
+}
+#chat-pane .arcade-card-table:has(> :is([data-match-over], [data-phase="finished"])) > .arcade-card-status[data-arcade-result] {
+  border-inline-start-color: #f0cb85;
+  background: linear-gradient(110deg, #373324, #262b25 66%);
+}
+@media (forced-colors: none) {
+  #chat-pane :is(.arcade-card-table, .arcade-chess) > :is(.arcade-card-status, .arcade-chess-status)[data-arcade-result][data-arcade-outcome="win"] {
+    border-inline-start-color: #91dfa8;
+    background: linear-gradient(110deg, #224934, #202e28 70%);
+  }
+  #chat-pane :is(.arcade-card-table, .arcade-chess) > :is(.arcade-card-status, .arcade-chess-status)[data-arcade-result][data-arcade-outcome="loss"] {
+    border-inline-start-color: #f5aaad;
+    background: linear-gradient(110deg, #492e33, #30272a 70%);
+  }
+  #chat-pane :is(.arcade-card-table, .arcade-chess) > :is(.arcade-card-status, .arcade-chess-status)[data-arcade-result][data-arcade-outcome="draw"] {
+    border-inline-start-color: #ecd38e;
+    background: linear-gradient(110deg, #423a25, #2e2d25 70%);
+  }
 }
 .arcade-card-table:has(> .arcade-card-status[data-arcade-result])
   :is([data-command="next-round"], [data-command="rematch"], [data-start-rematch]) {
@@ -426,7 +493,7 @@ body:has(> [data-gate]:not([hidden])) .connection-tools [data-connection][data-s
 .arcade-invite-friend { min-height: 44px; margin: 0 8px 8px 0; }
 .arcade-card-table [data-card-table] { max-width: 420px; }
 :is([data-eights-table], [data-rummy-table], [data-spades-table], [data-jack-table]) {
-  --card-paper: url("../../../play/assets/table-art/paper-texture.svg"), var(--suite-paper);
+  --card-paper: url("../../../assets/table-art/paper-texture.svg"), var(--suite-paper);
   --card-edge: var(--suite-paper-edge), 0 2px 0 #152620, 0 3px 6px #0005;
   background:
     var(--suite-felt-light),
@@ -530,7 +597,7 @@ body:has(> [data-gate]:not([hidden])) .connection-tools [data-connection][data-s
 }
 @media (min-width: 901px) {
   /* Keep the other table summaries as a fallback when Games is unavailable. */
-  .chat:has(.roombar [data-arcade-game]:not([hidden]):enabled)
+  .chat:has(.game-night [data-arcade-game]:not([hidden]):enabled)
     .game-night:has(> :is(.arcade-card-table, .arcade-chess)[open] :is([data-card-table], [data-chess-playing]):not([hidden]))
     > :is(.arcade-card-table, .arcade-chess):not([open]) { display: none; }
 }
@@ -542,13 +609,11 @@ body:has(> [data-gate]:not([hidden])) .connection-tools [data-connection][data-s
 }
 @media (max-width: 900px),
        (max-width: 980px) and (max-height: 450px) and (orientation: landscape) {
-  .roombar:has([data-arcade-game]:not([hidden])) .modes { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .roombar .arcade-game-picker { width: 5.1rem; padding-inline: 6px; font-size: 11px; }
   .chat:has(.arcade-card-table[open] [data-card-table]:not([hidden])) .buffer { min-height: 46px; padding-block: 4px; }
   .chat:has(.arcade-card-table[open] [data-card-table]:not([hidden])) .quick { display: none; }
   .chat:has(.arcade-card-table[open] [data-card-table]:not([hidden])) .roombar { padding: 4px 10px; }
   /* Keep one table on screen once a game is picked. Games still switches tables. */
-  .chat:has(.roombar [data-arcade-game]:not([hidden]):enabled) .game-night:has(> :is(.arcade-card-table, .arcade-chess)[open])
+  .chat:has(.game-night [data-arcade-game]:not([hidden]):enabled) .game-night:has(> :is(.arcade-card-table, .arcade-chess)[open])
     > :is(.arcade-card-table, .arcade-chess):not([open]) { display: none; }
   .game-night > :is(.arcade-card-table, .arcade-chess):not([open]) > summary { min-height: 44px; width: 100%; }
   body:has(.arcade-card-table[open] [data-card-table]:not([hidden])) .titlebar { min-height: 48px; padding: 5px 10px; gap: 8px; }
@@ -615,7 +680,7 @@ body:has(> [data-gate]:not([hidden])) .connection-tools [data-connection][data-s
 .jack-face { display: grid; place-items: center; min-width: 35px; min-height: 39px; padding: 1px 4px; border-radius: 5px; color: #151c18; background: var(--card-paper); box-shadow: var(--card-edge); font: bold .95rem var(--mono); }
 .jack-face[data-face-down] {
   color: #fff7df;
-  background: url("../../../play/assets/table-art/card-back-weave.svg") var(--suite-card-back-base);
+  background: url("../../../assets/table-art/card-back-weave.svg") var(--suite-card-back-base);
   background-size: 26px;
   box-shadow: inset 0 0 0 2px #d1e0cb, var(--card-edge);
 }
@@ -684,7 +749,8 @@ body:has(> [data-gate]:not([hidden])) .connection-tools [data-connection][data-s
    pad is three keys wide (three rows), so preview plus pad (about 185px) stays
    no taller than the former two-wide, four-row pad and the board keeps its fit. */
 @media (max-width: 580px) and (max-height: 740px), (min-width: 1100px),
-  (max-height: 450px) and (max-width: 980px) and (orientation: landscape) {
+  (max-height: 450px) and (max-width: 980px) and (orientation: landscape),
+  (min-width: 681px) and (max-width: 980px) and (max-height: 620px) and (orientation: landscape) {
   .arcade-tris .tris-arena:has(.tris-controls:not([hidden])) {
     grid-template-columns: auto minmax(0, 1fr) 9rem;
     grid-template-areas: "own rival deck" "own rival pad";
@@ -700,10 +766,10 @@ body:has(> [data-gate]:not([hidden])) .connection-tools [data-connection][data-s
     grid-template-columns: auto minmax(0, 1fr) 92px;
     grid-template-areas: "own deck pad" "own rival pad";
   }
-  .arcade-tris .tris-primary { max-width: min(8rem, 33vw); }
+  .arcade-tris .tris-primary { max-width: min(8.5rem, 36vw); }
   .arcade-tris .tris-arena .tris-controls { grid-template-columns: repeat(2, minmax(44px, 1fr)); }
 }
-@media (max-width: 980px) and (max-height: 350px) and (orientation: landscape) {
+@media (max-width: 980px) and (max-height: 400px) and (orientation: landscape) {
   /* Keep the score from covering buttons as the arena scrolls. The spare
      horizontal space lets the deck and rival sit beside the full-height pad. */
   #chat-pane[data-activity-view="stage"] .tris-hud { position: static; }
@@ -712,10 +778,6 @@ body:has(> [data-gate]:not([hidden])) .connection-tools [data-connection][data-s
     gap: 4px 8px;
   }
   #chat-pane[data-activity-view="stage"] .tris-controls { row-gap: 2px; }
-}
-@media (max-width: 430px) and (min-height: 741px) and (max-height: 880px) {
-  /* Leave room for the full control row below the board on portrait phones. */
-  .tris-arena:has(.tris-controls:not([hidden])) .tris-primary { max-width: 10rem; }
 }
 @media (min-width: 1100px) {
   .tris-arena:has(.tris-controls:not([hidden])) { grid-template-columns: auto minmax(0, 1fr) 102px; }
@@ -728,6 +790,15 @@ body:has(> [data-gate]:not([hidden])) .connection-tools [data-connection][data-s
 .mania-actions:has([data-mania-main][hidden]) { display: none; }
 .mania-actions:has([data-mania-main][hidden]):has([data-mania-leave]:not([hidden])) { display: contents; }
 .mania-playfield { display: grid; grid-template-columns: minmax(0, 1fr) 4.25rem; gap: 8px; }
+.mania-playfield:has(> .mania-own:not([hidden])) {
+  grid-template-areas: "puzzle scores" "puzzle note";
+  grid-template-rows: auto 1fr;
+  align-items: start;
+}
+.mania-own:not([hidden]) { grid-area: puzzle; }
+.mania-own:not([hidden]) ~ .mania-hud { grid-area: scores; }
+.mania-readout { grid-area: note; }
+.mania-own[hidden] ~ .mania-readout { display: none; }
 .mania-own { position: relative; width: min(100%, 19rem); }
 .mania-board { position: relative; width: 100%; aspect-ratio: 1; overflow: hidden; border-radius: 9px; border: 1px solid #79634b;
   background-color: #211b19;
@@ -735,12 +806,30 @@ body:has(> [data-gate]:not([hidden])) .connection-tools [data-connection][data-s
     linear-gradient(to bottom, #ad876126 1px, transparent 1px), linear-gradient(145deg, #362b22, #1a1817 72%);
   background-size: calc(100% / 6) calc(100% / 6), calc(100% / 6) calc(100% / 6), 100% 100%; }
 .mania-board [role="row"] { display: contents; }
-.mania-tile { position: absolute; inset: calc(var(--row) * 100% / 6) auto auto calc(var(--col) * 100% / 6);
+.mania-tile { position: absolute; inset: 0 auto auto 0; box-sizing: border-box;
+  transform: translate(calc(var(--col) * 100%), calc(var(--row) * 100%));
   display: grid; place-items: center; width: calc(100% / 6); height: calc(100% / 6); margin: 0; padding: 0;
   border: 2px solid #28221e; border-radius: 7px;
   background: radial-gradient(ellipse at 48% 12%, #835346, #48312b 78%);
   box-shadow: inset 0 1px #e6bea64d, inset 0 -3px #16110f63; touch-action: manipulation; }
-button.mania-tile { cursor: pointer; transition: top 110ms ease-out, left 110ms ease-out; }
+button.mania-tile { cursor: pointer; transition: transform 110ms ease-out; }
+@media (prefers-reduced-motion: reduce) { button.mania-tile { transition: none; } }
+.mania-reconnect-notice:not([hidden]) {
+  position: absolute;
+  inset: 8px 8px auto;
+  z-index: 3;
+  width: fit-content;
+  max-width: calc(100% - 16px);
+  margin: 0 auto;
+  padding: 6px 9px;
+  border: 1px solid #b38956;
+  border-radius: 6px;
+  background: #37291d;
+  color: #ffebbc;
+  font: 700 .75rem/1.35 var(--mono);
+  text-align: center;
+  pointer-events: none;
+}
 .mania-tile[data-kind="1"] { background: radial-gradient(ellipse at 48% 12%, #776039, #3f351e 78%); }
 .mania-tile[data-kind="2"] { background: radial-gradient(ellipse at 48% 12%, #436954, #263e36 78%); }
 .mania-tile svg { display: block; width: 86%; height: 86%; pointer-events: none; }
@@ -757,29 +846,10 @@ button.mania-tile { cursor: pointer; transition: top 110ms ease-out, left 110ms 
 .mania-hud b { color: var(--cream); font-size: .9rem; }
 .mania-hud small { font-size: inherit; }
 .mania-watching { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 6px; }
-.mania-reconnect-notice { display: none; }
 @media (max-height: 750px) {
   .mania-status.mania-playing { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .mania-reconnect-notice:not([hidden]) {
-    position: absolute;
-    inset: 8px 8px auto;
-    z-index: 3;
-    display: block;
-    width: fit-content;
-    max-width: calc(100% - 16px);
-    margin: 0 auto;
-    padding: 6px 9px;
-    border: 1px solid #b38956;
-    border-radius: 6px;
-    background: #37291d;
-    color: #ffebbc;
-    font: 700 .75rem/1.35 var(--mono);
-    text-align: center;
-    pointer-events: none;
-  }
   .mania-own { width: min(100%, 17rem); }
 }
-@media (prefers-reduced-motion: reduce) { .mania-tile { transition: none; } }
 /* The phone stage view frames live boards in teal. Turdomania keeps its warm
    ceramic frame and walnut score plates there, matching the solo cabinet. */
 #chat-pane[data-activity-view="stage"] [data-game-night] .arcade-mania .mania-board {
@@ -790,27 +860,13 @@ button.mania-tile { cursor: pointer; transition: top 110ms ease-out, left 110ms 
   background: linear-gradient(180deg, #3a2d22, #231b15);
   border-color: #7d6449;
 }
-/* A zero-point pair is shown by the tiles leaving; announce it without a chip over the board. */
+/* A zero-point pair leaves the board and is announced without a score chip. */
 .arcade-mania [data-mania-feedback][data-quiet="true"] {
   position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
-/* Scoring chips sit at the top edge, where columns empty first, instead of over the base rows. */
-.arcade-mania [data-mania-feedback] { inset: 4px 4px auto; z-index: 3; }
-.arcade-rush-race {
-  --rush-leave-height: 44px;
-  --rush-leave-clearance: calc(var(--rush-leave-height) + 3px);
-  position: relative;
-}
+.arcade-rush-race { position: relative; }
 .arcade-rush-race summary { min-height: 44px; }
-.arcade-rush-race:has([data-race-leave]:not([hidden])) > summary {
-  min-height: var(--rush-leave-clearance);
-  padding-inline-end: 7rem;
-}
-.arcade-rush-race [data-race-leave] {
-  position: absolute;
-  inset: 1px 0 auto auto;
-  min-height: var(--rush-leave-height);
-}
+.arcade-rush-race [data-race-leave] { position: absolute; inset: 1px 0 auto auto; min-height: 44px; }
 .rush-race-actions:has([data-race-main][hidden]) { display: none; }
 .rush-race-actions:has([data-race-main][hidden]):has([data-race-leave]:not([hidden])) { display: contents; }
 .rush-race-hud { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) 3.5rem; gap: 6px; margin-bottom: 6px; }
@@ -1045,11 +1101,11 @@ button.mania-tile { cursor: pointer; transition: top 110ms ease-out, left 110ms 
 .act-tools > .btn { min-height: 34px; background: transparent; border-color: #526048; color: var(--muted); font-size: 10px; }
 .act-video .yt-wrap { position: relative; width: min(100%, 64dvh); aspect-ratio: 16 / 9; margin-inline: auto; background: #050605; }
 .yt-wrap > div, .yt-wrap iframe { width: 100%; height: 100%; }
-.act-video:has([data-act-video-status]:not(:empty)) .yt-wrap iframe { visibility: hidden; }
+.act-video:has([data-act-video-status]:not(:empty)):not(:has([data-act-watch-link][data-buffering]:not([hidden]))) .yt-wrap iframe { visibility: hidden; }
 .act-load { display: flex; gap: 6px; margin-top: 9px; }
 .act-load input { min-height: 36px; font-size: 12px; }
 .act-video-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.act-video-actions:has(button:not([hidden])) { margin-block-end: 8px; }
+.act-video-actions:has(> :is(button, details):not([hidden])) { margin-block-end: 8px; }
 .act-video-actions .btn { min-height: 44px; }
 .am-op [data-act-waiting] { display: none; }
 [data-act-watch-link] { display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; }
@@ -1058,9 +1114,10 @@ button.mania-tile { cursor: pointer; transition: top 110ms ease-out, left 110ms 
 .bob-picks button[aria-pressed="true"] { border-color: var(--lime); color: var(--lime); }
 .act-source:not([hidden]):has(summary:not([hidden])) { margin-top: 8px; }
 .act-source summary { cursor: pointer; font-size: 13px; }
-.paint-lessons { margin-bottom: 8px; }
+.paint-lessons { min-width: 0; }
+.paint-lessons[open] { flex-basis: 100%; }
 .paint-lessons summary { min-height: 44px; padding-block: 10px; cursor: pointer; font-weight: 700; }
-.act-video:has([data-act-watch-link]:not([hidden])) .yt-wrap { display: none; }
+.act-video:has([data-act-watch-link]:not([hidden], [data-buffering])) .yt-wrap { display: none; }
 .paint-together-mark { display: block; max-width: 100%; object-fit: contain; }
 .paint-start { margin-top: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 4px; font-size: 13px; overflow-wrap: anywhere; }
 .paint-start summary { cursor: pointer; }
@@ -1112,21 +1169,54 @@ button.mania-tile { cursor: pointer; transition: top 110ms ease-out, left 110ms 
 .sheet h3 { margin: 0 0 14px; font-size: 22px; letter-spacing: -.03em; }
 .sheet p { color: var(--muted); font-size: 13px; }
 .sheet-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 16px 0; }
-[data-guest-report-form] > label { display: block; margin: 12px 0 5px; }
-[data-guest-report-form] > :is(select, textarea) { box-sizing: border-box; width: 100%; padding: 8px 10px; font: inherit; font-size: 16px; }
-[data-guest-report-form] > textarea { resize: vertical; }
-[data-guest-report-form] > .sheet-buttons { margin-bottom: 0; }
-.room-share-sheet .sheet-buttons { margin-bottom: 0; }
-.room-share-sheet [data-room-share-close] { margin-top: 16px; }
+:is(.room-report-sheet, .room-share-sheet)[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); padding: 0; overflow: hidden; }
+.sheet-heading {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px 12px;
+  padding: 10px 16px; border-bottom: 1px solid var(--line);
+}
+.sheet-heading h3 { margin: 0; }
+.sheet-heading > button { flex: none; }
+[data-guest-report-form] { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
+.room-report-body { min-height: 0; overflow-y: auto; padding: 0 16px 12px; }
+.room-report-body > label { display: block; margin: 12px 0 5px; }
+.room-report-body > :is(select, textarea) { width: 100%; padding: 8px 10px; font: inherit; font-size: 16px; }
+.room-report-body > textarea { resize: vertical; }
+.room-report-options:not(:has(> button:not([hidden]))) { display: none; }
+.room-report-submit { display: flex; justify-content: flex-end; padding: 8px 16px; border-top: 1px solid var(--line); }
+.room-share-body { min-height: 0; overflow-y: auto; padding: 12px 16px 16px; }
+.room-share-body > section { min-width: 0; }
+.room-share-sheet .sheet-buttons { margin-block: 10px 0; }
+@media (min-width: 300px) {
+  .room-share-sheet .sheet-buttons:has([data-room-share-native]:not([hidden])) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .room-share-sheet .sheet-buttons:has([data-room-share-native]:not([hidden])) > button { padding: 6px; line-height: 1.25; text-align: center; }
+}
 .room-share-sheet .btn { min-height: 44px; }
 .room-share-sheet :is([data-room-invite-status], [data-room-share-status]):empty { margin: 0; }
-.room-share-sheet [data-room-invite-picker]:not([hidden]) + [data-room-share-link] { margin-top: 16px; border-top: 1px solid var(--line); }
+.room-share-sheet [data-room-invite-picker]:not([hidden]) + [data-room-share-link] {
+  margin-block-start: 12px; padding-block-start: 10px; border-block-start: 1px solid var(--line);
+}
+.room-share-sheet [data-room-share-link] > p:first-child { margin-block: 0 8px; }
 .room-share-sheet h4 { margin: 0 0 8px; }
+@media (min-width: 540px) and (max-height: 450px) and (orientation: landscape) {
+  .room-share-sheet { width: min(620px, calc(100vw - 32px)); }
+  .room-share-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr)); gap: 12px; align-items: start; }
+  .room-share-sheet [data-room-invite-picker]:not([hidden]) + [data-room-share-link] {
+    margin-block-start: 0; padding-block-start: 0; border-block-start: 0;
+    padding-inline-start: 12px; border-inline-start: 1px solid var(--line);
+  }
+}
 .room-invite-search { display: block; margin-bottom: 7px; }
 .room-invite-search input { width: 100%; font-size: 16px; }
 .room-invite-people { display: grid; gap: 6px; max-block-size: min(240px, 32dvh); overflow-y: auto; margin: 0; padding: 0; list-style: none; }
 .room-share-sheet:has(.room-invite-search:not([hidden])) .room-invite-people {
   max-block-size: clamp(70px, calc(32dvh - 50px), 190px);
+}
+@media (max-height: 500px) {
+  .room-share-sheet { max-height: calc(100dvh - 24px); }
+  .room-share-body { padding-block: 10px 12px; }
+  .room-share-sheet:has(.room-invite-search:not([hidden])) .room-invite-people {
+    max-block-size: clamp(68px, calc(28dvh - 42px), 190px);
+  }
 }
 .room-invite-people li { display: flex; gap: 12px; justify-content: space-between; align-items: center; padding: 4px 8px; border: 1px solid var(--line); border-radius: 4px; }
 .room-invite-people li span { overflow-wrap: anywhere; }
@@ -1452,7 +1542,9 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
    Short landscape screens keep their existing compact layout. */
 @media (max-width: 430px) and (min-height: 451px) {
   body:has(.game-night:not([hidden])) :is(.tabs button, .roombar .btn, .game-actions .btn, .connection-tools [data-fullscreen], .say .btn,
-    .arcade-card-table summary, [data-game-editor] summary, .arcade-brick-race [data-brick-serve]) { min-height: 44px !important; }
+    .arcade-card-table summary, [data-game-editor] summary, .arcade-brick-race [data-brick-serve]),
+  .game-call > [data-game-outside-editor] > summary,
+  .game-call > :is([data-game-editor], [data-game-outside-editor]) button[type="submit"] { min-height: 44px !important; }
   body:has(.game-night:not([hidden])) :is(.connection-tools [data-fullscreen], .slash, .roombar .btn) { min-width: 44px !important; }
   /* The 44px room chrome eats the card panel. Keep a short transcript and return
      the rest so phone boards and hands clear the clip. Eights sets its own floor. */
@@ -1485,6 +1577,10 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
 .new-room-invite [data-room-invite-status]:empty { margin: 0; }
 .new-room-invite-actions { display: flex; gap: 4px; flex-wrap: wrap; }
 .roombar .new-room-invite .btn { min-height: 44px; }
+.open-demo #chat-pane[data-activity-view="stage"]:has(> [data-jam] > .jam-native:not([hidden]))
+  [data-new-room-invite] [data-room-invite-people] button:focus-visible {
+  outline-offset: -4px;
+}
 @media (max-width: 560px) {
   .new-room-invite:has([data-new-room-invite-action]:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
 }
@@ -1494,9 +1590,20 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
   font: 0.875rem/1.25 system-ui, sans-serif;
 }
 .room-media-join > strong { color: var(--cream); }
-.chat:has(.room-media-join[data-open-room]:not([hidden])) .roombar :is([data-cam], [data-call-toggle]),
+.chat:has(> .room-media-join[data-open-room]:not([hidden])) .roombar :is([data-cam], [data-call-toggle]),
 .open-demo .chat[data-activity-view]:has(> .jam > .jam-native:not([hidden])):has(> .room-media-join:not([hidden]))
-  .roombar :is([data-cam], [data-call-toggle]) { display: none; }
+  .roombar :is([data-cam], [data-call-toggle]),
+.chat:has(> .jam > .room-media-join:not([hidden])) .roombar [data-cam] { display: none; }
+:is(.jam, .act-video) > .room-media-join {
+  gap: 0 12px; margin-block: 8px; padding: 4px 10px;
+  border: 1px solid var(--line); border-radius: .5rem; background: transparent;
+}
+:is(.jam, .act-video) > .room-media-join > strong { flex-basis: 100%; padding: 4px 0; }
+#chat-pane[data-activity-view="video"]:has(.act-video > .room-media-join:not([hidden])) .roombar [data-cam] { display: none; }
+.jam > .room-media-join [data-entry-audio] {
+  color: var(--cream); border-color: #667364; background: var(--raised);
+}
+.jam > .room-media-join [data-entry-audio]:hover:enabled { border-color: var(--cream); }
 .room-media-options, .room-media-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; }
 .room-media-options label { display: inline-flex; min-height: 44px; align-items: center; gap: 5px; white-space: nowrap; cursor: pointer; }
 .room-media-options input { accent-color: var(--lime); width: 17px; height: 17px; margin: 0; }
@@ -1508,6 +1615,18 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
 }
 .room-call-slot:has(> :not([hidden])) { flex: 0 1 auto; min-height: 0; max-height: 36vh; overflow: auto; padding-inline: 8px; }
 .room-call-slot .game-night-call { margin-block: 0 6px; }
+
+@media (max-width: 900px) and (max-height: 680px) {
+  /* Let the conversation scroll around an open Hang Out call. A second scroll
+     area could shrink below its sticky heading and cover the call buttons. */
+  #chat-pane:not([data-activity-view]):has(> .room-call-slot > .game-night-call:not([hidden])) { overflow-y: auto; }
+  #chat-pane:not([data-activity-view]) > .room-call-slot:has(> .game-night-call:not([hidden])) {
+    flex: none;
+    max-height: none;
+    overflow: visible;
+  }
+  #chat-pane:not([data-activity-view]) > .room-call-slot .game-call-heading { position: static; }
+}
 [data-jam-audio-mode] {
   display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px;
   margin-block-end: 8px;
@@ -1519,6 +1638,87 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
 /* Keep room controls and chat usable together on short phone screens. */
 @media (max-width: 900px) and (max-height: 740px) and (orientation: portrait) {
   #chat-pane:not([data-activity-view]):has(> .jam:not([hidden])):has(> .channel-roster:not([hidden])) > .quick { display: none; }
+}
+
+@media (max-width: 560px) and (max-height: 680px) and (orientation: portrait) {
+  /* Prioritize the composer while a chat room is asking about the call. On
+     shorter screens the pane can still scroll if an invitation is also open. */
+  #chat-pane:not([data-activity-view]):has(> .room-media-join:not([hidden])) { overflow-y: auto; }
+  #chat-pane:not([data-activity-view]):has(> .room-media-join:not([hidden])) > .buffer { min-height: 34px; }
+  #chat-pane:not([data-activity-view]):has(> .room-media-join:not([hidden])) > .quick { display: none; }
+}
+
+@media (max-width: 360px) and (max-height: 620px),
+       (max-width: 980px) and (max-height: 450px) and (orientation: landscape) {
+  .open-demo #chat-pane[data-activity-view="stage"] > [data-jam]:has(> .jam-native:not([hidden])) {
+    padding-block: 6px;
+  }
+  .open-demo #chat-pane[data-activity-view="stage"] > [data-jam] > .jam-native {
+    margin-block: 2px 6px;
+    padding: .55rem;
+  }
+  /* Give Jamulus controls room to scroll past the first-use invite or camera consent. */
+  .open-demo #chat-pane[data-activity-view="stage"]:has(> [data-jam] > .jam-native:not([hidden]))
+    :is([data-jam-native-form], [data-jam-native-ready]) { scroll-margin-block: 8px; }
+  .open-demo #chat-pane[data-activity-view="stage"]:has(> [data-jam] > .jam-native:not([hidden])):has(
+    > [data-room-media-join]:not([hidden])
+  ):has(> [data-roombar] > [data-new-room-invite]:not([hidden]), > [data-room-media-join]:not([hidden]) [data-entry-camera]:checked) {
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+  .open-demo #chat-pane[data-activity-view="stage"]:has(> [data-jam] > .jam-native:not([hidden])):has(
+    > [data-room-media-join]:not([hidden])
+  ):has(> [data-roombar] > [data-new-room-invite]:not([hidden]), > [data-room-media-join]:not([hidden]) [data-entry-camera]:checked) > [data-jam] {
+    flex: 1 0 auto;
+    overflow: visible;
+  }
+}
+
+@media (max-width: 980px) and (max-height: 450px) and (orientation: landscape) {
+  .open-demo #chat-pane[data-activity-view="stage"]:has(> [data-jam] > .jam-native:not([hidden])) > .roombar
+    > button:is([data-roomtools], [data-report-room], [data-leave]) { min-width: 44px; min-height: 44px; }
+}
+
+@media (min-width: 640px) and (max-width: 980px) and (max-height: 450px) and (orientation: landscape) {
+  .open-demo #chat-pane[data-activity-view="stage"]:has(> [data-jam] > .jam-native:not([hidden])) > .room-media-join:has([data-entry-camera]:checked) {
+    column-gap: 6px;
+    padding-inline: 8px;
+  }
+  .open-demo #chat-pane[data-activity-view="stage"]:has(> [data-jam] > .jam-native:not([hidden])) > .room-media-join:has([data-entry-camera]:checked) > strong {
+    max-inline-size: 5rem;
+  }
+  .open-demo #chat-pane[data-activity-view="stage"]:has(> [data-jam] > .jam-native:not([hidden])) > .room-media-join:has([data-entry-camera]:checked) :is(.room-media-options, .room-media-actions) {
+    column-gap: 6px;
+  }
+  .open-demo #chat-pane[data-activity-view="stage"]:has(> [data-jam] > .jam-native:not([hidden])) > .room-media-join:has([data-entry-camera]:checked) .room-media-actions .btn {
+    padding-inline: 8px;
+  }
+}
+
+/* Keep the Jamulus address and primary action above short landscape navigation. */
+@media (max-width: 768px) and (max-height: 360px) and (orientation: landscape) {
+  #chat-pane[data-activity-view="stage"] > .jam:has([data-jam-native]:not([hidden])) { padding-block: 4px 8px; }
+  #chat-pane[data-activity-view="stage"] .jam-native-alternative > summary { padding-block: 6px; }
+  #chat-pane[data-activity-view="stage"] .jam-native { gap: 6px; margin-block-start: 0; padding-block: 6px; }
+  #chat-pane[data-activity-view="stage"] :is(.jam-native-ready, .jam-native-form) { gap: 6px; }
+  #chat-pane[data-activity-view="stage"] .jam-native:has(> :is(.jam-native-ready, .jam-native-form):not([hidden])) > h4,
+  #chat-pane[data-activity-view="stage"] :is(.jam-native-ready, .jam-native-form) > label {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  #chat-pane[data-activity-view="stage"]
+    .jam-native-form:not(:has([data-jam-native-remove]:not([hidden]))) .jam-native-address-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+
+@media (max-width: 360px) and (max-height: 620px) and (orientation: portrait) {
+  .open-demo.am-op #chat-pane[data-activity-view="stage"]:has(> [data-jam] > .jam-native:not([hidden])) > .roombar {
+    column-gap: 3px;
+  }
+  .open-demo.am-op #chat-pane[data-activity-view="stage"]:has(> [data-jam] > .jam-native:not([hidden])) > .roombar
+    > button:is([data-room-chat-toggle], [data-roomtools], [data-report-room], [data-leave]) {
+    min-width: 44px; min-height: 44px; padding-inline: 5px;
+  }
 }
 
 /* Keep the participant row and lesson together in the space above mobile navigation. */
@@ -1546,11 +1746,13 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
     max-height: none;
     overflow: auto;
   }
-  /* The active Game Night tab already names the room. Keep any waiting or
-     return-to-seat action that needs the heading row. */
+  /* An open board has its own title. Keep the switcher and any seat recovery. */
   #chat-pane[data-activity-view="stage"]
     [data-game-night]:has(> :is(.arcade-card-table, .arcade-chess)[open] :is([data-card-table], [data-chess-playing]):not([hidden]))
-    > .game-heading:not(:has([data-game-waiting]:not([hidden]), [data-game-seat-return-area]:not([hidden]))) { display: none; }
+    > .game-heading > :is(.jam-title, [data-game-admission]) { display: none; }
+  #chat-pane[data-activity-view="stage"]
+    [data-game-night]:has(> :is(.arcade-card-table, .arcade-chess)[open] :is([data-card-table], [data-chess-playing]):not([hidden]))
+    > .game-heading:not(:has([data-arcade-game]:not([hidden]), [data-game-waiting]:not([hidden]), [data-game-seat-return-area]:not([hidden]))) { display: none; }
   #chat-pane[data-activity-view="video"] .act-stage { padding: 8px 12px 14px; gap: 8px; }
   #chat-pane[data-activity-view="video"] .act-camera-strip {
     --camera-tile-width: calc((100% - 7px) / 2);
@@ -1573,7 +1775,7 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  #chat-pane[data-activity-view="video"] .act-video:has(.act-video-actions button:not([hidden])) {
+  #chat-pane[data-activity-view="video"] .act-video:has(.act-video-actions > :is(button, details):not([hidden])) {
     --video-actions-height: 52px;
   }
   #chat-pane[data-activity-view="video"] .act-stage:has(.act-camera-strip:not([hidden])) {
@@ -1584,7 +1786,6 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
     border-radius: 6px;
     overflow: hidden;
   }
-  #chat-pane[data-activity-view="video"] .paint-lessons { margin: 5px 0 0; }
 }
 
 @media (max-width: 350px) and (min-height: 451px) and (max-height: 620px) and (orientation: portrait) {
@@ -1592,6 +1793,22 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
   #chat-pane[data-activity-view="video"] [data-report-room] { min-width: 44px; min-height: 44px; padding-inline: 0; }
   #chat-pane[data-activity-view="video"] .room-report-label { display: none; }
   #chat-pane[data-activity-view="video"] .room-report-icon { display: inline; font-size: 1rem; }
+}
+
+/* Keep a compact landscape player beside its controls when cameras are off. */
+@media (max-width: 980px) and (max-height: 400px) and (orientation: landscape) {
+  body:not([data-video-expanded]) #chat-pane[data-activity-view="video"]
+    .act-stage:not(:has(> .act-camera-strip:not([hidden])))
+    > .act-video:has(> .yt-wrap:not([hidden])):not(:has(> [data-act-watch-link]:not([hidden], [data-buffering]))) {
+    --video-actions-height: 0px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+    align-items: start;
+  }
+  #chat-pane[data-activity-view="video"] .act-video > .act-video-actions { grid-area: 1 / 1; }
+  #chat-pane[data-activity-view="video"] .act-video > .yt-wrap { grid-area: 1 / 2; }
+  #chat-pane[data-activity-view="video"] .act-video > :not(.act-video-actions, .yt-wrap) { grid-column: 1 / -1; }
 }
 
 @media (max-width: 900px) and (orientation: portrait) {
@@ -1675,7 +1892,7 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
 }
 
 /* Keep the in-call controls on the same row as the tabs on short phones. */
-@media (min-width: 540px) and (max-width: 680px) and (max-height: 350px) and (orientation: landscape) {
+@media (min-width: 540px) and (max-width: 680px) and (max-height: 400px) and (orientation: landscape) {
   #chat-pane[data-activity-view="stage"]:has(> [data-game-night]:not([hidden])) > .roombar {
     max-width: calc(100vw - 108px);
   }
@@ -1706,6 +1923,12 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
   background: linear-gradient(180deg, #243f34, #13251f);
   border-color: #587a66;
 }
+@media (min-height: 531px) and (max-height: 599px) and (max-width: 900px) and (orientation: portrait) {
+  #chat-pane[data-activity-view="stage"] [data-game-night] .arcade-chess #board {
+    width: min(100%, 200px);
+  }
+}
+
 @media (min-height: 600px) and (max-width: 900px) and (orientation: portrait) {
   #chat-pane[data-activity-view="stage"] [data-game-night] .arcade-chess #board {
     width: min(100%, 25rem, max(12.5rem, calc(100dvh - 410px)));
@@ -1730,7 +1953,7 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
   border: 1px solid #bccfb7;
   border-radius: 3px;
   vertical-align: middle;
-  background: url("../../../play/assets/table-art/card-back-weave.svg") var(--suite-card-back-base);
+  background: url("../../../assets/table-art/card-back-weave.svg") var(--suite-card-back-base);
   background-size: 18px;
 }
 #chat-pane[data-activity-view="stage"] [data-jack-table] :is(.jack-dealer, .jack-hand) {
@@ -1759,22 +1982,21 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
     gap: 4px;
     padding-inline: 8px;
   }
-  #chat-pane[data-activity-view="stage"] .roombar [data-arcade-game] { width: 4.75rem; }
 }
 
-@media (max-width: 390px) and (min-height: 451px) and (orientation: portrait) {
-  /* Keep the six columns large enough to tap. Move the scores above the
-     player's grid, leaving the side-by-side spectator view in place. */
+@media (max-width: 500px) and (min-height: 451px) and (orientation: portrait) {
+  /* Keep the six columns large enough to tap, with the scores above the puzzle. */
   #chat-pane[data-activity-view="stage"] .mania-playfield:has(> .mania-own:not([hidden])) {
-    --mania-portrait-width: min(100%, clamp(16.75rem, calc(100dvh - 302px), 18rem));
-    grid-template: "scores" auto "puzzle" auto / minmax(0, 1fr);
+    --mania-portrait-width: min(100%, clamp(16.75rem, calc(100dvh - 354px), 25rem));
+    grid-template: "scores" auto "puzzle" auto "note" auto / minmax(0, 1fr);
     justify-items: center;
-    gap: 3px;
+    gap: 7px 3px;
   }
   #chat-pane[data-activity-view="stage"] .mania-playfield:has(> .mania-own:not([hidden])) > .mania-own {
     grid-area: puzzle;
     width: var(--mania-portrait-width);
   }
+  #chat-pane[data-activity-view="stage"] .mania-readout { width: var(--mania-portrait-width); }
   #chat-pane[data-activity-view="stage"] .mania-playfield:has(> .mania-own:not([hidden])) > .mania-hud {
     grid-area: scores;
     display: grid;
@@ -1802,16 +2024,28 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
   }
 }
 
+@media (max-width: 500px) and (min-height: 620px) and (orientation: portrait) {
+  #chat-pane[data-activity-view="stage"] > [data-game-night]:has(> .arcade-mania[open]) {
+    container-type: size;
+  }
+  #chat-pane[data-activity-view="stage"] .mania-playfield:has(> .mania-own:not([hidden])) {
+    --mania-portrait-width: min(100%, clamp(16.75rem, calc(100cqh - 154px), 25rem));
+  }
+}
+
 @media (max-width: 370px) and (max-height: 640px) and (orientation: portrait) {
   /* The rail already reserves room for Launch ball. Let the court use its
      full track so the paddle and the ball are easier to steer and see. */
   #chat-pane[data-activity-view="stage"] .brick-race-board { max-width: none; }
-  /* The compact puzzle needs the space above the board. Preserve the
-     summary for assistive tech and show it when it receives keyboard focus. */
-  #chat-pane[data-activity-view="stage"] .arcade-mania[open]:has([data-mania-match][data-phase="play"]) {
+  /* Keep the same stage from the countdown to the first move. */
+  #chat-pane[data-activity-view="stage"] > [data-game-night]:has(> .arcade-mania[open] [data-mania-match]:not([hidden], [data-phase="finished"])) {
     padding-block-start: 0;
   }
-  #chat-pane[data-activity-view="stage"] .arcade-mania[open]:has([data-mania-match][data-phase="play"]) > summary:not(:focus-visible) {
+  #chat-pane[data-activity-view="stage"] .arcade-mania[open]:has([data-mania-match]:not([hidden], [data-phase="finished"])) {
+    --mania-compact-leave-width: 96px;
+    padding-block-start: 0;
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-mania[open]:has([data-mania-match]:not([hidden], [data-phase="finished"])) > summary:not(:focus-visible) {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -1819,17 +2053,54 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
     overflow: hidden;
     clip-path: inset(50%);
   }
-  #chat-pane[data-activity-view="stage"] .arcade-mania[open]:has([data-mania-match][data-phase="play"]) [data-mania-leave]:not([hidden]) {
-    position: static;
-    display: block;
-    margin-inline-start: auto;
+  #chat-pane[data-activity-view="stage"] .arcade-mania[open]:has([data-mania-match]:not([hidden], [data-phase="finished"])) [data-mania-leave]:not([hidden]) {
+    width: var(--mania-compact-leave-width);
+    padding-inline: 4px;
+    white-space: nowrap;
   }
-  #chat-pane[data-activity-view="stage"] .arcade-mania [data-mania-match][data-phase="play"] {
+  #chat-pane[data-activity-view="stage"] .arcade-mania [data-mania-match]:not([hidden], [data-phase="finished"]) {
     margin-block-start: 1px;
   }
-  #chat-pane[data-activity-view="stage"] .arcade-mania [data-mania-match][data-phase="play"] .mania-playfield {
+  #chat-pane[data-activity-view="stage"] .arcade-mania [data-mania-match]:not([hidden], [data-phase="finished"]) .mania-playfield {
     row-gap: 1px;
   }
+  #chat-pane[data-activity-view="stage"] .arcade-mania:has([data-mania-leave]:not([hidden]))
+      [data-mania-match]:not([hidden], [data-phase="finished"]) .mania-playfield:has(> .mania-own:not([hidden])) {
+    grid-template-rows: minmax(44px, auto) auto auto;
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-mania:has([data-mania-leave]:not([hidden]))
+      [data-mania-match]:not([hidden], [data-phase="finished"]) .mania-playfield:has(> .mania-own:not([hidden])) > .mania-hud {
+    justify-self: start;
+    width: min(var(--mania-portrait-width), calc(100% - var(--mania-compact-leave-width) - 8px));
+    grid-template-columns: minmax(0, 1fr) clamp(48px, 3rem, 64px) minmax(0, 1fr);
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-mania [data-mania-match]:not([hidden], [data-phase="finished"]) .mania-hud > time {
+    padding-inline: 2px;
+    white-space: nowrap;
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-mania [data-mania-match]:not([hidden], [data-phase="finished"]) .mania-hud > [data-mania-score] {
+    padding-block: 2px;
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-mania [data-mania-match]:not([hidden], [data-phase="finished"]) .mania-hud > [data-mania-score] > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* The score plates already show remaining tiles as a progress strip. Keep
+     the count available to assistive technology without clipping the sixth row. */
+  #chat-pane[data-activity-view="stage"] .arcade-mania [data-mania-match]:not([hidden], [data-phase="finished"]) .mania-hud > [data-mania-score] > small {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  body[data-show]:not([data-game-expanded]):has(.arcade-mania[open] [data-mania-match]:not([hidden], [data-phase="finished"]))
+    > .titlebar .connection-tools [data-fullscreen][data-game-view] { font-size: 0; }
+  body[data-show]:not([data-game-expanded]):has(.arcade-mania[open] [data-mania-match]:not([hidden], [data-phase="finished"]))
+    > .titlebar .connection-tools [data-fullscreen][data-game-view]::before { content: "⛶"; font-size: 18px; }
 }
 
 @media (max-width: 900px) and (min-height: 620px) and (max-height: 759px) and (orientation: portrait) {
@@ -1837,16 +2108,62 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
     container-type: size;
   }
   #chat-pane[data-activity-view="stage"] .arcade-tris .tris-primary {
-    width: min(8.5rem, 33vw, max(5.5rem, calc((100cqh - 92px) / 2)));
+    width: min(8.5rem, 36vw, max(5.5rem, calc((100cqh - 92px) / 2)));
   }
   #chat-pane[data-activity-view="stage"] .rush-race-track {
     height: clamp(132px, calc(100cqh - 164px), 295px);
   }
 }
 
+@media (max-width: 350px) and (orientation: portrait) {
+  #chat-pane[data-activity-view="stage"] .arcade-tris .tris-primary { max-width: 33vw; }
+}
+
 @media (max-width: 900px) and (orientation: portrait) and (min-height: 760px) {
-  #chat-pane[data-activity-view="stage"] .tris-primary { width: min(10rem, 42vw); }
+  #chat-pane[data-activity-view="stage"] > [data-game-night]:has(> .arcade-tris[open]) {
+    container-type: size;
+  }
+  /* Size from the visible stage and leave room for the controls below the well. */
+  #chat-pane[data-activity-view="stage"] .arcade-tris .tris-primary {
+    width: min(13rem, 56vw, max(9rem, calc((100cqh - 145px) / 2)));
+    max-width: none;
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-tris .tris-arena {
+    grid-template-areas: "own deck" "own rival" "pad pad";
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-tris .tris-preview { align-self: start; }
   #chat-pane[data-activity-view="stage"] .rush-race-track { height: clamp(250px, 39dvh, 350px); }
+}
+
+
+/* Keep shared room navigation tappable without changing compact desktop chrome. */
+@media (pointer: coarse), (max-width: 900px) and (min-height: 451px) {
+  .tabs button, .roombar > [data-call-toggle] {
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
+}
+
+@media (pointer: coarse), (max-width: 900px) {
+  [data-action-finish-options] > .btn { min-height: 44px; }
+}
+
+/* Keep both post-game choices together and preserve the whole active board. */
+[data-action-finish-options]:has(> [data-arcade-game]) {
+  gap: 5px 8px;
+  align-items: stretch;
+}
+[data-action-finish-options] > [data-arcade-game] {
+  flex: 1 1 7rem;
+  min-inline-size: 0;
+  max-inline-size: 12rem;
+  margin-inline-start: 0;
+  padding-inline: 6px;
+}
+[data-action-finish-options]:has(> [data-arcade-game]) > :is([data-command="rematch"], [data-start-rematch]) {
+  flex: 1 1 9.5rem;
+  max-inline-size: 16rem;
+  padding-inline: 8px;
 }
 
 /* Game Night arcade station: quiet stage floor, rim and picker. No layout cost. */
@@ -1871,7 +2188,7 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
   color: #c6d5ba;
   font-weight: 600;
 }
-.roombar .arcade-game-picker[data-arcade-game] {
+.arcade-game-picker[data-arcade-game] {
   color: var(--cream);
   background-color: #1d2619;
   background-image: linear-gradient(180deg, #2a3524 0, #1d2619 55%, #161d13 100%);
@@ -1879,12 +2196,12 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
   font-weight: 650;
   box-shadow: inset 0 1px 0 #eeeeda1a, inset 0 -1px 0 #0d101199;
 }
-.roombar .arcade-game-picker[data-arcade-game]:hover:enabled {
+.arcade-game-picker[data-arcade-game]:hover:enabled {
   background-color: #242f1c;
   background-image: linear-gradient(180deg, #31402a 0, #242f1c 55%, #1b2416 100%);
   border-color: #91a774;
 }
-.roombar .arcade-game-picker[data-arcade-game] option {
+.arcade-game-picker[data-arcade-game] option {
   background-color: var(--ink);
   color: var(--cream);
 }
@@ -1895,17 +2212,17 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
     border-block-end-color: CanvasText;
   }
   .jam.game-night[data-game-night] > .game-heading > .jam-title { text-shadow: none; }
-  .roombar .arcade-game-picker[data-arcade-game],
-  .roombar .arcade-game-picker[data-arcade-game]:hover:enabled {
+  .arcade-game-picker[data-arcade-game],
+  .arcade-game-picker[data-arcade-game]:hover:enabled {
     background-image: none;
     box-shadow: none;
     border-color: ButtonText;
   }
-  .roombar .arcade-game-picker[data-arcade-game]:focus-visible {
+  .arcade-game-picker[data-arcade-game]:focus-visible {
     outline: 2px solid Highlight;
     outline-offset: 2px;
   }
-  .roombar .arcade-game-picker[data-arcade-game] option:checked {
+  .arcade-game-picker[data-arcade-game] option:checked {
     background-color: Highlight;
     color: HighlightText;
   }
@@ -1941,17 +2258,27 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
   border-color: var(--tile-accent);
   background: var(--tile-well);
 }
+/* Opening the solo catalog replaces the room view until the player closes it. */
+#chat-pane:has(> .solo-arcade:not([hidden])) > :is(.channel-roster, .topic, .room-media-join,
+    .jam, .game-night[data-game-night], .activity, [data-act-relay-status], .buffer, .jump-new, .quick,
+    .say, .chat-status, .message-recovery) {
+  display: none;
+}
 .solo-arcade {
-  flex: 0 1 auto;
+  flex: 1 1 0;
   min-block-size: 0;
-  max-block-size: 55dvh;
   overflow-y: auto;
+  scroll-padding-block-start: 56px;
   padding: 10px 14px 12px;
   border-block-end: 1px solid #52634f;
   background: #1d2a22;
   color: var(--cream);
 }
 .solo-arcade-heading {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: #1d2a22;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -2065,6 +2392,653 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
   }
 }
 
+.game-choice-title, .game-choice-art, .game-choice-description,
+.game-night[data-arcade-catalog-loading] > details { display: none; }
+
+@media (max-width: 560px) and (orientation: portrait),
+       (max-width: 980px) and (max-height: 400px) and (orientation: landscape) {
+  .roombar:has(> .game-room-options:not([hidden])) {
+    padding-block: 5px;
+    gap: 4px;
+  }
+  .roombar:has(> .game-room-options:not([hidden])) > :is([data-call-toggle], [data-room-chat-toggle]) {
+    min-block-size: 44px;
+    padding-inline: 8px;
+  }
+  .game-room-options { position: relative; margin-inline-start: auto; }
+  .roombar .game-room-options > summary {
+    min-height: 44px;
+    padding-inline: 8px;
+    white-space: nowrap;
+    border-radius: 6px;
+    list-style: none;
+  }
+  .game-room-options > summary::-webkit-details-marker { display: none; }
+  .game-room-options[open] > summary { background: var(--raised); border-color: var(--control-line); }
+  .game-room-options-panel {
+    position: absolute;
+    z-index: 5;
+    inset-block-start: calc(100% + 5px);
+    inset-inline-end: 0;
+    inline-size: min(12rem, calc(100vw - 20px));
+    display: grid;
+    gap: 4px;
+    padding: 6px;
+    border: 1px solid var(--control-line);
+    border-radius: 9px;
+    background: var(--raised);
+    box-shadow: 0 6px 20px #0009;
+  }
+  .game-room-options-panel .btn {
+    justify-content: flex-start;
+    min-height: 44px;
+    text-align: start;
+  }
+  .game-room-options-panel .room-report-label { display: inline; }
+  .game-room-options-panel .room-report-icon { display: none; }
+}
+
+@media (max-width: 980px) and (max-height: 400px) and (orientation: landscape) {
+  .channel-switcher > [data-game-sound]:not([hidden]) {
+    min-height: 44px;
+    flex-shrink: 0;
+  }
+  .game-room-options-panel {
+    max-height: max(7rem, calc(100dvh - 155px));
+    overflow-y: auto;
+  }
+  #chat-pane[data-activity-view="stage"] > [data-game-night]:has(.arcade-mania[open] [data-mania-match]:not([hidden])) {
+    padding-block: 4px 0;
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-mania:has([data-mania-match]:not([hidden])) {
+    /* Leave room for the frame and the browser’s keyboard focus scroll inset. */
+    --mania-short-field: min(16.6875rem, max(112px, calc(100cqh - 9px)));
+    padding-block-start: 0;
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-mania:has([data-mania-match]:not([hidden])) > summary {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: calc(var(--mania-short-field) + 9px);
+    inset-inline-end: 7rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-mania [data-mania-match] {
+    margin-block-start: 0;
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-mania .mania-playfield:has(> .mania-own:not([hidden])) {
+    grid-template: "puzzle header" 45px "puzzle scores" auto "puzzle note" 1fr / var(--mania-short-field) minmax(0, 1fr);
+    gap: 4px 8px;
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-mania .mania-own { width: 100%; }
+  #chat-pane[data-activity-view="stage"] .arcade-mania .mania-hud {
+    display: grid;
+    grid-template-columns: minmax(44px, .75fr) repeat(2, minmax(0, 1fr));
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-mania .mania-hud > [data-mania-score] > span {
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 560px) and (orientation: portrait) {
+  #chat-pane[data-activity-view="stage"] > .game-night[data-choose-game] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    gap: 6px;
+    padding: 9px 10px 12px;
+  }
+  .game-night[data-choose-game] > :is(.game-heading, .game-actions, .game-call, .game-choice-title) {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+  .open-demo .game-night[data-choose-game] > .game-heading {
+    display: grid;
+    grid-template:
+      "title picker" auto "admission picker" auto
+      "status status" auto "seat seat" auto / minmax(0, 1fr) minmax(0, 10rem);
+    align-items: center;
+    gap: 2px 8px;
+  }
+  .open-demo .game-night[data-choose-game] > .game-heading:not(:has(> [data-arcade-game]:not([hidden]))) {
+    grid-template: "title" "admission" "status" "seat" / minmax(0, 1fr);
+  }
+  .open-demo .game-night[data-choose-game] .game-heading > .jam-title { grid-area: title; }
+  .open-demo .game-night[data-choose-game] .game-heading > [data-game-admission] { grid-area: admission; }
+  .open-demo .game-night[data-choose-game] .game-heading > [data-game-waiting] { grid-area: status; }
+  .open-demo .game-night[data-choose-game] .game-heading > [data-game-seat-return-area] { grid-area: seat; }
+  .open-demo .game-night[data-choose-game] .game-heading > [data-arcade-game] {
+    grid-area: picker;
+    inline-size: 100%;
+    min-inline-size: 0;
+    margin: 0;
+  }
+  .game-night[data-choose-game] > .game-choice-title {
+    display: block;
+    margin-top: 3px;
+    color: var(--cream);
+    font-size: 14px;
+  }
+  .game-night[data-choose-game] > .game-actions {
+    gap: 5px;
+  }
+  .game-night[data-choose-game] > .game-actions > .btn {
+    flex: 1 1 auto;
+    min-height: 44px;
+    padding-inline: 8px;
+  }
+  .game-night[data-choose-game] > .game-actions > [data-game-invite] {
+    border-color: #7e9c5b;
+    background: #293721;
+    color: var(--lime);
+  }
+  .game-night[data-choose-game] > :is(.arcade-card-table, .arcade-chess) {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .game-night[data-choose-game] > :is(.arcade-card-table, .arcade-chess) > summary {
+    display: flex;
+    align-items: center;
+    block-size: 100%;
+    min-height: 48px !important;
+    padding: 8px 9px;
+    border: 1px solid #52634f;
+    border-radius: 8px;
+    background: #233126;
+    color: var(--cream);
+    font-size: 13px;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+  .game-night[data-choose-game] > :is(.arcade-card-table, .arcade-chess) > summary::-webkit-details-marker {
+    display: none;
+  }
+  .game-night[data-choose-game] > :is(.arcade-card-table, .arcade-chess) > summary:hover {
+    border-color: var(--lime);
+    background: #31422b;
+  }
+  .game-night[data-choose-game] > .game-call:not(:has(> details:not([hidden]))) > [data-game-call-status]:empty {
+    display: none;
+  }
+}
+
+.game-night[data-choose-game] > details > summary:has(.game-choice-art) {
+  display: grid;
+  grid-template: "cover name" auto "cover description" auto / auto minmax(0, 1fr);
+  align-content: center;
+  column-gap: 7px;
+  row-gap: 2px;
+}
+.game-night[data-choose-game] .game-choice-art {
+  display: block;
+  grid-area: cover;
+  width: 42px;
+  height: 36px;
+  object-fit: cover;
+  border: 1px solid #72857a;
+  border-radius: 5px;
+}
+.game-night[data-choose-game] .game-choice-name { grid-area: name; }
+.game-night[data-choose-game] .game-choice-description {
+  display: block;
+  grid-area: description;
+  color: #c4cebf;
+  font-size: .7rem;
+  font-weight: 450;
+}
+.game-night[data-choose-game] > details > summary:not(:has(.game-choice-art)) > .game-choice-description { display: none; }
+
+@media (min-width: 561px) and (min-height: 451px) {
+  .open-demo #chat-pane > .game-night[data-choose-game] {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-content: start;
+    gap: 4px 6px;
+    flex-shrink: 0;
+    max-height: min(46dvh, 22rem);
+    padding: 8px 14px;
+  }
+  .open-demo .game-night[data-choose-game] > :is(.game-heading, .game-actions, .game-choice-title, .game-call) {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+  .open-demo .game-night[data-choose-game] > .game-choice-title {
+    position: absolute;
+    display: block;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .open-demo .game-night[data-choose-game] > details {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .open-demo .game-night[data-choose-game] > details > summary:has(.game-choice-art) {
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    min-height: 46px;
+    padding: 4px 8px;
+    border: 1px solid #52634f;
+    border-radius: 8px;
+    background: #233126;
+    color: var(--cream);
+    font-size: .81rem;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+  .open-demo .game-night[data-choose-game] > details > summary:hover { border-color: var(--lime); }
+  .open-demo .game-night[data-choose-game] > details > summary::-webkit-details-marker { display: none; }
+}
+
+@media (min-width: 901px) and (min-height: 451px) and (max-height: 760px) {
+  .open-demo #chat-pane:has(> .game-night[data-choose-game]:not([hidden])) > .buffer {
+    min-height: 48px;
+    padding-block: 4px;
+  }
+  .open-demo #chat-pane:has(> .game-night[data-choose-game]:not([hidden])) > .quick { display: none; }
+}
+
+@media (max-width: 360px) and (orientation: portrait) {
+  .game-night[data-choose-game] > details > summary:has(.game-choice-art) {
+    grid-template: "cover name" 1fr / auto minmax(0, 1fr);
+  }
+  .game-night[data-choose-game] .game-choice-description { display: none; }
+  .game-night[data-choose-game] .game-choice-art { width: 36px; height: 32px; }
+  .game-night[data-choose-game] .game-choice-name { font-size: .76rem; }
+}
+
+/* Give direct Arcade games the main column, with live conversation beside play. */
+@media (min-width: 981px) and (min-height: 600px) {
+  .arcade-only #chat-pane:has(> [data-game-night]:not([hidden], [data-choose-game])
+      > details[open] :is([data-card-table], [data-chess-playing]):not([hidden])) {
+    display: grid;
+    grid-template:
+      "tabs tabs" auto
+      "people people" auto
+      "topic topic" auto
+      "network network" auto
+      "sharing sharing" auto
+      "controls controls" auto
+      "join join" auto
+      "call call" auto
+      "keep keep" auto
+      "relay relay" auto
+      "arena conversation" minmax(0, 1fr)
+      "arena unread" auto
+      "arena dm" auto
+      "arena quick" auto
+      "arena recovery" auto
+      "arena composer" auto
+      "arena context" auto / minmax(0, 1fr) clamp(14.25rem, 20vw, 22rem);
+  }
+  .arcade-only #chat-pane > .channel-switcher { grid-area: tabs; }
+  .arcade-only #chat-pane > .channel-roster { grid-area: people; }
+  .arcade-only #chat-pane > .topic { grid-area: topic; }
+  .arcade-only #chat-pane > [data-network-note] { grid-area: network; }
+  .arcade-only #chat-pane > [data-sharing-controls] { grid-area: sharing; }
+  .arcade-only #chat-pane > .roombar { grid-area: controls; }
+  .arcade-only #chat-pane > [data-room-media-join] { grid-area: join; }
+  .arcade-only #chat-pane > [data-room-call-slot] { grid-area: call; }
+  .arcade-only #chat-pane > [data-keep-prompt] { grid-area: keep; }
+  .arcade-only #chat-pane > [data-act-relay-status] { grid-area: relay; }
+  .arcade-only #chat-pane > .buffer { grid-area: conversation; min-height: 0; }
+  .arcade-only #chat-pane > .jump-new { grid-area: unread; }
+  .arcade-only #chat-pane > .pmreq { grid-area: dm; }
+  .arcade-only #chat-pane > .quick { grid-area: quick; }
+  .arcade-only #chat-pane > .message-recovery { grid-area: recovery; }
+  .arcade-only #chat-pane > .say { grid-area: composer; }
+  .arcade-only #chat-pane > .chat-status { grid-area: context; }
+
+  .arcade-only #chat-pane > [data-game-night]:not([data-choose-game])
+    :where([data-card-table]:not([hidden]), [data-chess-playing]:not([hidden])) { max-width: none; }
+
+  .arcade-only #chat-pane > [data-game-night]:not([data-choose-game]):has(> details[open]
+      :is([data-card-table], [data-chess-playing]):not([hidden])) {
+    grid-area: arena;
+    container-type: size;
+    grid-template-columns: minmax(0, 2.3fr) minmax(13rem, 1fr);
+    max-height: none;
+    padding-inline: max(20px, calc((100% - 71rem) / 2));
+    border-inline-end: 1px solid var(--line);
+  }
+  .arcade-only #chat-pane > [data-game-night] .arcade-chess {
+    max-width: none;
+  }
+  .arcade-only #chat-pane > [data-game-night]:not([data-choose-game]):has(> details[open]
+      :is([data-card-table], [data-chess-playing]):not([hidden])) .game-heading [data-arcade-game] {
+    width: 100%;
+    margin-inline-start: 0;
+  }
+  .arcade-only #chat-pane > [data-game-night] .arcade-chess :is(#board, .arcade-chess-clocks) {
+    width: min(100%, clamp(14rem, calc(100cqh - 175px), 34rem));
+  }
+  .arcade-only #chat-pane > [data-game-night] .arcade-tris [data-tris-match] {
+    --tris-local-width: min(15rem, max(7rem, calc((100cqh - 146px) / 2)));
+    max-width: min(100%, calc(var(--tris-local-width) + 18rem + 20px));
+    margin-inline: auto;
+  }
+  .arcade-only #chat-pane > [data-game-night] .arcade-tris .tris-primary {
+    width: var(--tris-local-width);
+  }
+  .arcade-only #chat-pane > [data-game-night] .arcade-tris .tris-rival > canvas { max-width: min(100%, 8rem); }
+  .arcade-only #chat-pane > [data-game-night] .arcade-brick-race .brick-race-layout {
+    grid-template-columns: minmax(0, 1fr) 5.6rem;
+    max-width: min(100%, calc(max(13rem, 100cqh - 132px) * 1.2 + 6rem));
+  }
+  .arcade-only #chat-pane > [data-game-night] .arcade-rush-race .rush-race-track {
+    height: clamp(165px, calc(100cqh - 168px), 475px);
+  }
+  .arcade-only #chat-pane > [data-game-night] .arcade-mania .mania-own {
+    width: min(100%, 27rem, max(13rem, calc(100cqh - 148px)));
+  }
+}
+
+@media (min-width: 981px) and (max-width: 1099px) and (min-height: 600px) {
+  .arcade-only > .irc { grid-template-columns: minmax(0, 1fr) minmax(10rem, 12rem); }
+}
+
+@media (min-width: 981px) and (max-width: 1299px) and (min-height: 600px) {
+  .arcade-only #chat-pane > [data-game-night]:not([data-choose-game]):has(> details[open]
+      :is([data-card-table], [data-chess-playing]):not([hidden])) {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .arcade-only #chat-pane > [data-game-night] > * { flex-shrink: 0; }
+  .arcade-only #chat-pane > [data-game-night] > details[open]:has(:is([data-card-table], [data-chess-playing]):not([hidden])) {
+    order: -1;
+    align-self: stretch;
+    width: 100%;
+    max-width: none;
+  }
+}
+
+@media (min-width: 981px) and (max-width: 1249px) and (min-height: 600px) and (max-height: 760px) {
+  .arcade-only .arcade-chess-playing:has(.arcade-chess-actions > button:not([hidden])) {
+    grid-template: "clocks ." auto "board actions" auto / minmax(0, 1fr) 6.5rem;
+    column-gap: .7rem;
+    align-items: start;
+  }
+  .arcade-only .arcade-chess-playing > .arcade-chess-clocks { grid-area: clocks; }
+  .arcade-only .arcade-chess-playing > #board { grid-area: board; }
+  .arcade-only .arcade-chess-playing > .arcade-chess-actions {
+    grid-area: actions;
+    display: grid;
+    width: 100%;
+  }
+}
+
+/* Give the board and touch controls room beside each other. */
+@media (max-width: 980px) and (max-height: 400px) and (orientation: landscape) {
+  #chat-pane[data-activity-view="stage"] .arcade-chess:has([data-chess-playing]:not([hidden])) {
+    --short-chess-board: min(16.5rem, max(112px, calc(100cqh - 14px)));
+    --short-chess-heading: 61px;
+    position: relative;
+    padding: 3px 7px;
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-chess:has([data-chess-error]:not(:empty)) {
+    --short-chess-heading: 78px;
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-chess:has([data-chess-playing]:not([hidden]))
+    > :is(summary, [data-chess-status], [data-chess-error]) {
+    position: absolute;
+    inset-inline-start: calc(var(--short-chess-board) + 17px);
+    inset-inline-end: 7px;
+    margin: 0;
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-chess:has([data-chess-playing]:not([hidden])) > summary {
+    inset-block-start: 1px;
+    min-height: 44px;
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-chess:has([data-chess-playing]:not([hidden])) > [data-chess-status] {
+    inset-block-start: 40px;
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-chess:has([data-chess-playing]:not([hidden])) > [data-chess-error] {
+    inset-block-start: 57px;
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-chess-playing:not([hidden]) {
+    display: grid;
+    grid-template: "board heading" var(--short-chess-heading) "board clocks" auto "board actions" 1fr /
+      var(--short-chess-board) minmax(0, 1fr);
+    align-items: start;
+    gap: 3px 10px;
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-chess-playing #board { grid-area: board; width: 100%; margin: 0; }
+  #chat-pane[data-activity-view="stage"] .arcade-chess-playing .arcade-chess-clocks {
+    grid-area: clocks;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-chess-playing [data-clock-label] { font-size: .67rem; }
+  #chat-pane[data-activity-view="stage"] .arcade-chess-playing [data-clock] { font-size: .81rem; }
+  #chat-pane[data-activity-view="stage"] .arcade-chess-playing .arcade-chess-actions {
+    grid-area: actions;
+    gap: 4px;
+    margin: 0;
+  }
+
+  /* Let an enlarged heading wrap above the clocks instead of covering them. */
+  @supports selector(details::details-content) {
+    #chat-pane[data-activity-view="stage"] .arcade-chess:has(> [data-chess-playing]:not([hidden])) {
+      display: grid;
+      grid-template-columns: var(--short-chess-board) minmax(0, 1fr);
+      grid-auto-rows: max-content;
+      align-items: start;
+      gap: 3px 10px;
+    }
+    #chat-pane[data-activity-view="stage"] .arcade-chess:has(> [data-chess-playing]:not([hidden]))::details-content,
+    #chat-pane[data-activity-view="stage"] .arcade-chess-playing:not([hidden]) { display: contents; }
+    #chat-pane[data-activity-view="stage"] .arcade-chess:has(> [data-chess-playing]:not([hidden]))
+      > :not(dialog, [data-chess-playing]) { position: static; grid-column: 2; }
+    #chat-pane[data-activity-view="stage"] .arcade-chess:has(> [data-chess-playing]:not([hidden])) > summary {
+      line-height: 1.1;
+    }
+    #chat-pane[data-activity-view="stage"] .arcade-chess-playing > #board {
+      grid-column: 1;
+      grid-row: 1 / span 8;
+      align-self: start;
+    }
+    #chat-pane[data-activity-view="stage"] .arcade-chess-playing > :is(.arcade-chess-clocks, .arcade-chess-actions) {
+      grid-column: 2;
+      grid-row: auto;
+    }
+  }
+
+  #chat-pane[data-activity-view="stage"] :is(.arcade-tris, .arcade-rush-race, .arcade-brick-race):has([data-card-table]:not([hidden])) {
+    max-width: none;
+    padding-block: 2px;
+  }
+  #chat-pane[data-activity-view="stage"]
+    :is(.arcade-tris, .arcade-rush-race, .arcade-brick-race):has([data-card-table]:not([hidden])) > summary:not(:focus-visible) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  #chat-pane[data-activity-view="stage"]
+    :is(.arcade-tris, .arcade-rush-race, .arcade-brick-race):has([data-card-table]:not([hidden])) > .arcade-card-status {
+    margin: 0;
+    min-height: 23px;
+    padding-inline-end: 7rem;
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-tris .tris-hud { margin: 2px 7rem 3px 0; }
+  #chat-pane[data-activity-view="stage"] .arcade-tris .tris-primary {
+    width: clamp(3.125rem, calc((100cqh - 54px) / 2), 7rem);
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-tris .tris-arena:has(.tris-controls:not([hidden])) {
+    grid-template: "own deck rival pad" auto / auto minmax(0, 7rem) minmax(0, 5rem) minmax(0, 1fr);
+    gap: 5px;
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-tris .tris-controls { grid-template-columns: repeat(4, minmax(44px, 1fr)); }
+  #chat-pane[data-activity-view="stage"] .arcade-tris .tris-rival > canvas { width: min(100%, 2.8rem); }
+  #chat-pane[data-activity-view="stage"] .arcade-tris [data-tris-rival] {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-tris .tris-preview { align-self: start; }
+
+  #chat-pane[data-activity-view="stage"] .arcade-rush-race [data-race-match]:not([hidden]) {
+    display: grid;
+    grid-template: "track hud" auto "track pad" 1fr / minmax(0, 1.4fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 4px 7px;
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-rush-race .rush-race-hud {
+    grid-area: hud;
+    margin-block-start: 21px;
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-rush-race .rush-race-track {
+    grid-area: track;
+    height: clamp(94px, calc(100cqh - 35px), 170px);
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-rush-race .rush-race-controls {
+    grid-area: pad;
+    grid-template-columns: repeat(4, minmax(44px, 1fr));
+    margin: 0;
+  }
+
+  @container (max-width: 27rem) {
+    #chat-pane[data-activity-view="stage"] .arcade-rush-race [data-race-match]:has(> .rush-race-controls:not([hidden])) {
+      grid-template-areas: "track pad" "track hud";
+    }
+    #chat-pane[data-activity-view="stage"] .arcade-rush-race .rush-race-controls:not([hidden]) {
+      grid-template-columns: repeat(2, minmax(44px, 1fr));
+      margin-block-start: 45px;
+    }
+    #chat-pane[data-activity-view="stage"] .arcade-rush-race .rush-race-controls .btn > span { display: none; }
+    #chat-pane[data-activity-view="stage"] .arcade-rush-race [data-race-match]:has(> .rush-race-controls:not([hidden])) .rush-race-hud {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      margin-block-start: 0;
+      overflow-wrap: anywhere;
+    }
+    #chat-pane[data-activity-view="stage"] .arcade-rush-race .rush-race-clock {
+      grid-column: 1 / -1;
+      order: -2;
+    }
+  }
+
+  #chat-pane[data-activity-view="stage"] .arcade-brick-race .brick-race-layout {
+    grid-template-columns: minmax(0, calc(max(92px, 100cqh - 34px) * 1.2)) minmax(0, 1fr);
+    align-items: start;
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-brick-race .brick-race-rail {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+}
+
+/* Finished games have one safe row for replay and changing games. Scale the
+   final board below that row to keep the score and artwork visible together. */
+@media (min-width: 540px) and (max-width: 680px) and (max-height: 400px) and (orientation: landscape) {
+  #chat-pane[data-activity-view="stage"] .channel-switcher:has(> [data-game-sound]:not([hidden])) .tabs button {
+    padding-inline: 6px;
+  }
+  #chat-pane[data-activity-view="stage"] .channel-switcher > [data-game-sound] {
+    font-size: 0;
+    gap: 4px;
+  }
+  #chat-pane[data-activity-view="stage"] .channel-switcher > [data-game-sound]::before {
+    content: "Sound";
+  }
+  #chat-pane[data-activity-view="stage"] .channel-switcher > [data-game-sound] > span,
+  #chat-pane[data-activity-view="stage"] .channel-switcher > [data-game-sound]::before {
+    font-size: .75rem;
+  }
+}
+@media (max-width: 980px) and (max-height: 400px) and (orientation: landscape) {
+  #chat-pane[data-activity-view="stage"] .arcade-mania:has(> [data-mania-match][data-phase="finished"]) {
+    --mania-short-field: min(12rem, max(6rem, calc(100cqh - 87px)));
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-mania:has(> [data-arcade-result]) > summary:not(:focus-visible) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-rush-race:has(> [data-arcade-result]) .rush-race-track {
+    height: clamp(94px, calc(100cqh - 87px), 170px);
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-brick-race:has(> [data-arcade-result]) .brick-race-layout {
+    grid-template-columns: minmax(0, calc(max(92px, 100cqh - 87px) * 1.2)) minmax(0, 1fr);
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-tris:has(> [data-arcade-result]) .tris-primary {
+    width: clamp(3.125rem, calc((100cqh - 110px) / 2), 6rem);
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-tris:has(> [data-arcade-result]) .tris-arena {
+    grid-template: "own rival" auto / auto minmax(0, 1fr);
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-tris:has(> [data-arcade-result] ~ [data-action-finish-options] > [data-start-rematch]:not([hidden])) .tris-primary {
+    width: clamp(3.125rem, calc((100cqh - 138px) / 2), 6rem);
+  }
+}
+@media (max-width: 560px) and (orientation: portrait) {
+  #chat-pane[data-activity-view="stage"] details:has(> [data-arcade-result] ~ [data-action-finish-options] > [data-start-rematch]:not([hidden]))
+    > summary:not(:focus-visible) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@media (max-width: 560px) and (max-height: 759px) and (orientation: portrait) {
+  #chat-pane[data-activity-view="stage"] .arcade-mania:has(> [data-arcade-result]) .mania-playfield > .mania-own:not([hidden]) {
+    width: min(100%, clamp(10rem, calc(100dvh - 405px), 16rem));
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-rush-race:has(> [data-arcade-result]) .rush-race-track {
+    height: clamp(132px, calc(100dvh - 415px), 270px);
+  }
+  #chat-pane[data-activity-view="stage"] .arcade-tris:has(> [data-arcade-result] ~ [data-action-finish-options] > [data-start-rematch]:not([hidden])) .tris-primary {
+    width: clamp(5rem, calc((100dvh - 384px) / 2), 8rem);
+  }
+}
+
+/* Move navigation to the side while the board is active on a short phone. */
+@media (min-width: 540px) and (max-width: 980px) and (max-height: 400px) and (orientation: landscape) {
+  body:not([data-game-expanded]) .irc:has(> #chat-pane > .game-night:not([hidden]) details[open] :is([data-card-table], [data-chess-playing]):not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) 72px;
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  body:not([data-game-expanded]) .irc:has(> #chat-pane > .game-night:not([hidden]) details[open] :is([data-card-table], [data-chess-playing]):not([hidden])) > .phonetabs {
+    grid-area: 1 / 2;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: minmax(48px, auto);
+    align-content: start;
+    border-inline-start: 1px solid var(--line);
+    border-block-start: 0;
+  }
+  body:not([data-game-expanded]) .irc:has(> #chat-pane > .game-night:not([hidden]) details[open] :is([data-card-table], [data-chess-playing]):not([hidden])) > .phonetabs button {
+    padding: 6px 3px;
+    border-block-start: 0;
+    border-inline-start: 2px solid transparent;
+    white-space: normal;
+  }
+  body:not([data-game-expanded]) .irc:has(> #chat-pane > .game-night:not([hidden]) details[open] :is([data-card-table], [data-chess-playing]):not([hidden])) > .phonetabs button[aria-current="true"] {
+    border-inline-start-color: var(--lime);
+  }
+  #chat-pane[data-activity-view="stage"]
+    :is(.arcade-tris, .arcade-rush-race, .arcade-brick-race) [data-card-table]:not([hidden]) { max-width: none; }
+}
+
 /* Focused game and video views keep the current player mounted. */
 body[data-show] .titlebar .connection-tools [data-fullscreen]:is([data-game-view], [data-video-view]) {
   min-width: 44px;
@@ -2114,7 +3088,7 @@ body[data-video-expanded] > .irc {
 body[data-video-expanded] > .irc > #chat-pane { grid-area: 1 / 1; }
 body[data-video-expanded] > .irc > :is(#rooms-pane, #people-pane, .phonetabs),
 body[data-video-expanded] #chat-pane > :not(.activity),
-body[data-video-expanded] .activity :is(.activity-heading, .act-camera-strip, .act-paint) { display: none; }
+body[data-video-expanded] .activity :is(.activity-heading, .act-camera-strip, .act-paint, .room-media-join) { display: none; }
 body[data-video-expanded] #chat-pane > .activity {
   flex: 1 1 0;
   min-block-size: 0;
@@ -2126,7 +3100,7 @@ body[data-video-expanded] #chat-pane .act-stage {
   display: block;
   padding: 6px 12px 12px;
 }
-body[data-video-expanded] #chat-pane .act-video:has(.act-video-actions button:not([hidden])) {
+body[data-video-expanded] #chat-pane .act-video:has(.act-video-actions > :is(button, details):not([hidden])) {
   --video-actions-height: 54px;
 }
 body[data-video-expanded] #chat-pane .yt-wrap {
@@ -2146,16 +3120,49 @@ body[data-video-expanded] .yt-wrap > :is(div, iframe) { position: absolute; inse
 }
 
 @supports (width: 1cqh) {
-  /* Append to the shared multiplayer lobby.css after its game-view rules.
-     At short phone sizes the expanded stage can spend its reclaimed height on
-     the well. Keep the preview and two-column touch pad in their current tracks. */
-  @media (min-width: 320px) and (max-width: 350px) and (max-height: 619px) and (orientation: portrait) {
-    body[data-game-expanded] #chat-pane[data-activity-view="stage"] > [data-game-night]:has(> .arcade-tris[open] [data-tris-match][data-phase="play"]) {
+  @media (min-width: 320px) and (max-width: 500px) and (max-height: 759px) and (orientation: portrait) {
+    body[data-game-expanded] #chat-pane[data-activity-view="stage"] > [data-game-night]:has(> .arcade-chess[open] [data-chess-playing]:not([hidden])) {
       container-type: size;
     }
-    body[data-game-expanded] #chat-pane[data-activity-view="stage"] .arcade-tris [data-tris-match][data-phase="play"] .tris-arena:has(> .tris-controls:not([hidden])) > .tris-primary {
-      width: min(7rem, 35vw, max(5.5rem, calc((100cqh - 112px) / 2)));
+    body[data-game-expanded] #chat-pane[data-activity-view="stage"] .arcade-chess
+        [data-chess-playing]:not([hidden]) > :is(#board, .arcade-chess-clocks) {
+      width: min(100%, 25rem, max(12.5rem, calc(100cqh - 169px)));
+    }
+  }
+
+  /* Fit as much of the full 10-by-20 well as the phone stage allows.
+     A compact deck and two-column touch pad keep more width for the well. */
+  @media (min-width: 320px) and (max-width: 500px) and (max-height: 740px) and (orientation: portrait) {
+    #chat-pane[data-activity-view="stage"] > [data-game-night]:has(> .arcade-tris[open] [data-tris-match][data-phase="play"]) {
+      container-type: size;
+      --tris-stage-chrome: 128px;
+    }
+    body[data-game-expanded] #chat-pane[data-activity-view="stage"] > [data-game-night]:has(> .arcade-tris[open] [data-tris-match][data-phase="play"]) {
+      --tris-stage-chrome: 112px;
+    }
+    #chat-pane[data-activity-view="stage"] .arcade-tris [data-tris-match][data-phase="play"] .tris-arena:has(> .tris-controls:not([hidden])) {
+      grid-template-columns: minmax(0, 1fr) clamp(60px, 19vw, 76px) 92px;
+      grid-template-areas: "own deck pad" "own rival pad";
+      grid-template-rows: auto minmax(0, 1fr);
+      gap: 4px 6px;
+    }
+    #chat-pane[data-activity-view="stage"] .arcade-tris [data-tris-match][data-phase="play"] .tris-arena:has(> .tris-controls:not([hidden])) > .tris-primary {
+      /* Size the playfield to the game stage independently of text zoom. */
+      width: min(100%, max(88px, calc((100cqh - var(--tris-stage-chrome)) / 2)));
       max-width: none;
+    }
+    #chat-pane[data-activity-view="stage"] .arcade-tris [data-tris-match][data-phase="play"] .tris-controls {
+      grid-template-columns: repeat(2, minmax(44px, 1fr));
+    }
+  }
+
+  @media (min-width: 360px) and (max-width: 500px) and (min-height: 800px) and (orientation: portrait) {
+    /* A wider phone can keep all seven controls below the well in one row. */
+    #chat-pane[data-activity-view="stage"] .arcade-tris [data-tris-match][data-phase="play"] .tris-arena:has(> .tris-controls:not([hidden])) {
+      grid-template-columns: minmax(0, 1fr) clamp(80px, 22vw, 112px);
+    }
+    #chat-pane[data-activity-view="stage"] .arcade-tris [data-tris-match][data-phase="play"] .tris-arena:has(> .tris-controls:not([hidden])) > .tris-primary {
+      width: min(100%, max(9rem, calc((100cqh - 170px) / 2)));
     }
   }
 }

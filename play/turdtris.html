@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="assets/suite-progress.css?v=90d3f1fc3aa82512">
 <script src="games/table-continue-core.js?v=4243bbb6509df430"></script>
 <script src="games/suite-dialog-focus.js"></script>
-<script src="assets/turdsuite.js?v=167151c9d14a01e2"></script>
+<script src="assets/turdsuite.js?v=efa45e6f0c385ee0"></script>
 <title>Turdtris</title>
 <style>
 :root {
@@ -1654,9 +1654,9 @@ body.desktop-cabinet .status {
 }
 </style>
 <link rel="stylesheet" href="stalemate/play-music-pref.css">
-<script src="../js/music-preference.js?v=087a72065db9548f"></script>
+<script src="../js/music-preference.js?v=4de337d473dfe730"></script>
 <link rel="stylesheet" href="assets/mobile-fit.css?v=3f8712619d0678ec">
-<script src="assets/mobile-fit.js?v=72999656504f6560" defer></script>
+<script src="assets/mobile-fit.js?v=5cc2e25930c26f05" defer></script>
 <link rel="stylesheet" href="assets/solo-play-finish.css?v=eb8bcdef0864f8c7">
 <link rel="stylesheet" href="stalemate/solo-music-finish.css?v=0c2a6fee40a6d01f">
 <link rel="stylesheet" href="assets/suite-game-view.css?v=d3b8d53ea1adf8e6">
@@ -1830,8 +1830,18 @@ body.desktop-cabinet .status {
 }
 </style>
 <script src="assets/suite-game-view.js?v=380748c17e40e3a2" defer></script>
+<noscript><style>
+  html, body { height:auto !important; min-height:100%; overflow:auto !important; }
+  body { display:block !important; margin:0 !important; background:#101817 !important; color:#f2f5eb; }
+  body > :not(.arcade-no-script) { display:none !important; }
+  .arcade-no-script main { box-sizing:border-box; width:min(calc(100% - 24px), 30rem); margin:clamp(12px, 7vh, 40px) auto; padding:clamp(16px, 5vw, 28px); border:1px solid #52645a; border-radius:12px; background:#1a2521; color:#f2f5eb; overflow-wrap:anywhere; }
+  .arcade-no-script h1 { margin:0 0 .75em; font:700 1.35rem/1.25 system-ui,sans-serif; }
+  .arcade-no-script a { display:inline-flex; align-items:center; min-height:44px; max-width:100%; color:#c9f487; font:600 1rem/1.35 system-ui,sans-serif; text-underline-offset:.2em; }
+  .arcade-no-script a:focus-visible { outline:2px solid #c9f487; outline-offset:3px; }
+</style></noscript>
 </head>
 <body class="suite-ambient suite-no-zoom board-focus arcade" data-arcade-game="turdtris">
+<noscript class="arcade-no-script"><main><h1>This game needs JavaScript to play.</h1><a href="./#hub-games">Back to Arcade</a></main></noscript>
 <div id="statusLive" class="sr-live" aria-live="polite" aria-atomic="true"></div>
 <div class="desktop-scene" id="desktopScene" aria-hidden="true"></div>
 <div class="welcome-guide" id="welcomeGuide" role="dialog" aria-modal="true" aria-label="Start Turdtris" tabindex="-1">
@@ -2448,6 +2458,7 @@ function startAttractMode() {
   startSelectedMode();
 }
 
+let autoPauseFocusPending = false;
 function handleWindowBlur() {
   window.Suite?.setSoundPaused?.(true);
   syncChallengeClock();
@@ -2456,7 +2467,10 @@ function handleWindowBlur() {
   if (!paused && !gameOver && !onboardingOpen) {
     paused = true;
     const overlayEl = document.getElementById('pauseOverlay');
-    if (overlayEl) overlayEl.style.display = 'grid';
+    if (overlayEl) {
+      overlayEl.style.display = 'grid';
+      autoPauseFocusPending = true;
+    }
     setHype('Auto-paused. The stack held its nose.', 84);
   }
 }
@@ -3961,10 +3975,24 @@ function showGameOver(won) {
   updateScore();
 }
 
+function focusPauseDialog(overlay) {
+  overlay.setAttribute('aria-modal', 'true');
+  window.SuiteDialogFocus?.open(overlay, { fallbackFocus: '#game', onEscape: () => togglePause() });
+}
+
+function restoreAutoPauseFocus() {
+  // A blur or hidden tab still pauses immediately. Leave focus alone until the player returns.
+  if (!autoPauseFocusPending || document.hidden || !document.hasFocus()) return;
+  autoPauseFocusPending = false;
+  const overlay = document.getElementById('pauseOverlay');
+  if (paused && !gameOver && overlay?.style.display === 'grid') focusPauseDialog(overlay);
+}
+
 function setPaused(nextPaused, { showDialog = true, focusDialog = true } = {}) {
   if (gameOver) return;
   if (syncChallengeClock()) return;
   paused = nextPaused;
+  autoPauseFocusPending = false;
   window.Suite?.setSoundPaused?.(paused);
   if (!paused) {
     const menu = document.querySelector('.mobile-menu details');
@@ -3976,8 +4004,7 @@ function setPaused(nextPaused, { showDialog = true, focusDialog = true } = {}) {
   if (overlayEl) {
     overlayEl.style.display = paused && showDialog ? 'grid' : 'none';
     if (paused && showDialog && focusDialog) {
-      overlayEl.setAttribute('aria-modal', 'true');
-      window.SuiteDialogFocus?.open(overlayEl, { fallbackFocus: '#game', onEscape: () => togglePause() });
+      focusPauseDialog(overlayEl);
     } else {
       overlayEl.removeAttribute('aria-modal');
       window.SuiteDialogFocus?.close(overlayEl);
@@ -4318,6 +4345,15 @@ touchButtonsToggle.addEventListener('click', () => {
 let holdInterval = null;
 let holdDelayTimeout = null;
 if (mobileControls) {
+  let repeatPointerId = null;
+  const pressedButtons = new Map();
+
+  mobileControls.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || !e.repeat) return;
+    const action = e.target.closest('[data-action]')?.dataset.action;
+    if (['rotate', 'drop', 'hold', 'pause'].includes(action)) e.preventDefault();
+  });
+
   const clearHoldInterval = () => {
     if (holdInterval) {
       clearInterval(holdInterval);
@@ -4327,8 +4363,12 @@ if (mobileControls) {
       clearTimeout(holdDelayTimeout);
       holdDelayTimeout = null;
     }
+    repeatPointerId = null;
   };
-  clearHoldIntervalRef = clearHoldInterval;
+  clearHoldIntervalRef = () => {
+    clearHoldInterval();
+    pressedButtons.clear();
+  };
 
   mobileControls.addEventListener('pointerdown', (e) => {
     if (onboardingOpen) return;
@@ -4343,10 +4383,15 @@ if (mobileControls) {
 
     const action = target.getAttribute('data-action');
     if ((paused || gameOver) && action !== 'pause') return;
+    pressedButtons.set(e.pointerId, target);
     target.classList.add('is-pressed');
     haptic(action === 'down' ? 'softDrop' : (action === 'left' || action === 'right') ? 'move' : action);
-    clearHoldInterval();
-    if (action !== 'down') softDrop = false;
+    const repeats = action === 'left' || action === 'right' || action === 'down';
+    // Another direction can take over repeat. A separate Rotate or Hold press cannot.
+    if (repeats) {
+      clearHoldInterval();
+      if (action !== 'down') softDrop = false;
+    }
     const run = () => {
       if (action === 'left') movePiece(-1);
       if (action === 'right') movePiece(1);
@@ -4361,7 +4406,8 @@ if (mobileControls) {
 
     run();
     updateScore();
-    if (!gameOver && !paused && (action === 'left' || action === 'right' || action === 'down')) {
+    if (!gameOver && !paused && repeats) {
+      repeatPointerId = e.pointerId;
       holdDelayTimeout = setTimeout(() => {
         holdDelayTimeout = null;
         holdInterval = setInterval(run, MOBILE_REPEAT_MS);
@@ -4369,10 +4415,16 @@ if (mobileControls) {
     }
   });
 
-  const endHold = () => {
-    softDrop = false;
-    clearHoldInterval();
-    mobileControls.querySelectorAll('.is-pressed').forEach(btn => btn.classList.remove('is-pressed'));
+  const endHold = (e) => {
+    if (e.pointerId === repeatPointerId) {
+      softDrop = false;
+      clearHoldInterval();
+    }
+    const button = pressedButtons.get(e.pointerId);
+    pressedButtons.delete(e.pointerId);
+    if (button && !Array.from(pressedButtons.values()).includes(button)) {
+      button.classList.remove('is-pressed');
+    }
   };
 
   mobileControls.addEventListener('click', (e) => {
@@ -4395,15 +4447,27 @@ if (mobileControls) {
   mobileControls.addEventListener('pointerup', endHold);
   mobileControls.addEventListener('pointercancel', endHold);
   mobileControls.addEventListener('pointerleave', endHold);
+  mobileControls.addEventListener('lostpointercapture', endHold);
 }
 
 window.addEventListener('blur', handleWindowBlur);
+window.addEventListener('focus', restoreAutoPauseFocus);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) handleWindowBlur();
+  else restoreAutoPauseFocus();
 });
-window.addEventListener('orientationchange', handleWindowBlur);
-if (typeof matchMedia === 'function') {
-  matchMedia('(orientation: landscape)').addEventListener('change', handleWindowBlur);
+function pauseOnOrientationChange() {
+  handleWindowBlur();
+  restoreAutoPauseFocus();
+}
+// A viewport rotation can fire both signals, with the media query arriving after Resume.
+const rotationQuery = typeof matchMedia === 'function' ? matchMedia('(orientation: landscape)') : null;
+if (rotationQuery?.addEventListener) {
+  rotationQuery.addEventListener('change', pauseOnOrientationChange);
+} else if (rotationQuery?.addListener) {
+  rotationQuery.addListener(pauseOnOrientationChange);
+} else {
+  window.addEventListener('orientationchange', pauseOnOrientationChange);
 }
 
 if (canvas) {

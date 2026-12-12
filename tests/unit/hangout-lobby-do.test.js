@@ -211,6 +211,290 @@ describe('HangoutLobby Discord moderation alerts', () => {
     });
 });
 
+describe('Jamulus state across Lobby hibernation', () => {
+    const room = '#jam-live-socket';
+    const first = 'rehearsal.example.test:22124';
+    const second = 'second.example.test:22124';
+    const webjam = 'webjam://join?v=3&i=opaque-fixture-only';
+
+    async function rehearsal() {
+        const pairs = installUpgradeRuntime(), state = stateWith(), env = { HANGOUT_OPEN_GUEST_DEMO: '1' };
+        let lobby = new HangoutLobby(state, env);
+        const send = (socket, frame) => lobby.webSocketMessage(socket, JSON.stringify(frame));
+        const open = async (nick, role = 'fan', dev = `device-${nick}`) => {
+            await lobby.fetch(request({ ...identity, dev, iph: `hash-${nick}`, role }));
+            const socket = pairs.at(-1)[1];
+            await send(socket, { t: 'hello', nick, age13: true, transport: 1 });
+            return socket;
+        };
+        const host = await open('JamLeader'), guest = await open('JamBandmate');
+        const command = (socket, name, args = [], context = {}) => send(socket, { t: 'cmd', ch: room, name, args, ...context });
+        await command(host, 'join', [room]);
+        await command(guest, 'join', [room]);
+        const ref = lobby.engine._debug.channels.get(room).keepRef;
+        const update = (socket, kind, value) => command(socket, 'jamlink', [kind, value], { roomInstance: ref });
+        const guestState = () => guest.frames.filter(frame => frame.t === 'chan' && frame.ch.name === room).at(-1)?.ch.jam;
+        const snapshot = () => state.values.get(`community-room:${room}`);
+        const handoff = () => lobby.engine._debug.channels.get(room).nativeJamulus;
+        const wake = async (storage = state, settings = env) => { lobby = new HangoutLobby(storage, settings); await lobby.ready; };
+        const closeSocket = socket => lobby.webSocketClose(socket, 1006);
+        return { state, open, command, update, guestState, snapshot, handoff, wake, closeSocket, host, guest, ref };
+    }
+
+    it('restores a selected band server with its shared-mixer notice after hibernation', async () => {
+        const { state, command, guestState, wake, host, guest, ref } = await rehearsal();
+        const settings = { HANGOUT_OPEN_GUEST_DEMO: '1', HANGOUT_BAND_JAMULUS_SERVER: first };
+        await wake(state, settings);
+        await command(guest, 'away');
+        expect(guestState()).not.toHaveProperty('nativeAddress');
+        expect(guestState()).not.toHaveProperty('bandServerAvailable');
+        await command(host, 'jamlink', ['band'], { roomInstance: ref });
+        expect(guestState()).toMatchObject({ nativeAddress: first, bandServer: true });
+        expect(JSON.stringify([...state.values])).not.toContain(first);
+        expect(guest.attachment).not.toHaveProperty('jamulusHandoffs');
+        await wake(state, settings);
+        await command(guest, 'away');
+        expect(guestState()).toMatchObject({ nativeAddress: first, bandServer: true });
+        expect(guestState()).not.toHaveProperty('audioMode');
+    });
+
+    it('restores the exact publishing socket and paused state without storing addresses or bearer links in records', async () => {
+        const { state, command, update, guestState, snapshot, handoff, wake, host, guest, ref } = await rehearsal();
+        await update(host, 'jamulus', first);
+        await command(host, 'jamlink', ['desktop', webjam]);
+        await update(host, 'audio', 'music');
+        const records = JSON.stringify([...state.values]);
+        expect(records).not.toContain(first);
+        expect(records).not.toContain(webjam);
+        expect(JSON.stringify(host.attachment)).not.toContain(webjam);
+        expect(guest.attachment).not.toHaveProperty('jamulusHandoffs');
+        expect(host.attachment.jamulusHandoffs).toEqual([
+            { room, ref, by: host.attachment.id, resume: snapshot().nativeJamulusResume, address: first, music: true }
+        ]);
+        const beforeWake = guest.frames.length;
+        await wake();
+        expect(handoff()).toEqual({ address: first, by: host.attachment.id });
+        expect(guest.frames.slice(beforeWake).some(frame => ['hello', 'welcome', 'join'].includes(frame.t))).toBe(false);
+        await command(guest, 'away');
+        expect(guestState()).toMatchObject({ nativeAddress: first, audioMode: 'music', invitation: '' });
+        await update(host, 'audio', 'talk');
+        expect(guestState().audioMode).toBeUndefined();
+        expect(host.attachment.jamulusHandoffs[0]).not.toHaveProperty('music');
+    });
+
+    it('replaces the previous publisher and only restores the successor’s address', async () => {
+        const { open, command, update, guestState, snapshot, handoff, wake, host } = await rehearsal();
+        const cohost = await open('JamSuccessor');
+        await command(cohost, 'join', [room]);
+        await command(host, 'op', ['JamSuccessor'], { personNamed: true });
+        await update(host, 'jamulus', first);
+        await update(host, 'audio', 'music');
+        const previous = snapshot().nativeJamulusResume;
+        await update(cohost, 'jamulus', second);
+        expect(host.attachment).not.toHaveProperty('jamulusHandoffs');
+        expect(snapshot().nativeJamulusResume).not.toBe(previous);
+        await wake();
+        expect(handoff()).toEqual({ address: second, by: cohost.attachment.id });
+        await command(host, 'deop', ['JamSuccessor'], { personNamed: true });
+        expect(cohost.attachment).not.toHaveProperty('jamulusHandoffs');
+        expect(snapshot()).not.toHaveProperty('nativeJamulusResume');
+        expect(guestState().nativeAddress).toBeUndefined();
+        expect(guestState().audioMode).toBeUndefined();
+    });
+
+    it('uses the publishing connection instead of its editable nickname', async () => {
+        const { command, update, handoff, wake, host, guest } = await rehearsal();
+        await update(host, 'jamulus', first);
+        const elapsed = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 61000);
+        try {
+            await command(host, 'nick', ['JamRenamed']);
+            const roomView = guest.frames.filter(frame => frame.t === 'chan' && frame.ch.name === room).at(-1).ch;
+            expect(roomView.names).toContainEqual(expect.objectContaining({ id: host.attachment.id, nick: 'JamRenamed' }));
+            await wake();
+            expect(handoff()).toEqual({ address: first, by: host.attachment.id });
+        } finally { elapsed.mockRestore(); }
+    });
+
+    it.each(['wrong room reference', 'other socket', 'nonoperator', 'conflicting publishers'])(
+        'drops the address and unpublished nonce if recovery finds %s', async problem => {
+            const { command, update, snapshot, handoff, wake, host, guest } = await rehearsal();
+            await update(host, 'jamulus', first);
+            const handoffs = structuredClone(host.attachment.jamulusHandoffs);
+            if (problem === 'wrong room reference') {
+                handoffs[0].ref = 'ab'.repeat(16);
+                host.serializeAttachment({ ...host.attachment, jamulusHandoffs: handoffs });
+            } else {
+                if (problem === 'conflicting publishers' || problem === 'other socket')
+                    await command(host, 'op', ['JamBandmate'], { personNamed: true });
+                if (problem !== 'other socket') handoffs[0].by = guest.attachment.id;
+                guest.serializeAttachment({ ...guest.attachment, jamulusHandoffs: handoffs });
+                if (problem !== 'conflicting publishers') {
+                    const { jamulusHandoffs: _old, ...binding } = host.attachment;
+                    host.serializeAttachment(binding);
+                }
+            }
+            await wake();
+            expect(handoff()).toBeNull();
+            expect(snapshot()).not.toHaveProperty('nativeJamulusResume');
+            expect(host.attachment).not.toHaveProperty('jamulusHandoffs');
+            expect(guest.attachment).not.toHaveProperty('jamulusHandoffs');
+        }
+    );
+
+    it.each(['remove', 'part', 'shield'])('does not restore a host address after %s', async action => {
+        const { open, command, update, snapshot, handoff, wake, host } = await rehearsal();
+        await update(host, 'jamulus', first);
+        if (action === 'remove') await update(host, 'jamulus', '');
+        if (action === 'part') await command(host, 'part');
+        if (action === 'shield') {
+            const staff = await open('JamReviewer', 'owner');
+            await command(staff, 'shield', [], { ch: '#stalemate' });
+            await command(staff, 'shieldoff', [], { ch: '#stalemate' });
+        }
+        expect(host.attachment).not.toHaveProperty('jamulusHandoffs');
+        expect(snapshot()).not.toHaveProperty('nativeJamulusResume');
+        await wake();
+        expect(handoff()).toBeNull();
+    });
+
+    it('does not grant a cold-reconnected host the old address, even with the same nickname and device', async () => {
+        const { state, open, command, update, handoff, wake, host } = await rehearsal();
+        await update(host, 'jamulus', first);
+        const cold = stateWith();
+        for (const [key, value] of state.values) cold.values.set(key, structuredClone(value));
+        await wake(cold);
+        expect(cold.values.get(`community-room:${room}`)).not.toHaveProperty('nativeJamulusResume');
+        const returned = await open('JamLeader');
+        await command(returned, 'join', [room]);
+        expect(returned.attachment.id).not.toBe(host.attachment.id);
+        expect(returned.attachment).not.toHaveProperty('jamulusHandoffs');
+        expect(handoff()).toBeNull();
+    });
+
+    it('resumes an address-free public Pause after idle and keeps no-op clears harmless', async () => {
+        const { command, update, guestState, snapshot, wake, host, ref } = await rehearsal();
+        await update(host, 'audio', 'music');
+        const record = host.attachment.jamulusHandoffs[0];
+        expect(record).toEqual({ room, ref, by: host.attachment.id, resume: snapshot().nativeJamulusResume, pause: true });
+        await update(host, 'jamulus', '');
+        await command(host, 'jamlink', ['clear']);
+        expect(guestState()).toMatchObject({ audioMode: 'music' });
+        expect(host.attachment.jamulusHandoffs[0]).toEqual(record);
+
+        const elapsed = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 75000);
+        try {
+            await wake();
+            await command(host, 'away');
+            expect(guestState()).toMatchObject({ audioMode: 'music' });
+            expect(guestState()).not.toHaveProperty('nativeAddress');
+            await update(host, 'audio', 'talk');
+            expect(guestState()).not.toHaveProperty('audioMode');
+            expect(host.attachment).not.toHaveProperty('jamulusHandoffs');
+            expect(snapshot()).not.toHaveProperty('nativeJamulusResume');
+        } finally { elapsed.mockRestore(); }
+    });
+
+    it.each(['part', 'socket close', 'closed room', 'shield', 'deop'])(
+        'discards an address-free Pause after %s', async action => {
+            const { open, command, update, guestState, snapshot, wake, closeSocket, host } = await rehearsal();
+            const operator = action === 'deop' ? await open('JamPauseHost') : host;
+            if (operator !== host) {
+                await command(operator, 'join', [room]);
+                await command(host, 'op', ['JamPauseHost'], { personNamed: true });
+            }
+            await update(operator, 'audio', 'music');
+            expect(operator.attachment.jamulusHandoffs[0].pause).toBe(true);
+            if (action === 'part') await command(host, 'part');
+            if (action === 'socket close') await closeSocket(host);
+            if (action === 'closed room') await command(host, 'close');
+            if (action === 'shield') {
+                const staff = await open('JamReviewer', 'owner');
+                await command(staff, 'shield', [], { ch: '#stalemate' });
+                await command(staff, 'shieldoff', [], { ch: '#stalemate' });
+            }
+            if (action === 'deop') await command(host, 'deop', ['JamPauseHost'], { personNamed: true });
+            expect(snapshot()?.nativeJamulusResume).toBeUndefined();
+            if (action !== 'socket close') expect(operator.attachment).not.toHaveProperty('jamulusHandoffs');
+            await wake();
+            if (action !== 'closed room') {
+                const returning = await open('JamPauseListener');
+                await command(returning, 'join', [room]);
+                const joined = returning.frames.find(frame => frame.t === 'join' && frame.ch.name === room);
+                expect(joined.ch.jam).not.toHaveProperty('audioMode');
+            } else expect(snapshot()).toBeUndefined();
+            if (['shield', 'deop'].includes(action)) expect(guestState()).not.toHaveProperty('audioMode');
+        }
+    );
+
+    it('transfers an address-free Pause to a co-host who adds a real address', async () => {
+        const { open, command, update, guestState, snapshot, wake, host } = await rehearsal();
+        const cohost = await open('JamRealServer');
+        await command(cohost, 'join', [room]);
+        await command(host, 'op', ['JamRealServer'], { personNamed: true });
+        await update(host, 'audio', 'music');
+        const previous = snapshot().nativeJamulusResume;
+        await update(cohost, 'jamulus', second);
+        expect(host.attachment).not.toHaveProperty('jamulusHandoffs');
+        expect(cohost.attachment.jamulusHandoffs[0]).toMatchObject({ address: second, music: true });
+        expect(cohost.attachment.jamulusHandoffs[0]).not.toHaveProperty('pause');
+        expect(snapshot().nativeJamulusResume).not.toBe(previous);
+        await command(host, 'part');
+        await wake();
+        await command(cohost, 'away');
+        expect(guestState()).toMatchObject({ nativeAddress: second, audioMode: 'music' });
+    });
+
+    it('keeps a remaining WebJam invitation active after the address-free publisher leaves', async () => {
+        const { open, command, update, guestState, snapshot, host, guest } = await rehearsal();
+        const cohost = await open('JamWebHost');
+        await command(cohost, 'join', [room]);
+        await command(host, 'op', ['JamWebHost'], { personNamed: true });
+        await update(host, 'audio', 'music');
+        await command(cohost, 'jamlink', ['desktop', webjam]);
+        await command(host, 'part');
+        await command(guest, 'away');
+        expect(snapshot()).not.toHaveProperty('nativeJamulusResume');
+        expect(guestState()).toMatchObject({ invitation: webjam, audioMode: 'music' });
+        await command(cohost, 'jamlink', ['clear']);
+        expect(guestState()).toMatchObject({ invitation: '' });
+        expect(guestState()).not.toHaveProperty('audioMode');
+    });
+
+    it('rejects an address-free Pause after entering a protected profile', async () => {
+        const { state, command, update, guestState, snapshot, wake, host } = await rehearsal();
+        await update(host, 'audio', 'music');
+        expect(host.attachment.jamulusHandoffs[0].pause).toBe(true);
+        await wake(state, {});
+        expect(host.attachment).not.toHaveProperty('jamulusHandoffs');
+        expect(snapshot()).not.toHaveProperty('nativeJamulusResume');
+        await command(host, 'away');
+        expect(guestState()).not.toHaveProperty('audioMode');
+        await update(host, 'audio', 'music');
+        expect(host.frames.at(-1)).toMatchObject({ t: 'notice', kind: 'error', text: 'Share a music connection before switching to music.' });
+        expect(snapshot()).not.toHaveProperty('nativeJamulusResume');
+    });
+
+    it('withholds the replacement attachment and all success frames when the nonce write fails', async () => {
+        const { state, update, snapshot, handoff, wake, host, guest } = await rehearsal();
+        await update(host, 'jamulus', first);
+        const previous = structuredClone(host.attachment.jamulusHandoffs);
+        const transaction = state.storage.transaction;
+        state.storage.transaction = fn => transaction(tx => fn({ ...tx, put: async (key, value) => {
+            if (key === `community-room:${room}`) throw Error('fixture room write rejected');
+            return tx.put(key, value);
+        } }));
+        const fromHost = host.frames.length, fromGuest = guest.frames.length;
+        await update(host, 'jamulus', second);
+        expect(host.attachment.jamulusHandoffs).toEqual(previous);
+        expect(snapshot().nativeJamulusResume).toBe(previous[0].resume);
+        expect(host.frames.slice(fromHost).some(frame => frame.t === 'jamulus-result' && frame.status === 'shared')).toBe(false);
+        expect(JSON.stringify(guest.frames.slice(fromGuest))).not.toContain(second);
+        state.storage.transaction = transaction;
+        await wake();
+        expect(handoff()).toEqual({ address: first, by: host.attachment.id });
+    });
+});
+
 describe('metered lobby heartbeat controls', () => {
     it('advertises support, prepays the normal budget and does not run a chat/room action', async () => {
         const pairs = installUpgradeRuntime(), state = stateWith(), lobby = new HangoutLobby(state, {});

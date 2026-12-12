@@ -16,7 +16,7 @@
 <link rel="stylesheet" href="assets/arcade.css">
 <link rel="stylesheet" href="assets/suite-progress.css?v=90d3f1fc3aa82512">
 <script src="games/table-continue-core.js?v=4243bbb6509df430"></script>
-<script src="assets/turdsuite.js?v=167151c9d14a01e2"></script>
+<script src="assets/turdsuite.js?v=efa45e6f0c385ee0"></script>
 <title>Turdomania</title>
 <style>
 :root {
@@ -182,9 +182,9 @@ body.tm-hint-space .tm-start-hint[hidden] { display:block!important; visibility:
 }
 </style>
 <link rel="stylesheet" href="stalemate/play-music-pref.css">
-<script src="../js/music-preference.js?v=087a72065db9548f"></script>
+<script src="../js/music-preference.js?v=4de337d473dfe730"></script>
 <link rel="stylesheet" href="assets/mobile-fit.css?v=3f8712619d0678ec">
-<script src="assets/mobile-fit.js?v=72999656504f6560" defer></script>
+<script src="assets/mobile-fit.js?v=5cc2e25930c26f05" defer></script>
 <style>
 @media(max-width:980px) {
   html[data-mobile-game="turdomania"] header.hud { height:56px; flex-wrap:nowrap; }
@@ -241,8 +241,18 @@ body.tm-hint-space .tm-start-hint[hidden] { display:block!important; visibility:
 <link rel="stylesheet" href="assets/suite-game-view.css?v=d3b8d53ea1adf8e6">
 <script src="assets/suite-game-view.js?v=380748c17e40e3a2" defer></script>
 <meta name="apple-mobile-web-app-capable" content="yes">
+<noscript><style>
+  html, body { height:auto !important; min-height:100%; overflow:auto !important; }
+  body { display:block !important; margin:0 !important; background:#101817 !important; color:#f2f5eb; }
+  body > :not(.arcade-no-script) { display:none !important; }
+  .arcade-no-script main { box-sizing:border-box; width:min(calc(100% - 24px), 30rem); margin:clamp(12px, 7vh, 40px) auto; padding:clamp(16px, 5vw, 28px); border:1px solid #52645a; border-radius:12px; background:#1a2521; color:#f2f5eb; overflow-wrap:anywhere; }
+  .arcade-no-script h1 { margin:0 0 .75em; font:700 1.35rem/1.25 system-ui,sans-serif; }
+  .arcade-no-script a { display:inline-flex; align-items:center; min-height:44px; max-width:100%; color:#c9f487; font:600 1rem/1.35 system-ui,sans-serif; text-underline-offset:.2em; }
+  .arcade-no-script a:focus-visible { outline:2px solid #c9f487; outline-offset:3px; }
+</style></noscript>
 </head>
 <body class="suite-ambient turdomania arcade" data-arcade-game="turdomania">
+<noscript class="arcade-no-script"><main><h1>This game needs JavaScript to play.</h1><a href="./#hub-games">Back to Arcade</a></main></noscript>
 <header class="hud" data-suite-game-view-tools>
   <h1>💩 Turdomania</h1>
   <div class="stat">Score <span class="tm-score-note" id="scoreNote" aria-hidden="true" hidden></span><b id="score">0</b></div>

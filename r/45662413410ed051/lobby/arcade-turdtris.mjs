@@ -18,10 +18,10 @@ const markup = `
 <p class="small arcade-card-status" data-tris-status role="status"></p>
 <p class="small arcade-next-game" data-next-game hidden>Table full. You’re in line for the next open seat.</p>
 <p class="small arcade-card-error" data-tris-error role="status"></p>
-<div class="arcade-card-actions tris-actions">
+<div class="arcade-card-actions tris-actions" data-action-finish-options>
     <button class="btn btn--small" type="button" data-tris-main hidden></button>
-    <button class="btn btn--small" type="button" data-tris-flex hidden>Open flexible Turdtris</button>
-    <button type="button" class="btn btn--small btn--ghost" data-start-rematch hidden>Start now</button>
+    <button class="btn btn--small" type="button" data-tris-flex hidden>Set up with computers</button>
+    <button type="button" class="btn btn--small btn--ghost" data-start-rematch hidden>Start rematch now</button>
     <button class="btn btn--small btn--ghost" type="button" data-tris-leave hidden>Leave race</button>
 </div>
 <div data-card-table data-tris-match hidden>
@@ -384,7 +384,7 @@ export function mountArcadeTurdtris(container, onMatch) {
             message = matchHiddenText;
         } else if (!model) {
             message = 'Same pieces. First to 40 lines or best board after two minutes.';
-            if (canOpen) { action = 'open'; label = reopenMode === 'flex' ? 'Reopen flexible Turdtris' : 'Open Turdtris race'; }
+            if (canOpen) { action = 'open'; label = reopenMode === 'flex' ? 'Reopen with computers' : 'Open Turdtris race'; }
         } else if (model?.waiting) {
             message = seat ? 'Waiting for a second player.' : 'An opponent is ready.';
             if (flexMode && seat) {
@@ -454,6 +454,9 @@ export function mountArcadeTurdtris(container, onMatch) {
     });
     for (const button of controls.children) {
         const action = button.dataset.trisInput;
+        if (!repeatable(action)) button.addEventListener('keydown', event => {
+            if (event.key === 'Enter' && event.repeat) event.preventDefault();
+        });
         // A hard drop locks the piece; a cancelled press should never send it.
         button.addEventListener('click', event => { if (action === 'drop' || event.detail === 0) queue(action); });
         button.addEventListener('pointerdown', event => {
@@ -517,6 +520,7 @@ export function mountArcadeTurdtris(container, onMatch) {
             panel.open = true;
             return panel;
         },
+        sync: client.sync,
         setRoom(next) {
             if (scope?.room === next?.room && scope?.ref === next?.ref && scope?.actor === next?.actor) return;
             scope = next;

@@ -14,7 +14,7 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-function call() {
+function call({ hangOut = true } = {}) {
     const dom = new JSDOM(html, { url: 'https://fixture.test/' });
     const { window } = dom;
     const { document } = window;
@@ -42,8 +42,10 @@ function call() {
     vi.stubGlobal('WebSocket', Socket);
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ protocol: 'game-night-media.v1', ticket: 'm' + 'a'.repeat(32) })));
     const entryNotice = vi.fn();
-    const mount = mountGameNightCall(document.querySelector('#game-night-call'), document.querySelector('[data-call-toggle]'), { entryNotice });
-    mount.setRoom({ room: '#room-fixture', ref: 'b'.repeat(32), actor: 'synthetic-peer', hangOut: true });
+    const toggle = document.querySelector('[data-call-toggle]');
+    const quickMic = document.querySelector('[data-call-quick-mic]');
+    const mount = mountGameNightCall(document.querySelector('#game-night-call'), toggle, { entryNotice, quickMic });
+    mount.setRoom({ room: '#room-fixture', ref: 'b'.repeat(32), actor: 'synthetic-peer', hangOut });
     const deliver = frame => connection.dispatchEvent(new window.MessageEvent('message', { data: JSON.stringify(frame) }));
     const roster = (tracks = {}, peers = []) =>
         deliver({ t: 'media-room', version: 1, peers, cameraAllowed: true, canManageCamera: true, tracks });
@@ -52,7 +54,8 @@ function call() {
         readyState = 'live';
         stop = vi.fn(() => { this.readyState = 'ended'; });
     }();
-    fixture = { dom, mount, frames, entryNotice, track, roster, deliver, peer: () => peer, opened: () => !!connection };
+    const interrupt = () => connection.dispatchEvent(new window.Event('close'));
+    fixture = { dom, mount, frames, entryNotice, track, roster, deliver, interrupt, peer: () => peer, opened: () => !!connection };
     return fixture;
 }
 
@@ -88,6 +91,31 @@ describe('call device entry carries an explicit camera age declaration', () => {
         expect(f.frames).toEqual([]);
     });
 
+    it.each(['permission', 'microphone admission'])('cancels the entry camera while waiting for %s without losing room talk', async phase => {
+        const f = call({ hangOut: false });
+        const mic = f.track('audio'), video = f.track('video');
+        let resolve;
+        const capture = new Promise(done => { resolve = done; });
+        const selection = f.mount.joinWithDevices(capture, { adult18: true });
+        await vi.waitFor(() => expect(f.opened()).toBe(true));
+        f.roster();
+        if (phase === 'microphone admission') {
+            resolve([mic, video]);
+            await vi.waitFor(() => expect(f.frames).toHaveLength(1));
+        }
+        const adult = f.dom.window.document.querySelector('[data-call-adult]');
+        expect(adult.checked).toBe(true);
+        adult.click();
+        expect(selection.isCurrent('video')).toBe(false);
+        expect(selection.isCurrent('audio')).toBe(true);
+        if (phase === 'permission') resolve([mic, video]);
+        await vi.waitFor(() => expect(video.stop).toHaveBeenCalledOnce());
+        f.roster({ audio: true });
+        expect(mic.stop).not.toHaveBeenCalled();
+        expect(adult.checked).toBe(false);
+        expect(f.frames).toEqual([{ version: 1, action: 'tracks', audio: true, video: false, adult18: false }]);
+    });
+
     it('passes a checked camera declaration with the selected video track', async () => {
         const f = call();
         const camera = f.track('video');
@@ -101,7 +129,125 @@ describe('call device entry carries an explicit camera age declaration', () => {
     });
 });
 
+describe('withdrawing camera confirmation while the microphone is live', () => {
+    async function withMicrophone() {
+        const f = call({ hangOut: false });
+        const document = f.dom.window.document;
+        const mic = f.track('audio');
+        f.mount.joinWithDevices(Promise.resolve([mic]));
+        await vi.waitFor(() => expect(f.opened()).toBe(true));
+        f.roster();
+        f.roster({ audio: true });
+        document.querySelector('#game-night-call').scrollIntoView = vi.fn();
+        document.querySelector('[data-call-toggle]').click();
+        const adult = document.querySelector('[data-call-adult]');
+        const camera = document.querySelector('[data-call-camera]');
+        adult.click();
+        expect(camera.disabled).toBe(false);
+        return { f, mic, adult, camera };
+    }
+
+    it('discards late permission even if the box was checked again', async () => {
+        const { f, mic, adult, camera } = await withMicrophone();
+        const video = f.track('video');
+        let allow;
+        navigator.mediaDevices.getUserMedia.mockReturnValueOnce(new Promise(resolve => { allow = resolve; }));
+        camera.click();
+        expect(camera.textContent).toBe('Starting…');
+        adult.click();
+        expect(camera.textContent).toBe('Turn camera on');
+        expect(camera.disabled).toBe(true);
+        adult.click();
+        allow({ getTracks: () => [video] });
+        await vi.waitFor(() => expect(video.stop).toHaveBeenCalledOnce());
+        expect(f.frames).toHaveLength(1);
+        expect(mic.stop).not.toHaveBeenCalled();
+        expect(camera.disabled).toBe(false);
+    });
+
+    async function cancelSentRequest() {
+        const controls = await withMicrophone();
+        const { f, adult, camera } = controls;
+        const video = f.track('video');
+        navigator.mediaDevices.getUserMedia.mockResolvedValueOnce({ getTracks: () => [video] });
+        camera.click();
+        await vi.waitFor(() => expect(f.frames.at(-1)).toMatchObject({ audio: true, video: true, adult18: true }));
+        adult.click();
+        expect(video.stop).toHaveBeenCalledOnce();
+        expect(f.frames.at(-1)).toMatchObject({ action: 'tracks', audio: true, video: false, adult18: false });
+        return { ...controls, video };
+    }
+
+    it('stops capture at once and ignores the delayed approval without muting the mic', async () => {
+        const { f, mic, camera, video } = await cancelSentRequest();
+        f.roster({ audio: true, video: true });
+        expect(camera.getAttribute('aria-pressed')).toBe('false');
+        f.roster({ audio: true });
+        expect(camera.textContent).toBe('Turn camera on');
+        expect(camera.disabled).toBe(true);
+        expect(video.stop).toHaveBeenCalledOnce();
+        expect(mic.stop).not.toHaveBeenCalled();
+        expect(f.frames).toHaveLength(3);
+    });
+
+    it.each(['approved', 'refused'])('keeps a fresh request separate when the cancelled start is %s', async result => {
+        const { f, mic, adult, camera } = await cancelSentRequest();
+        const retry = f.track('video');
+        const getTracks = vi.fn(() => [retry]);
+        navigator.mediaDevices.getUserMedia.mockResolvedValueOnce({ getTracks });
+        adult.click();
+        camera.click();
+        await vi.waitFor(() => expect(getTracks).toHaveBeenCalled());
+        f.roster({ audio: true }, [{ id: 'fixture-peer', nick: 'Listener', audio: false, video: false }]);
+        expect(f.frames).toHaveLength(3);
+        if (result === 'approved') {
+            f.roster({ audio: true, video: true });
+            expect(camera.getAttribute('aria-pressed')).toBe('false');
+            expect(f.frames).toHaveLength(3);
+            f.roster({ audio: true });
+        } else {
+            f.deliver({ t: 'media-error', reason: 'tracks-unavailable' });
+        }
+        expect(f.frames).toHaveLength(4);
+        expect(f.frames.at(-1)).toMatchObject({ audio: true, video: true, adult18: true });
+        f.roster({ audio: true, video: true });
+        expect(camera.textContent).toBe('Turn camera off');
+        expect(retry.stop).not.toHaveBeenCalled();
+        expect(mic.stop).not.toHaveBeenCalled();
+    });
+});
+
 describe('an interrupted call preserves call controls for the same room', () => {
+    it.each(['toolbar mic', 'panel mic', 'chat composer'])('handles focus on the %s when only the call drops', async control => {
+        const f = call({ hangOut: control === 'panel mic' });
+        const document = f.dom.window.document;
+        const toggle = document.querySelector('[data-call-toggle]');
+        const microphone = f.track('audio');
+        f.mount.joinWithDevices(Promise.resolve([microphone]));
+        await vi.waitFor(() => expect(f.opened()).toBe(true));
+        f.roster();
+        f.roster({ audio: true });
+
+        const selectors = { 'toolbar mic': '[data-call-quick-mic]', 'panel mic': '[data-call-mic]', 'chat composer': '[data-text]' };
+        const focused = document.querySelector(selectors[control]);
+        if (control === 'chat composer') focused.value = 'Unsent room message';
+        expect(focused.hidden).toBe(false);
+        if (control !== 'chat composer') expect(focused.textContent).toBe('Mute mic');
+        focused.focus();
+        expect(document.activeElement === focused).toBe(true);
+
+        f.interrupt();
+        expect(microphone.stop).toHaveBeenCalledOnce();
+        expect(toggle.textContent).toBe('Rejoin call');
+        if (control === 'chat composer') {
+            expect(document.activeElement === focused).toBe(true);
+            expect(focused.value).toBe('Unsent room message');
+        } else {
+            expect(focused.hidden).toBe(true);
+            expect(document.activeElement === toggle).toBe(true);
+        }
+    });
+
     it('stops capture and offers a deliberate rejoin only for the original room instance', async () => {
         const f = call();
         const microphone = f.track('audio');

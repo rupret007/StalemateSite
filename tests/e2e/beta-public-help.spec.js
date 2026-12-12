@@ -23,12 +23,16 @@ test.beforeAll(async () => {
             response.end(Buffer.from(await result.arrayBuffer()));
         } catch (error) { response.writeHead(500); response.end('Local help fixture failed'); }
     });
-    await new Promise((resolve, reject) => { server.once('error', reject); server.listen(4621, '127.0.0.1', resolve); });
+    await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
     origin = `http://127.0.0.1:${server.address().port}`;
 });
 test.afterAll(async () => { if (server) await new Promise(resolve => server.close(resolve)); });
 
-for (const [width, height] of [[375, 667], [390, 812]]) {
+for (const [width, height, brand, backName, destination] of [
+    [320, 568, '', 'Back to Hang Out', '/'],
+    [375, 667, 'rad-dad', 'Back to Rad Dad', 'https://raddadband.com/#hang-out'],
+    [390, 812, 'stalemate', 'Back to Stalemate', 'https://stalemate.band/#hang-out']
+]) {
     test(`public privacy/contact is styled and keyboard-reachable without invitation at ${width}px`, async ({ browser }, testInfo) => {
         const context = await browser.newContext({ viewport: { width, height } });
         const errors = [], requests = [];
@@ -38,13 +42,25 @@ for (const [width, height] of [[375, 667], [390, 812]]) {
             page.on('pageerror', error => errors.push(error.message));
             page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
             page.on('request', request => requests.push(new URL(request.url()).pathname));
-            const result = await page.goto(`${origin}/beta/privacy`);
+            const suffix = brand ? '?via=' + brand : '';
+            const result = await page.goto(`${origin}/beta/privacy${suffix}`);
             expect(result.status()).toBe(200);
-            expect(page.url()).toBe(`${origin}${TERMS}`);
+            expect(page.url()).toBe(`${origin}${TERMS}${suffix}`);
             await expect(page.getByRole('heading', { name: 'House rules', exact: true })).toBeVisible();
             await expect(page.getByText('13+ only.', { exact: true })).toBeVisible();
             const contact = page.getByRole('link', { name: 'moderator@example.test', exact: true });
-            for (let i = 0; i < 12 && !await contact.evaluate(element => element === document.activeElement); i++) await page.keyboard.press('Tab');
+            const help = page.getByRole('navigation', { name: 'House rules navigation' });
+            const back = help.getByRole('link', { name: backName, exact: true });
+            const reports = help.getByRole('link', { name: 'Reports and contact', exact: true });
+            await expect(back).toHaveAttribute('href', destination);
+            await page.keyboard.press('Tab');
+            await expect(back).toBeFocused();
+            await page.keyboard.press('Tab');
+            await expect(reports).toBeFocused();
+            expect((await reports.boundingBox()).height).toBeGreaterThanOrEqual(44);
+            await page.keyboard.press('Enter');
+            await expect(page.getByRole('heading', { name: 'Reports, appeals and contact' })).toBeFocused();
+            await page.keyboard.press('Tab');
             await expect(contact).toBeFocused(); await expect(contact).toBeVisible();
             expect(await contact.evaluate(element => getComputedStyle(element).outlineWidth)).toBe('3px');
             const geometry = await page.evaluate(() => ({ viewport: innerWidth, page: document.documentElement.scrollWidth,

@@ -11,12 +11,12 @@
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="assets/turdsuite.css?v=5ce4464f0f9d1f6a">
   <link rel="stylesheet" href="assets/arcade.css">
-  <link rel="stylesheet" href="assets/arcade-hub.css?v=d1ae778d94c65fc6">
+  <link rel="stylesheet" href="assets/arcade-hub.css?v=9c6f8442e4f850be">
   <link rel="stylesheet" href="assets/suite-progress.css?v=90d3f1fc3aa82512">
-  <script src="games/suite-progress-core.js?v=3c92de426327c7d1"></script>
-  <script src="assets/suite-progress.js?v=cf46f758fae8dff1"></script>
-  <script src="games/table-continue-core.js?v=4243bbb6509df430"></script>
-  <script src="assets/turdsuite.js?v=167151c9d14a01e2"></script>
+  <script defer src="games/suite-progress-core.js?v=3c92de426327c7d1"></script>
+  <script defer src="assets/suite-progress.js?v=cf46f758fae8dff1"></script>
+  <script defer src="games/table-continue-core.js?v=4243bbb6509df430"></script>
+  <script defer src="assets/turdsuite.js?v=efa45e6f0c385ee0"></script>
   <title>Stalemate Arcade — Nine Free Games</title>
   <style>
     :root {
@@ -221,9 +221,8 @@
     }
 
     /* ---------- Card grid ---------- */
-    #hub-games { scroll-margin-block: 2rem .75rem; }
-    #hub-multiplayer:has(+ #hub-games:target) { margin-bottom: 2.25rem; }
-    #hub-games > .arcade-grid-heading { grid-column: 1 / -1; margin-bottom: 0; }
+    #hub-games, #hub-multiplayer { scroll-margin-block: 2rem .75rem; }
+    #hub-games > .arcade-grid-heading { grid-column: 1 / -1; }
 
     .games {
       display: grid;
@@ -319,8 +318,8 @@
         inset 0 1px 0 rgba(255, 255, 255, 0.08);
     }
 
-    .game-card.last-played .title-row h2::after,
-    .game-card.in-progress .title-row h2::after {
+    .game-card.last-played .title-row :is(h2, h3)::after,
+    .game-card.in-progress .title-row :is(h2, h3)::after {
       display: inline-block;
       margin-left: 8px;
       padding: 2px 7px;
@@ -333,9 +332,9 @@
       vertical-align: middle;
     }
 
-    .game-card.last-played .title-row h2::after { content: "Last played"; }
+    .game-card.last-played .title-row :is(h2, h3)::after { content: "Last played"; }
 
-    .game-card.in-progress .title-row h2::after {
+    .game-card.in-progress .title-row :is(h2, h3)::after {
       content: "In progress";
       background: var(--accent);
       color: #08221a;
@@ -406,7 +405,7 @@
 
     .game-card:hover .emoji { transform: rotate(-10deg) scale(1.08); }
 
-    .game-card h2 {
+    .game-card :is(h2, h3) {
       color: var(--c);
       font-size: 1.18rem;
       letter-spacing: 0.02em;
@@ -528,7 +527,7 @@
         padding: 16px 14px 14px;
         border-radius: 20px;
       }
-      .game-card h2 { font-size: 1.08rem; }
+      .game-card :is(h2, h3) { font-size: 1.08rem; }
       .game-card p { font-size: 0.84rem; }
       .game-card::after { max-width: 56%; }
     }
@@ -555,8 +554,8 @@
       .games { grid-template-columns: 1fr; gap: 6px; }
       .game-card { border-radius: 12px; }
       .cover, .emoji, .game-card::after,
-      .game-card.last-played .title-row h2::after,
-      .game-card.in-progress .title-row h2::after { display: none; }
+      .game-card.last-played .title-row :is(h2, h3)::after,
+      .game-card.in-progress .title-row :is(h2, h3)::after { display: none; }
 
       /* The "In progress" / "Last played" badge above is hidden on phones, so
          the only returning-player cue left is the small "Continue" / "Play again"
@@ -606,7 +605,7 @@
         padding: 6px 10px;
       }
       .game-info { flex: 1 1 8.5rem; min-width: 0; gap: 4px; }
-      .game-card h2 { font-size: 1rem; overflow-wrap: anywhere; }
+      .game-card :is(h2, h3) { font-size: 1rem; overflow-wrap: anywhere; }
       .game-card p {
         font-size: 0.78rem;
         white-space: nowrap;
@@ -638,7 +637,7 @@
         padding: max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
       }
       .shell { padding: 10px 8px 8px; border-radius: 14px; }
-      .game-card h2 { font-size: 0.92rem; }
+      .game-card :is(h2, h3) { font-size: 0.92rem; }
       .game-card p { font-size: 0.74rem; }
       .play { min-width: 58px; padding: 7px 8px; font-size: 0.6rem; }
     }
@@ -662,8 +661,8 @@
       .masthead { margin-bottom: 6px; }
       .games { grid-template-columns: 1fr 1fr; gap: 6px; }
       .cover, .emoji, .game-card::after,
-      .game-card.last-played .title-row h2::after,
-      .game-card.in-progress .title-row h2::after { display: none; }
+      .game-card.last-played .title-row :is(h2, h3)::after,
+      .game-card.in-progress .title-row :is(h2, h3)::after { display: none; }
       .game-card { min-height: 44px; border-radius: 12px; }
       .game-card.last-played,
       .game-card.in-progress { position: relative; }
@@ -693,7 +692,7 @@
         padding: 6px 8px;
       }
       .game-info { flex: 1 1 8.5rem; min-width: 0; gap: 4px; }
-      .game-card h2 { font-size: 0.92rem; overflow-wrap: anywhere; }
+      .game-card :is(h2, h3) { font-size: 0.92rem; overflow-wrap: anywhere; }
       .game-card p {
         font-size: 0.74rem;
         white-space: nowrap;
@@ -724,7 +723,7 @@
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="stalemate/play-music-pref.css">
-<script src="../js/music-preference.js?v=087a72065db9548f"></script>
+<script src="../js/music-preference.js?v=4de337d473dfe730"></script>
 </head>
 <body class="suite-ambient suite-no-zoom arcade" data-arcade-game="hub">
 <nav class="stalemate-strip" aria-label="Stalemate"><a href="../" class="sm-home"><img src="../assets/mark.svg" alt="" width="22" height="22">Stalemate</a><a href="../#contact" class="sm-contact">Contact</a><button type="button" class="stalemate-music-toggle" data-music-toggle aria-label="Site music on or off" aria-pressed="false">Music off</button><button type="button" class="sm-listen" data-site-play="manic" data-site-play-label="Listen to Manic" data-site-pause-label="Pause Manic" aria-label="Play Manic here">Listen to Manic</button></nav>
@@ -739,21 +738,14 @@
       </div>
     </div>
 
-    <section class="arcade-multiplayer" id="hub-multiplayer" tabindex="-1" aria-labelledby="arcade-multiplayer-title">
-      <div>
-        <h2 id="arcade-multiplayer-title">Play with friends</h2>
-        <p id="arcade-multiplayer-route">Choose a game and invite friends or add computer players.</p>
-      </div>
-      <a class="arcade-hangout-link" href="https://stalemate-hangout-demo.jeffstory007.workers.dev/multiplayer/?via=stalemate" aria-describedby="arcade-multiplayer-route">Play multiplayer <span aria-hidden="true">→</span></a>
-    </section>
-
     <section class="games" id="hub-games" tabindex="-1" aria-labelledby="arcade-games-heading">
-      <div class="arcade-grid-heading">
+      <div class="arcade-grid-heading" id="hub-multiplayer" tabindex="-1" role="group" aria-label="Game modes">
         <h2 id="arcade-games-heading">Single-player games</h2>
         <p>Your records stay on this device.</p>
-        <a class="arcade-mode-jump" href="#hub-multiplayer">Multiplayer</a>
+        <a class="arcade-mode-jump" href="https://stalemate-hangout-demo.jeffstory007.workers.dev/multiplayer/?via=stalemate" aria-describedby="arcade-multiplayer-route">Multiplayer online</a>
+        <span id="arcade-multiplayer-route" hidden>Choose a game and invite friends or add computer players.</span>
       </div>
-      <a href="TurdAnoid.html" class="game-card" data-vibe="Bricks. Busted. Flushed." style="--c:#9effc8;--c2:#7ae6ff">
+      <a href="TurdAnoid.html" class="game-card" data-vibe="Bricks. Busted. Flushed." style="--c:#9effc8;--c2:#7ae6ff" aria-labelledby="solo-title-turdanoid" aria-describedby="solo-description-turdanoid">
         <div class="cover" aria-hidden="true">
           <svg viewBox="0 0 320 150" preserveAspectRatio="xMidYMid slice">
             <defs>
@@ -796,14 +788,14 @@
         </div>
         <div class="body">
           <div class="game-info">
-            <div class="title-row"><span class="emoji">🚽</span><h2>Turdanoid</h2></div>
-            <p>Break bricks. Grab boosts.</p>
+            <div class="title-row"><span class="emoji" aria-hidden="true">🚽</span><h3><span id="solo-title-turdanoid">Turdanoid</span></h3></div>
+            <p id="solo-description-turdanoid">Break bricks. Grab boosts.</p>
           </div>
-          <span class="play">Play <i>→</i></span>
+          <span class="play" aria-hidden="true">Play <i>→</i></span>
         </div>
       </a>
 
-      <a href="turdtris.html" class="game-card" data-vibe="Stack polite, smell rude" style="--c:#a3eef1;--c2:#8ee8c7">
+      <a href="turdtris.html" class="game-card" data-vibe="Stack polite, smell rude" style="--c:#a3eef1;--c2:#8ee8c7" aria-labelledby="solo-title-turdtris" aria-describedby="solo-description-turdtris">
         <div class="cover" aria-hidden="true">
           <svg viewBox="0 0 320 150" preserveAspectRatio="xMidYMid meet">
             <defs>
@@ -832,14 +824,14 @@
         </div>
         <div class="body">
           <div class="game-info">
-            <div class="title-row"><span class="emoji">🧱</span><h2>Turdtris</h2></div>
-            <p>Stack blocks. Clear lines.</p>
+            <div class="title-row"><span class="emoji" aria-hidden="true">🧱</span><h3><span id="solo-title-turdtris">Turdtris</span></h3></div>
+            <p id="solo-description-turdtris">Stack blocks. Clear lines.</p>
           </div>
-          <span class="play">Play <i>→</i></span>
+          <span class="play" aria-hidden="true">Play <i>→</i></span>
         </div>
       </a>
 
-      <a href="turdjack.html" class="game-card" data-vibe="Casino etiquette optional" style="--c:#ffd391;--c2:#ffbf7a">
+      <a href="turdjack.html" class="game-card" data-vibe="Casino etiquette optional" style="--c:#ffd391;--c2:#ffbf7a" aria-labelledby="solo-title-turdjack" aria-describedby="solo-description-turdjack">
         <div class="cover" aria-hidden="true">
           <svg viewBox="0 0 320 150" preserveAspectRatio="xMidYMid slice">
             <defs>
@@ -880,14 +872,14 @@
         </div>
         <div class="body">
           <div class="game-info">
-            <div class="title-row"><span class="emoji">🃏</span><h2>Crapjack 21</h2></div>
-            <p>Blackjack vs. the dealer.</p>
+            <div class="title-row"><span class="emoji" aria-hidden="true">🃏</span><h3><span id="solo-title-turdjack">Crapjack 21</span></h3></div>
+            <p id="solo-description-turdjack">Blackjack vs. the dealer.</p>
           </div>
-          <span class="play">Play <i>→</i></span>
+          <span class="play" aria-hidden="true">Play <i>→</i></span>
         </div>
       </a>
 
-      <a href="crapeights.html" class="game-card" data-vibe="Wild cards, wilder hygiene" style="--c:#e3c4ff;--c2:#ff9d74">
+      <a href="crapeights.html" class="game-card" data-vibe="Wild cards, wilder hygiene" style="--c:#e3c4ff;--c2:#ff9d74" aria-labelledby="solo-title-crapeights" aria-describedby="solo-description-crapeights">
         <div class="cover" aria-hidden="true">
           <svg viewBox="0 0 320 150" preserveAspectRatio="xMidYMid slice">
             <defs>
@@ -929,14 +921,14 @@
         </div>
         <div class="body">
           <div class="game-info">
-            <div class="title-row"><span class="emoji">🎴</span><h2>Crappy Eights</h2></div>
-            <p>Match cards. Race to 200.</p>
+            <div class="title-row"><span class="emoji" aria-hidden="true">🎴</span><h3><span id="solo-title-crapeights">Crappy Eights</span></h3></div>
+            <p id="solo-description-crapeights">Match cards. Race to 200.</p>
           </div>
-          <span class="play">Play <i>→</i></span>
+          <span class="play" aria-hidden="true">Play <i>→</i></span>
         </div>
       </a>
 
-      <a href="turdrummy.html" class="game-card" data-vibe="Deadwood meets damp vibes" style="--c:#9de8cc;--c2:#ffd76a">
+      <a href="turdrummy.html" class="game-card" data-vibe="Deadwood meets damp vibes" style="--c:#9de8cc;--c2:#ffd76a" aria-labelledby="solo-title-turdrummy" aria-describedby="solo-description-turdrummy">
         <div class="cover" aria-hidden="true">
           <svg viewBox="0 0 320 150" preserveAspectRatio="xMidYMid slice">
             <defs>
@@ -967,14 +959,14 @@
         </div>
         <div class="body">
           <div class="game-info">
-            <div class="title-row"><span class="emoji">♣️</span><h2>TurdRummy</h2></div>
-            <p>Gin Rummy: meld and knock.</p>
+            <div class="title-row"><span class="emoji" aria-hidden="true">♣️</span><h3><span id="solo-title-turdrummy">TurdRummy</span></h3></div>
+            <p id="solo-description-turdrummy">Gin Rummy: meld and knock.</p>
           </div>
-          <span class="play">Play <i>→</i></span>
+          <span class="play" aria-hidden="true">Play <i>→</i></span>
         </div>
       </a>
 
-      <a href="turdspades.html" class="game-card" data-vibe="Bag patrol on duty" style="--c:#afd5ff;--c2:#b290ff">
+      <a href="turdspades.html" class="game-card" data-vibe="Bag patrol on duty" style="--c:#afd5ff;--c2:#b290ff" aria-labelledby="solo-title-turdspades" aria-describedby="solo-description-turdspades">
         <div class="cover" aria-hidden="true">
           <svg viewBox="0 0 320 150" preserveAspectRatio="xMidYMid slice">
             <defs>
@@ -1002,13 +994,13 @@
         </div>
         <div class="body">
           <div class="game-info">
-            <div class="title-row"><span class="emoji">♠️</span><h2>TurdSpades</h2></div>
-            <p>Spades: bid tricks or Nil.</p>
+            <div class="title-row"><span class="emoji" aria-hidden="true">♠️</span><h3><span id="solo-title-turdspades">TurdSpades</span></h3></div>
+            <p id="solo-description-turdspades">Spades: bid tricks or Nil.</p>
           </div>
-          <span class="play">Play <i>→</i></span>
+          <span class="play" aria-hidden="true">Play <i>→</i></span>
         </div>
       </a>
-      <a href="turdomania.html" class="game-card" data-vibe="Plop till it drops" style="--c:#ffcb87;--c2:#8ee8c7">
+      <a href="turdomania.html" class="game-card" data-vibe="Plop till it drops" style="--c:#ffcb87;--c2:#8ee8c7" aria-labelledby="solo-title-turdomania" aria-describedby="solo-description-turdomania">
         <div class="cover" aria-hidden="true">
           <svg viewBox="0 0 320 150" preserveAspectRatio="xMidYMid slice">
             <defs>
@@ -1035,13 +1027,13 @@
         </div>
         <div class="body">
           <div class="game-info">
-            <div class="title-row"><span class="emoji">🪠</span><h2>Turdomania</h2></div>
-            <p>Pop piles, flush the board.</p>
+            <div class="title-row"><span class="emoji" aria-hidden="true">🪠</span><h3><span id="solo-title-turdomania">Turdomania</span></h3></div>
+            <p id="solo-description-turdomania">Pop piles, flush the board.</p>
           </div>
-          <span class="play">Play <i>→</i></span>
+          <span class="play" aria-hidden="true">Play <i>→</i></span>
         </div>
       </a>
-      <a href="chess.html" class="game-card" data-vibe="Take the throne." style="--c:#ead2ad;--c2:#56c9ff">
+      <a href="chess.html" class="game-card" data-vibe="Take the throne." style="--c:#ead2ad;--c2:#56c9ff" aria-labelledby="solo-title-chess" aria-describedby="solo-description-chess">
         <div class="cover" aria-hidden="true">
           <svg viewBox="0 0 320 150" preserveAspectRatio="xMidYMid slice">
             <title>TAKE THE THRONE</title>
@@ -1060,11 +1052,11 @@
             <circle cx="113" cy="49" r="2.4" fill="#182b3b"/>
           </svg>
         </div>
-        <div class="body"><div class="game-info"><div class="title-row"><span class="emoji" aria-hidden="true">♟</span><h2>Royal Flush Chess</h2></div><p>Play the computer or 2 players on one device.</p></div><span class="play">Play <i>→</i></span></div>
+        <div class="body"><div class="game-info"><div class="title-row"><span class="emoji" aria-hidden="true">♟</span><h3><span id="solo-title-chess">Royal Flush Chess</span></h3></div><p id="solo-description-chess">Play the computer or 2 players on one device.</p></div><span class="play" aria-hidden="true">Play <i>→</i></span></div>
       </a>
-      <a href="turdrush.html" class="game-card" data-vibe="Make a clean getaway." style="--c:#ffcb87;--c2:#78ffd5">
+      <a href="turdrush.html" class="game-card" data-vibe="Make a clean getaway." style="--c:#ffcb87;--c2:#78ffd5" aria-labelledby="solo-title-turdrush" aria-describedby="solo-description-turdrush">
         <div class="cover" aria-hidden="true"><img src="assets/turdrush-cover.svg?v=83085cf1125b41f7" width="320" height="150" alt="" loading="lazy"></div>
-        <div class="body"><div class="game-info"><div class="title-row"><span class="emoji" aria-hidden="true">↗</span><h2>Turd Rush</h2></div><p>Dash, jump and slide through the sewer.</p></div><span class="play">Play <i>→</i></span></div>
+        <div class="body"><div class="game-info"><div class="title-row"><span class="emoji" aria-hidden="true">↗</span><h3><span id="solo-title-turdrush">Turd Rush</span></h3></div><p id="solo-description-turdrush">Dash, jump and slide through the sewer.</p></div><span class="play" aria-hidden="true">Play <i>→</i></span></div>
       </a>
     </section>
     <div class="arcade-hub-actions" role="group" aria-label="Progress and shortcuts">
@@ -1081,7 +1073,7 @@
   </div>
   <script type="module">
     import { injectSkipLink, createAnnouncer } from './assets/suite-a11y.js';
-    import { decorateHubStatBadges, readHubStatBadge } from './assets/suite-hub-stats.js?v=2573f9a9a5304d0a';
+    import { decorateHubStatBadges, readHubStatBadge } from './assets/suite-hub-stats.js?v=9e9c3ed3901956f9';
     import { wireHubCoverIdleMotion, wireHubAttractHeader } from './assets/suite-hub-attract.js';
 
     function bootHubModules() {
@@ -1114,7 +1106,7 @@
     }
   </script>
 <script src="../site-base.js" defer></script>
-<script src="../js/site-player.js?v=5b54f2965cf08982" defer></script>
+<script src="../js/site-player.js?v=09830558ba60ed48" defer></script>
 <script data-goatcounter="https://stalemate.goatcounter.com/count" async src="../js/count.js"></script>
 <script src="../js/track.js" defer></script>
 <script src="stalemate/play-track.js" defer></script>

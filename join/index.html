@@ -17,7 +17,12 @@
     <p><strong>Web Join, higher delay (about 60–120 ms).</strong> Desktop players keep their low-latency app connection. For tight rehearsals use the WebJam app.</p>
     <p id="status" role="status">Open the invite link from your desktop host.</p>
     <label class="headphones"><input id="headphones" type="checkbox"> Wear headphones. Echo cancelling is off for music quality.</label>
-    <div class="actions"><button id="join" disabled>Join with microphone</button><button id="leave" hidden>Leave session</button></div>
+    <section id="mic-check" aria-label="Microphone check" hidden>
+      <button type="button" id="check-mic">Test microphone</button>
+      <meter id="mic-level" aria-label="Microphone input level" min="0" max="100" value="0" hidden></meter>
+      <p id="mic-feedback" role="status"></p>
+    </section>
+    <div class="actions"><button id="join" disabled>Join with microphone</button><button id="resume-audio" hidden>Resume host audio</button><button id="leave" hidden>Leave session</button></div>
     <p id="latency">Estimated listening delay: available after connecting.</p>
     <p id="warnings" role="status"></p>
     <details><summary>Browser and iPhone notes</summary><p>Tap Join to start audio. On iPhone and iPad: listen and play along, best effort. Safari may play mono and add playback buffering; WebRTC and WebAudio have a history of stuttering (WebKit 225880). Keep this page visible. Firefox may send a lower audio bitrate.</p></details>

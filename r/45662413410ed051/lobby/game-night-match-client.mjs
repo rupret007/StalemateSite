@@ -34,9 +34,9 @@ function revealMatchResult(panel, status, focusResult) {
 
 // A match connection can be replaced without changing room, chat or call.
 export function createGameNightMatchClient({
-    panel, resultStatus, setupStatus = resultStatus, prefix, onStatus, onState, onError, onMatch, onRematch
+    panel, resultStatus, setupStatus = resultStatus, resultParticipant = seat => seat, prefix, onStatus, onState, onError, onMatch, onRematch
 }) {
-    let shownMatch = null, rematchTimer, openTrigger;
+    let shownMatch = null, rematchTimer, setupTrigger;
     if (resultStatus) resultStatus.tabIndex = -1;
     if (setupStatus && setupStatus !== resultStatus) setupStatus.tabIndex = -1;
     const queueNotice = panel?.querySelector('[data-next-game]');
@@ -62,7 +62,9 @@ export function createGameNightMatchClient({
         ? '?game-guest=1' + (tableId ? '&table=' + tableId : '') : '';
     let scope, socket, controller, reconnectTimer, joinTimer, claimTimer, generation = 0, failures = 0, ready = false;
     let pausedForNetwork = false, terminalError = false, lastSeq = 0, matchOpen = false, matchUnavailable = false;
-    let rejectedPass, syncTimer, synced = false;
+    // Fresh scopes and confirmed table state allow one attempt despite an offline browser hint.
+    let mayTryWithoutOnlineHint = false;
+    let rejectedPass, skipCachedPass = false, syncTimer, synced = false;
     // Lobby loss can temporarily refuse a ticket for an established table.
     let tableSeen = false;
     let hiddenAt, pongTimer, pingNonce = 0, supportsPing = false, waitingForPage = false;
@@ -105,7 +107,7 @@ export function createGameNightMatchClient({
     function reset(reconnecting = false, failed = false) {
         generation++;
         waitingForPage = false;
-        openTrigger = null;
+        setupTrigger = null;
         onMatch?.(scope, undefined, undefined, reconnecting, undefined, failed);
         clearTimeout(reconnectTimer);
         clearTimeout(joinTimer);
@@ -120,6 +122,7 @@ export function createGameNightMatchClient({
         if (prior && prior.readyState < WebSocket.CLOSING) prior.close(1000);
         if (queueButton) queueButton.hidden = true;
         resultStatus?.removeAttribute('data-arcade-result');
+        resultStatus?.removeAttribute('data-arcade-outcome');
         ready = false;
         synced = false;
         supportsPing = false;
@@ -128,6 +131,8 @@ export function createGameNightMatchClient({
         reset();
         scope = null;
         pausedForNetwork = false;
+        mayTryWithoutOnlineHint = false;
+        skipCachedPass = false;
         hiddenAt = undefined;
         tableSeen = false;
         setPlaying(false);
@@ -136,9 +141,11 @@ export function createGameNightMatchClient({
         if (!ready || socket?.readyState !== WebSocket.OPEN) return false;
         try {
             socket.send(JSON.stringify({ version: 1, ...frame }));
-            if (frame.action === 'open' && setupStatus && panel) {
-                const focused = panel.ownerDocument.activeElement;
-                openTrigger = panel.contains(focused) && focused.matches('button:focus-visible') ? focused : null;
+            // Invite acceptance can join automatically without activating a table button.
+            const setupAction = frame.action === 'open' || (frame.action === 'join' && frame.seat !== 'next');
+            if (setupAction && setupStatus && panel) {
+                const active = panel.ownerDocument.activeElement;
+                if (panel.contains(active) && active.matches('button:focus-visible')) setupTrigger = active;
             }
             // A phone can change networks without closing its old socket. Keep
             // the first unanswered state request's deadline even if polls continue.
@@ -153,7 +160,7 @@ export function createGameNightMatchClient({
     function retry(attempt, reason) {
         if (attempt !== generation || !scope) return;
         if (tableSeen && reason === 'room') reason = undefined;
-        if (!reason && navigator.onLine === false) return pauseForNetwork();
+        if (!reason && navigator.onLine === false && !mayTryWithoutOnlineHint) return pauseForNetwork();
         if (reason) {
             reset(false, true);
             terminalError = true;
@@ -171,7 +178,10 @@ export function createGameNightMatchClient({
     }
     async function connect() {
         if (!scope || controller || socket) return;
-        if (navigator.onLine === false) return pauseForNetwork();
+        // Match retries can beat lobby re-entry on a network change.
+        if (scope.isCurrent?.() === false) return retry(generation);
+        if (navigator.onLine === false && !mayTryWithoutOnlineHint) return pauseForNetwork();
+        mayTryWithoutOnlineHint = false;
         const attempt = ++generation;
         const request = new AbortController();
         controller = request;
@@ -180,7 +190,7 @@ export function createGameNightMatchClient({
         try {
             const response = await fetch(prefix + '-ticket' + guestQuery, {
                 method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(scope), signal: request.signal
+                body: JSON.stringify({ actor: scope.actor, room: scope.room, ref: scope.ref }), signal: request.signal
             });
             if (attempt !== generation) return;
             if (!response.ok) {
@@ -189,6 +199,7 @@ export function createGameNightMatchClient({
             }
             const grant = await response.json();
             if (attempt !== generation) return;
+            if (scope.isCurrent?.() === false) return retry(attempt);
             if (!/^m[a-f0-9]{32}$/.test(grant.ticket) || grant.protocol !== 'game-night.v1') throw Error('Invalid match grant');
             const url = new URL(prefix + '-match' + guestQuery, location.href);
             url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -204,6 +215,9 @@ export function createGameNightMatchClient({
                     try {
                         if (localStorage.getItem(passKey) === offeredPass) localStorage.removeItem(passKey);
                     } catch { /* Ignore the rejected pass in memory if storage is unavailable. */ }
+                    // This server response permits one retry without a pass even if the browser reports offline.
+                    skipCachedPass = true;
+                    mayTryWithoutOnlineHint = true;
                     return retry(attempt);
                 }
                 retry(attempt, socketErrors[event.code]);
@@ -217,7 +231,7 @@ export function createGameNightMatchClient({
                     stateFrameType = frame.snapshots === true ? 'snapshot' : 'match-state';
                     supportsPing = frame.ping === true;
                     ready = true;
-                    if (stateFrameType === 'snapshot' && passKey) {
+                    if (stateFrameType === 'snapshot' && passKey && !skipCachedPass) {
                         try {
                             const saved = localStorage.getItem(passKey);
                             if (saved && saved !== rejectedPass) offeredPass = saved;
@@ -228,6 +242,8 @@ export function createGameNightMatchClient({
                 } else if (stateFrameType && frame?.t === stateFrameType && frame.version === 1 && frame.room === scope.room) {
                     lastSeq = Number.isSafeInteger(frame.seq) ? frame.seq : 0;
                     synced = true;
+                    skipCachedPass = false;
+                    mayTryWithoutOnlineHint = true;
                     clearSyncTimer();
                     clearTimeout(joinTimer);
                     failures = 0;
@@ -261,13 +277,21 @@ export function createGameNightMatchClient({
                     }
                     onState(frame);
                     if (attempt === generation) {
-                        resultStatus?.toggleAttribute('data-arcade-result', !!match?.result);
+                        if (resultStatus) {
+                            resultStatus.toggleAttribute('data-arcade-result', !!match?.result);
+                            const winner = match?.result?.winner, seat = frame.state?.seat;
+                            const tone = winner === null ? 'draw'
+                                : winner !== undefined && seat ? winner === resultParticipant(seat) ? 'win' : 'loss' : '';
+                            if (tone) {
+                                if (resultStatus.dataset.arcadeOutcome !== tone) resultStatus.dataset.arcadeOutcome = tone;
+                            } else resultStatus.removeAttribute('data-arcade-outcome');
+                        }
                         if (resultFocus) revealMatchResult(panel, resultStatus, resultFocus === 'game');
-                        if (openTrigger && frame.state?.seat) {
-                            const trigger = openTrigger;
-                            openTrigger = null;
+                        if (setupTrigger && frame.state?.seat) {
+                            const trigger = setupTrigger;
+                            setupTrigger = null;
                             const { activeElement, body } = panel.ownerDocument;
-                            // Draw can reuse an opener as a different action before WebKit blurs it.
+                            // Draw can hide the trigger or reuse it as a different action.
                             if ((activeElement === body || activeElement === trigger) &&
                                 panel.open && panel.closest('#chat-pane:not([data-activity-view="chat"], [data-activity-view="video"])') &&
                                 setupStatus.getClientRects().length && !panel.ownerDocument.querySelector('dialog[open]')) {
@@ -284,7 +308,7 @@ export function createGameNightMatchClient({
                     rematchTimer = setTimeout(() => send({ action: 'sync' }), 1500);
                 } else if (frame?.t === 'pong' && frame.nonce === pingNonce) clearTimeout(pongTimer);
                 else if (frame?.t === 'match-error') {
-                    openTrigger = null;
+                    setupTrigger = null;
                     clearSyncTimer();
                     onError(frame.reason);
                 }
@@ -296,6 +320,7 @@ export function createGameNightMatchClient({
         }
     }
     function pauseForNetwork() {
+        mayTryWithoutOnlineHint = false;
         if (!scope || terminalError || pausedForNetwork) return;
         pausedForNetwork = true;
         reset(true);
@@ -331,10 +356,24 @@ export function createGameNightMatchClient({
         pongTimer = setTimeout(reconnect, 1500);
     });
     return {
-        start(next) { stop(); scope = next; terminalError = false; failures = 0; lastSeq = 0; matchOpen = false; matchUnavailable = false; shownMatch = null; void connect(); },
+        start(next) {
+            const freshScope = !scope || scope.room !== next?.room || scope.ref !== next?.ref || scope.actor !== next?.actor;
+            const mayTry = freshScope || mayTryWithoutOnlineHint;
+            stop();
+            scope = next;
+            mayTryWithoutOnlineHint = mayTry;
+            terminalError = false;
+            failures = 0;
+            lastSeq = 0;
+            matchOpen = false;
+            matchUnavailable = false;
+            shownMatch = null;
+            void connect();
+        },
         stop,
         matchOpen: () => matchOpen,
         matchUnavailable: () => matchUnavailable,
+        sync: () => send({ action: 'sync' }),
         send
     };
 }

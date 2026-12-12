@@ -4,6 +4,8 @@ main = "src/beta-entry.mjs"
 compatibility_date = "2026-10-01"
 workers_dev = true
 preview_urls = false
+# Preserve the hosted staff and game availability settings.
+keep_vars = true
 
 [assets]
 directory = "../.beta-assets"
@@ -33,7 +35,6 @@ new_sqlite_classes = ["HangoutRoom", "HangoutQuota", "HangoutLobby", "HangoutTur
 [vars]
 HANGOUT_BETA_MODE = "protected"
 HANGOUT_OPEN_GUEST_DEMO = "1"
-HANGOUT_OPEN_DEMO_STAFF = "0"
 HANGOUT_BETA_INVITE_VERSION = "1"
 HANGOUT_OPEN = "1"
 HANGOUT_MODERATION_CONTACT = "rad.dad.band@gmail.com"

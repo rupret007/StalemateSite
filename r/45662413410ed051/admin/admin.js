@@ -4,15 +4,19 @@
     'use strict';
     const $ = (s, el = document) => el.querySelector(s);
     const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+    const channelLabel = name => name === '#stalemate' ? '#lobby' : name === '#lobby' ? '#lobby (room)' : name;
     const params = new URLSearchParams(location.search);
     const resumeSignin = params.get('signed-in') === '1';
     const isLocal = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
-    const previewKey = params.get('preview') || sessionStorage.getItem('hangout-preview') || '';
-    if (params.get('preview')) sessionStorage.setItem('hangout-preview', params.get('preview'));
-    const relayBase = ((isLocal && (params.get('relay') || sessionStorage.getItem('hangout-relay'))) || $('meta[name="hangout-relay"]').content || '').replace(/\/$/, '');
-    if (isLocal && params.get('relay')) sessionStorage.setItem('hangout-relay', params.get('relay'));
-    const devAdmin = isLocal ? (params.get('devadmin') || sessionStorage.getItem('hangout-devadmin') || '') : ''; // local tests only
-    if (devAdmin) sessionStorage.setItem('hangout-devadmin', devAdmin);
+    const readStorage = (area, key) => { try { return window[area].getItem(key); } catch { return null; } };
+    const writeStorage = (area, key, value) => { try { window[area].setItem(key, value); } catch { /* Optional browser storage. */ } };
+    const bootPreview = typeof window.HangoutBootstrap?.preview === 'string' ? window.HangoutBootstrap.preview : '';
+    const previewKey = bootPreview || params.get('preview') || readStorage('sessionStorage', 'hangout-preview') || '';
+    if (params.get('preview')) writeStorage('sessionStorage', 'hangout-preview', params.get('preview'));
+    const relayBase = ((isLocal && (params.get('relay') || readStorage('sessionStorage', 'hangout-relay'))) || $('meta[name="hangout-relay"]').content || '').replace(/\/$/, '');
+    if (isLocal && params.get('relay')) writeStorage('sessionStorage', 'hangout-relay', params.get('relay'));
+    const devAdmin = isLocal ? (params.get('devadmin') || readStorage('sessionStorage', 'hangout-devadmin') || '') : ''; // local tests only
+    if (devAdmin) writeStorage('sessionStorage', 'hangout-devadmin', devAdmin);
     if (location.search) history.replaceState(null, '', location.pathname);
     const status = (t) => { $('[data-status]').textContent = t; };
     const nick = $('[data-nick]');
@@ -22,17 +26,24 @@
     if (!nick.value.trim() || nick.value === 'Helper') nick.value = suggestedNick;
     // Sign-in hops to the Worker's Access-protected login path, which sends the band member back here.
     $('[data-signin]').href = relayBase ? `${relayBase.replace(/^ws/, 'http')}/lobby-admin/login` : '#';
-    if (!previewKey) status('Not open yet.');
+    const signInPrompt = 'Sign in with your staff email to open Reports.';
+    if (!previewKey && relayBase) status(signInPrompt);
 
     const app = { ws: null, state: null };
     if (isLocal) window.__admin = app;
     let personTargetsSupported = false;
+    let reviewedReportRoom = null;
     let banReviewSupported = false, selectedBanRoom = null, roomBanRules = [];
     const send = (o) => { if (!app.ws || app.ws.readyState !== 1) return false; try { app.ws.send(JSON.stringify(o)); return true; } catch { return false; } };
-    const cmd = (name, args = []) => { if (app.state) send({ t: 'cmd', name, args, ch: '#stalemate' }); };
+    function cmd(name, args = []) {
+        if (app.state && send({ t: 'cmd', name, args, ch: '#stalemate' })) return true;
+        toast('The action was not sent. Reconnect and try again.');
+        return false;
+    }
 
     function clearPanel() {
-        app.state = null; personTargetsSupported = false; banReviewSupported = false;
+        app.state = null; personTargetsSupported = false;
+        reviewedReportRoom = null; banReviewSupported = false;
         selectedBanRoom = null; roomBanRules = [];
         // Hide and erase received evidence when its authenticated connection
         // ends. A hidden panel must not retain private report text or actions.
@@ -44,6 +55,9 @@
         for (const selector of ['[data-report-capacity]', '[data-moderation-storage]', '[data-staff-alerts]', '[data-held-capacity]', '[data-report-refusal]']) {
             $(selector).hidden = true;
         }
+        const alerts = $('[data-staff-alerts]');
+        alerts.textContent = '';
+        delete alerts.dataset.attention;
         $('[data-report-refusal]').replaceChildren();
         $('[data-room-ban-review]').hidden = true;
         $('[data-ban-room]').replaceChildren(new Option('Choose a room', ''));
@@ -73,9 +87,13 @@
 
     function connectPanel() {
         if (!relayBase) return status('The chat server isn’t switched on yet.');
+        if (!previewKey) {
+            $('[data-signin]').focus({ preventScroll: true });
+            return status(signInPrompt);
+        }
         const q = new URLSearchParams({ preview: previewKey });
         if (devAdmin) q.set('devadmin', devAdmin);
-        const dev = localStorage.getItem('hangout-dev');
+        const dev = readStorage('localStorage', 'hangout-dev');
         if (dev) q.set('dev', dev);
         const previous = app.ws;
         const ws = new WebSocket(`${relayBase}/lobby-admin?${q}`);
@@ -97,17 +115,25 @@
             if (app.ws !== ws) return;
             app.ws = null;
             clearPanel();
-            const message = timedOut ? 'The panel didn’t respond. Try “Open the panel” again. If it keeps happening, check your connection.' : !opened
-                ? 'Not signed in as a site moderator. Tap “Sign in with email code” first.'
-                : event.code === 4401 ? 'Staff session ended. Tap “Sign in with email code”, then reconnect.'
-                    : 'Disconnected. Reconnect to load the current review queue.';
+            let message = 'Disconnected. Reconnect to load the current review queue.';
+            let signInRequired = false;
+            if (timedOut) message = 'The panel didn’t respond. Try “Open the panel” again. If it keeps happening, check your connection.';
+            else if (event.code === 4401) {
+                message = 'Staff session ended. Tap “Sign in with email code”, then reconnect.';
+                signInRequired = true;
+            } else if (!opened) {
+                message = bootPreview
+                    ? 'The panel couldn’t connect. Try opening it again, or sign in again if your session expired.'
+                    : 'Not signed in as a site moderator. Tap “Sign in with email code” first.';
+                signInRequired = !bootPreview;
+            }
             status(message); toast(message);
-            $(timedOut ? '[data-enter]' : '[data-signin]').focus({ preventScroll: true });
+            $(signInRequired ? '[data-signin]' : '[data-enter]').focus({ preventScroll: true });
         };
         ws.onmessage = (e) => {
             if (app.ws !== ws || ws.readyState !== 1) return;
             let m; try { m = JSON.parse(e.data); } catch (err) { return; }
-            if (m.t === 'device') localStorage.setItem('hangout-dev', m.token);
+            if (m.t === 'device') writeStorage('localStorage', 'hangout-dev', m.token);
             if (m.t === 'hello') {
                 personTargetsSupported = m.features?.personTargets === 1;
                 banReviewSupported = m.features?.banReview === 1;
@@ -119,9 +145,21 @@
                 status('Loading the review queue…');
             }
             // Other staff activity can broadcast a snapshot before this socket's nickname is accepted.
-            if (m.t === 'admin' && welcomed) { app.state = m.state; draw(); clearTimeout(deadline); status('Connected.'); $('[data-gate]').hidden = true; $('[data-panel]').hidden = false; }
+            if (m.t === 'admin' && welcomed) {
+                const firstSnapshot = app.state === null;
+                app.state = m.state;
+                draw();
+                clearTimeout(deadline);
+                status('Connected.');
+                $('[data-gate]').hidden = true;
+                $('[data-panel]').hidden = false;
+                if (firstSnapshot) {
+                    showView('queue');
+                    $('[data-reports-heading]').focus();
+                }
+            }
             if (m.t === 'admin-room-bans') showRoomBans(m);
-            if (m.t === 'notice' && m.kind === 'error') toast(m.text);
+            if (m.t === 'notice' && (m.kind === 'error' || m.kind === 'staff-action')) toast(m.text);
             if (m.t === 'rate-limit') toast(m.text);
             if (m.t === 'denied') toast(m.text);
         };
@@ -178,7 +216,7 @@
         for (const review of reviews) {
             const li = el('li');
             li.dataset.aiReviewId = review.id;
-            li.append(el('b', `${review.from || 'Unknown nickname'} in ${review.ch || 'Unknown channel'}`));
+            li.append(el('b', `${review.from || 'Unknown nickname'} in ${channelLabel(review.ch || 'Unknown channel')}`));
             const timestamp = Number.isFinite(review.at) ? new Date(review.at).toLocaleString() : 'Time unavailable';
             li.append(el('span', `${timestamp} · Model: ${typeof review.model === 'string' && review.model ? review.model : 'Unspecified'}`, 'small'));
             li.append(el('p', review.text, 'ai-evidence'));
@@ -205,14 +243,19 @@
     function drawPrivateReports(s) {
         const review = $('[data-private-report-review]');
         const queue = s.privateReports;
-        review.hidden = !queue;
-        if (!queue) return 0;
-        const ready = queue.storage === 'ready';
         const line = $('[data-private-report-storage]');
-        line.textContent = ready ? 'Private report storage is ready. Review each claim before taking any separate action.'
-            : 'Private report storage is unavailable. Evidence and review actions are not confirmed; check storage before relying on this queue.';
         const list = $('[data-private-reports]');
         const focused = list.contains(document.activeElement) ? document.activeElement : null;
+        review.hidden = !queue;
+        if (!queue) {
+            list.replaceChildren();
+            line.textContent = '';
+            if (focused) $('[data-reports-heading]').focus({ preventScroll: true });
+            return 0;
+        }
+        const ready = queue.storage === 'ready';
+        line.textContent = ready ? 'Private report storage is ready. Review each claim before taking any separate action.'
+            : 'Private report storage is unavailable. Evidence and review actions are not confirmed; check storage before relying on this queue.';
         const focusId = focused?.closest('[data-private-report-id]')?.dataset.privateReportId;
         const focusAction = focused?.dataset.privateReportAction;
         list.replaceChildren();
@@ -326,6 +369,31 @@
         return row;
     }
 
+    function drawStaffAlerts(delivery) {
+        const status = $('[data-staff-alerts]');
+        let message = 'Discord alert status is unavailable. Review reports here.';
+        let attention = true;
+        if (delivery?.state === 'disabled') {
+            message = 'Discord alerts are off. Review reports here.';
+            attention = false;
+        } else if (delivery?.state === 'misconfigured') {
+            message = 'Discord alerts are misconfigured. Review reports here and ask a site owner to check the setup.';
+        } else if (delivery?.state === 'ready') {
+            if (delivery.overflow || delivery.rejected || delivery.unconfirmed) {
+                message = 'Some Discord alerts could not be delivered or confirmed. Review reports and bans here.';
+            } else {
+                const pending = delivery.pending;
+                message = pending === 1 ? '1 Discord alert is waiting to send. Review reports here.'
+                    : pending > 1 ? `${pending} Discord alerts are waiting to send. Review reports here.`
+                    : 'Discord alerts are enabled for safety reports and bans. Review all reports here.';
+                attention = false;
+            }
+        }
+        status.toggleAttribute('data-attention', attention);
+        status.hidden = false;
+        if (status.textContent !== message) status.textContent = message;
+    }
+
     function drawReportIntake(state) {
         const capacity = state.reportQueueCapacity;
         const count = state.reports.length;
@@ -338,16 +406,7 @@
             if (full.textContent !== message) full.textContent = message;
         }
         $('[data-moderation-storage]').hidden = state.aiModeration?.evidenceStorage !== 'degraded';
-        const delivery = state.staffAlerts;
-        const warning = $('[data-staff-alerts]');
-        let message = '';
-        if (delivery?.state === 'misconfigured') message = 'Discord alerts are configured incorrectly. Review reports here and ask the site owner to check the setup.';
-        if (delivery?.state === 'unavailable') message = 'Discord alert delivery could not be checked. Review reports here.';
-        if (delivery?.state === 'ready' && (delivery.overflow || delivery.rejected || delivery.unconfirmed)) {
-            message = 'Some Discord notifications could not be confirmed. Review reports and bans here.';
-        }
-        warning.hidden = !message;
-        if (warning.textContent !== message) warning.textContent = message;
+        drawStaffAlerts(state.staffAlerts);
         $('[data-held-capacity]').hidden = !Number.isSafeInteger(state.heldQueueCapacity)
             || state.heldQueueCapacity < 1 || state.held.length < state.heldQueueCapacity;
         const refusal = $('[data-report-refusal]');
@@ -359,6 +418,21 @@
             date.dateTime = time.toISOString();
             refusal.replaceChildren('A report was refused because the queue was full at ', date, '.');
         }
+    }
+
+    function returnToReports() {
+        const reportId = reviewedReportRoom?.reportId;
+        showView('queue');
+        const report = Array.from($('[data-reports]').children).find(row => row.dataset.queueId === reportId);
+        const action = report?.querySelector('[data-queue-action=review-room]') || report?.querySelector('[data-queue-action]');
+        (action || $('[data-reports-heading]')).focus();
+    }
+
+    function addReportReturn(controls, roomRef) {
+        if (!reviewedReportRoom || reviewedReportRoom.roomRef !== roomRef || controls.querySelector('[data-room-action=reports]')) return;
+        const back = btn('Back to reports', returnToReports, 'btn btn--small btn--ghost');
+        back.dataset.roomAction = 'reports';
+        controls.prepend(back);
     }
 
     function draw() {
@@ -379,8 +453,8 @@
         for (const r of orderedReports) {
             const li = el('li');
             li.dataset.queueId = r.id;
-            const heading = r.roomReport ? `Room report · ${r.ch}` : r.personReport ? `Participant report about ${r.from} in ${r.ch}`
-                : `${r.from} in ${r.ch} · ${r.count} report${r.count > 1 ? 's' : ''}${r.hidden ? ' · auto-hidden' : ''}`;
+            const heading = r.roomReport ? `Room report · ${channelLabel(r.ch)}` : r.personReport ? `Participant report about ${r.from} in ${channelLabel(r.ch)}`
+                : `${r.from} in ${channelLabel(r.ch)} · ${r.count} report${r.count > 1 ? 's' : ''}${r.hidden ? ' · auto-hidden' : ''}`;
             li.append(el('b', heading));
             if (r.safetyConcern === true) li.append(el('span', 'Safety concern flagged by a reporter', 'state'));
             const timing = reportTiming(r);
@@ -396,16 +470,19 @@
                         const active = app.state.rooms.some(room => room.name === r.ch && room.keepRef === r.roomInstance);
                         const target = active && $$('[data-room-ref]').find(row => row.dataset.roomRef === r.roomInstance);
                         if (!target) return toast('That room closed or changed.');
-                        $('[data-tab="rooms"]').click();
+                        reviewedReportRoom = { roomRef: r.roomInstance, reportId: r.id };
+                        showView('rooms');
+                        addReportReturn(target.querySelector('.acts'), r.roomInstance);
                         target.focus();
                     });
                     review.dataset.queueAction = 'review-room';
                     acts.append(review);
                 } else li.append(el('span', 'Room closed or changed.', 'small'));
             }
-            const actions = r.personReport || r.roomReport ? [['Dismiss', 'dismiss']] : [['Delete', 'delete'], ['Dismiss', 'dismiss']];
+            const actions = r.personReport || r.roomReport ? [['Dismiss', 'dismiss']] : [['Delete', 'reportdelete'], ['Dismiss', 'dismiss']];
+            const args = roomNonce(r.reviewRef) ? [r.id, r.reviewRef] : [r.id];
             for (const [label, action] of actions) {
-                const button = btn(label, () => cmd(action, [r.id]), action === 'delete' ? 'btn btn--small' : 'btn btn--small btn--ghost');
+                const button = btn(label, () => cmd(action, args), action === 'reportdelete' ? 'btn btn--small' : 'btn btn--small btn--ghost');
                 button.dataset.queueAction = action;
                 acts.append(button);
             }
@@ -413,7 +490,7 @@
         }
         held.replaceChildren();
         for (const h of s.held) {
-            const li = el('li'); li.append(el('b', `${h.from} in ${h.ch} · ${h.reason}`), el('span', h.text));
+            const li = el('li'); li.append(el('b', `${h.from} in ${channelLabel(h.ch)} · ${h.reason}`), el('span', h.text));
             li.dataset.queueId = h.id;
             const acts = el('div', undefined, 'acts');
             const releaseBlocked = h.releaseBlock === 'room-unavailable' || h.releaseBlock === 'public-link-policy';
@@ -436,11 +513,13 @@
         }
         const queueCount = s.reports.length + s.held.length + aiReviewCount + privateReportCount;
         $('[data-qcount]').textContent = queueCount ? `(${queueCount})` : '';
-        $('[data-queue-empty]').hidden = !!queueCount;
+        const storageUnavailable = s.privateReports && s.privateReports.storage !== 'ready'
+            || s.aiModeration?.evidenceStorage === 'degraded';
+        $('[data-queue-empty]').hidden = !!queueCount || storageUnavailable;
 
         const users = $('[data-users]'); users.replaceChildren();
         for (const u of s.users) {
-            const li = el('li'); li.append(el('b', `${u.role === 'moderator' ? 'MOD ' : u.role !== 'fan' ? '⭐ ' : ''}${u.nick}${u.muted ? ' (muted)' : ''}${u.away ? ' 💤' : ''}`), el('span', u.channels.join(' '), 'small'));
+            const li = el('li'); li.append(el('b', `${u.role === 'moderator' ? 'MOD ' : u.role !== 'fan' ? '⭐ ' : ''}${u.nick}${u.muted ? ' (muted)' : ''}${u.away ? ' 💤' : ''}`), el('span', u.channels.map(channelLabel).join(' '), 'small'));
             if (u.role === 'fan') {
                 const acts = el('div', undefined, 'acts');
                 const lobby = s.rooms.find(room => room.name === '#stalemate');
@@ -457,7 +536,11 @@
         drawBanRules($('[data-bans]'), s.bans, s.rooms.find(room => room.name === '#stalemate'));
         $('[data-site-bans-empty]').hidden = s.bans.length > 0;
         drawBanRooms(s.rooms);
-        const rooms = $('[data-rooms]'); rooms.replaceChildren();
+        const rooms = $('[data-rooms]');
+        const active = document.activeElement;
+        const focusRoom = rooms.contains(active) ? active.closest('[data-room-ref]')?.dataset.roomRef : null;
+        const focusRoomAction = active.dataset.roomAction;
+        rooms.replaceChildren();
         for (const r of s.rooms.filter((x) => x.kind !== 'lobby')) {
             const locked = !r.openAdmission && r.modes.locked;
             const restrictions = r.openAdmission ? [] : [r.modes.i && 'invite only', r.modes.k && 'room key required'].filter(Boolean);
@@ -469,13 +552,28 @@
             const roomCommand = (name, args) => {
                 const current = app.state?.rooms?.find(room => room.name === r.name);
                 if (!roomNonce(r.keepRef) || current?.keepRef !== r.keepRef) return toast('That room changed. Refresh the panel and choose again.');
-                return send({ t: 'cmd', name, args, ch: r.name, roomInstance: r.keepRef });
+                const sent = send({ t: 'cmd', name, args, ch: r.name, roomInstance: r.keepRef });
+                if (!sent) toast('The action was not sent. Reconnect to load current rooms.');
+                return sent;
             };
-            if (!r.openAdmission) acts.append(btn(locked ? 'Unlock' : 'Lock', () => roomCommand('lock', [r.name, locked ? 'off' : 'on'])));
-            acts.append(btn('Cams off', () => roomCommand('mode', [r.name, '-C'])),
-                btn('Close', () => roomCommand('close', [r.name]), 'btn btn--small btn--danger'));
-            if (!personTargetsSupported || !roomNonce(r.keepRef)) for (const button of acts.querySelectorAll('button')) button.disabled = true;
+            const addRoomAction = (action, label, command, style) => {
+                const control = btn(label, command, style);
+                control.dataset.roomAction = action;
+                control.disabled = !personTargetsSupported || !roomNonce(r.keepRef);
+                acts.append(control);
+            };
+            if (!r.openAdmission) addRoomAction('lock', locked ? 'Unlock' : 'Lock', () => roomCommand('lock', [r.name, locked ? 'off' : 'on']));
+            addRoomAction('camera', 'Cams off', () => roomCommand('mode', [r.name, '-C']));
+            addRoomAction('close', 'Close', () => roomCommand('close', [r.name]), 'btn btn--small btn--danger');
+            addReportReturn(acts, r.keepRef);
             li.append(acts); rooms.append(li);
+        }
+        if (focusRoom) {
+            const room = Array.from(rooms.children).find(row => row.dataset.roomRef === focusRoom);
+            const control = room && $$('[data-room-action]', room).find(button => button.dataset.roomAction === focusRoomAction && !button.disabled);
+            if (room) (control || room).focus();
+            else if (reviewedReportRoom?.roomRef === focusRoom) returnToReports();
+            else $('[data-rooms-heading]').focus();
         }
         drawStats(s.stats);
         const lists = $('[data-lists]'); lists.replaceChildren();
@@ -485,7 +583,7 @@
             lists.append(div);
         }
         const log = $('[data-modlog]'); log.replaceChildren();
-        for (const e of s.modlog.slice().reverse()) log.append(el('li', `${new Date(e.at).toLocaleString()} · ${e.by} · ${e.action} ${e.target}${e.reason ? ` · ${e.reason}` : ''}${e.ch ? ` · ${e.ch}` : ''}`));
+        for (const e of s.modlog.slice().reverse()) log.append(el('li', `${new Date(e.at).toLocaleString()} · ${e.by} · ${e.action} ${e.target}${e.reason ? ` · ${e.reason}` : ''}${e.ch ? ` · ${channelLabel(e.ch)}` : ''}`));
     }
 
     function bars(box, rows) {
@@ -544,11 +642,16 @@
         if (!send({ t: 'admin-refresh' })) toast('Reconnect to load current stats.');
     };
     $('[data-refresh-stats]').addEventListener('click', refreshStats);
-    $$('[data-tab]').forEach((b) => b.addEventListener('click', () => {
-        $$('[data-tab]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-        $$('[data-view]').forEach((v) => { v.hidden = v.dataset.view !== b.dataset.tab; });
-        if (b.dataset.tab === 'stats') refreshStats();
-    }));
+    function showView(name) {
+        $$('[data-tab]').forEach(tab => tab.setAttribute('aria-pressed', String(tab.dataset.tab === name)));
+        $$('[data-view]').forEach(view => { view.hidden = view.dataset.view !== name; });
+        if (name !== 'rooms') {
+            reviewedReportRoom = null;
+            $('[data-room-action=reports]')?.remove();
+        }
+        if (name === 'stats') refreshStats();
+    }
+    $$('[data-tab]').forEach(tab => tab.addEventListener('click', () => showView(tab.dataset.tab)));
     let tt;
     function toast(text) { const t = $('[data-toast]'); t.textContent = text; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, 4000); }
     // This is a navigation hint, never an identity assertion. The server still

@@ -1,11 +1,12 @@
 // @vitest-environment node
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { betaFetch, betaAccessConfigured } from '../src/beta-entry.mjs';
 import { BETA_COOKIE, BETA_IDENTITY_COOKIE, BETA_TTL, betaSession, makeDemoInvite, readBeta, signBeta } from '../src/beta-auth.mjs';
 import { accountId } from '../src/auth.mjs';
 import { BetaSessions } from '../src/beta-sessions.mjs';
+import { previewDirectEntry } from '../../tests/runtime/lobby-session-authority/preview-direct-entry.mjs';
 import { createEntrySiteRegistry, entrySourceFromParams, openRoomFragment, openRoomTarget, gameNightEntry, requestsGameNight } from '../../r/45662413410ed051/entry-sites.mjs';
 
 const origin = 'https://beta.example';
@@ -60,84 +61,56 @@ async function unlock(config = env()) {
 }
 
 describe('isolated open guest demo', () => {
-    it.each(['/beta/demo/enter', '/beta/state'])('offers a manual retry when %s stalls and ignores the late reply', async heldPath => {
-        const config = { ...env(), HANGOUT_OPEN_GUEST_DEMO: '1' };
-        const response = await betaFetch(request('/beta/demo.js'), config, deps);
-        expect(response.status).toBe(200);
-        const client = (await response.text()).replace(/^import .*\n/, '');
-        const status = { textContent: '' };
-        const retry = { hidden: true, addEventListener: vi.fn() };
+    it('serves a direct multiplayer pick list and keeps a valid choice through guest entry', async () => {
+        const config = { ...env(), HANGOUT_OPEN_GUEST_DEMO: '1', HANGOUT_OPEN_GAME_NIGHT: '1' };
+        const picker = await betaFetch(request('/multiplayer/?via=rad-dad'), config, deps);
+        expect(picker.status).toBe(200);
+        const page = await picker.text();
+        expect(page).toContain('<h1>Multiplayer Arcade</h1>');
+        expect(page).toContain('href="/multiplayer/?table=turdjack&amp;via=rad-dad"');
+        expect(page).toContain('https://raddadband.com/play/#hub-games');
+        expect([...page.matchAll(/href="\/multiplayer\/\?table=/g)]).toHaveLength(9);
+        expect([...page.matchAll(/src="\/multiplayer\/art\/[a-z]+\.svg"/g)]).toHaveLength(9);
+        expect(page).not.toContain('/beta/demo.js');
+
+        const shell = await betaFetch(request('/multiplayer/?via=rad-dad&table=turdjack'), config, deps);
+        expect(shell.status).toBe(200);
+        expect(await shell.text()).toContain('<main data-multiplayer-entry>');
+        const script = (await (await betaFetch(request('/beta/demo.js'), config, deps)).text()).replace(/^import .*\n/, '');
         const replace = vi.fn();
-        let releaseLate;
-        const lateReply = new Promise(resolve => { releaseLate = resolve; });
-        let holdFirst = true;
-        const accepted = () => Response.json({ ok: true });
-        const fetch = vi.fn(async path => {
-            if (holdFirst && path === heldPath) {
-                holdFirst = false;
-                return lateReply; // This transport ignores the abort signal.
-            }
-            if (holdFirst) return new Promise(resolve => setTimeout(() => resolve(accepted()), 6000));
-            return accepted();
+        await runInNewContext(script, {
+            URL, URLSearchParams, AbortSignal, createEntrySiteRegistry, entrySourceFromParams, openRoomFragment,
+            openRoomTarget, gameNightEntry, requestsGameNight,
+            location: { origin, search: '?via=rad-dad&table=turdjack', hash: '', replace },
+            fetch: vi.fn(async () => ({ ok: true })),
+            document: { querySelector: selector => ({
+                '[data-multiplayer-entry]': {}, '#status': {}, '#retry': { hidden: true, addEventListener() {} }
+            })[selector] ?? null }
         });
-        const elements = { '#status': status, '#retry': retry };
-        vi.useFakeTimers();
-        try {
-            const attempt = runInNewContext(client, {
-                URL, URLSearchParams, AbortController, setTimeout, clearTimeout,
-                createEntrySiteRegistry, entrySourceFromParams, openRoomFragment, openRoomTarget, gameNightEntry, requestsGameNight,
-                location: { origin, search: '?via=stalemate', hash: '', replace }, fetch,
-                document: { querySelector: selector => elements[selector] }
-            });
-            const retryEntry = retry.addEventListener.mock.calls[0][1];
-            await retryEntry();
-            await vi.advanceTimersByTimeAsync(9999);
-            expect(retry.hidden).toBe(true);
-            expect(replace).not.toHaveBeenCalled();
-            const paths = ['/beta/demo/enter', '/beta/state'];
-            const firstPaths = paths.slice(0, paths.indexOf(heldPath) + 1);
-            expect(fetch.mock.calls.map(([path]) => path)).toEqual(firstPaths);
-            const signal = fetch.mock.calls[0][1].signal;
-            expect(fetch.mock.calls.every(([, options]) => options.signal === signal)).toBe(true);
-            expect(signal.aborted).toBe(false);
-
-            await vi.advanceTimersByTimeAsync(1);
-            await attempt;
-            expect(signal.aborted).toBe(true);
-            expect(retry.hidden).toBe(false);
-            expect(status.textContent).toMatch(/took too long.*try again/i);
-            expect(replace).not.toHaveBeenCalled();
-            await retryEntry();
-            expect(retry.hidden).toBe(true);
-            expect(replace).toHaveBeenCalledExactlyOnceWith(new URL('/r/45662413410ed051/lobby/?via=stalemate', origin));
-
-            releaseLate(accepted());
-            await vi.advanceTimersByTimeAsync(0);
-            expect(fetch.mock.calls.map(([path]) => path)).toEqual([...firstPaths, ...paths]);
-            expect(fetch.mock.calls.at(-1)[1].signal).not.toBe(signal);
-            expect(replace).toHaveBeenCalledTimes(1);
-            expect(vi.getTimerCount()).toBe(0);
-        } finally {
-            releaseLate(accepted());
-            vi.useRealTimers();
-        }
+        expect(String(replace.mock.calls[0][0])).toBe(origin + '/r/45662413410ed051/lobby/?via=rad-dad&game-night=1&arcade=1&table=turdjack');
+        const recovery = await betaFetch(request('/r/45662413410ed051/lobby/?via=rad-dad&game-night=1&arcade=1&table=turdjack'), config, deps);
+        expect(recovery.status).toBe(303);
+        expect(recovery.headers.get('Location')).toBe('/multiplayer/?via=rad-dad&table=turdjack');
+        const duplicate = await betaFetch(request('/multiplayer/?table=chess&table=turdjack'), config, deps);
+        expect(await duplicate.text()).not.toContain('<main data-multiplayer-entry>');
+        expect((await betaFetch(request('/multiplayer/'), { ...config, HANGOUT_OPEN_GAME_NIGHT: '0' }, deps)).status).toBe(503);
+        expect((await betaFetch(request('/multiplayer/'), env(), deps)).status).toBe(401);
     });
 
-    it('explains how to open a WebJam link in the open demo while keeping the join assets protected', async () => {
-        const config = { ...env(), HANGOUT_OPEN_GUEST_DEMO: '1' };
-        const entrance = await betaFetch(request('/join/'), config, deps);
-        expect(entrance.status).toBe(401);
-        expect(entrance.headers.get('Permissions-Policy')).toContain('microphone=()');
-        const page = await entrance.text();
-        expect(page).toContain('href="/beta/" target="_blank" rel="noopener noreferrer"');
-        expect(page).toContain('When Hang Out opens, return to this tab and reload');
-        expect(page).not.toMatch(/invitation code/i);
-        expect((await betaFetch(request('/join/app.js'), config, deps)).status).toBe(401);
-        expect(config.ASSETS.fetch).not.toHaveBeenCalled();
-
-        const privateEntrance = await betaFetch(request('/join/'), env(), deps);
-        expect(privateEntrance.status).toBe(401);
-        expect(await privateEntrance.text()).toContain('enter the invitation code from your host');
+    it('serves only the listed public game covers before guest admission', async () => {
+        const config = { ...env(), HANGOUT_OPEN_GUEST_DEMO: '1', HANGOUT_OPEN_GAME_NIGHT: '1' };
+        config.ASSETS.fetch.mockImplementation(async () => new Response('<svg xmlns="http://www.w3.org/2000/svg"/>'));
+        const coverPath = '/multiplayer/art/chess.svg';
+        const cover = await betaFetch(request(coverPath), config, deps);
+        expect(cover.status).toBe(200);
+        expect(cover.headers.get('Content-Type')).toBe('image/svg+xml');
+        expect(await cover.text()).toContain('<svg');
+        const head = await betaFetch(request(coverPath, { method: 'HEAD' }), config, deps);
+        expect(head.status).toBe(200);
+        expect(await head.text()).toBe('');
+        expect((await betaFetch(request('/multiplayer/art/extra.svg'), config, deps)).status).toBe(401);
+        expect((await betaFetch(request(coverPath), env(), deps)).status).toBe(401);
+        expect(config.ASSETS.fetch).toHaveBeenCalledTimes(2);
     });
 
     it('enters the branded solo preview only for an explicit supported demo link', async () => {
@@ -158,13 +131,17 @@ describe('isolated open guest demo', () => {
             const replace = vi.fn(target => String(target));
             const fetch = vi.fn(async () => ({ ok: true }));
             await runInNewContext(client, {
-                URL, URLSearchParams, AbortController, setTimeout, clearTimeout, createEntrySiteRegistry, entrySourceFromParams, openRoomFragment, openRoomTarget, requestsGameNight,
+                URL, URLSearchParams, AbortSignal, createEntrySiteRegistry, entrySourceFromParams, openRoomFragment, openRoomTarget, gameNightEntry, requestsGameNight,
                 location: { origin, search, hash: '', replace }, fetch,
-                document: { querySelector: (selector) => selector === '[data-solo-preview-entry]' ? null : { addEventListener() {} } }
+                document: { querySelector: selector => ({
+                    '#status': {}, '#retry': { hidden: true, addEventListener() {} }
+                })[selector] ?? null }
             });
+            const signal = fetch.mock.calls[0][1].signal;
+            expect(signal).toBeInstanceOf(AbortSignal);
             expect(fetch.mock.calls).toEqual([
-                ['/beta/demo/enter', expect.objectContaining({ method: 'POST' })],
-                ['/beta/state', { signal: fetch.mock.calls[0][1].signal }]
+                ['/beta/demo/enter', expect.objectContaining({ method: 'POST', signal })],
+                ['/beta/state', { signal }]
             ]);
             expect(replace.mock.results.map(result => result.value)).toEqual([target]);
         }
@@ -194,7 +171,7 @@ describe('isolated open guest demo', () => {
             const reload = vi.fn();
             const replace = vi.fn();
             const status = { textContent: '' };
-            const retry = { hidden: true, addEventListener: vi.fn() };
+            const retry = { hidden: true, addEventListener: vi.fn(), setAttribute: vi.fn(), removeAttribute: vi.fn() };
             const elements = { '[data-solo-preview-entry]': {}, '#status': status, '#retry': retry };
             let cookie;
             let keepCookies = !path.includes('/RadDadSite/');
@@ -206,7 +183,7 @@ describe('isolated open guest demo', () => {
                 return response;
             };
             await runInNewContext(client, {
-                URL, URLSearchParams, AbortController, setTimeout, clearTimeout, createEntrySiteRegistry, entrySourceFromParams, openRoomFragment, openRoomTarget,
+                URL, URLSearchParams, AbortSignal, createEntrySiteRegistry, entrySourceFromParams, openRoomFragment, openRoomTarget,
                 location: { origin, search: destination.search, hash: '', reload, replace }, fetch,
                 document: { querySelector: (selector) => elements[selector] }
             });
@@ -385,7 +362,7 @@ describe('open demo staff-only moderation access', () => {
     }
 
     it.each([
-        { HANGOUT_OPEN_DEMO_STAFF: '0' }, { HANGOUT_OPEN_DEMO_STAFF: 'true' },
+        { HANGOUT_OPEN_DEMO_STAFF: undefined }, { HANGOUT_OPEN_DEMO_STAFF: '0' }, { HANGOUT_OPEN_DEMO_STAFF: 'true' },
         { HANGOUT_ACCESS_TEAM: '' }, { HANGOUT_ACCESS_AUD: '' },
         { HANGOUT_OWNER_ACCESS_AUD: staffAudience },
         { HANGOUT_OWNER_EMAIL: '', HANGOUT_MODERATOR_EMAILS: 'invalid' }
@@ -400,6 +377,31 @@ describe('open demo staff-only moderation access', () => {
             expect(response.status).toBe(404);
             expect(response.headers.has('Set-Cookie')).toBe(false);
         }
+        expect(config.ASSETS.fetch).not.toHaveBeenCalled();
+    });
+
+    it('sends expired public staff bookmarks to the canonical sign-in without leaking protected assets', async () => {
+        const config = openConfig(), expired = '__Host-hangout-beta=expired-fixture';
+        for (const pathname of [adminPath, adminPath + '/', adminPath + '/index.html']) {
+            for (const method of ['GET', 'HEAD']) {
+                const response = await betaFetch(request(pathname + '?signed-in=1', { method, cookie: expired }), config, deps);
+                expect(response.status).toBe(303);
+                expect(response.headers.get('Location')).toBe(loginPath);
+                expect(response.headers.get('Cache-Control')).toBe('no-store');
+                expect(response.headers.has('Set-Cookie')).toBe(false);
+                expect(await response.text()).toBe('');
+            }
+        }
+        for (const [path, options] of [
+            [adminPath + '/admin.js', {}], [adminPath + '/admin.css', {}],
+            [adminPath + '/', { method: 'POST' }], [socketPath, { upgrade: true }]
+        ]) {
+            const refused = await betaFetch(request(path, options), config, deps);
+            expect(refused.ok).toBe(false);
+            expect(refused.headers.has('Location')).toBe(false);
+        }
+        expect((await betaFetch(request(loginPath), config, deps)).status).toBe(403);
+        expect((await betaFetch(request(adminPath + '/'), env(), deps)).status).toBe(401);
         expect(config.ASSETS.fetch).not.toHaveBeenCalled();
     });
 
@@ -553,7 +555,16 @@ describe('real invitation-only beta boundary', () => {
         const entrance = await betaFetch(request('/join/'), config, deps);
         expect(entrance.headers.get('Content-Type')).toContain('text/html');
         expect(entrance.headers.get('Permissions-Policy')).toContain('microphone=()');
-        expect(await entrance.text()).toContain('href="/beta/" target="_blank" rel="noopener noreferrer"');
+        const protectedEntry = await entrance.text();
+        expect(protectedEntry).toContain('href="/beta/" target="_blank" rel="noopener noreferrer"');
+        expect(protectedEntry).toContain('Open the full Hang Out invitation link your host sent you.');
+        expect(protectedEntry).not.toContain('invitation code');
+        const openEntry = await betaFetch(request('/join/'), { ...config, HANGOUT_OPEN_GUEST_DEMO: '1' }, deps);
+        expect(openEntry.status).toBe(401);
+        expect(openEntry.headers.get('Permissions-Policy')).toContain('microphone=()');
+        const guestStart = await openEntry.text();
+        expect(guestStart).toContain('Open Hang Out in a new tab to connect as a guest.');
+        expect(guestStart).not.toMatch(/invitation|code/i);
         expect(await (await betaFetch(request('/join/', { method: 'HEAD' }), config, deps)).text()).toBe('');
         expect((await betaFetch(request('/join/app.js'), config, deps)).headers.get('Content-Type')).toContain('text/plain');
         expect(config.ASSETS.fetch).not.toHaveBeenCalled();
@@ -572,6 +583,46 @@ describe('real invitation-only beta boundary', () => {
         const lobby = await betaFetch(request('/r/45662413410ed051/lobby/', { cookie }), config, deps);
         expect(lobby.headers.get('Content-Security-Policy')).not.toContain('webjam-turn-credentials');
         expect(await lobby.text()).toContain('/beta/bootstrap.js');
+    });
+    it('keeps private preview invitations separate from protected Web Join files', async () => {
+        const key = 'c'.repeat(64);
+        const config = { ...env(), HANGOUT_BETA_INVITE_KEY: key };
+        const files = new Set([
+            ...readdirSync(new URL('../../join/', import.meta.url)),
+            ...readdirSync(new URL('../web-join-chess/', import.meta.url))
+        ]);
+        const paths = ['/join/', ...[...files].filter(file => /\.(?:html|js|css)$/.test(file)).map(file => '/join/' + file)];
+        const visit = (path, options) => {
+            const incoming = request(path, options);
+            return previewDirectEntry(incoming, config, new URL(incoming.url));
+        };
+        const invitation = '/join/' + key + '?via=rad-dad';
+        for (const method of ['GET', 'HEAD']) {
+            for (const path of ['/join/incomplete-link', '/join/unlisted.js', '/join/' + 'd'.repeat(64)]) {
+                expect((await visit(path, { method })).status).toBe(404);
+            }
+            const link = await visit(invitation, { method });
+            expect(link.status).toBe(200);
+            expect(link.headers.has('Set-Cookie')).toBe(false);
+            for (const path of paths) expect((await visit(path, { method })).status, path).toBe(401);
+        }
+        expect(config.ASSETS.fetch).not.toHaveBeenCalled();
+        expect((await visit(invitation, { method: 'POST', from: 'https://unrelated.example' })).status).toBe(403);
+        const admission = await visit(invitation, { method: 'POST' });
+        expect(admission.status).toBe(200);
+        expect(await admission.json()).toMatchObject({ next: '/r/45662413410ed051/lobby/?via=rad-dad' });
+        const cookie = cookieOf(admission);
+        expect(cookie).toContain(BETA_COOKIE);
+        expect((await visit('/join/unlisted.js', { cookie })).status).toBe(404);
+        expect((await visit('/join/prejoin.js', { cookie, method: 'POST' })).status).toBe(404);
+        for (const path of paths) {
+            for (const method of ['GET', 'HEAD']) {
+                const response = await visit(path, { method, cookie });
+                expect(response.status, path).toBe(200);
+                expect(response.headers.get('Cache-Control')).toBe('no-store');
+                expect(response.headers.get('Permissions-Policy')).toContain('microphone=(self)');
+            }
+        }
     });
     it('does not accept an operator code, role selection, forged identity or a pilot cookie', async () => {
         const config = env();

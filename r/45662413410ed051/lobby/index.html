@@ -11,11 +11,11 @@
     <meta name="hangout-relay" content="">
     <meta name="hangout-turn" content="">
     <meta name="hangout-turnstile" content="">
-    <title>#stalemate · Hang Out</title>
+    <title>#lobby · Hang Out</title>
     <link rel="icon" href="../../../assets/favicon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="lobby.css?v=fcaee2cce6b477d3">
-    <link rel="stylesheet" href="arcade-cards.css?v=6f051585cd735292">
-    <link rel="stylesheet" href="arcade-realtime-art.css">
+    <link rel="stylesheet" href="lobby.css?v=e2ec50dbe5b04675">
+    <link rel="stylesheet" href="arcade-cards.css?v=0e21977423e49d1f">
+    <link rel="stylesheet" href="arcade-realtime-art.css?v=5261c0ad3a9bbb99">
 </head>
 <body>
     <!-- Keep native dialogs ahead of the live workspace so Safari exposes their controls to accessibility tools. -->
@@ -49,30 +49,36 @@
         <div class="sheet-buttons" data-sheet-buttons></div>
         <button class="btn btn--ghost" type="button" data-sheet-close>Close</button>
     </dialog>
-    <dialog class="sheet" data-guest-report aria-labelledby="guest-report-title" aria-describedby="guest-report-target">
-        <h3 id="guest-report-title">Report</h3>
-        <p id="guest-report-target" data-guest-report-target></p>
+    <dialog class="sheet room-report-sheet" data-guest-report aria-labelledby="guest-report-title" aria-describedby="guest-report-target">
+        <div class="sheet-heading">
+            <h3 id="guest-report-title">Report</h3>
+            <button class="btn btn--ghost" type="button" data-guest-report-cancel>Cancel</button>
+        </div>
         <form data-guest-report-form>
-            <label for="guest-report-reason">Reason</label>
-            <select id="guest-report-reason" name="reason" required autofocus>
-                <option value="">Choose a reason</option>
-                <option value="harassment">Harassment or hate</option>
-                <option value="media">Camera or audio behavior</option>
-                <option value="threat">Threat or safety concern</option>
-                <option value="spam">Spam or scam</option>
-                <option value="other">Other</option>
-            </select>
-            <label for="guest-report-note">What happened? <span class="small">(optional)</span></label>
-            <textarea id="guest-report-note" name="note" maxlength="200" rows="3" spellcheck="true" aria-describedby="guest-report-note-help"></textarea>
-            <p class="small" id="guest-report-note-help">Leave out passwords, access codes and private invitation links.</p>
-            <p class="small" data-guest-report-status role="status"></p>
-            <div class="sheet-buttons">
-                <button class="btn" type="submit">Send report</button>
-                <button class="btn btn--ghost" type="button" data-guest-report-room hidden>Report room instead</button>
-                <button class="btn btn--ghost" type="button" data-guest-report-leave hidden>Leave room</button>
-                <button class="btn btn--ghost" type="button" data-guest-report-cancel>Cancel</button>
+            <div class="room-report-body">
+                <p id="guest-report-target" data-guest-report-target></p>
+                <label for="guest-report-reason">Reason</label>
+                <select id="guest-report-reason" name="reason" required autofocus>
+                    <option value="">Choose a reason</option>
+                    <option value="harassment">Harassment or hate</option>
+                    <option value="media">Camera or audio behavior</option>
+                    <option value="threat">Threat or safety concern</option>
+                    <option value="spam">Spam or scam</option>
+                    <option value="other">Other</option>
+                </select>
+                <label for="guest-report-note">What happened? <span class="small">(optional)</span></label>
+                <textarea id="guest-report-note" name="note" maxlength="200" rows="3" spellcheck="true" aria-describedby="guest-report-note-help"></textarea>
+                <p class="small" id="guest-report-note-help">Leave out passwords, access codes and private invitation links.</p>
+                <p class="small" data-guest-report-status role="status"></p>
+                <div class="sheet-buttons room-report-options">
+                    <button class="btn btn--ghost" type="button" data-guest-report-room hidden>Report room instead</button>
+                    <button class="btn btn--ghost" type="button" data-guest-report-leave hidden>Leave room</button>
+                </div>
+                <p class="small"><a href="../terms/#contact-details" target="_blank" rel="noopener noreferrer" data-guest-report-contact>Moderation contact (opens in a new tab)</a></p>
             </div>
-            <p class="small"><a href="../terms/#contact-details" target="_blank" rel="noopener noreferrer" data-guest-report-contact>Moderation contact (opens in a new tab)</a></p>
+            <div class="room-report-submit">
+                <button class="btn" type="submit">Send report</button>
+            </div>
         </form>
     </dialog>
     <dialog class="sheet" data-email-invite aria-labelledby="email-invite-title">
@@ -93,28 +99,32 @@
         </form>
     </dialog>
     <dialog class="sheet room-share-sheet" data-room-share-dialog aria-labelledby="room-share-title">
-        <h3 id="room-share-title">Invite to this room</h3>
-        <section data-room-invite-picker hidden aria-labelledby="room-invite-people-title">
-            <h4 id="room-invite-people-title">People online</h4>
-            <label class="room-invite-search" data-room-invite-search hidden>
-                <span class="sr-only">Find a person</span>
-                <input type="search" placeholder="Find a person…" maxlength="40" autocomplete="off" data-room-invite-filter>
-            </label>
-            <ul class="room-invite-people" data-room-invite-people></ul>
-            <p class="small" data-room-invite-empty>No one else is available to invite.</p>
-            <p class="small" data-room-invite-status role="status"></p>
-        </section>
-        <section data-room-share-link aria-label="Share the room link">
-            <p>Send the full link to someone who isn’t in Hang Out yet.</p>
-            <input type="url" data-room-share-value readonly aria-label="Room invite link" autocomplete="off">
-            <p class="small" data-room-share-status role="status"></p>
-            <div class="sheet-buttons">
-                <button class="btn" type="button" data-room-share-copy>Copy link</button>
-                <button class="btn btn--ghost" type="button" data-room-share-email>Invite by email</button>
-                <button class="btn" type="button" data-room-share-native hidden>Share link</button>
-            </div>
-        </section>
-        <button class="btn btn--ghost" type="button" data-room-share-close>Done</button>
+        <div class="sheet-heading">
+            <h3 id="room-share-title">Invite to this room</h3>
+            <button class="btn btn--ghost" type="button" data-room-share-close>Done</button>
+        </div>
+        <div class="room-share-body" data-room-share-body>
+            <section data-room-invite-picker hidden aria-labelledby="room-invite-people-title">
+                <h4 id="room-invite-people-title">People online</h4>
+                <label class="room-invite-search" data-room-invite-search hidden>
+                    <span class="sr-only">Find a person</span>
+                    <input type="search" placeholder="Find a person…" maxlength="40" autocomplete="off" data-room-invite-filter>
+                </label>
+                <ul class="room-invite-people" data-room-invite-people></ul>
+                <p class="small" data-room-invite-empty>No one else is available to invite.</p>
+                <p class="small" data-room-invite-status role="status"></p>
+            </section>
+            <section data-room-share-link aria-label="Share the room link">
+                <p>Send the full link to someone who isn’t in Hang Out yet.</p>
+                <input type="url" data-room-share-value readonly aria-label="Room invite link" autocomplete="off">
+                <p class="small" data-room-share-status role="status"></p>
+                <div class="sheet-buttons">
+                    <button class="btn" type="button" data-room-share-copy>Copy link</button>
+                    <button class="btn btn--ghost" type="button" data-room-share-email>Invite by email</button>
+                    <button class="btn" type="button" data-room-share-native hidden>Share link</button>
+                </div>
+            </section>
+        </div>
     </dialog>
     <dialog class="sheet" data-game-share-dialog aria-labelledby="game-share-title">
         <h3 id="game-share-title">Game Night room address</h3>
@@ -143,8 +153,9 @@
                     <p class="small" data-game-invite-expiry hidden>Expires <time></time>.</p>
                 </div>
             </div>
+            <button class="btn" type="button" data-game-invite-room-link hidden>Share room link</button>
             <section class="game-invite-online" aria-labelledby="game-invite-online-title">
-                <h4 class="game-invite-heading" id="game-invite-online-title">People in Hang Out</h4>
+                <h4 class="game-invite-heading" id="game-invite-online-title">People online</h4>
                 <div class="sheet-buttons" data-game-invite-people></div>
             </section>
             <p class="small" data-game-invite-empty hidden></p>
@@ -188,8 +199,9 @@
         <div class="gate-layout">
           <div class="gate-intro">
             <p class="eyebrow">COMMUNITY</p>
-            <h1>Hang Out</h1>
+            <h1 data-gate-title>Hang Out</h1>
             <p class="lede" data-gate-copy>Chat, watch, paint, jam, or play with friends.</p>
+            <a class="arcade-entry-back" data-arcade-entry-back hidden>← All multiplayer games</a>
             <div class="gate-features" role="group" aria-label="Ways to hang out"><span><b>#</b> Open rooms</span><span><b>↗</b> Creative rooms</span><span><b>@</b> Anyone can host</span></div>
           </div>
           <div class="gate-card">
@@ -251,7 +263,7 @@
             <div class="activity-links">
                 <button class="activity-link" type="button" data-room-browse>Browse open rooms</button>
             </div>
-            <button class="channel-home" type="button" data-lobby-home><b>#stalemate</b><span data-lobby-count>The main conversation</span></button>
+            <button class="channel-home" type="button" data-lobby-home><b>#lobby</b><span data-lobby-count>The main conversation</span></button>
             <section class="presence" aria-label="Lobby presence">
                 <h2 data-presence-title>Getting connected</h2>
                 <p data-presence-detail>Everyone starts in the same conversation.</p>
@@ -282,13 +294,13 @@
             <div class="empty" data-rooms-empty>
                 <p data-room-empty-message role="status">No rooms open right now.</p>
             </div>
-            <details class="room-details"><summary data-room-details-heading>About hosting &amp; keeping a room</summary><p class="small" data-room-details-keeping>Temporary rooms close after 10 minutes empty. Sign in with email to keep its name across visits. Registered rooms expire after 90 days without an owner or verified co-host visit. You can stay in #stalemate while a room is open. Cameras are always optional.</p><p class="small" data-room-details-temporary hidden>Rooms close after 10 minutes empty. Share the room link while it is open. Cameras are always optional.</p><a class="private private-invite" data-private href="../">↗ Legacy encrypted private room</a></details>
+            <details class="room-details"><summary data-room-details-heading>About hosting &amp; keeping a room</summary><p class="small" data-room-details-keeping>Temporary rooms close after 10 minutes empty. Sign in with email to keep its name across visits. Registered rooms expire after 90 days without an owner or verified co-host visit. You can stay in #lobby while a room is open. Cameras are always optional.</p><p class="small" data-room-details-temporary hidden>Rooms close after 10 minutes empty. Share the room link while it is open. Cameras are always optional.</p><a class="private private-invite" data-private href="../">↗ Legacy encrypted private room</a></details>
         </aside>
 
         <section class="pane chat" id="chat-pane" data-pane="chat" aria-label="Chat">
             <div class="channel-switcher">
                 <nav class="tabs" data-tabs role="tablist"></nav>
-                <button class="btn btn--small btn--ghost" type="button" data-game-sound aria-pressed="false" hidden>Game sound <span aria-hidden="true">Off</span></button>
+                <button class="btn btn--small btn--ghost" type="button" data-game-sound aria-label="Game sound" aria-pressed="false" hidden>Game sound <span aria-hidden="true">Off</span></button>
             </div>
             <section class="solo-arcade" id="solo-arcade" aria-labelledby="solo-arcade-title" hidden>
                 <div class="solo-arcade-heading">
@@ -322,7 +334,7 @@
                     </span>
                 </div>
             </details>
-            <div class="roombar" data-roombar hidden>
+            <div class="roombar" data-roombar role="group" aria-label="Room controls" hidden>
                 <span class="modes" data-modes></span>
                 <section class="new-room-invite" data-new-room-invite aria-label="Invite people to your new room" hidden>
                     <span class="sr-only" role="status" data-new-room-invite-status></span>
@@ -335,26 +347,21 @@
                 <button class="btn btn--small btn--ghost" type="button" data-room-chat-toggle aria-controls="room-conversation room-message" aria-describedby="room-chat-unread" aria-expanded="true" hidden>Hide room chat</button>
                 <span class="sr-only" id="room-chat-unread"></span>
                 <button class="btn btn--small btn--ghost op-only" type="button" data-roomtools>@ Host tools</button>
-                <select class="btn btn--small btn--ghost arcade-game-picker" data-arcade-game aria-label="Switch game" hidden>
-                    <option value="">Games</option>
-                    <option value="chess" hidden disabled>Royal Flush Chess</option>
-                    <option value="turdspades" hidden disabled>TurdSpades</option>
-                    <option value="turdanoid" hidden disabled>Turdanoid Brick Race</option>
-                    <option value="crapeights" hidden disabled>Crappy Eights</option>
-                    <option value="turdrummy" hidden disabled>TurdRummy</option>
-                    <option value="turdjack" hidden disabled>Crapjack 21</option>
-                    <option value="turdtris" hidden disabled>Turdtris Sprint</option>
-                    <option value="turdomania" hidden disabled>Turdomania Duel</option>
-                    <option value="turdrush" hidden disabled>Turd Rush Race</option>
-                </select>
                 <button class="btn btn--small btn--ghost" type="button" data-room-share aria-haspopup="dialog" hidden>Invite people</button>
                 <button class="btn btn--small btn--ghost" type="button" data-room-cameras-jump hidden>See cameras</button>
-                <button class="btn btn--small btn--ghost" type="button" data-call-toggle aria-expanded="false" aria-controls="room-media-join game-night-call" hidden>Call</button>
+                <button class="btn btn--small btn--ghost" type="button" data-call-toggle aria-expanded="false" aria-controls="room-media-join game-night-call" hidden>Room call</button>
+                <span class="small jam-chat-audio-note" data-jam-chat-audio-note hidden>Room talk paused for music.</span>
+                <button class="btn btn--small btn--ghost jam-chat-audio-resume" type="button" data-jam-chat-audio-resume hidden>Resume room talk</button>
+                <span class="sr-only" data-jam-audio-announcement role="status"></span>
                 <button class="btn btn--small btn--ghost call-mic-shortcut" type="button" data-call-quick-mic hidden>Unmute mic</button>
                 <button class="btn btn--small btn--ghost" type="button" data-report-room aria-label="Report room" hidden>
                     <span class="room-report-label">Report room</span><span class="room-report-icon" aria-hidden="true">⚑</span>
                 </button>
                 <button class="btn btn--small btn--ghost" type="button" data-leave>Leave</button>
+                <details class="game-room-options" data-game-room-options hidden>
+                    <summary class="btn btn--small btn--ghost">Room options</summary>
+                    <div class="game-room-options-panel" data-game-room-options-panel></div>
+                </details>
                 <span class="small host-status" data-host-status></span>
             </div>
             <form class="room-media-join" id="room-media-join" data-room-media-join aria-labelledby="room-media-title" hidden>
@@ -379,6 +386,18 @@
                 <div class="game-heading">
                     <h3 class="jam-title" id="game-night-title">Game Night</h3>
                     <p class="small game-note" data-game-admission></p>
+                <select class="btn btn--small btn--ghost arcade-game-picker" data-arcade-game aria-label="Switch game" hidden>
+                    <option value="">Choose game</option>
+                    <option value="chess" hidden disabled>Royal Flush Chess</option>
+                    <option value="turdspades" hidden disabled>TurdSpades</option>
+                    <option value="turdanoid" hidden disabled>Turdanoid Brick Race</option>
+                    <option value="crapeights" hidden disabled>Crappy Eights</option>
+                    <option value="turdrummy" hidden disabled>TurdRummy</option>
+                    <option value="turdjack" hidden disabled>Crapjack 21</option>
+                    <option value="turdtris" hidden disabled>Turdtris Sprint</option>
+                    <option value="turdomania" hidden disabled>Turdomania Duel</option>
+                    <option value="turdrush" hidden disabled>Turd Rush Race</option>
+                </select>
                     <p class="small game-note" role="status" data-game-waiting hidden></p>
                     <div class="game-seat-return" data-game-seat-return-area hidden>
                         <button class="btn btn--small" type="button" data-game-seat-return aria-describedby="game-seat-return-game" hidden>Back to my seat</button>
@@ -393,6 +412,7 @@
                     <a class="btn btn--small btn--ghost" data-game-open target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" hidden>Join on Discord</a>
                     <a class="btn btn--small" data-game-outside-open target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" hidden>Join game</a>
                 </div>
+                <h4 class="game-choice-title">Choose a game</h4>
                 <div class="game-call">
                     <section id="game-night-call" class="game-night-call" aria-labelledby="game-night-call-title" hidden>
                         <div class="game-call-heading">
@@ -442,49 +462,59 @@
             <div class="jam" data-jam hidden role="region" aria-labelledby="jam-title">
                 <h3 class="jam-title" id="jam-title">Live music with WebJam</h3>
                 <div data-jam-audio-mode hidden>
-                    <p class="small" data-jam-audio-current role="status"></p>
+                    <p class="small" data-jam-audio-current></p>
                     <button class="btn btn--small btn--ghost" type="button" data-jam-audio-switch hidden></button>
                 </div>
                 <button class="btn btn--ghost jam-room-invite" type="button" data-jam-invite-room aria-haspopup="dialog" hidden>Invite bandmate to room</button>
                 <details class="jam-native-alternative" data-jam-native-alternative hidden>
-                    <summary>Use Jamulus instead</summary>
+                    <summary>Jamulus setup</summary>
                 </details>
                 <section class="jam-native" data-jam-native aria-labelledby="jam-native-title" hidden>
                     <h4 id="jam-native-title" tabindex="-1">Join with Jamulus</h4>
+                    <div data-jam-band-choice hidden>
+                        <button class="btn btn--small" type="button" data-jam-band-use aria-describedby="jam-band-audience">Use band server</button>
+                    </div>
+                    <p class="small" id="jam-band-audience" data-jam-band-audience hidden><strong data-jam-band-selected hidden>Band server selected. </strong>People in other Jam rooms on this server can hear you.</p>
                     <p class="small" data-jam-native-wait role="status">Waiting for the host to share a server address.</p>
+                    <p class="small" data-jam-band-ended role="status" hidden></p>
                     <div class="jam-native-ready" data-jam-native-ready hidden>
                         <label class="small" for="jam-native-address">Jamulus server address</label>
                         <div class="jam-native-address-row">
                             <input id="jam-native-address" data-jam-native-address readonly>
                             <button class="btn btn--small" type="button" data-jam-native-copy>Copy server address</button>
                         </div>
-                        <p class="small">In Jamulus, open <strong>Connect</strong>, paste the address in <strong>Server Address</strong>, then choose <strong>Connect</strong>.</p>
                         <p class="small" data-jam-native-copy-status role="status"></p>
+                        <p class="small">In Jamulus, open <strong>Connect</strong>, paste the address in <strong>Server Address</strong>, then choose <strong>Connect</strong>.</p>
                     </div>
                     <form class="jam-native-form" data-jam-native-form hidden>
                         <label class="small" for="jam-native-input">Share a server address</label>
                         <div class="jam-native-address-row">
-                            <input id="jam-native-input" data-jam-native-input maxlength="259" placeholder="Server name or address and port" aria-describedby="jam-native-share-help" autocomplete="off" spellcheck="false" required>
+                            <input id="jam-native-input" data-jam-native-input maxlength="259" placeholder="Server name or address" aria-describedby="jam-native-share-help" autocomplete="off" spellcheck="false" required>
                             <button class="btn btn--small" type="submit">Share Jamulus address</button>
                             <button class="btn btn--small btn--ghost" type="button" data-jam-native-remove hidden>Remove address</button>
                         </div>
                         <p class="small" id="jam-native-share-help">Use an address your bandmates can reach. Everyone in this room can see it.</p>
                         <p class="small" data-jam-native-status role="status"></p>
                     </form>
+                    <div class="jam-actions" data-jam-install-primary hidden></div>
                     <details class="jam-native-install" data-jam-native-install>
                         <summary>Need the app? Install Jamulus</summary>
-                        <p class="small">Install it once. After that, open Jamulus from your device whenever you want to play.</p>
-                        <div class="jam-actions">
-                            <a class="btn btn--small btn--ghost" href="https://apps.apple.com/us/app/jamulus/id6654925705" target="_blank" rel="noopener noreferrer">Jamulus for iPhone and iPad</a>
-                            <a class="btn btn--small btn--ghost" href="https://jamulus.app/wiki/Getting-Started" target="_blank" rel="noopener noreferrer">Jamulus for desktop</a>
-                            <a class="btn btn--small btn--ghost" href="https://jamulus.app/wiki/Installation-for-Android" target="_blank" rel="noopener noreferrer">Android setup (experimental)</a>
+                        <p class="small">Install Jamulus once on the device you’ll play on. Open the app for music and use this room for chat and video.</p>
+                        <div class="jam-actions" data-jam-install-platforms>
+                            <a class="btn btn--small btn--ghost" data-jam-platform-install="ios" href="https://apps.apple.com/us/app/jamulus/id6654925705" target="_blank" rel="noopener noreferrer">Get Jamulus for iPhone and iPad</a>
+                            <a class="btn btn--small btn--ghost" data-jam-platform-install="windows" href="https://jamulus.app/wiki/Installation-for-Windows" target="_blank" rel="noopener noreferrer">Install Jamulus on Windows</a>
+                            <a class="btn btn--small btn--ghost" data-jam-platform-install="macos" href="https://jamulus.app/wiki/Installation-for-Macintosh" target="_blank" rel="noopener noreferrer">Install Jamulus on Mac</a>
+                            <a class="btn btn--small btn--ghost" data-jam-platform-install="linux" href="https://jamulus.app/wiki/Installation-for-Linux" target="_blank" rel="noopener noreferrer">Install Jamulus on Linux</a>
+                            <a class="btn btn--small btn--ghost" data-jam-platform-install="android" href="https://jamulus.app/wiki/Installation-for-Android" target="_blank" rel="noopener noreferrer">Android setup (experimental)</a>
                         </div>
                     </details>
                     <details class="jam-native-help">
                         <summary>Sound and connection help</summary>
                         <div class="jam-native-help-body">
                             <p class="small">Use wired headphones for better timing. Return to Hang Out for chat or camera controls. Your camera may pause while another app is open on your phone.</p>
+                            <p class="small">Mute your mic or disconnect in Jamulus before resuming room talk. Once the host resumes it, choose whether to join with your microphone.</p>
                             <p class="small">Rejoining the same server? Choose its address from your recent servers in Jamulus. If it can’t connect, check the address and port with your host.</p>
+                            <p class="small op-only">Use a Jamulus server your group already has, or choose one together. <a href="https://jamulus.app/wiki/Running-a-Server" target="_blank" rel="noopener noreferrer">Jamulus server options ↗</a></p>
                         </div>
                     </details>
                 </section>
@@ -496,17 +526,18 @@
                     <p class="small" data-webjam-host-seat-status role="status"></p>
                     <ol class="small jam-host-steps" id="jam-host-steps" data-jam-host-steps hidden>
                         <li>On your Mac, open the supplied WebJam beta app and choose <strong>Music → Host</strong>.</li>
-                        <li>Click <strong>Invite a browser guest → Copy browser invite</strong>.</li>
+                        <li>Use <strong>Copy Invite</strong> for the full desktop invitation. Share a browser link if available.</li>
                     </ol>
                     <div class="jam-actions" data-jam-actions>
                         <a class="btn" data-jam-desktop href="#" hidden>Open in WebJam 🎸</a>
                         <button class="btn" type="button" data-jam-copy hidden>Copy full invitation</button>
                         <button class="btn" type="button" data-jam-invite-copy hidden>Copy invite link</button>
-                        <span class="small" data-jam-wait role="status">Waiting for the host’s invite. Join in a computer browser when it’s ready, no app needed. Use chat on a phone.</span>
+                        <span class="small" data-jam-wait role="status">Waiting for a WebJam invite from the host. Room chat is available.</span>
                         <button class="btn btn--ghost" type="button" data-jam-web disabled hidden aria-describedby="jam-audio-note">Join in browser</button>
-                        <span class="small" id="jam-audio-note" data-jam-audio-note hidden>Headphones required. Browser audio has more delay.</span>
+                        <span class="small" id="jam-audio-note" data-jam-audio-note hidden>Wear headphones. A computer works best. Safari on iPhone or iPad may add delay.</span>
                         <button class="btn btn--ghost" type="button" data-jam-invite-qr-toggle hidden aria-expanded="false">Show QR code</button>
                     </div>
+                    <p class="small" data-jam-desktop-help hidden></p>
                     <div class="jam-invite-qr" data-jam-invite-qr-panel hidden>
                         <canvas data-jam-invite-qr width="200" height="200" role="img" aria-label="QR code for the browser invite link"></canvas>
                         <p class="small">Scan to open the same browser invite link.</p>
@@ -520,15 +551,15 @@
                     <form class="jam-paste op-only" data-jam-form>
                         <textarea data-jam-link placeholder="Paste a full desktop invite or browser link" aria-label="WebJam invitation" aria-describedby="jam-host-steps jam-share-help" autocomplete="off" spellcheck="false" maxlength="8192" rows="2"></textarea>
                         <button class="btn btn--small" type="submit">Share</button>
-                        <p class="small" id="jam-share-help">Paste that link here and click <strong>Share</strong>. Keep WebJam running while guests join.</p>
+                        <p class="small" id="jam-share-help">Paste the invitation or link here and click <strong>Share</strong>. Keep WebJam running while guests join.</p>
                         <p class="small" data-jam-share-status role="status"></p>
                     </form>
                     <details class="jam-setup" data-jam-help>
                         <summary>Setup &amp; invitation help</summary>
-                        <p class="small jam-platform" data-jam-platform>A Mac hosts music in WebJam. Mac and Windows guests can join in a browser. Windows native music needs a signed build; this unsigned beta cannot join natively.</p>
+                        <p class="small jam-platform" data-jam-platform>A Mac hosts music in WebJam. If the host shares a browser link, guests can use a computer or try Safari on iPhone or iPad. Windows native music needs a signed build. The supplied Windows beta is unsigned.</p>
                         <p>Use the beta app supplied by your host; the public download may reject this invitation. WebJam connects through a desktop host using Jamulus. Ethernet is recommended; actual delay and dropouts depend on the devices and network.</p>
                         <p>On a computer, copy the invite, open WebJam, choose Join, and paste it there. Opening the app directly is supported on Mac; Windows and Linux require pasting private invites. Keep this room open for chat while the music app runs.</p>
-                        <p>In WebJam’s Music room, click <strong>Copy browser invite</strong>. Wait for <strong>Link copied</strong>, then paste the link above and click <strong>Share</strong>. Sharing an invite does not turn on your microphone.</p>
+                        <p>In WebJam’s Music room, use <strong>Copy Invite</strong> for the full desktop invitation. If your setup offers <strong>Copy browser invite</strong>, wait for <strong>Link copied</strong> before sharing the link. Sharing an invite does not turn on your microphone.</p>
                         <p>Invites may expire or admit one guest; ask the host for a fresh one if needed. A rejected paste stays editable while you remain this room’s connected host. Leaving the room or stopping locally clears its controls; it does not revoke an invitation already copied. End the music session or remove the guest in the host app when needed.</p>
                     </details>
                 </div>
@@ -547,13 +578,20 @@
                         <div class="act-video-actions">
                             <button class="btn btn--small" type="button" data-act-tap hidden>Play with sound</button>
                             <button class="btn btn--small btn--ghost" type="button" data-act-sound hidden>Unmute video</button>
+                            <details class="paint-lessons op-only" data-paint-lessons hidden>
+                                <summary>Choose a lesson</summary>
+                                <p class="small">New to painting? Try Grey Winter or Quiet Pond.</p>
+                                <div class="bob-picks" data-bob-picks role="group" aria-label="Paint Along lessons"></div>
+                            </details>
                         </div>
                         <p class="small sr-only" data-act-video-status role="status" tabindex="-1"></p>
                         <div class="yt-wrap" data-act-player><div data-act-yt id="lobby-yt-player"></div></div>
-                        <details class="paint-lessons op-only" data-paint-lessons hidden>
-                            <summary>Choose a lesson</summary>
-                            <p class="small">New to painting? Try Grey Winter or Quiet Pond.</p>
-                            <div class="bob-picks" data-bob-picks role="group" aria-label="Paint Along lessons"></div>
+                        <details class="act-source op-only" data-act-jump hidden>
+                            <summary>Jump to time</summary>
+                            <form class="act-load" data-act-jump-form>
+                                <input data-act-jump-time placeholder="1:05" aria-label="Video time (m:ss or h:mm:ss)" autocomplete="off" spellcheck="false" maxlength="8" required>
+                                <button class="btn btn--small" type="submit">Jump for everyone</button>
+                            </form>
                         </details>
                         <details class="act-source op-only" data-act-source open>
                             <summary>Use another YouTube link</summary>
@@ -594,7 +632,7 @@
                 <input data-text maxlength="300" autocomplete="off" placeholder="Type a message" aria-label="Message">
                 <button class="btn" data-send type="submit">Send</button>
             </form>
-            <div class="chat-status"><span data-chat-context>#stalemate</span><span title="The last 300 lines received in this channel during this session. No earlier messages are replayed.">Session scrollback · /help</span></div>
+            <div class="chat-status"><span data-chat-context>#lobby</span><span title="The last 300 lines received in this channel during this session. No earlier messages are replayed.">Session scrollback · /help</span></div>
         </section>
 
         <aside class="pane people" id="people-pane" data-pane="people" aria-labelledby="people-title">
@@ -629,6 +667,7 @@
             <section class="game-offer" data-room-link-retry aria-label="Room invitation" hidden>
                 <p data-room-link-status role="status"></p>
                 <button class="btn btn--small" type="button" data-room-link-try>Retry join</button>
+                <button class="btn btn--small" type="button" data-room-link-browse hidden>Browse open rooms</button>
                 <button class="btn btn--small btn--ghost" type="button" data-room-link-dismiss>Not now</button>
             </section>
             <div class="game-offer" data-game-offer hidden>
@@ -659,6 +698,6 @@
     <script src="lobby-camera.js"></script>
     <script src="lobby-room.js"></script>
     <script src="qr-lite.js"></script>
-    <script type="module" src="lobby.js?v=e6c2a5f760fa0621"></script>
+    <script type="module" src="lobby.js?v=a764db97631ea1bb"></script>
 </body>
 </html>

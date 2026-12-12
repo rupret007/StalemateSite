@@ -119,7 +119,7 @@ test('lobby keeps live names beside desktop chat and above phone chat', async ({
         const chat = page.getByRole('region', { name: 'Chat', exact: true });
         const sidebarBounds = await sidebar.boundingBox(), chatBounds = await chat.boundingBox();
         expect(sidebarBounds.x).toBeGreaterThanOrEqual(chatBounds.x + chatBounds.width);
-        const shortcut = page.getByRole('button', { name: 'People · 2 in #stalemate', exact: true });
+        const shortcut = page.getByRole('button', { name: 'People · 2 in #lobby', exact: true });
         const inline = page.getByRole('list', { name: 'People in this channel', exact: true });
         await expect(shortcut).toBeHidden();
         for (const width of [320, 375]) {
@@ -140,7 +140,7 @@ test('lobby keeps live names beside desktop chat and above phone chat', async ({
         await expect(roster).toContainText('RosterFriend');
         await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Chat' }).click();
         await peer.close();
-        await expect(page.getByRole('button', { name: 'People · 1 in #stalemate', exact: true })).toBeInViewport({ ratio: 1 });
+        await expect(page.getByRole('button', { name: 'People · 1 in #lobby', exact: true })).toBeInViewport({ ratio: 1 });
         await expect(inline.getByText('RosterHost', { exact: true })).toBeInViewport({ ratio: 1 });
         await expect(inline.getByText('RosterFriend', { exact: true })).toHaveCount(0);
         await expect(shortcut).toBeHidden();
@@ -183,7 +183,7 @@ test('a crowded phone roster scrolls by keyboard and starts at the first name wh
         await list.evaluate(element => { element.scrollLeft = element.scrollWidth; });
         await expect(first).not.toBeInViewport();
 
-        await page.getByRole('tab', { name: '#stalemate', exact: true }).click();
+        await page.getByRole('tab', { name: '#lobby', exact: true }).click();
         await expect(list.getByRole('listitem')).toHaveCount(5);
         await expect(first).toBeInViewport({ ratio: 1 });
         await expect(page.getByRole('button', { name: /^People · 5/ })).toBeInViewport({ ratio: 1 });
@@ -226,7 +226,7 @@ for (const width of [375, 1280]) test(`lobby roster clears stale names and recov
         await expect(participant).toHaveCount(0);
         await expect(sidebar.getByRole('status')).toBeHidden();
         await expect(composer).toHaveValue('Keep my draft through reconnect');
-        if (width < 900) await expect(shortcut).toHaveAccessibleName('People · 1 in #stalemate');
+        if (width < 900) await expect(shortcut).toHaveAccessibleName('People · 1 in #lobby');
         else await expect(sidebar.locator('[data-people-count]')).toHaveText('1 here');
     } finally {
         await context.close();
@@ -423,7 +423,7 @@ test('hidden mobile room chat marks incoming messages until the guest opens chat
         await expect(chatLine).toHaveCount(1);
         await expect(chatLine).toBeHidden();
 
-        await page.getByRole('tab', { name: '#stalemate', exact: true }).click();
+        await page.getByRole('tab', { name: '#lobby', exact: true }).click();
         await page.getByRole('tab', { name: new RegExp(room) }).click();
         await expect(toggle).toHaveAccessibleDescription('1 unread chat message');
         await toggle.click();

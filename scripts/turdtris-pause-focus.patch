@@ -1,0 +1,115 @@
+diff --git a/turdtris.html b/turdtris.html
+--- a/turdtris.html
++++ b/turdtris.html
+@@ -1857,7 +1857,8 @@
+ let soundEnabled = true;
+ window.Suite?.setSoundLocalEnabled?.(() => soundEnabled);
+ window.Suite?.setSoundSettingsPause?.(() => {
+-  if (!paused && !gameOver && hasStartedRun && !onboardingOpen) togglePause();
++  // The native Audio settings dialog owns focus until it closes.
++  if (!paused && !gameOver && hasStartedRun && !onboardingOpen) togglePause({ focusDialog: false });
+   return paused ? document.querySelector('#pauseOverlay button') : null;
+ });
+ let audioCtx = null;
+@@ -2197,6 +2198,7 @@
+   startSelectedMode();
+ }
+
++let autoPauseFocusPending = false;
+ function handleWindowBlur() {
+   window.Suite?.setSoundPaused?.(true);
+   syncChallengeClock();
+@@ -2205,7 +2207,10 @@
+   if (!paused && !gameOver && !onboardingOpen) {
+     paused = true;
+     const overlayEl = document.getElementById('pauseOverlay');
+-    if (overlayEl) overlayEl.style.display = 'grid';
++    if (overlayEl) {
++      overlayEl.style.display = 'grid';
++      autoPauseFocusPending = true;
++    }
+     setHype('Auto-paused. The stack held its nose.', 84);
+   }
+ }
+@@ -3677,10 +3682,24 @@
+   updateScore();
+ }
+
+-function togglePause({ showDialog = true } = {}) {
++function focusPauseDialog(overlay) {
++  overlay.setAttribute('aria-modal', 'true');
++  window.SuiteDialogFocus?.open(overlay, { fallbackFocus: '#game', onEscape: () => togglePause() });
++}
++
++function restoreAutoPauseFocus() {
++  // A blur or hidden tab still pauses immediately. Leave focus alone until the player returns.
++  if (!autoPauseFocusPending || document.hidden || !document.hasFocus()) return;
++  autoPauseFocusPending = false;
++  const overlay = document.getElementById('pauseOverlay');
++  if (paused && !gameOver && overlay?.style.display === 'grid') focusPauseDialog(overlay);
++}
++
++function togglePause({ showDialog = true, focusDialog = true } = {}) {
+   if (gameOver) return;
+   if (syncChallengeClock()) return;
+   paused = !paused;
++  autoPauseFocusPending = false;
+   window.Suite?.setSoundPaused?.(paused);
+   if (!paused) {
+     const menu = document.querySelector('.mobile-menu details');
+@@ -3689,7 +3708,15 @@
+   playSfx('pause');
+
+   const overlayEl = document.getElementById('pauseOverlay');
+-  if (overlayEl) overlayEl.style.display = paused && showDialog ? 'grid' : 'none';
++  if (overlayEl) {
++    overlayEl.style.display = paused && showDialog ? 'grid' : 'none';
++    if (paused && showDialog && focusDialog) {
++      focusPauseDialog(overlayEl);
++    } else {
++      overlayEl.removeAttribute('aria-modal');
++      window.SuiteDialogFocus?.close(overlayEl);
++    }
++  }
+
+   if (paused) {
+     clearHeldInput();
+@@ -3761,7 +3788,12 @@
+   const overlayEl = document.getElementById('gameOverOverlay');
+   const pauseEl = document.getElementById('pauseOverlay');
+   if (overlayEl) overlayEl.style.display = 'none';
+-  if (pauseEl) pauseEl.style.display = 'none';
++  autoPauseFocusPending = false;
++  if (pauseEl) {
++    pauseEl.style.display = 'none';
++    pauseEl.removeAttribute('aria-modal');
++    window.SuiteDialogFocus?.close(pauseEl);
++  }
+
+   updateScore();
+   drawPlayfield();
+@@ -4071,9 +4103,24 @@
+ }
+
+ window.addEventListener('blur', handleWindowBlur);
++window.addEventListener('focus', restoreAutoPauseFocus);
+ document.addEventListener('visibilitychange', () => {
+   if (document.hidden) handleWindowBlur();
++  else restoreAutoPauseFocus();
+ });
++function pauseOnOrientationChange() {
++  handleWindowBlur();
++  restoreAutoPauseFocus();
++}
++// A viewport rotation can fire both signals, with the media query arriving after Resume.
++const rotationQuery = typeof matchMedia === 'function' ? matchMedia('(orientation: landscape)') : null;
++if (rotationQuery?.addEventListener) {
++  rotationQuery.addEventListener('change', pauseOnOrientationChange);
++} else if (rotationQuery?.addListener) {
++  rotationQuery.addListener(pauseOnOrientationChange);
++} else {
++  window.addEventListener('orientationchange', pauseOnOrientationChange);
++}
+
+ if (canvas) {
+   let touchStartX = 0;

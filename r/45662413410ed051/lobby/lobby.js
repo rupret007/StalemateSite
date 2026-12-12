@@ -5,7 +5,7 @@ import { createChatAnnouncements } from './chat-announcements.mjs';
 import { createEntrySharing } from './entry-sharing.mjs';
 import { mountGameNightSound, unlockGameNightAudio } from './game-night-audio.mjs';
 import { createIdleHeartbeat } from './idle-heartbeat.mjs';
-import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORDER, gameNightInvite, gameNightLabels, gameNightReturnHint, gameNightRoomName, multiplayerCover, newGameNightRoomName, placeArcadePanelInLobbyOrder, watchWaitingText, webJamRoomName } from './game-night.mjs';
+import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORDER, gameNightDescriptions, gameNightInvite, gameNightLabels, gameNightReturnHint, gameNightRoomName, multiplayerCover, newGameNightRoomName, placeArcadePanelInLobbyOrder, watchWaitingText, webJamRoomName } from './game-night.mjs';
 (() => {
     'use strict';
     const { createEntrySiteRegistry, entryBadge, entryReturn, entrySourceFromParams, normalizeEntrySource, ENTRY_HANDOFF_KEY, entryHandoff,
@@ -13,6 +13,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         GAME_NIGHT_QUERY, gameNightEntry, gameNightFragment, openRoomTarget, openRoomFragment } = entrance;
     const $ = (s, el = document) => el.querySelector(s);
     const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+    const musicPlatform = detectMusicPlatform();
     const fullscreenButton = $('[data-fullscreen]');
     const fullscreenRoot = document.documentElement;
     const gameStage = $('[data-game-night]');
@@ -157,7 +158,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         }
     });
     document.addEventListener('keydown', event => {
-        if (event.key !== 'Escape' || event.defaultPrevented || $('dialog[open]')) return;
+        if (event.key !== 'Escape' || event.defaultPrevented || $('dialog[open], [data-game-room-options][open]')) return;
         if (expandedVideo && !document.fullscreenElement) {
             event.preventDefault();
             closeExpandedVideo();
@@ -178,6 +179,8 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     }).observe(gameStage, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
 
     const Discovery = window.HangoutDiscovery;
+    // The shared lobby retains its original protocol identifier.
+    const channelLabel = name => name === '#stalemate' ? Discovery.LOBBY_LABEL : name === Discovery.LOBBY_LABEL ? '#lobby (room)' : name;
     const params = new URLSearchParams(location.search);
     const readTab = key => { try { return sessionStorage.getItem(key); } catch { return null; } };
     const writeTab = (key, value) => { try { sessionStorage.setItem(key, value); } catch { /* Tab storage is optional for ordinary chat. */ } };
@@ -214,12 +217,19 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         document.body.classList.add('game-guest');
     }
     let gameEntry = betaShell ? gameNightEntry?.(params, location.hash) : null;
+    const startsInArcade = openDemo && !gameGuest && !!gameEntry?.table && !location.hash
+        && params.getAll('arcade').length === 1 && params.get('arcade') === '1';
+    const arcadeOnly = startsInArcade || openDemo && !gameGuest && history.state?.arcadeOnly === true;
+    const arcadeEntryQuery = startsInArcade
+        ? '?' + new URLSearchParams({ 'game-night': '1', arcade: '1', table: gameEntry.table }) : '';
+    let openingArcadeRoom = startsInArcade;
 
     const entrySites = createEntrySiteRegistry(window.HangoutEntrySites);
     const ARCADE_RESUME_KEY = 'hangout-arcade-resume';
     const savedArcade = readTab(ARCADE_RESUME_KEY);
     removeTab(ARCADE_RESUME_KEY);
     let arcadeResume = null, resumeEntry = null;
+    let pendingArcadeResume = null, arcadeResumeAbandoned = false;
     if (betaShell && !gameGuest && typeof savedArcade === 'string' && savedArcade.length <= 512
         && !gameEntry && !params.has('via') && !location.hash && performance.getEntriesByType?.('navigation')[0]?.type === 'reload') {
         try {
@@ -227,6 +237,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             const intent = readKeepRoomIntent(saved?.intent);
             if (intent && gameNightRoomName(intent.room)) {
                 arcadeResume = { ...intent, game: typeof saved.game === 'string' ? saved.game : 'chess' };
+                if (arcadeOnly) pendingArcadeResume = { ...arcadeResume, intent: saved.intent };
                 resumeEntry = readEntryHandoff(saved.entry, Date.now(), entrySites);
             }
         } catch { /* Tab state only restores navigation; the server authorizes entry. */ }
@@ -242,7 +253,51 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     const gameArcadeBrand = entrySource === 'rad-dad' ? entrySites['rad-dad'] : entrySites.stalemate;
     const externalArcade = $('[data-game-arcade-external]');
     const arcadePicker = $('[data-arcade-game]');
+    const arcadePickerHome = document.createComment('Game picker');
+    arcadePicker.before(arcadePickerHome);
+    const compactGameScreen = window.matchMedia?.(
+        '(max-width: 560px) and (orientation: portrait), (max-width: 980px) and (max-height: 400px) and (orientation: landscape)'
+    );
+    const gameRoomOptions = $('[data-game-room-options]');
+    const gameRoomOptionsSummary = gameRoomOptions.querySelector('summary');
+    const gameRoomOptionsPanel = $('[data-game-room-options-panel]');
+    const gameRoomActions = ['[data-roomtools]', '[data-room-share]', '[data-report-room]', '[data-leave]'].map(selector => {
+        const button = $(selector);
+        const home = document.createComment('Room action');
+        button.before(home);
+        return { button, home };
+    });
     const arcadeUrl = new URL('play/#hub-games', gameArcadeBrand.home).href;
+    const multiplayerUrl = new URL('/multiplayer/', location.origin);
+    if (entrySource) multiplayerUrl.searchParams.set('via', entrySource);
+    if (arcadeOnly) {
+        if (!startsInArcade && !arcadeResume) {
+            location.replace(multiplayerUrl);
+            return;
+        }
+        document.body.classList.add('arcade-only');
+        $('.brand b').textContent = 'ARCADE';
+        document.title = 'Multiplayer Arcade';
+        $('[data-show="rooms"]').hidden = true;
+        $('#rooms-pane').hidden = true;
+        $('[data-app] > h1').textContent = 'Multiplayer Arcade';
+        $('#game-night-title').textContent = 'Multiplayer room';
+        const back = $('[data-arcade-entry-back]');
+        back.hidden = false;
+        back.href = multiplayerUrl;
+        back.addEventListener('click', (event) => {
+            if (event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+            // Leave the abandoned player-name screen out of the Back history.
+            event.preventDefault();
+            location.replace(back.href);
+        });
+        $('.gate-intro .eyebrow').textContent = 'MULTIPLAYER ARCADE';
+        $('[data-gate-title]').textContent = gameNightLabels[gameEntry?.table || arcadeResume?.game] || 'Multiplayer Arcade';
+        $('[data-gate-copy]').textContent = startsInArcade
+            ? 'Start a room, then invite friends or add computer players.' : 'Return to your room and pick up your game.';
+        $('.gate-card h2').textContent = 'Player name';
+        $('[data-enter]').textContent = startsInArcade ? 'I’m 13+ · Start game' : 'I’m 13+ · Return to game';
+    }
     const activityGames = $('[data-activity-games]');
     const startGame = $('[data-start="game"]');
     const soloArcade = $('[data-arcade-solo]');
@@ -306,6 +361,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         $('#solo-arcade-title').focus({ preventScroll: true });
     });
     $('[data-solo-close]', soloPicker).addEventListener('click', () => closeSoloPicker(true));
+    $('[data-call-toggle]').addEventListener('click', () => closeSoloPicker());
     soloPicker.addEventListener('keydown', event => {
         if (event.key === 'Escape') {
             event.preventDefault();
@@ -317,7 +373,10 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         externalArcade.hidden = false;
     }
     let shareEntry = (handoff || resumeEntry || demoEntry)?.share !== false;
-    const demoEntryState = () => openDemo && entrySource ? { ...history.state, openDemoEntry: { source: entrySource, share: shareEntry } } : null;
+    const demoEntryState = () => openDemo && (entrySource || arcadeOnly) ? {
+        ...history.state, openDemoEntry: { source: entrySource, share: shareEntry },
+        ...(arcadeOnly ? { arcadeOnly: true } : {})
+    } : null;
     let entrySourcesSupported = null;
     let privateMessageContextSupported = false, privateMessagePeersSupported = false, personTargetsSupported = false;
     let cameraConsent = null;
@@ -345,7 +404,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     if (isLocal && params.get('relay')) writeTab('hangout-relay', params.get('relay'));
     if (location.search) {
         const state = gameGuest ? { gameSessionRef: history.state?.gameSessionRef || gameGuest.sessionRef, gameExit: gameGuestExit } : demoEntryState();
-        history.replaceState(state, '', location.pathname + gameGuestQuery + location.hash);
+        history.replaceState(state, '', location.pathname + (arcadeEntryQuery || gameGuestQuery) + location.hash);
     }
     const siteKey = $('meta[name="hangout-turnstile"]').content || '';
     const inviteHash = new URLSearchParams(location.hash.slice(1));
@@ -357,9 +416,9 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     const roomLinkDepartures = new Map();
     const roomLinkRequests = [];
     let latestRoomJoin;
-    const roomLinkRetryPanel = $('[data-room-link-retry]');
+    const roomLinkRetryPanel = $('[data-room-link-retry]'), roomLinkBrowse = $('[data-room-link-browse]');
     const roomSharePath = /^\/join\/[a-f0-9]{64}$/.test(betaBootstrap?.roomSharePath || '') ? betaBootstrap.roomSharePath : '';
-    if (gameEntry) history.replaceState(demoEntryState(), '', location.pathname + gameGuestQuery);
+    if (gameEntry) history.replaceState(demoEntryState(), '', location.pathname + (arcadeEntryQuery || gameGuestQuery));
 
     // GoatCounter: fixed, privacy-safe event names only (no nicks, no room names, no query string).
     const count = (event) => { try { if (window.goatcounter && window.goatcounter.count) window.goatcounter.count({ path: `hangout-${event}`, title: 'Hang Out', event: true, referrer: '' }); } catch (e) { /* analytics never breaks chat */ } };
@@ -774,19 +833,21 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     let jamContext = null;
     let pendingJamShare = null;
     let jamShareResultsSupported = false, jamShareTimer;
-    let nativeJamulusSupported = false, nativeJamRoom = null;
+    let nativeJamulusSupported = false, nativeJamRoom = null, nativeAddressRevealed = false;
+    let bandEndedTimer = 0;
+    let nativeJamCopyAttempt = 0, webJamCopyAttempt = 0;
     let gameNightSupported = false, gameOpenSupported = false, gameGuestInvitesSupported = false, discordLinksSupported = false, outsideGameLinksSupported = false, openRoomsSupported = false, shieldActive = false, gameEditorRoom = null;
     let sameRoomGameInvites = false;
     const gameShareButton = $('[data-game-share]'), gameShareDialog = $('[data-game-share-dialog]'), gameShareValue = $('[data-game-share-value]');
     const arcadeTableDefs = {
-        chess: { label: 'Royal Flush Chess', load: () => import('./arcade-chess.mjs').then(module => module.mountArcadeChess) },
+        chess: { label: 'Royal Flush Chess', load: () => import('./arcade-chess.mjs?v=7e7a898d9a740bf3').then(module => module.mountArcadeChess) },
         crapeights: { label: 'Crappy Eights', load: () => import('./arcade-crapeights.mjs').then(module => module.mountArcadeCrapeights) },
         turdrummy: { label: 'TurdRummy', load: () => import('./arcade-turdrummy.mjs').then(module => module.mountArcadeTurdRummy) },
         turdspades: { label: 'TurdSpades', load: () => import('./arcade-turdspades.mjs').then(module => module.mountArcadeTurdSpades) },
         turdjack: { label: 'Crapjack 21', load: () => import('./arcade-turdjack.mjs').then(module => module.mountArcadeTurdJack) },
         turdtris: { label: 'Turdtris Sprint', load: () => import('./arcade-turdtris.mjs').then(module => module.mountArcadeTurdtris) },
         turdomania: { label: 'Turdomania Duel', load: () => import('./arcade-turdomania.mjs').then(module => module.mountArcadeTurdomania) },
-        turdrush: { label: 'Turd Rush Race', load: () => import('./arcade-turdrush.mjs').then(module => module.mountArcadeTurdRush) },
+        turdrush: { label: 'Turd Rush Race', load: () => import('./arcade-turdrush.mjs?v=34829a4faf9721e1').then(module => module.mountArcadeTurdRush) },
         turdanoid: { label: 'Turdanoid Brick Race', load: () => import('./arcade-turdanoid.mjs').then(module => module.mountArcadeTurdanoid) }
     };
     const arcadeTables = new Map(GAME_NIGHT_LOBBY_ORDER.map(game => [game, arcadeTableDefs[game]]));
@@ -867,7 +928,12 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         if (app.pendingRoomJoin === roomLinkTarget?.room) url.hash = openRoomFragment(roomLinkTarget);
         return url.pathname + url.search + url.hash;
     }
-    if (pendingRoomFromInvite || gameEntry?.target) $('[data-gate-copy]').textContent = 'Choose a nickname to join the room you were invited to.';
+    function describeJoinLink() {
+        $('[data-gate-copy]').textContent = roomLinkTarget?.table
+            ? `Choose a nickname to join ${gameLabel(roomLinkTarget.table)}.`
+            : 'Choose a nickname to join the room you were invited to.';
+    }
+    if (pendingRoomFromInvite || gameEntry?.target) describeJoinLink();
     if (!previewKey) {
         $('[data-gate-copy]').textContent = 'Not open yet. The band is still building this one.';
         $('[data-enter]').hidden = true;
@@ -914,10 +980,15 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     }
 
     $('[data-enter]').addEventListener('click', async () => {
+        if (openingArcadeRoom && connectionState === 'connected' && app.chans.has('#stalemate')) {
+            startSelectedArcadeGame();
+            return;
+        }
+        if (openingArcadeRoom && !nickInput.value.trim()) nickInput.value = window.StaleNames.roll().name;
         const nick = nickInput.value.trim();
         if (!/^[A-Za-z][A-Za-z0-9_\-[\]{}^`|]{2,19}$/.test(nick)) { nickInput.focus(); return gateStatus('Type a nick (3-20 letters or numbers, start with a letter), or tap 🎲 for a fun one.'); }
         if (!relayBase) return gateStatus('The chat server isn’t switched on yet.');
-        gateStatus('Getting you in…');
+        gateStatus(openingArcadeRoom ? 'Connecting to your game…' : 'Getting you in…');
         connect(nickInput.value.trim());
     });
     $('[data-enter]').disabled = !previewKey || !relayBase;
@@ -946,9 +1017,10 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             } else gameInvites.clear();
             gameReturnOffer = null; clearPendingGameJoin(); drawGameOffer();
             finishArcadeInvitation();
-            // Reconnecting still has a seat to return to. Tearing the table down
-            // here is what leaves the phone on "Try again" with no board.
-            if (state !== 'reconnecting') clearGameLinks();
+            // Keep a reconnecting player's seat, but release devices immediately.
+            // The separate call socket can outlive the lobby connection.
+            if (state === 'reconnecting') drawRoomCall();
+            else clearGameLinks();
             clearJamInvitations();
             if (pendingKeep) clearKeep(pendingKeep.stage === 'submitted' ? 'Keeping this room was not confirmed. Check Host tools after reconnecting.' : 'Your room return was interrupted. Nothing was kept.');
         }
@@ -1043,7 +1115,9 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         }
         if (announceDisconnect) line(app.active, { event: true, text: '* Disconnected. Reconnecting…' });
         networkRetryPaused = false;
-        setConnection('reconnecting');
+        // onClose already released devices, cleared invitations and updated
+        // the room. Scheduling its retry must not repeat that whole transition.
+        if (connectionState !== 'reconnecting') setConnection('reconnecting');
         const delay = Math.min(10000, 1000 * (2 ** Math.min(retry++, 4))) * (0.75 + Math.random() * 0.25);
         retryTimer = setTimeout(() => connect(app.me || nick, 'automatic'), delay);
     }
@@ -1063,7 +1137,10 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         privateMessageContextSupported = false; keepSupported = false;
         entrySourcesSupported = null; drawEntryChoice();
         clearTimeout(retryTimer);
-        setConnection(app.me ? 'reconnecting' : 'connecting');
+        // An automatic socket attempt is part of the same retry. Keep the
+        // current status stable until admission, failure or a manual action.
+        if (retryMode !== 'automatic' || connectionState !== 'reconnecting')
+            setConnection(app.me ? 'reconnecting' : 'connecting');
         if (gameGuest && !gameGuestSeated) {
             gameGuestReloadOffered = false;
             gateStatus(app.me ? 'Reconnecting…' : 'Connecting…');
@@ -1134,21 +1211,28 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         };
         const onClose = async (e, timedOut = false) => {
             if (attempt !== connectionAttempt) return;
+            // Ordinary 4403 can follow a temporary loss of room membership.
+            const banned = (e.code === 4003 || e.code === 4403) && e.reason === 'banned';
+            const removed = e.code === 4001 || banned;
+            const networkDrop = opened && !timedOut && !savedMessages.size
+                && !removed && !app.kicked && ![1009, 4400, 4413, 4429, 4003, 4503, 4401, 1000].includes(e.code);
+            if (arcadeOnly) {
+                if (removed || [4003, 4401, 4503].includes(e.code) || e.code === 1000 && !timedOut) clearPendingArcadeResume();
+                else if (networkDrop && !pageLeaving && !arcadeResumeAbandoned && !shieldActive) {
+                    // A second interruption can follow welcome before the game room joins.
+                    pendingArcadeResume = arcadeResumeForCurrentTable();
+                }
+            }
             cancelTransportAck();
             entrySharing.disconnect();
             privateMessageContextSupported = false; privateMessagePeersSupported = false; personTargetsSupported = false; roomPersonInvites = false; guestReportForm = false; roomReportForm = false; directoryReportForm = false; participantReportForm = 0; app.selfId = '';
             personPreferencePending = null;
             resetPendingReports();
             uncertainMessages();
-            // Ordinary 4403 can follow a temporary loss of room membership.
-            const banned = (e.code === 4003 || e.code === 4403) && e.reason === 'banned';
-            const removed = e.code === 4001 || banned;
             if (removed && app.me) {
                 if (gameGuest) return leaveGameGuest('removed');
                 return endSession('removed');
             }
-            const networkDrop = opened && !timedOut && !savedMessages.size
-                && !removed && !app.kicked && ![1009, 4400, 4413, 4429, 4003, 4503, 4401, 1000].includes(e.code);
             const interruptedRetry = !opened && (retryMode === 'automatic' || retryFromNetworkPause) && app.me && e.code === 1006
                 && !timedOut && !app.kicked && !savedMessages.size;
             if (networkDrop) arcadeMedia?.markInterrupted?.();
@@ -1175,6 +1259,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
                     return;
                 }
                 if (missing) {
+                    clearPendingArcadeResume();
                     if (app.me) return endSession(openDemo ? 'expired' : 'private-access');
                     if (openDemo) {
                         gateStatus('Your guest session expired. Open Hang Out again to join.');
@@ -1310,6 +1395,8 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     const send = (obj) => {
         const commandName = obj.t === 'cmd' ? String(obj.name || '').toLowerCase()
             : obj.t === 'say' && /^\/(?!\/)/.test(obj.text || '') ? obj.text.slice(1).split(/\s/, 1)[0].toLowerCase() : '';
+        if (arcadeOnly && (['quit', 'exit', 'bye'].includes(commandName)
+            || ['part', 'leave'].includes(commandName) && obj.ch === app.active)) abandonArcadeResume();
         const safeCommand = ['block', 'unblock', 'ignore', 'unignore', 'part', 'leave', 'quit', 'exit', 'bye', 'help', 'h', '?', 'camoff', 'decline', 'deny'].includes(commandName);
         if (app.sharingStopped || app.localMediaPaused) {
             if (obj.t !== 'report' && !safeCommand) return false;
@@ -1455,8 +1542,14 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             if (m.status === 'shared') {
                 if ($('[data-jam-native-input]').value.trim() === c.jam?.nativeAddress) $('[data-jam-native-input]').value = '';
                 status.textContent = 'Server address shared.';
-            } else if (m.status === 'removed') status.textContent = 'Server address removed.';
-            else if (m.status === 'invalid') status.textContent = 'Enter a server name or address, optionally followed by a port.';
+            } else if (m.status === 'removed') {
+                if (bandEndedTimer) {
+                    clearTimeout(bandEndedTimer);
+                    bandEndedTimer = 0;
+                    drawNativeJamulus(c);
+                }
+                status.textContent = 'Server address removed.';
+            } else if (m.status === 'invalid') status.textContent = 'Enter a server name or address, optionally followed by a port.';
             else status.textContent = 'Sharing a server address is unavailable right now.';
             break;
         }
@@ -1503,6 +1596,13 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             roomInviteResults = openRoomsSupported && m.features?.openRoomInviteResult === 1;
             roomPersonInvites = m.features?.roomPersonInvite === 1;
             shieldActive = m.shield === true;
+            if (shieldActive) {
+                clearPendingArcadeResume();
+                if (arcadeOnly && arcadeResume && !app.me) {
+                    location.replace(multiplayerUrl);
+                    break;
+                }
+            }
             startGame.hidden = !gameNightSupported || !!gameGuest;
             soloArcade.hidden = !!gameGuest || (!openDemo && !gameNightSupported);
             activityGames.hidden = startGame.hidden && soloArcade.hidden;
@@ -1570,15 +1670,35 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             app.kicked = false; retry = 0; setConnection('connected');
             entrySharing.joined();
             if (!gameGuest) returnToKeepRoom();
-            if (arcadeResume) {
-                if (arcadeTables.get(arcadeResume.game)?.supported && !app.sharingStopped && !pendingKeep &&
-                    cmd('join', [arcadeResume.room], '#stalemate', arcadeResume.ref)) arcadeReturning = arcadeResume;
-                arcadeResume = null;
-            }
-            // A live socket drop is not a reload. The seat is still held; join it
-            // again instead of stopping on "Back to my seat".
+            const pending = readPendingArcadeResume();
+            const resume = arcadeOnly ? pending : arcadeResume;
             let returningToSeat = false;
-            if (wasIn && app.resetSession && !arcadeReturning && !gameGuest && !app.sharingStopped && !pendingKeep) {
+            if (resume) {
+                const { room, ref, game } = resume;
+                if (arcadeTables.get(game)?.supported && !app.sharingStopped && !pendingKeep &&
+                    cmd('join', [room], '#stalemate', ref)) {
+                    arcadeReturning = { room, ref, game, seat: !!pending && wasIn };
+                    if (pending) {
+                        returningToSeat = true;
+                        const attempt = connectionAttempt;
+                        setTimeout(() => {
+                            if (attempt !== connectionAttempt || connectionState !== 'connected'
+                                || pending !== pendingArcadeResume || app.chans.get(room)?.keepRef === ref) return;
+                            clearPendingArcadeResume();
+                            location.replace(multiplayerUrl);
+                        }, JOIN_TIMEOUT_MS);
+                    }
+                } else if (pending) {
+                    clearPendingArcadeResume();
+                    location.replace(multiplayerUrl);
+                }
+            } else if (pendingArcadeResume) {
+                clearPendingArcadeResume();
+                if (!wasIn) location.replace(multiplayerUrl);
+            }
+            arcadeResume = null;
+            // Recover seats in the lobby when the direct Arcade return did not start a join.
+            if (wasIn && app.resetSession && !arcadeReturning && !arcadeResumeAbandoned && !gameGuest && !app.sharingStopped && !pendingKeep) {
                 const hint = readGameReturn();
                 if (hint?.game && arcadeTables.get(hint.game)?.supported
                     && cmd('join', [hint.room], '#stalemate', hint.ref)) {
@@ -1589,11 +1709,15 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             }
             followPendingRoomJoin();
             if (app.restorePmOff) { cmd('pm', ['off']); app.restorePmOff = false; }
-            $('[data-gate]').hidden = true;
-            if (gameGuest && !gameGuestSeated) gateStatus('Connecting…');
-            else {
-                $('[data-app]').hidden = false;
-                $('[data-game-guest-connecting]').hidden = true;
+            if (openingArcadeRoom) {
+                $('[data-enter]').disabled = true;
+            } else {
+                $('[data-gate]').hidden = true;
+                if (gameGuest && !gameGuestSeated) gateStatus('Connecting…');
+                else {
+                    $('[data-app]').hidden = false;
+                    $('[data-game-guest-connecting]').hidden = true;
+                }
             }
             if (!gameGuest && (!wasIn || app.resetSession)) {
                 if (!returningToSeat) {
@@ -1621,9 +1745,12 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
                     clearRoomLinkRetry();
                     drawRoomLinkRetry();
                 } else {
-                    const retryFocused = roomLinkRetryPanel.contains(document.activeElement);
-                    finishPendingRoomJoin();
-                    if (retryFocused) focusChannelTab(app.active);
+                    const focused = document.activeElement;
+                    const retryFocused = roomLinkRetryPanel.contains(focused);
+                    finishPendingRoomJoin({ unavailable: openDemo && !m.accepted && m.available === false });
+                    if (roomLinkRetryReason === 'unavailable' && !roomLinkRetryPanel.hidden
+                        && (retryFocused || focused === document.body || $('[data-gate]').contains(focused))) roomLinkBrowse.focus();
+                    else if (retryFocused) focusChannelTab(app.active);
                 }
             }
             break;
@@ -1644,6 +1771,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
                 break;
             }
             const focusLinkedRoom = linkedRoomJoined && roomLinkRetryPanel.contains(document.activeElement);
+            const linkedTable = linkedRoomJoined && roomLinkTarget.table;
             if (linkedRoomJoined) finishPendingRoomJoin();
             const gameOfferAccepted = joiningGameRoom === c.name && (!joiningRoomInvite || joiningRoomInvite.offer.ref === c.keepRef);
             const invite = gameOfferAccepted ? joiningGameOffer : null;
@@ -1661,6 +1789,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
                     arcadeReturning = { ...gameReturnOffer, seat: true };
                 gameReturnOffer = null;
             }
+            if (linkedTable && !invitedArcade && !returningGame) selectLinkedTable(c, linkedTable);
             if (removeRoomOffers(c.name) || gameOfferAccepted || returningToGame || joiningLinkedGame) drawGameOffer();
             if (app.pendingChannel === m.ch.name) {
                 setChannelPending();
@@ -1679,6 +1808,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             // Classic IRC: joining begins a fresh buffer; never render pre-join backlog.
             if (activityRoom(c)) c.actSnap = activitySnapshot(m.act);
             switchTo(m.ch.name, { freshJoin: true, promptInvite: m.created === true, activityTimestamp: m.ts });
+            if (c.name === '#stalemate' && openingArcadeRoom) startSelectedArcadeGame();
             if (c.name === '#stalemate' && opensActivityPicker()) {
                 gameEntry = null;
                 if (!currentGameOffer() && !arcadeReturning && !pendingKeep) showRoomChoices(gameNightSupported ? startGame : null);
@@ -1764,6 +1894,10 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             const leavingFromButton = app.active === m.ch && document.activeElement === $('[data-leave]');
             forgetGameRoom(m.ch);
             app.chans.delete(m.ch);
+            if (arcadeOnly && leavingGame && app.active === m.ch) {
+                location.replace(multiplayerUrl);
+                break;
+            }
             if (m.t === 'closed') toast(`${m.ch} was ${m.reason}.`);
             if (app.active === m.ch) switchTo('#stalemate');
             drawTabs();
@@ -1773,7 +1907,9 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         case 'line': pushLine(m.ch, m); break;
         case 'event': pushLine(m.ch, { ...m, event: true }); break;
         case 'notice':
-            line(app.active, { notice: true, from: m.from, text: m.text, kind: m.kind });
+            if (openDemo && roomLinkTarget && roomInviteSocket === app.ws && m.roomLinkUnavailable
+                && m.roomLinkUnavailable === roomLinkRetryRequest) break;
+            line(app.active, { notice: true, from: m.from === 'StaleBot' ? 'Hang Out' : m.from, text: m.text, kind: m.kind });
             if (m.reportId || (gameOpenPending && m.gameOpenRequest === gameOpenPending.request)) break;
             if (m.kind === 'error') {
                 const failedGameJoin = !!joiningGameRoom && !joiningRoomInvite;
@@ -1794,7 +1930,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
                 } else if (!failedGameJoin) toast(m.text);
             }
             break;
-        case 'denied': if (personPreferencePending) { personPreferencePending = null; personSheetStatus('That preference was not confirmed. Check the current person and try again.'); } if (pendingKeep) clearKeep(); roomApi?.cancelPendingCam?.(); line(app.active, { notice: true, from: 'StaleBot', text: m.text, kind: 'error' }); break;
+        case 'denied': if (personPreferencePending) { personPreferencePending = null; personSheetStatus('That preference was not confirmed. Check the current person and try again.'); } if (pendingKeep) clearKeep(); roomApi?.cancelPendingCam?.(); line(app.active, { notice: true, from: 'Hang Out', text: m.text, kind: 'error' }); break;
         case 'list': app.rooms = m.rooms; drawRooms(); if (m.show) show('rooms'); break;
         case 'delete': for (const c of [...app.chans.values(), ...app.pms.values()]) c.lines = c.lines.filter((l) => !m.ids.includes(l.id)); $$('[data-id]').forEach((li) => { if (m.ids.includes(li.dataset.id)) li.remove(); }); break;
         case 'pm-request': pmRequest(m); break;
@@ -1838,6 +1974,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             app.kicked = m.ch === '#stalemate';
             toast(`${m.banned ? 'Banned' : 'Kicked'} from ${m.ch} by ${m.by}: ${m.reason}`);
             if (app.kicked) {
+                clearPendingArcadeResume();
                 clearGameLinks();
                 clearJamInvitations();
                 $('[data-gate]').hidden = false; $('[data-app]').hidden = true; gateStatus(`You got the boot (${m.reason}). Take a breather.`);
@@ -1872,6 +2009,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         case 'net':
             app.netLock = m.lock; shieldActive = m.shield === true;
             if (shieldActive) {
+                clearPendingArcadeResume();
                 clearGameLinks();
                 for (const c of app.chans.values()) if (c.jam) delete c.jam.nativeAddress;
             } else drawGameNight();
@@ -2153,19 +2291,28 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     const activityCameraSlot = roomCameras.parentElement;
     const jamCameraSlot = $('[data-jam-cameras]');
     const roomChatToggle = $('[data-room-chat-toggle]');
+    const jamChatAudioResume = $('[data-jam-chat-audio-resume]');
     const mobileRoomLabel = $('[data-mobile-room-label]'), mobileRoomIcon = $('[data-mobile-room-icon]');
     const roomVideoJump = $('[data-room-video-jump]');
     const roomCamerasJump = $('[data-room-cameras-jump]');
+    const jamulusSetup = $('[data-jam-native-alternative]');
     const cameraFocusScreen = window.matchMedia?.('(max-width: 900px) and (min-height: 451px)');
     const activityFocusScreen = window.matchMedia?.(
         '(max-width: 900px) and (min-height: 256px), ' +
         '(max-width: 980px) and (min-height: 256px) and (max-height: 450px) and (orientation: landscape)'
     );
+    const shortActivityScreen = window.matchMedia?.('(max-height: 620px)');
     const activityReturnLabel = { bobross: 'Back to lesson', watch: 'Back to video', jam: 'Back to Jam', game: 'Back to game' };
     function mobileActivityKind(room) {
         if (!activityFocusScreen?.matches || !room || !Object.hasOwn(activityReturnLabel, room.kind)) return '';
-        const publicJam = room.kind === 'jam' && openDemo && nativeJamulusSupported;
-        return room.kind === 'bobross' || room.kind === 'game' || publicJam || room.openAdmission ? room.kind : '';
+        // Keep the camera and conversation layout when a protected Watch room
+        // is already showing its camera strip on a portrait phone.
+        const cameraFirst = room.kind === 'watch' && !room.openAdmission && room.name === app.active
+            && cameraFocusScreen?.matches && !roomCameras.hidden;
+        if (cameraFirst) return '';
+        const jamSetup = room.kind === 'jam' && nativeJamulusSupported
+            && (openDemo || !amOp(room) || shortActivityScreen?.matches || jamulusSetup.open);
+        return ['watch', 'bobross', 'game'].includes(room.kind) || jamSetup || room.openAdmission ? room.kind : '';
     }
     const roomChatContent = '[data-buffer], [data-new-messages], [data-pmreqs], [data-quick], [data-message-recovery], [data-say]';
     let roomChatOpen = false;
@@ -2191,16 +2338,19 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         chat.toggleAttribute('data-camera-focus', cameraFocus);
         if (activityKind) chat.dataset.activityView = roomChatOpen ? 'chat' : videoLayout ? 'video' : 'stage';
         else delete chat.dataset.activityView;
-        const sectionLabel = activityKind ? 'Room' : 'Chat';
-        if (mobileRoomLabel.textContent !== sectionLabel) {
-            mobileRoomLabel.textContent = sectionLabel;
-            mobileRoomIcon.textContent = activityKind ? '♯' : '💬';
-        }
+        const jamCallInStage = activityKind === 'jam' && cameraFocus && (current.openAdmission || !openDemo);
+        const videoCallInStage = videoLayout && cameraFocus && shortActivityScreen?.matches
+            && (activityKind === 'watch' || activityKind === 'bobross');
+        placeRoomMediaOffer(jamCallInStage, videoCallInStage);
+        const sectionLabel = arcadeOnly ? 'Game' : activityKind ? 'Room' : 'Chat';
+        const sectionIcon = arcadeOnly ? '🎮' : activityKind ? '♯' : '💬';
+        if (mobileRoomLabel.textContent !== sectionLabel) mobileRoomLabel.textContent = sectionLabel;
+        if (mobileRoomIcon.textContent !== sectionIcon) mobileRoomIcon.textContent = sectionIcon;
         roomCamerasJump.hidden = videoLayout || activityPanel.hidden || roomCameras.hidden;
         roomChatToggle.hidden = !cameraLayout;
         roomChatToggle.setAttribute('aria-expanded', String(!cameraFocus));
         const chatAction = cameraFocus ? 'Show room chat' : activityReturnLabel[activityKind] || 'Hide room chat';
-        roomChatToggle.textContent = cameraFocus && activityKind === 'game' ? 'Chat' : chatAction;
+        roomChatToggle.textContent = cameraFocus ? 'Room chat' : chatAction;
         roomChatToggle.setAttribute('aria-label', chatAction);
         if (!cameraFocus && current?.unread) {
             current.unread = 0;
@@ -2216,6 +2366,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     }
 
     roomChatToggle.addEventListener('click', () => {
+        closeSoloPicker();
         dismissMediaJoin();
         roomChatToggle.focus({ preventScroll: true });
         roomChatOpen = roomChatToggle.getAttribute('aria-expanded') === 'false';
@@ -2225,6 +2376,8 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             buffer.scrollTop = buffer.scrollHeight;
         } else {
             activityPanel.scrollTop = 0;
+            const jam = $('[data-jam]');
+            if (!jam.hidden) jam.scrollTop = 0;
             room()?.playCameras();
         }
     });
@@ -2245,10 +2398,15 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     }
     new MutationObserver(drawRoomVideoLayout).observe(roomCameras, { attributes: true, attributeFilter: ['hidden'] });
     activityPanel.addEventListener('toggle', drawRoomVideoLayout);
+    jamulusSetup.addEventListener('toggle', drawRoomVideoLayout);
+    shortActivityScreen?.addEventListener?.('change', () => {
+        placeJamAudioControls();
+        drawRoomVideoLayout();
+    });
     cameraFocusScreen?.addEventListener?.('change', drawRoomVideoLayout);
     activityFocusScreen?.addEventListener?.('change', () => {
+        drawJam();
         drawRoomVideoLayout();
-        placePublicJamAudioControls();
         drawRoomCall();
     });
 
@@ -2326,14 +2484,16 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         };
         const gameRooms = [...app.chans.values()].filter(c => c.kind === 'game');
         for (const c of app.chans.values()) {
+            if (arcadeOnly && c.kind === 'lobby') continue;
             if (c.kind === 'game') {
-                const label = gameRooms.length === 1 ? 'Game Night' : `Game Night ${gameRooms.indexOf(c) + 1}`;
+                const label = arcadeOnly && gameRooms.length === 1 ? 'Game room'
+                    : gameRooms.length === 1 ? 'Game Night' : `Game Night ${gameRooms.indexOf(c) + 1}`;
                 mk(c.name, label, c.unread, c.mentions, c.name);
-            } else mk(c.name, `${KIND_ICON[c.kind] === '#' ? '' : `${KIND_ICON[c.kind]} `}${c.name}`, c.unread, c.mentions);
+            } else mk(c.name, `${KIND_ICON[c.kind] === '#' ? '' : `${KIND_ICON[c.kind]} `}${channelLabel(c.name)}`, c.unread, c.mentions);
         }
         for (const [ref, p] of app.pms) mk(`pm:${ref}`, `✉ ${p.nick}${p.open ? '' : ' (closed)'}`, p.unread, p.mentions);
         if (focusKey) $$('[role="tab"]', nav).find((b) => b.dataset.channelKey === focusKey)?.focus({ preventScroll: true });
-        document.title = `${totalUnread ? `(${totalUnread}) ` : ''}#stalemate · Hang Out`;
+        document.title = `${totalUnread ? `(${totalUnread}) ` : ''}${arcadeOnly ? 'Multiplayer Arcade' : `${Discovery.LOBBY_LABEL} · Hang Out`}`;
     }
     $('[data-tabs]').addEventListener('keydown', (e) => {
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
@@ -2367,11 +2527,14 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         $('[data-jam-share-status]').textContent = frame.status === 'rejected' ? 'Share rejected. Edit the paste and try again.'
             : pending.confirmed ? 'Invitation shared.' : 'The result arrived without matching room state. Your paste is kept.';
     }
-    function resetJamControls() {
-        clearPendingJamShare();
-        $('[data-jam-share-status]').textContent = '';
-        $('[data-jam]').hidden = true;
+    function resetJamControls(keepEditor = false, keepPending = false) {
+        if (!keepPending) {
+            clearPendingJamShare();
+            $('[data-jam-share-status]').textContent = '';
+        }
+        if (!keepEditor) $('[data-jam]').hidden = true;
         const desktop = $('[data-jam-desktop]'); desktop.hidden = true; desktop.removeAttribute('href');
+        $('[data-jam-desktop-help]').hidden = true;
         $('[data-jam-copy]').hidden = true;
         $('[data-jam-copy-fallback]').hidden = true; $('[data-jam-copy-value]').value = '';
         $('[data-jam-invite-copy]').hidden = true;
@@ -2381,7 +2544,10 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         clearJamInviteQr();
         $('[data-jam-invite-qr-toggle]').setAttribute('aria-expanded', 'false');
         $('[data-jam-invite-qr-toggle]').textContent = 'Show QR code';
-        $('[data-jam-link]').value = ''; $('[data-jam-form]').hidden = true;
+        if (!keepEditor) {
+            $('[data-jam-link]').value = '';
+            $('[data-jam-form]').hidden = true;
+        }
         $('[data-jam-host-steps]').hidden = true;
         $('[data-jam-invite-room]').hidden = true;
         $('[data-jam-wait]').hidden = false;
@@ -2457,9 +2623,12 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         if (!room || connectionState !== 'connected' || sessionEnded || app.localMediaPaused || app.sharingStopped) return;
         if (retry ? !roomLinkRetryReason || roomLinkRetryTimer !== null : roomLinkRetryReason) return;
         const ref = pendingRoomRef || undefined;
-        if (roomLinkTarget && app.chans.get(room)?.keepRef === ref) {
+        const joined = app.chans.get(room);
+        if (roomLinkTarget && joined?.keepRef === ref) {
+            const tableSelected = selectLinkedTable(joined, roomLinkTarget.table);
             finishPendingRoomJoin();
             if (app.active !== room) switchTo(room);
+            else if (tableSelected) drawGameNight();
             return;
         }
         if (roomLinkTarget && roomInviteResults) {
@@ -2489,32 +2658,45 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const connected = connectionState === 'connected';
         if (!visible || !connected) clearRoomLinkRetry();
         const trying = roomLinkRetryTimer !== null;
+        const unavailable = roomLinkRetryReason === 'unavailable';
         roomLinkRetryPanel.hidden = !visible;
         const status = $('[data-room-link-status]');
-        const message = !visible ? '' : trying ? 'Joining the room…'
-            : roomLinkRetryReason === 'full' ? `${app.pendingRoomJoin} is full. Retry when a spot opens.`
-                : `Wait a moment, then retry joining ${app.pendingRoomJoin}.`;
+        const retryMessage = roomLinkRetryReason === 'full' ? `${app.pendingRoomJoin} is full. Retry when a spot opens.`
+            : `Wait a moment, then retry joining ${app.pendingRoomJoin}.`;
+        const message = !visible ? '' : unavailable ? 'This room link is no longer available. Ask your host for a fresh link.'
+            : trying ? 'Joining the room…' : retryMessage;
         if (status.textContent !== message) status.textContent = message;
         const button = $('[data-room-link-try]');
+        button.hidden = unavailable;
         button.setAttribute('aria-disabled', String(!connected || trying));
-        $('[data-room-link-dismiss]').disabled = trying;
+        roomLinkBrowse.hidden = !unavailable;
+        const dismiss = $('[data-room-link-dismiss]');
+        dismiss.textContent = unavailable ? 'Dismiss' : 'Not now';
+        dismiss.disabled = trying;
     }
     $('[data-room-link-try]').addEventListener('click', () => followPendingRoomJoin(true));
+    roomLinkBrowse.addEventListener('click', () => {
+        if (roomLinkRetryReason !== 'unavailable') return;
+        finishPendingRoomJoin();
+        browseOpenRooms();
+    });
     $('[data-room-link-dismiss]').addEventListener('click', () => {
         if (!roomLinkRetryReason || roomLinkRetryTimer !== null) return;
         finishPendingRoomJoin();
         focusChannelTab(app.active);
     });
-    function finishPendingRoomJoin() {
+    function finishPendingRoomJoin({ unavailable = false } = {}) {
         // A join can finish after a new link is opened but before hashchange runs.
         const latest = openDemo && openRoomTarget(location.hash);
-        const newerLink = latest && (latest.room !== app.pendingRoomJoin || latest.ref !== pendingRoomRef);
+        const newerLink = latest && (latest.room !== app.pendingRoomJoin || latest.ref !== pendingRoomRef
+            || latest.table !== roomLinkTarget?.table);
         app.pendingRoomJoin = '';
         roomInviteSocket = null;
         roomLinkTarget = null;
         pendingRoomRef = undefined;
         roomLinkRetryRequest = undefined;
-        roomLinkRetryReason = '';
+        roomLinkRetryReason = unavailable && !newerLink ? 'unavailable' : '';
+        clearRoomLinkRetry();
         drawRoomLinkRetry();
         if (!newerLink) history.replaceState(history.state, '', location.pathname + gameGuestQuery);
     }
@@ -2524,7 +2706,11 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             if (roomLinkTarget) finishPendingRoomJoin();
             return;
         }
-        if (target.room === app.pendingRoomJoin && target.ref === pendingRoomRef) return;
+        if (target.room === app.pendingRoomJoin && target.ref === pendingRoomRef) {
+            roomLinkTarget = target;
+            if (!app.me && previewKey) describeJoinLink();
+            return;
+        }
         roomLinkTarget = target;
         pendingRoomRef = target.ref;
         app.pendingRoomJoin = target.room;
@@ -2532,7 +2718,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         roomLinkRetryRequest = undefined;
         roomLinkRetryReason = '';
         drawRoomLinkRetry();
-        if (!app.me && previewKey) $('[data-gate-copy]').textContent = 'Choose a nickname to join the room you were invited to.';
+        if (!app.me && previewKey) describeJoinLink();
         followPendingRoomJoin();
     });
     function focusChannelTab(key, { preventScroll = true } = {}) {
@@ -2564,8 +2750,14 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             ...(activeGame ? { game: activeGame } : {}) };
         writeTab(gameReturnKey, JSON.stringify(gameReturn));
     }
+    function selectLinkedTable(room, table) {
+        if (room.kind !== 'game' || !arcadeTables.get(table)?.supported) return false;
+        arcadeReturning = { room: room.name, ref: room.keepRef, game: table };
+        return true;
+    }
     function clearSavedGameReturn() {
         gameReturn = null;
+        clearPendingArcadeResume();
         removeTab(gameReturnKey);
     }
     const roomOfferKey = offer => [offer.room, offer.ref, offer.arcade?.game, offer.arcade?.match].join(':');
@@ -2588,6 +2780,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         return removed;
     }
     function forgetGameRoom(name) {
+        if (pendingArcadeResume?.room === name) clearPendingArcadeResume();
         const removed = removeRoomOffers(name);
         const linked = gameEntry?.target?.room === name;
         const offered = gameReturnOffer?.room === name;
@@ -2628,6 +2821,21 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         if (gameReturnOffer && !(gameInviteSelected && invitation)) return gameReturnOffer;
         return invitation || (gameNightSupported ? gameEntry?.target : null);
     }
+    function startSelectedArcadeGame() {
+        if (gameOpenPending) return;
+        if (!gameNightSupported || !gameOpenSupported || !arcadeTables.get(gameEntry?.table)?.supported) {
+            $('[data-enter]').disabled = false;
+            gateStatus('This game is temporarily unavailable. Choose another game.');
+            return;
+        }
+        gateStatus(`Opening ${gameNightLabels[gameEntry.table]}…`);
+        if (openGameRoom(true)) $('[data-enter]').disabled = true;
+        else {
+            $('[data-enter]').disabled = false;
+            gateStatus('Couldn’t start the game. Reconnect and try again.');
+        }
+    }
+
     function finishGameOpen(result) {
         const pending = gameOpenPending;
         if (!pending) return;
@@ -2641,12 +2849,23 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
                 arcadeShareIntent = gameEntry.prepareShare && gameGuestInvitesSupported ? arcadeReturning : null;
             }
             if (pending.fromEntry) gameEntry = null;
+            if (openingArcadeRoom) {
+                openingArcadeRoom = false;
+                history.replaceState(demoEntryState(), '', location.pathname);
+                $('[data-gate]').hidden = true;
+                $('[data-app]').hidden = false;
+            }
             if (app.active !== room.name) switchTo(room.name);
             else if (arcadeReturning) drawGameNight();
+            if (startsInArcade && pending.fromEntry) focusChannelTab(room.name);
         } else {
             gameOpenError = typeof result?.reason === 'string' && result.reason
                 ? result.reason
                 : 'Couldn’t open Game Night. Try again or return to your room from the room list.';
+            if (openingArcadeRoom) {
+                $('[data-enter]').disabled = false;
+                gateStatus(result?.reason || 'Couldn’t open the game. Try again.');
+            }
         }
         drawGameOffer();
     }
@@ -2660,9 +2879,10 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             return;
         }
         gameOpenError = '';
-        if (!cmd('gameopen', [request])) { toast('Reconnect before opening Game Night.'); return; }
+        if (!cmd('gameopen', [request])) { toast('Reconnect before opening Game Night.'); return false; }
         gameOpenPending = { request, fromEntry, timer: setTimeout(() => finishGameOpen(null), 8000) };
         drawGameOffer();
+        return true;
     }
     function opensActivityPicker() {
         return openRoomsSupported && gameEntry && !gameEntry.target && !gameEntry.table && !gameEntry.webJamGrant;
@@ -2679,7 +2899,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const canAct = connectionState === 'connected' && !app.localMediaPaused && !app.sharingStopped;
         const offer = canAct ? currentGameOffer() : null;
         const returning = !!offer && offer === gameReturnOffer;
-        const start = !offer && gameNightSupported && gameEntry && !gameEntry.target && !opensActivityPicker()
+        const start = !openingArcadeRoom && !offer && gameNightSupported && gameEntry && !gameEntry.target && !opensActivityPicker()
             && (app.active === '#stalemate' || gameEntry.webJamGrant)
             && canAct;
         const panel = $('[data-game-offer]'), status = $('[data-game-offer-status]');
@@ -2750,7 +2970,10 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             beginArcadeInvitation(joined, offer.arcade);
             if (app.active !== joined.name) switchTo(joined.name);
             else drawGameNight();
-            revealArcadeTable(arcadeTables.get(offer.arcade.game)?.controller);
+            const controller = arcadeTables.get(offer.arcade.game)?.controller;
+            // Opening a closed panel loads its match state. An open panel needs a fresh snapshot.
+            if (controller?.isOpen()) controller.sync();
+            revealArcadeTable(controller);
             return;
         }
         const confirmedJoin = offer.joinResult || (roomInviteResults && offer === gameReturnOffer);
@@ -2803,6 +3026,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         jamContext = null;
         resetJamControls();
         drawNativeJamulus(null);
+        drawJamAudioMode(null);
     }
     function currentJam() {
         const c = app.chans.get(app.active);
@@ -2821,51 +3045,63 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         pendingJamShare = null;
         return newerDraft;
     }
+    function webJamInviteReady(links) {
+        return !!(links?.invitation || links?.desktop || links?.webReady);
+    }
+
     function drawJam() {
         const c = currentJam();
-        drawNativeJamulus(c);
+        const nativeAddressFirst = drawNativeJamulus(c);
         if (openDemo) {
             $('[data-jam]').hidden = !c;
             $('[data-jam-chat-only]').hidden = drawJamAudioMode(c);
             return;
         }
-        if (app.sharingStopped || app.localMediaPaused) { resetJamControls(); $('[data-jam]').hidden = true; return; }
+        if (app.sharingStopped || app.localMediaPaused) { drawJamAudioMode(null); resetJamControls(); $('[data-jam]').hidden = true; return; }
         const links = shieldActive ? null : c?.jam;
         const next = c ? { room: c, host: !!amOp(c), invitation: links?.invitation || links?.desktop || '',
             desktop: links?.desktop || '', web: links?.web || '', webReady: links?.webReady === true } : null;
         const unchanged = jamContext && next && Object.keys(next).every(key => next[key] === jamContext[key]);
         const pending = pendingJamShare;
-        const ownPublication = pending?.requestId && pending.room === c && pending.context === jamContext && next?.host
-            && (pending.web ? next.web : next.invitation) === pending.sharedValue;
-        if (ownPublication) pending.confirmed = true;
-        // The shared host editor belongs to one room and current authority.
-        // Presence redraws keep it; switching, replacement or power loss clears it.
+        // Keep the editor and outstanding request tied to the same authorized room
+        // even when a co-host changes its links while the result is in flight.
+        const keepEditor = !shieldActive && jamContext?.room === c && jamContext.host && next?.host;
+        const keepPending = keepEditor && pending?.requestId && pending.room === c && pending.context === jamContext;
+        if (keepPending && (pending.web ? next.web : next.invitation) === pending.sharedValue) pending.confirmed = true;
         if (!unchanged) {
-            const draft = ownPublication ? $('[data-jam-link]').value : '';
-            resetJamControls(); jamContext = next;
-            if (ownPublication) {
-                pending.context = jamContext; pendingJamShare = pending;
-                $('[data-jam-link]').value = draft; waitForJamShare(pending);
-            }
+            resetJamControls(keepEditor, keepPending); jamContext = next;
+            if (keepPending) pending.context = jamContext;
         }
+        const roomAudioVisible = drawJamAudioMode(c, !!(next?.invitation || next?.webReady || c?.jam?.nativeAddress));
         if (!next) return;
         $('[data-jam]').hidden = false;
         $('[data-jam-shield]').hidden = !shieldActive;
         $('[data-jam-form]').hidden = !next.host || shieldActive;
         $('[data-jam-invite-room]').hidden = shieldActive || !next.host || !!roomSharePath && c.openAdmission;
-        drawJamAudioMode(c, !!(next.invitation || next.webReady || c.jam?.nativeAddress));
         const desktop = $('[data-jam-desktop]');
-        desktop.hidden = !next.desktop;
-        if (/^webjam:\/\//.test(next.desktop)) desktop.setAttribute('href', next.desktop);
+        const desktopInvite = /^webjam:\/\//.test(next.desktop);
+        const openInApp = desktopInvite && musicPlatform === 'macos';
+        desktop.hidden = !openInApp;
+        if (openInApp) desktop.setAttribute('href', next.desktop);
         else desktop.removeAttribute('href');
-        const shared = !!(next.invitation || next.webReady);
+        const desktopHelp = $('[data-jam-desktop-help]');
+        desktopHelp.hidden = !desktopInvite || openInApp;
+        if (!desktopHelp.hidden) {
+            const mobile = musicPlatform === 'ios' || musicPlatform === 'android';
+            desktopHelp.textContent = mobile
+                ? (next.webReady ? 'Choose Join in browser to play here, or copy the invitation for a computer with WebJam.'
+                    : 'Copy this invitation for a computer with WebJam. To play on this device, ask your host for a browser invite or a Jamulus server address.')
+                : 'Copy the invitation, then paste it into the Join screen in the WebJam desktop app.';
+        }
+        const shared = webJamInviteReady(next);
         $('[data-jam-host-steps]').hidden = shieldActive || !next.host || shared;
-        $('[data-jam-actions]').hidden = shieldActive || next.host && !shared;
+        $('[data-jam-actions]').hidden = shieldActive || !shared && (next.host || nativeAddressFirst);
         const waiting = $('[data-jam-wait]');
         waiting.textContent = nativeJamulusSupported
-            ? 'Waiting for a WebJam invite. Join in a computer browser, no app needed, or use Jamulus on iPhone or desktop.'
-            : 'Waiting for the host’s invite. Join in a computer browser when it’s ready, no app needed. Use chat on a phone.';
-        waiting.hidden = shared; $('[data-jam-copy]').hidden = !next.invitation;
+            ? 'Waiting for a WebJam invite from the host. You can also use Jamulus on iPhone or desktop.'
+            : 'Waiting for a WebJam invite from the host. Room chat is available.';
+        waiting.hidden = shared || (roomAudioVisible && c.jam?.audioMode === 'music');
+        $('[data-jam-copy]').hidden = !next.invitation;
         const browserLink = browserInviteLink(next);
         $('[data-jam-invite-copy]').hidden = !browserLink;
         $('[data-jam-invite-qr-toggle]').hidden = !browserLink;
@@ -2884,55 +3120,153 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
                 window.open(context.web, '_blank', 'noopener,noreferrer');
         };
     }
-    function placePublicJamAudioControls() {
-        if (!openDemo) return;
+    function placeJamAudioControls() {
         const mode = $('[data-jam-audio-mode]');
+        const title = $('#jam-title');
+        const alternative = jamulusSetup;
+        const form = $('[data-jam-native-form]');
         const compactNativeJam = activityFocusScreen?.matches && !$('[data-jam-native]').hidden;
-        const anchor = compactNativeJam ? $('[data-jam-native-form]') : $('#jam-title');
-        if (anchor.nextElementSibling === mode) return;
+        const shortHostSetup = compactNativeJam && !openDemo && !form.hidden && shortActivityScreen?.matches;
         const focused = document.activeElement;
-        const restoreFocus = mode.contains(focused);
-        // Move the controls with their tab order when the layout changes.
-        anchor.after(mode);
-        if (restoreFocus) focused.focus({ preventScroll: true });
+        if (!openDemo) {
+            const setupAnchor = shortHostSetup ? title : $('[data-jam-invite-room]');
+            if (setupAnchor.nextElementSibling !== alternative) setupAnchor.after(alternative);
+        }
+        let audioAnchor = title;
+        if (compactNativeJam && openDemo) audioAnchor = form;
+        else if (compactNativeJam && (shortHostSetup || alternative.hasAttribute('data-address-first'))) audioAnchor = alternative;
+        if (audioAnchor.nextElementSibling !== mode) audioAnchor.after(mode);
+        if (document.activeElement !== focused && (alternative.contains(focused) || mode.contains(focused))) {
+            focused.focus({ preventScroll: true });
+        }
     }
+
+    const jamNativeInput = $('[data-jam-native-input]');
+
+    function revealJamulusInput() {
+        if (!openDemo || innerWidth > 980 || innerHeight > 450 || innerWidth <= innerHeight) return;
+        requestAnimationFrame(() => {
+            if (document.activeElement !== jamNativeInput) return;
+            const stage = jamNativeInput.closest('#chat-pane[data-activity-view="stage"] > [data-jam]');
+            if (!stage || getComputedStyle(stage).overflowY !== 'auto') return;
+            const input = jamNativeInput.getBoundingClientRect();
+            const area = stage.getBoundingClientRect();
+            const height = stage.clientHeight;
+            if (height < input.height) return;
+            const inset = Math.min(6, (height - input.height) / 2);
+            const top = area.top + stage.clientTop + inset;
+            const bottom = top + height - 2 * inset;
+            if (input.top < top) stage.scrollTop -= top - input.top;
+            else if (input.bottom > bottom) stage.scrollTop += input.bottom - bottom;
+        });
+    }
+
+    // Tab has moved focus by the time the key is released.
+    jamNativeInput.addEventListener('keyup', event => {
+        if (event.key === 'Tab') revealJamulusInput();
+    });
+
+    function detectMusicPlatform() {
+        const ua = navigator.userAgent;
+        if (/iPhone|iPad|iPod/i.test(ua) || (/MacIntel/i.test(navigator.platform) && navigator.maxTouchPoints > 1)) return 'ios';
+        if (/Android/i.test(ua)) return 'android';
+        if (/Windows NT/i.test(ua)) return 'windows';
+        if (/Macintosh|Mac OS X/i.test(ua)) return 'macos';
+        if (/Linux/i.test(ua) && !/CrOS/i.test(ua)) return 'linux';
+        return '';
+    }
+    function prioritizeJamulusInstaller() {
+        if (!musicPlatform) return;
+        const primary = $('[data-jam-install-primary]');
+        primary.append($(`[data-jam-platform-install="${musicPlatform}"]`));
+        primary.hidden = false;
+        $('[data-jam-native-install] summary').textContent = 'Install on another device';
+    }
+    prioritizeJamulusInstaller();
 
     function drawNativeJamulus(c) {
         const next = nativeJamulusSupported && !shieldActive ? c : null;
         const panel = $('[data-jam-native]');
         const alternative = $('[data-jam-native-alternative]');
-        if (!openDemo && alternative && panel.parentElement !== alternative) alternative.append(panel);
+        const summary = alternative.querySelector('summary');
+        if (!openDemo && panel.parentElement !== alternative) alternative.append(panel);
         const form = $('[data-jam-native-form]');
         const field = $('[data-jam-native-address]');
         const ready = $('[data-jam-native-ready]');
         const remove = $('[data-jam-native-remove]');
+        const bandButton = $('[data-jam-band-use]');
         const address = next?.jam?.nativeAddress || '';
         const changedRoom = nativeJamRoom !== next;
+        const changedAddress = field.value !== address;
         const host = !!next && amOp(next);
+        const nativeAddressFirst = !openDemo && !host && !!address
+            && (activityFocusScreen?.matches || !webJamInviteReady(next?.jam));
+        const wasFirst = alternative.hasAttribute('data-address-first');
+        const changedAuthority = form.hidden === host;
+
+        const bandSelected = !!address && next.jam.bandServer === true;
+        const canPickBand = host && next.jam?.bandServerAvailable === true && !bandSelected;
+        const bandMarker = $('[data-jam-band-selected]');
+        if (changedRoom || address) {
+            clearTimeout(bandEndedTimer);
+            bandEndedTimer = 0;
+        } else if (!bandMarker.hidden) {
+            bandEndedTimer = setTimeout(() => {
+                bandEndedTimer = 0;
+                drawNativeJamulus(currentJam());
+            }, 30_000);
+        }
         const focused = document.activeElement;
         const removedAddress = !changedRoom && !address && !!field.value;
-        if (changedRoom || form.hidden === host) {
-            $('[data-jam-native-input]').value = '';
-            $('[data-jam-native-status]').textContent = '';
-        }
+        const restoreInput = removedAddress && host && focused === remove;
+        const revealInput = restoreInput && remove.matches(':focus-visible');
+        if (changedRoom || changedAuthority) jamNativeInput.value = '';
+        if (changedRoom || changedAddress || changedAuthority) $('[data-jam-native-status]').textContent = '';
         if (changedRoom) {
             for (const disclosure of panel.querySelectorAll('details')) disclosure.open = false;
-            if (alternative) alternative.open = false;
+            alternative.open = !openDemo && host && !!shortActivityScreen?.matches && !!activityFocusScreen?.matches;
         }
-        if (changedRoom || field.value !== address) {
+        // A ready address can remove an extra step without moving focus or closing a guest's chosen panel.
+        if (changedRoom || !address) nativeAddressRevealed = false;
+        if (nativeAddressFirst && !nativeAddressRevealed) {
+            alternative.open = true;
+            nativeAddressRevealed = true;
+        }
+        if (nativeAddressFirst !== wasFirst) {
+            alternative.toggleAttribute('data-address-first', nativeAddressFirst);
+            summary.textContent = nativeAddressFirst ? 'Jamulus music' : 'Jamulus setup';
+        }
+        if (changedRoom || changedAddress) {
+            // The native app stays on the old mixer until the player reconnects.
+            const replaced = !changedRoom && !!field.value && !!address;
+            nativeJamCopyAttempt++;
             field.value = address;
-            $('[data-jam-native-copy-status]').textContent = '';
+            $('[data-jam-native-copy-status]').textContent = replaced
+                ? 'The music server changed. Copy the new address and reconnect in Jamulus.' : '';
         }
         nativeJamRoom = next;
         panel.hidden = !next;
-        if (alternative) alternative.hidden = openDemo || !next;
+        alternative.hidden = openDemo || !next;
         ready.hidden = !address;
-        $('[data-jam-native-wait]').hidden = host || !!address;
+        $('[data-jam-band-choice]').hidden = !canPickBand;
+        $('[data-jam-band-audience]').hidden = !canPickBand && !bandSelected;
+        bandMarker.hidden = !bandSelected;
+        const ended = $('[data-jam-band-ended]');
+        ended.hidden = !bandEndedTimer;
+        const recovery = canPickBand ? 'Choose Use band server to share it again.'
+            : host ? 'You can share another server address.' : 'Ask a room host to share it again.';
+        const endedText = bandEndedTimer ? 'The host left or stopped sharing the band server. ' + recovery : '';
+        if (ended.textContent !== endedText) ended.textContent = endedText;
+        $('[data-jam-native-wait]').hidden = host || !!address || !!bandEndedTimer;
         form.hidden = !host;
         remove.hidden = !address;
-        placePublicJamAudioControls();
-        if (removedAddress && host && focused === remove) $('[data-jam-native-input]').focus();
-        else if (removedAddress && ready.contains(focused)) $('#jam-native-title').focus();
+        placeJamAudioControls();
+        if (bandSelected && focused === bandButton) $('[data-jam-native-copy]').focus();
+        else if (restoreInput) {
+            jamNativeInput.focus();
+            if (revealInput) revealJamulusInput();
+        } else if (removedAddress && ready.contains(focused)) $('#jam-native-title').focus();
+        return nativeAddressFirst;
     }
 
     function shareNativeJamulus(address) {
@@ -2943,46 +3277,86 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     }
     $('[data-jam-native-form]').addEventListener('submit', event => {
         event.preventDefault();
-        const address = $('[data-jam-native-input]').value.trim();
+        const address = jamNativeInput.value.trim();
         if (address) shareNativeJamulus(address);
     });
     $('[data-jam-native-remove]').addEventListener('click', () => shareNativeJamulus(''));
-    $('[data-jam-native-copy]').addEventListener('click', async () => {
+    $('[data-jam-band-use]').addEventListener('click', () => {
+        const c = currentJam();
+        if (!c || c !== nativeJamRoom || !amOp(c) || c.jam?.bandServerAvailable !== true || !roomNonce(c.keepRef)) return;
+        $('[data-jam-native-status]').textContent = cmd('jamlink', ['band'], c.name, c.keepRef)
+            ? '' : 'Reconnect to choose the band server.';
+    });
+    $('[data-jam-native-copy]').addEventListener('click', async event => {
+        const copy = event.currentTarget;
+        const initialFocus = document.activeElement;
         const c = nativeJamRoom;
         const field = $('[data-jam-native-address]');
         const value = field.value;
         if (!c || !value || currentJam() !== c) return;
+        const attempt = ++nativeJamCopyAttempt;
+        const isCurrent = () => attempt === nativeJamCopyAttempt && currentJam() === c && field.value === value;
         const status = $('[data-jam-native-copy-status]');
+        const focusStayedWithCopy = () => {
+            const focused = document.activeElement;
+            return focused === copy || (focused === initialFocus && !focused?.matches('input, textarea, select, [contenteditable]'));
+        };
         try {
             await navigator.clipboard.writeText(value);
         } catch {
-            if (currentJam() !== c || field.value !== value) return;
-            field.focus();
-            field.select();
-            status.textContent = 'Copy the selected server address, then paste it in Jamulus.';
+            if (!isCurrent()) return;
+            if (focusStayedWithCopy()) {
+                field.focus();
+                field.select();
+                status.textContent = 'Copy the selected server address, then paste it in Jamulus.';
+            } else {
+                status.textContent = 'Select and copy the server address, then paste it in Jamulus.';
+            }
             return;
         }
-        if (currentJam() !== c || field.value !== value) return;
+        if (!isCurrent()) return;
         status.textContent = 'Copied. Open Jamulus and paste the address in Connect.';
-        status.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+        if (focusStayedWithCopy()) status.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     });
 
     function drawJamAudioMode(c, musicLinkReady = false) {
         const mode = $('[data-jam-audio-mode]');
         const visible = !!c && arcadeMediaSupported && !shieldActive && (!openDemo || jamCameraRoom(c));
         mode.hidden = !visible;
+        const music = visible && c.jam?.audioMode === 'music';
+        $('[data-jam-chat-audio-note]').hidden = !music;
+        if (jamChatAudioResume) {
+            const resumeHadFocus = document.activeElement === jamChatAudioResume;
+            jamChatAudioResume.hidden = !music || !amOp(c);
+            if (resumeHadFocus && jamChatAudioResume.hidden) {
+                // Wait for the call or reconnect controls to reflect the new state.
+                requestAnimationFrame(() => {
+                    const focused = document.activeElement;
+                    if (currentJam() !== c || (focused !== jamChatAudioResume && focused !== document.body)) return;
+                    const targets = c ? [$('[data-call-toggle]'), roomChatToggle, $('[data-leave]')] : [$('[data-reconnect]')];
+                    const target = targets.find(button => !button.disabled && button.getClientRects().length);
+                    target?.focus({ preventScroll: true });
+                });
+            }
+        }
+        // Keep the live message outside the stage so changing views cannot announce it again.
+        const announcement = $('[data-jam-audio-announcement]');
+        const talkAvailable = 'Room talk is available.';
+        const spoken = !visible ? '' : music ? 'Room talk paused for music.' : talkAvailable;
+        if (announcement.textContent !== spoken) announcement.textContent = spoken;
         if (!visible) return false;
-        const music = c.jam?.audioMode === 'music';
         const native = !!c.jam?.nativeAddress;
         const currentAudio = native
             ? music ? 'Room talk paused. Use Jamulus for music. Cameras can stay on.'
-                : 'Room talk is active.'
+                : talkAvailable
             : openDemo
             ? music ? (nativeJamulusSupported ? 'Room talk paused. Cameras can stay on.'
                 : 'Room talk paused. Cameras can stay on. Use WebJam for music.')
-                : (nativeJamulusSupported ? 'Room talk is active.' : 'Room talk is active. Use WebJam for music.')
-            : music ? 'WebJam music is active. Join WebJam to play.'
-                : 'Room talk is active. The host switches to WebJam when it’s time to play.';
+                : (nativeJamulusSupported ? talkAvailable : (talkAvailable + ' Use WebJam for music.'))
+            : music ? (musicLinkReady ? 'WebJam music is active. Join WebJam to play.'
+                : 'Room talk paused. Waiting for a fresh music invitation.')
+                : nativeJamulusSupported ? talkAvailable
+                    : (talkAvailable + ' The host switches to WebJam when it’s time to play.');
         const audioStatus = $('[data-jam-audio-current]');
         if (audioStatus.textContent !== currentAudio) audioStatus.textContent = currentAudio;
         const audioSwitch = $('[data-jam-audio-switch]');
@@ -2992,12 +3366,15 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             : (music ? 'Switch to room talk' : 'Switch to WebJam music');
         return true;
     }
-    $('[data-jam-audio-switch]').addEventListener('click', () => {
+    function switchJamAudio(resumeOnly = false) {
         const c = currentJam();
-        if (c && amOp(c) && roomNonce(c.keepRef) && (!openDemo || jamCameraRoom(c))) {
-            cmd('jamlink', ['audio', c.jam?.audioMode === 'music' ? 'talk' : 'music'], c.name, c.keepRef);
-        }
-    });
+        if (!c || !amOp(c) || !roomNonce(c.keepRef) || (openDemo && !jamCameraRoom(c))) return;
+        const music = c.jam?.audioMode === 'music';
+        if (resumeOnly && (shieldActive || !music)) return;
+        cmd('jamlink', ['audio', music ? 'talk' : 'music'], c.name, c.keepRef);
+    }
+    $('[data-jam-audio-switch]').addEventListener('click', () => switchJamAudio());
+    jamChatAudioResume?.addEventListener('click', () => switchJamAudio(true));
     function currentGameNight() {
         const c = app.chans.get(app.active);
         return gameNightSupported && connectionState === 'connected' && !app.sharingStopped && !app.localMediaPaused
@@ -3008,8 +3385,48 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         for (const c of app.chans.values()) if (c.kind === 'game') { c.gameCall = ''; c.gameOutside = ''; }
         drawGameNight();
     }
+    function drawGameRoomOptions(room) {
+        const ref = room?.kind === 'game' && compactGameScreen?.matches ? room.keepRef : '';
+        const previousRef = gameRoomOptions.dataset.room || '';
+        if (previousRef === ref) return;
+        const focused = document.activeElement;
+        const movedFocus = gameRoomActions.some(({ button }) => button === focused);
+        gameRoomOptions.dataset.room = ref;
+        gameRoomOptions.open = false;
+        gameRoomOptions.hidden = !ref;
+        for (const { button, home } of gameRoomActions) {
+            if (ref) gameRoomOptionsPanel.append(button);
+            else home.after(button);
+        }
+        if (ref && movedFocus) gameRoomOptionsSummary.focus({ preventScroll: true });
+        else if (!ref && movedFocus && room?.keepRef === previousRef && focused.getClientRects().length) {
+            focused.focus({ preventScroll: true });
+        } else if (!ref && focused === gameRoomOptionsSummary) {
+            if (!arcadePicker.hidden) arcadePicker.focus({ preventScroll: true });
+            else focusFirstGameShelf();
+        }
+    }
+    gameRoomOptions.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || !gameRoomOptions.open) return;
+        event.preventDefault();
+        event.stopPropagation();
+        gameRoomOptions.open = false;
+        gameRoomOptionsSummary.focus({ preventScroll: true });
+    });
+    document.addEventListener('pointerdown', event => {
+        if (gameRoomOptions.open && !gameRoomOptions.contains(event.target) && !$('dialog[open]')) {
+            gameRoomOptions.open = false;
+        }
+    });
+    compactGameScreen?.addEventListener?.('change', () => {
+        const c = currentGameNight();
+        drawGameRoomOptions(c);
+        drawGameWaiting(c);
+        drawRoomCall();
+    });
     function drawGameNight() {
         const c = currentGameNight();
+        drawGameRoomOptions(c);
         const jam = webJamChessSupported ? currentJam() : null;
         if (arcadeInvitation && c?.keepRef !== arcadeInvitation.ref && jam?.keepRef !== arcadeInvitation.ref) finishArcadeInvitation();
         const canCall = !gameGuest && discordLinksSupported && !shieldActive;
@@ -3064,7 +3481,6 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         if (gameShareDialog?.open && (!canShare || gameShareDialog.dataset.room !== c.keepRef)) gameShareDialog.close();
         $('[data-game-admission]').textContent = c ? c.openAdmission ? 'Open to guests' : 'Invite-only room' : '';
         $('[data-game-night]').hidden = !c;
-        arcadePicker.hidden = !!gameGuest || !c || ![...arcadeTables.values()].some(table => table.supported);
         for (const [game, table] of arcadeTables) drawArcadeTable(c, game, table);
         drawGameWaiting(c);
         drawWebJamHostSeat();
@@ -3076,11 +3492,38 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         if (!controller || controller.panel.hidden || controller.isOpen()) return null;
         return controller;
     }
+    function focusFirstGameShelf() {
+        $('[data-game-night]:not([hidden])[data-choose-game] > details:not([hidden]) > summary')
+            ?.focus({ preventScroll: true });
+    }
     function drawGameWaiting(room) {
+        const section = $('[data-game-night]');
         const status = $('[data-game-waiting]');
-        arcadePicker.disabled = !arcadePicker.hidden
-            && !Array.from(arcadePicker.options).some(option => option.value && !option.disabled);
+        const tables = [...arcadeTables.values()];
         const seat = seatReturnController(room);
+        const waiting = room && !seat && !gameGuest && !tables.some(table =>
+            table.matchRef === room.keepRef || table.controller?.isOpen() && !table.controller.panel.hidden);
+        const pickerSupported = room && !gameGuest && tables.some(table => table.supported);
+        const ready = pickerSupported && Array.from(arcadePicker.options).some(option => option.value && !option.disabled);
+        const loading = tables.some(table => table.supported && table.loading);
+        const shelvesOnly = openDemo && waiting && room.openAdmission;
+        const shelvesLoading = shelvesOnly && loading;
+        const canChoose = waiting && ready && !shelvesLoading;
+        const focused = document.activeElement === arcadePicker;
+        arcadePicker.hidden = !pickerSupported || shelvesOnly;
+        arcadePicker.disabled = !!pickerSupported && !ready;
+        section.toggleAttribute('data-arcade-catalog-loading', !!shelvesLoading);
+        section.toggleAttribute('data-choose-game', !!canChoose);
+        if (focused && shelvesOnly) focusFirstGameShelf();
+
+        const resultActions = compactGameScreen?.matches && !arcadePicker.hidden && ready
+            ? section.querySelector(':scope > details[open]:not([hidden]):has(> [data-arcade-result]) > [data-action-finish-options]:has(button:not([hidden]))')
+            : null;
+        if (arcadePicker.parentNode !== (resultActions ?? arcadePickerHome.parentNode)) {
+            if (resultActions) resultActions.append(arcadePicker);
+            else arcadePickerHome.after(arcadePicker);
+            if (focused && !arcadePicker.hidden && ready) arcadePicker.focus({ preventScroll: true });
+        }
         const returnArea = $('[data-game-seat-return-area]');
         const returnButton = $('[data-game-seat-return]');
         const returnGame = $('#game-seat-return-game');
@@ -3090,21 +3533,18 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             const label = seat ? gameLabel(gameReturn.game) : '';
             if (returnGame.textContent !== label) returnGame.textContent = label;
         }
-        const waiting = room && !seat && !gameGuest && ![...arcadeTables.values()].some(table =>
-            table.matchRef === room.keepRef || table.controller?.isOpen() && !table.controller.panel.hidden);
         let message = '';
-        if (waiting && arcadePicker.disabled) {
+        if (waiting && (shelvesLoading || arcadePicker.disabled)) {
             if (shieldActive) message = 'Games are paused while Shield is on.';
-            else message = [...arcadeTables.values()].some(table => table.supported && table.loading)
-                ? 'Loading games…'
+            else message = loading ? 'Loading games…'
                 : 'The games couldn’t load. Refresh Hang Out and return to this room.';
         } else if (waiting && amOp(room)) {
-            if (betaShell && !arcadePicker.hidden) message = 'Open Games to pick a game, then invite friends or fill available seats with computers.';
+            if (betaShell && pickerSupported) message = 'Choose a game, then invite friends or add computer players.';
         } else if (waiting) {
             if (!room.names.some(member => member.prefix === '@')) {
                 message = 'No room host is online. You can check the games or wait here.';
             } else if (sameRoomGameInvites && room.openAdmission) {
-                message = 'Use Games to pick the same game as your friends, or ask the host to invite you to their game.';
+                message = 'Pick the same game as your friends, or ask the host to invite you to their table.';
             } else {
                 message = 'Choose a game to see whether a table is open.';
             }
@@ -3125,12 +3565,30 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     }
     const callOwnsCamera = c => c?.kind === 'game' || c?.kind === 'chat';
     const canStartActivityCamera = c => activityCameraRoom(c) && c.modes.C && !c.myCam && !roomApi?.cameraInUse?.(c.name);
+    function placeRoomMediaOffer(inJamStage, inVideoStage) {
+        const native = $('[data-jam-native]');
+        const hasJamPriority = inJamStage && nativeJamulusSupported && !native.hidden;
+        const music = native.closest('[data-jam-native-alternative]') || native;
+        const audio = $('[data-jam-audio-mode]');
+        const afterMusic = music.nextElementSibling === audio ? audio : music;
+        const embedded = hasJamPriority || inVideoStage;
+        const anchor = hasJamPriority ? afterMusic : $(inVideoStage ? '[data-act-source]' : '[data-room-call-slot]');
+        if ((embedded ? anchor.nextElementSibling : anchor.previousElementSibling) === mediaJoin) return;
+        const focused = document.activeElement;
+        // Keep the actual form in the visual and keyboard order without resetting device choices.
+        if (embedded) anchor.after(mediaJoin);
+        else anchor.before(mediaJoin);
+        if (!mediaJoin.hidden) drawMediaJoin(currentRoomCall());
+        if (!mediaJoin.hidden && mediaJoin.contains(focused)) focused.focus();
+    }
     function drawMediaJoin(c) {
-        mediaJoin.hidden = !c || mediaOffer?.room !== c || !arcadeMedia?.supported;
+        const offerInToolbar = c?.kind === 'game' && mediaOffer?.automatic && (arcadeOnly || compactGameScreen?.matches);
+        mediaJoin.hidden = !c || mediaOffer?.room !== c || !arcadeMedia?.supported || offerInToolbar;
         if (mediaJoin.hidden) return;
         mediaJoin.toggleAttribute('data-open-room', !!c.openAdmission);
         const hangOut = c.kind === 'chat';
-        $('#room-media-title').textContent = hangOut ? 'Join room call' : 'Join room audio';
+        $('#room-media-title').textContent = mediaJoin.parentElement.matches('[data-jam]')
+            ? 'Room call (optional)' : hangOut ? 'Join room call' : 'Join room audio';
         $('[data-entry-skip]').textContent = hangOut ? 'Chat only' : 'Skip for now';
         const camera = callOwnsCamera(c) || canStartActivityCamera(c);
         entryCamera.closest('label').hidden = !camera;
@@ -3183,18 +3641,25 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     entryAdult.addEventListener('change', () => drawMediaJoin(currentRoomCall()));
     entryMic.addEventListener('change', () => drawMediaJoin(currentRoomCall()));
     $('[data-entry-skip]').addEventListener('click', () => {
+        const stage = mediaJoin.closest('[data-jam], [data-activity]');
         dismissNewRoomInvite();
         dismissMediaJoin();
+        if (stage) stage.scrollTop = 0;
         $('[data-call-toggle]').focus({ preventScroll: true });
     });
     function reopenMediaJoin() {
         const c = currentRoomCall();
+        const embedded = mediaJoin.parentElement.matches('[data-jam], [data-act-video]');
+        if (embedded && c?.openAdmission && mediaOffer?.room === c && !mediaJoin.hidden) {
+            entryMic.focus();
+            return true;
+        }
         dismissMediaJoin();
         if (!c?.openAdmission) return false;
         mediaOffer = { room: c, automatic: false };
         mediaJoin.reset();
         drawMediaJoin(c);
-        entryMic.focus({ preventScroll: true });
+        entryMic.focus({ preventScroll: !embedded });
         return true;
     }
     mediaJoin.addEventListener('submit', event => {
@@ -3316,7 +3781,13 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const inWebJam = !!jam?.modes.i;
         const container = $(inWebJam ? '[data-jam-chess]' : '[data-game-night]');
         const scope = table.supported && (!gameGuest || gameGuest.game === game) && !shieldActive && c && roomNonce(c.keepRef)
-            ? { actor: app.selfId, room: c.name, ref: c.keepRef } : null;
+            ? {
+                actor: app.selfId, room: c.name, ref: c.keepRef,
+                isCurrent() {
+                    return connectionState === 'connected' && app.selfId === this.actor
+                        && app.chans.get(this.room)?.keepRef === this.ref;
+                }
+            } : null;
         const option = $(`[data-arcade-game] option[value="${game}"]`);
         option.hidden = option.disabled = inWebJam || !scope || !table.controller;
         if (table.controller) {
@@ -3336,7 +3807,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             }
             return;
         }
-        if (!scope || table.loading) return;
+        if (!scope || table.loading || table.loadFailed) return;
         table.loading = true;
         table.load().then(mount => {
             const gameNight = $('[data-game-night]');
@@ -3344,12 +3815,39 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
                 arcadeMatchState(game, table, room, state, sendMatch, reconnecting, snapshot, failed));
             placeArcadePanelInLobbyOrder(gameNight, table.controller.panel, game);
             const summary = table.controller.panel.querySelector('summary');
+            if (openDemo && !gameGuest) {
+                const cover = document.createElement('img');
+                cover.className = 'game-choice-art';
+                cover.alt = '';
+                cover.width = 42;
+                cover.height = 36;
+                cover.loading = 'lazy';
+                cover.decoding = 'async';
+                cover.addEventListener('error', () => cover.remove(), { once: true });
+                cover.src = multiplayerCover(game);
+                const title = document.createElement('span');
+                title.className = 'game-choice-name';
+                title.textContent = gameNightLabels[game];
+                const description = document.createElement('span');
+                description.className = 'game-choice-description';
+                description.id = 'game-choice-description-' + game;
+                description.textContent = gameNightDescriptions[game];
+                summary.setAttribute('aria-label', title.textContent);
+                summary.setAttribute('aria-describedby', description.id);
+                summary.replaceChildren(cover, title, description);
+            }
             const reconnect = document.createElement('span');
             reconnect.className = 'arcade-reconnect';
             reconnect.textContent = 'Reconnecting…';
             reconnect.setAttribute('aria-hidden', 'true');
             reconnect.hidden = true;
             summary.append(reconnect);
+            summary.addEventListener('click', event => {
+                if (table.controller.isOpen()) return;
+                event.preventDefault();
+                dismissMediaJoin();
+                revealArcadeTable(table.controller);
+            });
             table.reconnect = reconnect;
             table.controller.panel.addEventListener('toggle', () => drawGameWaiting(currentGameNight()));
             const button = document.createElement('button');
@@ -3365,6 +3863,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             table.inviteButton = button;
             drawArcadeTable(currentGameNight(), game, table);
         }).catch(() => {
+            table.loadFailed = true;
             if (gameGuest && !gameGuestSeated) {
                 finishArcadeInvitation();
                 offerGameGuestReload(`${table.label} could not load. Try again.`);
@@ -3429,6 +3928,8 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             updateTableInvite(table, currentGameNight());
             return;
         }
+        if (sendMatch && pendingArcadeResume?.game === game &&
+            pendingArcadeResume.room === scope?.room && pendingArcadeResume.ref === scope.ref) clearPendingArcadeResume();
         table.matchRef = scope && state?.id ? scope.ref : null;
         const seat = snapshot ? snapshot.yourSeat : state?.seat;
         table.seatRef = scope && seat ? scope.ref : null;
@@ -3436,8 +3937,10 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         if (room && mediaOffer?.automatic && mediaOffer.room === room && table.seatRef === room.keepRef) {
             dismissMediaJoin();
         }
-        if (table.seatRef && room?.keepRef === table.seatRef) rememberGameReturn(room, game);
-        else if (sendMatch && !seat && scope?.ref === room?.keepRef && gameReturn?.ref === scope?.ref
+        if (table.seatRef && room?.keepRef === table.seatRef) {
+            if (state?.match && newRoomInvite === room) dismissNewRoomInvite();
+            rememberGameReturn(room, game);
+        } else if (sendMatch && !seat && scope?.ref === room?.keepRef && gameReturn?.ref === scope?.ref
             && gameReturn?.room === scope?.room && gameReturn?.game === game) {
             const { room, ref, until } = gameReturn;
             gameReturn = { room, ref, until };
@@ -3513,6 +4016,8 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const wasOpen = controller?.isOpen();
         const panel = controller?.open();
         if (!panel) return;
+        if (pendingArcadeResume) pendingArcadeResume = arcadeResumeForCurrentTable() || pendingArcadeResume;
+        dismissNewRoomInvite();
         if ($('#chat-pane').dataset.activityView === 'chat') roomChatToggle.click();
         const heading = panel.querySelector('summary');
         heading.focus({ preventScroll: true });
@@ -3532,12 +4037,51 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         resize.observe(panel);
         heading.addEventListener('blur', () => resize.disconnect(), { once: true });
     }
-    window.addEventListener('pagehide', () => {
+    function openArcadeGame() {
+        return [...arcadeTables].find(([, table]) => table.controller?.isOpen() && !table.controller.panel.hidden)?.[0];
+    }
+    function publicRoomFragment(room) {
+        const table = room.kind === 'game' && room === currentGameNight() ? openArcadeGame() : undefined;
+        return openRoomFragment({ room: room.name, ref: room.keepRef, table });
+    }
+    function arcadeResumeSnapshot() {
         const current = currentGameNight();
-        const open = [...arcadeTables].find(([, table]) => table.controller?.isOpen());
-        if (gameGuest || !current || !open) return;
+        const game = openArcadeGame();
+        if (gameGuest || sessionEnded || app.kicked || shieldActive || !current || !arcadeTables.get(game)?.supported) return null;
         const intent = keepRoomIntent(current);
-        if (intent) writeTab(ARCADE_RESUME_KEY, JSON.stringify({ intent, game: open[0], entry: entryHandoff(entrySource, shareEntry, Date.now(), entrySites) }));
+        return intent ? { room: current.name, ref: current.keepRef, game, intent } : null;
+    }
+    function readPendingArcadeResume() {
+        if (sessionEnded || app.kicked || app.localMediaPaused || app.sharingStopped || shieldActive) return null;
+        return readKeepRoomIntent(pendingArcadeResume?.intent) ? pendingArcadeResume : null;
+    }
+    function arcadeResumeForCurrentTable() {
+        const current = arcadeResumeSnapshot();
+        const pending = pendingArcadeResume;
+        if (pending && (!current || (current.room === pending.room && current.ref === pending.ref && current.game === pending.game))) {
+            return readPendingArcadeResume();
+        }
+        return current;
+    }
+    function clearPendingArcadeResume() {
+        if (!arcadeOnly) return;
+        const pending = pendingArcadeResume;
+        pendingArcadeResume = null;
+        if (pending && arcadeReturning?.room === pending.room &&
+            arcadeReturning.ref === pending.ref && arcadeReturning.game === pending.game) arcadeReturning = null;
+        removeTab(ARCADE_RESUME_KEY);
+    }
+    function abandonArcadeResume() {
+        if (!arcadeOnly) return;
+        arcadeResumeAbandoned = true;
+        clearPendingArcadeResume();
+    }
+    window.addEventListener('pagehide', () => {
+        const resume = arcadeResumeAbandoned ? null : arcadeResumeForCurrentTable();
+        if (resume) {
+            const { intent, game } = resume;
+            writeTab(ARCADE_RESUME_KEY, JSON.stringify({ intent, game, entry: entryHandoff(entrySource, shareEntry, Date.now(), entrySites) }));
+        } else if (arcadeOnly) removeTab(ARCADE_RESUME_KEY);
     });
     function changeGameLink(value, command = 'discord') {
         const c = currentGameNight();
@@ -3549,7 +4093,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         if (!betaShell || !gameShareDialog || !c || !amOp(c)) return;
         const target = { room: c.name, ref: c.keepRef };
         const publicRoom = openDemo && c.openAdmission;
-        const fragment = publicRoom ? openRoomFragment(target) : gameNightFragment?.(target);
+        const fragment = publicRoom ? publicRoomFragment(c) : gameNightFragment?.(target);
         if (!fragment) return;
         const url = new URL(publicRoom ? '/' : '/beta/?' + GAME_NIGHT_QUERY, location.origin);
         if (entrySource === 'stalemate' || entrySource === 'rad-dad') url.searchParams.set('via', entrySource);
@@ -3694,6 +4238,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
 
     const shareRoomButton = $('[data-room-share]'), shareLobbyButton = $('[data-lobby-share]'), sharePeopleButton = $('[data-people-share]');
     const shareRoomDialog = $('[data-room-share-dialog]');
+    const shareRoomBody = $('[data-room-share-body]');
     const shareRoomField = $('[data-room-share-value]'), shareRoomNotice = $('[data-room-share-status]');
     const shareRoomNative = $('[data-room-share-native]'), roomShareLink = $('[data-room-share-link]');
     const roomInvitePicker = $('[data-room-invite-picker]'), roomInvitePeople = $('[data-room-invite-people]');
@@ -3748,7 +4293,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         if (roomInviteView?.room !== c?.keepRef) clearRoomInvitePeople();
         if (!c) return;
         roomInviteView ||= { room: c.keepRef, rows: new Map() };
-        const pickerParent = inline ? newRoomInvitePrompt : shareRoomDialog;
+        const pickerParent = inline ? newRoomInvitePrompt : shareRoomBody;
         if (roomInvitePicker.parentElement !== pickerParent) {
             const before = inline ? newRoomInvitePrompt.firstElementChild : roomShareLink;
             pickerParent.insertBefore(roomInvitePicker, before);
@@ -3839,7 +4384,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             return;
         }
     }
-    function openRoomShare(event) {
+    function openRoomShare(event, { focusLink = false, opener = event.currentTarget } = {}) {
         const linkRoom = shareableRoom(), current = store(app.active);
         const c = linkRoom || (canInvitePeople(current) ? current : null);
         if (!c || shareRoomDialog.open) return;
@@ -3848,7 +4393,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         if (linkRoom) {
             const url = new URL(openDemo ? '/' : roomSharePath, location.origin);
             if (c.kind !== 'lobby') {
-                if (openDemo) url.hash = openRoomFragment({ room: c.name, ref: c.keepRef });
+                if (openDemo) url.hash = publicRoomFragment(c);
                 else {
                     url.searchParams.set('room', c.name);
                     url.searchParams.set('room-ref', c.keepRef);
@@ -3857,7 +4402,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             if (entrySource === 'rad-dad' || entrySource === 'stalemate') url.searchParams.set('via', entrySource);
             href = url.href;
         }
-        roomShareView = { url: href, action: 0 };
+        roomShareView = { url: href, action: 0, opener };
         shareRoomField.value = roomShareView.url;
         roomShareLink.hidden = !linkRoom;
         shareRoomNotice.textContent = '';
@@ -3866,7 +4411,8 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         shareRoomNative.disabled = nativeSharePending;
         shareRoomDialog.showModal();
         drawRoomShare();
-        const pickPerson = event.currentTarget !== newRoomInviteAction && !roomInvitePicker.hidden;
+        shareRoomBody.scrollTop = 0;
+        const pickPerson = !focusLink && event.currentTarget !== newRoomInviteAction && !roomInvitePicker.hidden;
         const firstPerson = roomInvitePeople.querySelector('li:not([hidden]) > button');
         ((pickPerson && firstPerson) || $(linkRoom ? '[data-room-share-copy]' : '[data-room-share-close]')).focus();
     }
@@ -3881,7 +4427,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     $('#chat-pane').addEventListener('input', event => {
         // When a host starts editing an activity link, move the initial
         // invite prompt out of the way before they press Share or Load.
-        if (newRoomInvite && event.target.matches('[data-jam-link], [data-jam-native-address], [data-act-url], [data-game-link], [data-game-outside-link]') &&
+        if (newRoomInvite && event.target.matches('[data-jam-link], [data-jam-native-input], [data-act-url], [data-game-link], [data-game-outside-link]') &&
             newRoomInvite === store(app.active)) {
             dismissNewRoomInvite();
         }
@@ -3934,11 +4480,19 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     }
     shareRoomDialog.addEventListener('close', () => {
         if (shareRoomDialog.open) return;
+        const opener = roomShareView?.opener;
         roomShareView = null;
         shareRoomField.value = '';
         delete shareRoomDialog.dataset.room;
         drawRoomShare();
-        if (document.activeElement === document.body && !shareRoomButton.hidden) shareRoomButton.focus({ preventScroll: true });
+        if (document.activeElement === document.body) {
+            const target = opener?.getClientRects().length ? opener : shareRoomButton;
+            if (target.getClientRects().length) target.focus({ preventScroll: true });
+            else if (connectionState !== 'connected') {
+                const reconnect = $('[data-reconnect]');
+                (reconnect.hidden ? $('[data-connection]') : reconnect).focus({ preventScroll: true });
+            }
+        }
     });
 
     function drawChan() {
@@ -3948,7 +4502,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const c = store(key);
         const isPm = key.startsWith('pm:');
         const pmLabel = c?.nick || (sessionEnded && endedPmLabel?.key === key ? endedPmLabel.nick : 'unconfirmed visitor');
-        $('[data-chat-context]').textContent = isPm ? `PM · ${pmLabel}` : key;
+        $('[data-chat-context]').textContent = isPm ? `PM · ${pmLabel}` : channelLabel(key);
         $('[data-topic]').textContent = isPm ? `Private chat with ${pmLabel}${c?.open ? '' : ' · replies unconfirmed; draft kept'} · not end-to-end encrypted · report shares selected text · tap their name to block` : c ? `${c.topic || ''}` : '';
         const room = !isPm && c && c.kind !== 'lobby';
         if (inviteContext && (inviteContext !== c || connectionState !== 'connected' || !amOp(c))) closeInviteDialog();
@@ -4007,7 +4561,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const names = (connected && !app.sharingStopped && c?.names) || [];
         const peopleHeading = $('[data-people-title]');
         const peopleRoom = $('[data-people-room]'), peopleCount = $('[data-people-count]');
-        peopleRoom.textContent = isPm ? 'Private conversation' : c?.name || '';
+        peopleRoom.textContent = isPm ? 'Private conversation' : channelLabel(c?.name || '');
         peopleRoom.hidden = !peopleRoom.textContent;
         peopleCount.hidden = !connected || !c || isPm || app.sharingStopped;
         peopleCount.textContent = peopleCount.hidden ? '' : `${c.count || names.length} here`;
@@ -4088,7 +4642,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         if (listHadFocus && document.activeElement !== list) list.focus({ preventScroll: true });
         const open = $('[data-channel-roster-open]');
         open.textContent = `People · ${channel.count || nicks.length}`;
-        open.setAttribute('aria-label', `${open.textContent} in ${channel.name}`);
+        open.setAttribute('aria-label', `${open.textContent} in ${channelLabel(channel.name)}`);
     }
 
     function drawRooms() {
@@ -4100,7 +4654,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const filter = $('[data-room-filter]').value;
         const rooms = Discovery.describeRooms(app.rooms.filter((r) =>
             (filter === 'mine' ? r.mine : filter === 'registered' ? r.persistent : r.count > 0 || !r.persistent)
-            && (!query || `${r.name} ${r.title}`.toLowerCase().includes(query))), [...app.chans.keys()]);
+            && (!query || `${channelLabel(r.name)} ${r.title}`.toLowerCase().includes(query))), [...app.chans.keys()]);
         $('[data-room-count]').textContent = String(rooms.length);
         $('[data-rooms-empty]').hidden = rooms.length > 0;
         $('[data-room-search-clear]').hidden = !query;
@@ -4126,14 +4680,15 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             b.disabled = app.localMediaPaused || !r.canJoin || connectionState !== 'connected';
             const [title, details, action] = b.children;
             const roomTitle = `${KIND_ICON[r.kind]} ${r.title}`;
-            const roomDetails = `${r.name} · ${r.count}/${r.max} here · ${r.persistent ? 'Registered' : 'Temporary'} · ${r.hostPresent ? 'Host here' : 'Host away'}`;
+            const roomName = channelLabel(r.name);
+            const roomDetails = `${roomName} · ${r.count}/${r.max} here · ${r.persistent ? 'Registered' : 'Temporary'} · ${r.hostPresent ? 'Host here' : 'Host away'}`;
             const roomAction = `${r.statusLabel} · ${r.actionLabel}`;
             setRowText(title, roomTitle);
             setRowText(details, roomDetails);
             setRowText(action, roomAction);
             b.onclick = () => {
                 if (app.chans.has(r.name)) return switchTo(r.name);
-                if (r.key) { const k = prompt(`${r.name} has a key. Type it:`) || ''; return cmd('join', [r.name, k]); }
+                if (r.key) { const k = prompt(`${roomName} has a key. Type it:`) || ''; return cmd('join', [r.name, k]); }
                 return cmd('join', [r.name]);
             };
             const existingReport = li.querySelector('[data-report-listing]');
@@ -4143,7 +4698,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
                 report.dataset.reportListing = '';
                 report.className = 'activity-link room-listing-report';
                 report.textContent = 'Report listing';
-                report.setAttribute('aria-label', `Report listing for ${r.title} (${r.name})`);
+                report.setAttribute('aria-label', `Report listing for ${r.title} (${roomName})`);
                 report.onclick = () => openGuestReport(roomReportTarget(r.name, r.reportRef, r.title));
                 if (!existingReport) li.append(report);
             } else existingReport?.remove();
@@ -4180,6 +4735,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     $('[data-gate-guest]').hidden = !ownerSession;
     $('[data-gate-guest]').addEventListener('click', () => { clearMessageRecovery(); ownerSession = false; removeTab('hangout-owner'); $('[data-gate-guest]').hidden = true; connect(app.me || nickInput.value); });
     $('[data-owner-signout]').addEventListener('click', () => {
+        abandonArcadeResume();
         clearMessageRecovery(); ownerSession = false; removeTab('hangout-owner'); connect(app.me || nickInput.value);
     });
     let gatheringReminder = null;
@@ -4312,6 +4868,10 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         if (app.chans.has(name)) {
             $('[data-channel-dialog]').close();
             switchTo(name);
+            return;
+        }
+        if (name === Discovery.LOBBY_LABEL && !app.rooms.some(room => room.name === name)) {
+            reportChannelNameError('That name is used for the shared lobby. Choose a different name.');
             return;
         }
         if ((/^#(?:watch|bobross|jam)(?:-|$)/.test(name) || gameNightSupported && gameNightRoomName(name)) && !app.rooms.some((r) => r.name === name)) {
@@ -4576,6 +5136,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     $('[data-palette-close]').addEventListener('click', () => $('[data-palette]').close());
     $('[data-palette]').addEventListener('close', () => { if (!$('[data-palette]').open) paletteContext = null; });
 
+    const gameInviteRoomLink = $('[data-game-invite-room-link]');
     let inviteInstance = '', invitePeople = new Map(), jamInviteOpener = null;
     function closeInviteDialog() {
         inviteInstance = ''; invitePeople.clear();
@@ -4592,6 +5153,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         inviteContext = current; inviteInstance = current.keepRef; invitePeople.clear(); $('[data-invite-room]').textContent = current.name; $('[data-invite-error]').textContent = '';
         $('[data-invite-nick]').value = ''; $('[data-invite-options]').replaceChildren();
         const isGame = current.kind === 'game';
+        if (gameInviteRoomLink) gameInviteRoomLink.hidden = !isGame || shareableRoom() !== current;
         const roster = $('[data-game-invite-people]');
         roster.replaceChildren();
         $('[data-invite-explainer]').hidden = isGame;
@@ -4619,13 +5181,17 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         drawGuestInviteChoice(target, canInviteNew);
         $('[data-invite-person-send]').disabled = !personTargetsSupported || !roomNonce(inviteInstance);
         $('[data-invite-dialog]').showModal();
-        if (isGame) (target ? createGuestLink : roster.querySelector('button:enabled') || $('[data-game-invite-cancel]')).focus();
+        if (isGame) {
+            const shareLink = gameInviteRoomLink && !gameInviteRoomLink.hidden ? gameInviteRoomLink : null;
+            const first = roster.querySelector('button:enabled') || shareLink || $('[data-game-invite-cancel]');
+            (target ? createGuestLink : first).focus();
+        }
         else $('[data-invite-nick]').focus();
     }
     function drawGuestInviteChoice(target, canInviteNew) {
         const inviteHint = $('[data-game-invite-empty]');
         inviteHint.hidden = !!target || (!canInviteNew && !!$('[data-game-invite-people]').childElementCount);
-        inviteHint.textContent = canInviteNew ? 'Open a game with a free seat to invite a friend.' : 'Nobody else is in Hang Out yet.';
+        inviteHint.textContent = canInviteNew ? 'Open a game with a free seat to invite a friend.' : 'No one else is available to invite.';
         $('[data-game-invite-link]').hidden = !target;
         if (target) {
             const label = target.watch ? 'Invite a friend to watch' : `Invite a friend to ${gameLabel(target.game)}`;
@@ -4797,11 +5363,19 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     $('[data-jam-invite-room]').addEventListener('click', event => openInviteDialog(event.currentTarget));
     $('[data-invite-cancel]').addEventListener('click', closeInviteDialog);
     $('[data-game-invite-cancel]').addEventListener('click', closeInviteDialog);
+    gameInviteRoomLink?.addEventListener('click', event => {
+        const room = currentGameNight();
+        if (!room || room !== inviteContext || room.keepRef !== inviteInstance || !amOp(room) || shareableRoom() !== room) return;
+        const opener = jamInviteOpener?.button;
+        closeInviteDialog();
+        openRoomShare(event, { focusLink: true, opener });
+    });
     $('[data-invite-dialog]').addEventListener('close', () => {
         if ($('[data-invite-dialog]').open) return;
         const opener = jamInviteOpener;
         jamInviteOpener = null;
         closeInviteDialog();
+        if (shareRoomDialog.open) return;
         if (connectionState !== 'connected') {
             const reconnect = $('[data-reconnect]');
             (reconnect.hidden ? $('[data-connection]') : reconnect).focus({ preventScroll: true });
@@ -4811,7 +5385,9 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const host = amOp(current);
         const target = host && opener && opener.room === current && !opener.button.hidden
             ? opener.button : $(host ? '[data-roomtools]' : '[data-text]');
-        target.focus({ preventScroll: true });
+        const visibleTarget = target.getClientRects().length ? target : roomChatToggle;
+        visibleTarget.focus({ preventScroll: true });
+        if (document.activeElement !== visibleTarget) focusChannelTab(app.active);
     });
     function inviteCurrentPerson(context, seatInvite = null) {
         const current = store(app.active);
@@ -4879,10 +5455,12 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         if (!app.band && (app.netLock === 'readonly' || app.budget === 'readonly') && !text.startsWith('/')) return toast('Chat is paused. Your draft is still here.');
         // Joining an existing tab selects it without replaying a server join or clearing its history.
         const joined = /^\/join\s+(#[a-z0-9-]{2,30})$/i.exec(text);
-        if (joined && app.chans.has(joined[1].toLowerCase())) {
+        const requested = joined?.[1].toLowerCase();
+        const joinedKey = requested === Discovery.LOBBY_LABEL && app.chans.has('#stalemate') ? '#stalemate' : requested;
+        if (joinedKey && app.chans.has(joinedKey)) {
             input.value = '';
             drafts.delete(app.active);
-            switchTo(joined[1].toLowerCase());
+            switchTo(joinedKey);
             return;
         }
         const ordinary = !text.startsWith('/') || text.startsWith('//');
@@ -4911,7 +5489,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const leaving = app.chans.get(channel);
         if (!leaving || leaving.kind === 'lobby') return;
         // Retire local media before the relay confirms room membership changed.
-        if (!gameGuest && app.chans.has('#stalemate')) {
+        if (!gameGuest && !arcadeOnly && app.chans.has('#stalemate')) {
             switchTo('#stalemate');
             if (!guestReportDialog.open) focusChannelTab('#stalemate');
         } else {
@@ -4998,13 +5576,15 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const c = currentJam(), context = jamContext;
         const link = context?.room === c && context.invitation;
         if (!link) return;
+        const attempt = ++webJamCopyAttempt;
+        const isCurrent = () => attempt === webJamCopyAttempt && jamContext === context && currentJam() === c;
         try {
             await navigator.clipboard.writeText(link);
-            if (jamContext === context && currentJam() === c) toast('Invite copied. Open WebJam, choose Join, and paste it there.');
+            if (isCurrent()) toast('Invite copied. Open WebJam, choose Join, and paste it there.');
         } catch (_) {
             // Clipboard access is unavailable in some embedded browsers. Keep the
             // invitation in this room only; never place its bearer in storage.
-            if (jamContext !== context || currentJam() !== c) return;
+            if (!isCurrent()) return;
             $('[data-jam-copy-fallback]').hidden = false;
             const input = $('[data-jam-copy-value]');
             input.value = link; input.focus(); input.select();
@@ -5014,11 +5594,13 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const c = currentJam(), context = jamContext;
         const link = context?.room === c && browserInviteLink(context);
         if (!link) return;
+        const attempt = ++webJamCopyAttempt;
+        const isCurrent = () => attempt === webJamCopyAttempt && jamContext === context && currentJam() === c;
         try {
             await navigator.clipboard.writeText(link);
-            if (jamContext === context && currentJam() === c) toast('Browser invite link copied. Send it to your bandmate.');
+            if (isCurrent()) toast('Browser invite link copied. Send it to your bandmate.');
         } catch (_) {
-            if (jamContext !== context || currentJam() !== c) return;
+            if (!isCurrent()) return;
             $('[data-jam-invite-copy-fallback]').hidden = false;
             const input = $('[data-jam-invite-copy-value]');
             input.value = link; input.focus(); input.select();
@@ -5048,6 +5630,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
 
     const sectionButtons = $$('.phonetabs [data-show]');
     function show(pane) {
+        if (arcadeOnly && pane === 'rooms') pane = 'chat';
         if (pane !== 'chat') closeSoloPicker();
         document.body.dataset.show = pane;
         sectionButtons.forEach((b) => (b.dataset.show === pane ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current')));
@@ -5081,12 +5664,14 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         }
     }));
     $('[data-channel-roster-open]').addEventListener('click', showPeople);
-    $('[data-room-browse]').addEventListener('click', () => {
+    function browseOpenRooms() {
+        show('rooms');
         $('[data-room-filter]').value = 'active';
         $('[data-room-search]').value = '';
         drawRooms();
         $('[data-room-directory-title]').focus();
-    });
+    }
+    $('[data-room-browse]').addEventListener('click', browseOpenRooms);
     for (const button of $$('.startroom, [data-room-start-shortcut]')) {
         button.addEventListener('click', () => showRoomChoices());
     }

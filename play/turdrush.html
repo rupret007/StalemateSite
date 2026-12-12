@@ -14,24 +14,34 @@
 <link rel="stylesheet" href="assets/arcade.css">
 <link rel="stylesheet" href="assets/suite-progress.css?v=90d3f1fc3aa82512">
 <link rel="stylesheet" href="assets/turdrush.css?v=34926ab5207705d9" data-game-required>
-<script src="assets/turdsuite.js?v=167151c9d14a01e2"></script>
+<script src="assets/turdsuite.js?v=efa45e6f0c385ee0"></script>
 <script src="games/suite-progress-core.js?v=3c92de426327c7d1"></script>
 <script src="assets/suite-progress.js?v=cf46f758fae8dff1"></script>
 <script src="assets/suite-share.js?v=ad4aecc45730b022"></script>
-<script type="module" src="games/turdrush.js?v=ffec8798200bdb15" data-game-required></script>
+<script type="module" src="games/turdrush.js?v=4e7fa9a172a57677" data-game-required></script>
 <link rel="stylesheet" href="assets/solo-play-finish.css?v=eb8bcdef0864f8c7">
 <link rel="stylesheet" href="stalemate/play-music-pref.css">
-<script src="../js/music-preference.js?v=087a72065db9548f"></script>
+<script src="../js/music-preference.js?v=4de337d473dfe730"></script>
 <link rel="stylesheet" href="stalemate/solo-music-finish.css?v=0c2a6fee40a6d01f">
 <link rel="stylesheet" href="assets/suite-game-view.css?v=d3b8d53ea1adf8e6">
 <script src="assets/suite-game-view.js?v=380748c17e40e3a2" defer></script>
 <meta name="apple-mobile-web-app-capable" content="yes">
+<noscript><style>
+  html, body { height:auto !important; min-height:100%; overflow:auto !important; }
+  body { display:block !important; margin:0 !important; background:#101817 !important; color:#f2f5eb; }
+  body > :not(.arcade-no-script) { display:none !important; }
+  .arcade-no-script main { box-sizing:border-box; width:min(calc(100% - 24px), 30rem); margin:clamp(12px, 7vh, 40px) auto; padding:clamp(16px, 5vw, 28px); border:1px solid #52645a; border-radius:12px; background:#1a2521; color:#f2f5eb; overflow-wrap:anywhere; }
+  .arcade-no-script h1 { margin:0 0 .75em; font:700 1.35rem/1.25 system-ui,sans-serif; }
+  .arcade-no-script a { display:inline-flex; align-items:center; min-height:44px; max-width:100%; color:#c9f487; font:600 1rem/1.35 system-ui,sans-serif; text-underline-offset:.2em; }
+  .arcade-no-script a:focus-visible { outline:2px solid #c9f487; outline-offset:3px; }
+</style></noscript>
 </head>
 <body class="arcade runner-page" data-arcade-game="turdrush" data-suite-no-back="1" data-suite-no-difficulty="1" data-suite-no-bg="1">
+<noscript class="arcade-no-script"><main><h1>JavaScript is needed to run Turd Rush.</h1><a href="./#hub-games">Back to Arcade</a></main></noscript>
 <a class="rush-skip" href="#rush-canvas">Skip to game</a>
 <main class="rush-shell">
 <header class="rush-header">
-<a class="rush-hub suite-back-pill" href="./" aria-label="Back to game hub"><span aria-hidden="true">←</span><span>Arcade</span></a>
+<a class="rush-hub suite-back-pill" href="./#hub-games" aria-label="Back to game hub"><span aria-hidden="true">←</span><span>Arcade</span></a>
 <div class="rush-wordmark"><span>GO LOUD. GO LONG.</span><h1>Turd <b>Rush</b></h1></div>
 <div class="rush-tools" data-suite-game-view-tools><span data-suite-music-slot></span><button type="button" id="rush-mute" data-sound-toggle aria-pressed="false">Sound on</button><button type="button" id="rush-help" aria-label="How to play Turd Rush">?</button><button type="button" id="rush-pause" aria-label="Pause run" disabled>Ⅱ</button></div>
 </header>
@@ -52,8 +62,8 @@
 </section>
 <section id="rush-paused" class="rush-panel" aria-labelledby="rush-paused-title" hidden><p class="rush-eyebrow">CATCH YOUR BREATH</p><h2 id="rush-paused-title">Run paused.</h2><p id="rush-pause-reason">Your run is right where you left it.</p><button type="button" id="rush-resume" class="rush-primary">Keep running →</button><button type="button" id="rush-restart-paused" class="rush-secondary">Start a new run</button></section>
 <section id="rush-results" class="rush-panel rush-results" aria-labelledby="rush-result-title" hidden><p class="rush-eyebrow" id="rush-result-kicker">THAT WAS A RUN.</p><h2 id="rush-result-title">One more<br><em>encore?</em></h2><p id="rush-result-reason"></p><div class="rush-result-stats"><div><strong id="rush-final-score">0</strong><span>POINTS</span></div><div><strong id="rush-final-distance">0 m</strong><span>DISTANCE</span></div><div><strong id="rush-final-picks">0</strong><span>PICKS</span></div></div><p id="rush-progress-result" class="rush-mini"></p><button type="button" id="rush-again" class="rush-primary" disabled>Run again →</button><div id="rush-share"></div></section>
-<section id="rush-unavailable" class="rush-panel" aria-labelledby="rush-unavailable-title" hidden><p class="rush-eyebrow">LET'S GET YOU BACK IN</p><h2 id="rush-unavailable-title">A little stage fright.</h2><p id="rush-unavailable-text">This browser couldn't start the 3D game. Your arcade records are safe.</p><button type="button" id="rush-reload" class="rush-primary">Try again</button><a href="./" class="rush-secondary">Back to arcade</a></section>
-<noscript><div class="rush-panel"><h2>JavaScript is needed to run.</h2><a href="./">Back to arcade</a></div></noscript>
+<section id="rush-unavailable" class="rush-panel" aria-labelledby="rush-unavailable-title" hidden><p class="rush-eyebrow">LET'S GET YOU BACK IN</p><h2 id="rush-unavailable-title">A little stage fright.</h2><p id="rush-unavailable-text">This browser couldn't start the 3D game. Your arcade records are safe.</p><button type="button" id="rush-reload" class="rush-primary">Try again</button><a href="./#hub-games" class="rush-secondary">Back to arcade</a></section>
+
 </section>
 <footer class="rush-controls"><p id="rush-control-hint">SWIPE THE TRACK <span>or use these buttons</span></p><div class="rush-pad" role="group" aria-label="Runner controls"><button type="button" data-rush-action="left" aria-label="Dodge left" disabled><span aria-hidden="true">←</span><b>LEFT</b></button><button type="button" data-rush-action="right" aria-label="Dodge right" disabled><span aria-hidden="true">→</span><b>RIGHT</b></button><button type="button" data-rush-action="jump" aria-label="Jump" disabled><span aria-hidden="true">↑</span><b>JUMP</b></button><button type="button" data-rush-action="slide" aria-label="Slide" disabled><span aria-hidden="true">↓</span><b>SLIDE</b></button></div></footer>
 </main>

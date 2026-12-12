@@ -1,48 +1,60 @@
-/* Thank-you state after FormSubmit redirect; keep _next aligned with the live origin. */
+/* Prepare email locally. This form never submits to a server. */
 (function () {
     'use strict';
-    var form = document.querySelector('[data-contact-form]');
+    const form = document.querySelector('[data-contact-form]');
     if (!form) return;
 
-    var nextInput = form.querySelector('input[name="_next"]');
-    if (nextInput) {
-        var returnUrl = new URL(window.location.href);
-        returnUrl.search = '?contact=sent';
-        returnUrl.hash = '#contact';
-        nextInput.value = returnUrl.href;
+    const name = form.querySelector('#contact-name');
+    const email = form.querySelector('#contact-email');
+    const message = form.querySelector('#contact-message');
+    const copy = form.querySelector('[data-contact-copy]');
+    const status = form.querySelector('[data-contact-status]');
+    const fallback = form.querySelector('[data-contact-copy-fallback]');
+    const copyText = form.querySelector('#contact-copy-text');
+    const recipient = 'stalemate.punk@gmail.com';
+    const subject = 'Stalemate booking or contact';
+
+    function draftBody() {
+        name.setCustomValidity(name.value.trim() ? '' : 'Enter your name.');
+        message.setCustomValidity(message.value.trim() ? '' : 'Enter a message.');
+        if (!form.reportValidity()) return null;
+        return message.value.trim() + '\n\nFrom: ' + name.value.trim() + '\nEmail: ' + email.value.trim();
     }
 
-    var textFields = form.querySelectorAll('[name="name"], [name="message"]');
-    textFields.forEach(function (field) {
-        field.addEventListener('input', function () {
-            field.setCustomValidity('');
-        });
+    form.addEventListener('input', function (event) {
+        if (event.target !== name && event.target !== email && event.target !== message) return;
+        event.target.setCustomValidity('');
+        fallback.hidden = true;
+        copyText.value = '';
+        status.textContent = '';
     });
 
     form.addEventListener('submit', function (event) {
-        for (var field of textFields) {
-            if (field.value.trim()) continue;
-            event.preventDefault();
-            field.setCustomValidity(field.name === 'name' ? 'Enter your name.' : 'Enter a message.');
-            field.reportValidity();
-            return;
+        event.preventDefault();
+        const body = draftBody();
+        if (body === null) return;
+        const fields = new URLSearchParams({ subject, body });
+        const link = document.createElement('a');
+        link.href = 'mailto:' + recipient + '?' + fields.toString().replace(/\+/g, '%20');
+        status.textContent = 'Draft prepared. Send it from your email app. If it didn’t open, use Copy draft.';
+        link.click();
+    });
+
+    copy.addEventListener('click', async function () {
+        const body = draftBody();
+        if (body === null) return;
+        const draft = 'To: ' + recipient + '\nSubject: ' + subject + '\n\n' + body;
+        try {
+            await navigator.clipboard.writeText(draft);
+            status.textContent = 'Draft copied. Paste it into your email app.';
+        } catch {
+            copyText.value = draft;
+            fallback.hidden = false;
+            copyText.focus();
+            copyText.select();
+            status.textContent = 'Copy the selected draft and paste it into your email app.';
         }
     });
 
-    var params = new URLSearchParams(window.location.search);
-    if (params.get('contact') !== 'sent') return;
-
-    var thanks = document.querySelector('[data-contact-thanks]');
-    var panel = document.querySelector('[data-contact-panel]');
-    if (thanks) thanks.hidden = false;
-    if (panel) panel.hidden = true;
-    if (thanks) {
-        thanks.focus({ preventScroll: true });
-        // Initial fragment navigation can focus the section after this deferred script runs.
-        window.addEventListener('load', function () {
-            if (document.activeElement === document.getElementById('contact')) {
-                thanks.focus({ preventScroll: true });
-            }
-        }, { once: true });
-    }
+    form.hidden = false;
 }());

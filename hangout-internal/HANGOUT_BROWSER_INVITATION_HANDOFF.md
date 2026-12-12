@@ -13,9 +13,22 @@ invitation box and click **Share**. It can coexist with a desktop invitation.
 Members must click **Join in browser** themselves; sharing never opens a page
 or requests media. The destination owns headphones/audio consent, enrollment
 and audio. Browser joining has higher delay and the host's guest limit still
-applies. Clearing links removes both room handoffs; it does not stop the native
-host or revoke a capability already copied. Use the host's **Kick web guest**
-or end its session for that.
+applies. Clearing WebJam links removes its desktop and browser invitations.
+A separately shared Jamulus address stays available. When Jamulus is the only
+shared music option, invited guests see the address immediately. When both
+options are available, guests can choose WebJam or open the Jamulus controls.
+When the last music connection goes away, the room call controls return.
+Participants can rejoin
+with their preferred microphone setting. To revoke a copied WebJam invitation,
+use the host's **Kick web guest** control or end its session.
+
+The standalone demo and ordinary protected rooms keep the Jamulus address and
+music selection through a server sleep while its original publishing browser
+connection stays live and has host controls. The connection holds the address
+and the room record holds a random reference. This recovery does not carry
+WebJam invitations. Once the publishing connection ends, a host can share the
+address again. In the open demo, room talk can also stay paused through a
+server sleep if the host is using a music session they set up separately.
 
 With matching updated client/engine, the host's paste clears after current-room
 publication state and the request's published result both arrive, including

@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
+import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
 
 const dir = join(fileURLToPath(new URL('../..', import.meta.url)), 'play');
@@ -80,14 +81,26 @@ describe('vendored /play/ copy', () => {
   });
   it('hub links nine games including chess and Turdomania', () => {
     const hub = readFileSync(join(dir, 'index.html'), 'utf8');
+    const { document } = new JSDOM(hub).window;
     expect(hub).toContain('Nine single-player games. In Royal Flush Chess, choose 2 players to share one device.');
-    expect(hub).toContain('<a class="arcade-hangout-link" href="https://stalemate-hangout-demo.jeffstory007.workers.dev/multiplayer/?via=stalemate" aria-describedby="arcade-multiplayer-route">Play multiplayer');
-    expect(hub.indexOf('Play with friends')).toBeGreaterThan(-1);
-    expect(hub.indexOf('Play with friends')).toBeLessThan(hub.indexOf('id="hub-games"'));
-    expect(hub).toContain('href="turdomania.html"');
-    expect(readdirSync(dir)).toContain('turdomania.html');
-    expect(hub).toContain('href="chess.html"');
-    expect(readdirSync(dir)).toContain('chess.html');
+    const onlineHref = 'https://stalemate-hangout-demo.jeffstory007.workers.dev/multiplayer/?via=stalemate';
+    const onlineLinks = document.querySelectorAll(`a[href="${onlineHref}"]`);
+    expect(onlineLinks).toHaveLength(1);
+    const [onlineLink] = onlineLinks;
+    expect(onlineLink.textContent.trim()).toBe('Multiplayer online');
+    expect(onlineLink.closest('#hub-games > #hub-multiplayer')).not.toBeNull();
+    expect(document.getElementById(onlineLink.getAttribute('aria-describedby'))?.textContent)
+      .toBe('Choose a game and invite friends or add computer players.');
+
+    const gameDestinations = [...document.querySelectorAll('#hub-games > a.game-card')]
+      .map((link) => link.getAttribute('href'));
+    expect(gameDestinations.sort()).toEqual([
+      'TurdAnoid.html', 'chess.html', 'crapeights.html', 'turdjack.html', 'turdomania.html',
+      'turdrummy.html', 'turdrush.html', 'turdspades.html', 'turdtris.html'
+    ]);
+    for (const destination of gameDestinations) {
+      expect(pages).toContain(destination);
+    }
   });
   it('strip "Listen to Manic" link meets WCAG AA 4.5:1 on the strip background', () => {
     const css = readFileSync(join(dir, 'stalemate-strip.css'), 'utf8');
