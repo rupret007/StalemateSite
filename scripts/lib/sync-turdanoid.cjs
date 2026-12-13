@@ -196,6 +196,7 @@ function transform(stage) {
                 html = html.replace("injectSkipLink(document, 'hub-games')", "injectSkipLink(document, 'hub-multiplayer', 'Skip to play options')");
                 const hubStyles = fs.readFileSync(path.join(ROOT, 'scripts/arcade-hub.css'), 'utf8').replace(/\r\n/g, '\n');
                 fs.writeFileSync(path.join(stage, 'assets/arcade-hub.css'), hubStyles);
+                fs.copyFileSync(path.join(ROOT, 'play/assets/arcade-previews.webp'), path.join(stage, 'assets/arcade-previews.webp'));
                 html = html.replace(hubActions, '');
                 const games = /    (<div class="arcade-grid-heading">[^\n]*<\/div>)[\n ]+(<section\b[^>]*\bid="hub-games"[^>]*>)/;
                 if (games.test(html)) {
