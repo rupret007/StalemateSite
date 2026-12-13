@@ -889,6 +889,15 @@ for (const [openDemo, bandServer] of [[false, false], [true, false], [false, tru
         }
         await expect(music.locator('[data-jam-handoff]')).toBeHidden();
         const bandChoice = host.getByRole('button', { name: 'Use band server', exact: true });
+        const fallback = 'No band server available here.';
+        const guidance = host.locator('#jam-native-share-help');
+        await expect(guest.getByText(fallback, { exact: false })).toBeHidden();
+        if (bandServer) await expect(guidance).not.toContainText(fallback);
+        else {
+            await expect(guidance).toBeVisible();
+            await expect(guidance).toContainText(fallback);
+            await expect(host.getByLabel('Share a server address')).toHaveAccessibleDescription(/Use room talk or share your own address/);
+        }
         await expect(guest.getByRole('button', { name: 'Use band server', exact: true })).toBeHidden();
         await expect(guest.getByLabel('Jamulus server address')).toBeHidden();
         if (bandServer) {

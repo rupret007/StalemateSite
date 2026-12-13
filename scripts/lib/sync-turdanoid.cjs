@@ -159,6 +159,10 @@ function transform(stage) {
 
     for (const filename of fs.readdirSync(stage).filter((name) => name.endsWith('.html'))) {
         let html = fs.readFileSync(path.join(stage, filename), 'utf8');
+        // Leave a little more than 44px for the touch target during dialog entry.
+        if (filename === 'crapeights.html') {
+            html = html.replace(/(\.ce-dialog-arcade\s*\{[^}]*?min-height:\s*)44px/, (_, rule) => rule + '48px');
+        }
         html = html.replace(/<meta\b[^>]*\bname\s*=\s*["']robots["'][^>]*>\s*/gi, '')
             .replace(/<meta\b[^>]*\bhttp-equiv\s*=\s*["']Content-Security-Policy["'][^>]*>\s*/gi, '');
         if (!/<head\b[^>]*>/i.test(html)) throw new Error(`${filename}: missing head`);

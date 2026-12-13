@@ -3256,6 +3256,11 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         alternative.hidden = openDemo || !next;
         ready.hidden = !address;
         $('[data-jam-band-choice]').hidden = !canPickBand;
+        const help = $('#jam-native-share-help');
+        const guidance = !address && !canPickBand
+            ? 'No band server available here. Use room talk or share your own address with everyone in this room.'
+            : 'Using your own server? Everyone in this room can see the address you share.';
+        if (help.textContent !== guidance) help.textContent = guidance;
         $('[data-jam-band-audience]').hidden = !canPickBand && !bandSelected;
         bandMarker.hidden = !bandSelected;
         const ended = $('[data-jam-band-ended]');
