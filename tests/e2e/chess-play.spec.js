@@ -71,7 +71,11 @@ test('chess runs the self-hosted computer under Stalemate CSP and keeps its own 
     expect(await page.evaluate(() => Suite.isMuted())).toBe(true);
     expect(await page.evaluate(() => localStorage.getItem('turdtrisHighScore'))).toBe('321');
     await page.locator('.chess-hub').click();
-    await expect(page.locator('.game-card[href="chess.html"] .play')).toContainText('Continue');
+    const chess = page.locator('.game-card[href="chess.html"]');
+    await expect(chess.locator('.play')).toContainText('Continue');
+    await expect(chess).toHaveAccessibleName('Royal Flush Chess');
+    await expect(chess).toHaveAccessibleDescription(/Play the computer or 2 players on one device\./);
+    await expect(chess).toHaveAccessibleDescription(/Continue — in progress/);
     await expect(page.locator('.game-card')).toHaveCount(9);
     expect(errors).toEqual([]);
 });
@@ -91,8 +95,12 @@ test('chess local checkmate, result review and PGN export work without a server 
     const stats = await page.evaluate(() => JSON.parse(localStorage.getItem('arcade_chess_results_v1')));
     expect(stats.local).toBe(1);
     await page.locator('.chess-hub').click();
-    await expect(page.locator('.game-card[href="chess.html"] .play')).not.toContainText('Continue');
-    await expect(page.locator('.game-card[href="chess.html"] .suite-hub-stat')).toContainText('1 completed');
+    const chess = page.locator('.game-card[href="chess.html"]');
+    await expect(chess.locator('.play')).not.toContainText('Continue');
+    await expect(chess.locator('.suite-hub-stat')).toContainText('1 completed');
+    await expect(chess).toHaveAccessibleDescription(/Play again — last played/);
+    await expect(chess).toHaveAccessibleDescription(/1 completed/);
+    await expect(chess).not.toHaveAccessibleDescription(/Continue/);
 });
 
 for (const mime of ['', 'application/octet-stream']) {

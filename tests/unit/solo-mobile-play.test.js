@@ -46,10 +46,22 @@ describe('Spades phone hand', () => {
 
 describe('action games pause when the screen turns', () => {
     it('Turdtris and Turdanoid reuse their existing pause overlays', () => {
-        const tris = read('play/turdtris.html');
+        const tris = read('play/turdtris.html').replace(/\r\n/g, '\n');
         expect(tris).toContain("matchMedia('(orientation: landscape)')");
-        expect(tris).toContain('addEventListener(\'change\', handleWindowBlur)');
-        expect(tris).toContain("addEventListener('orientationchange', handleWindowBlur)");
+        expect(tris).toMatch(/function pauseOnOrientationChange\(\) \{\s*handleWindowBlur\(\);\s*restoreAutoPauseFocus\(\);\s*\}/);
+        const rotationListeners = tris.match(/^if \(rotationQuery\?\.addEventListener\) \{[\s\S]*?^\}$/m)?.[0];
+        expect(rotationListeners).toBe([
+            'if (rotationQuery?.addEventListener) {',
+            "  rotationQuery.addEventListener('change', pauseOnOrientationChange);",
+            '} else if (rotationQuery?.addListener) {',
+            '  rotationQuery.addListener(pauseOnOrientationChange);',
+            '} else {',
+            "  window.addEventListener('orientationchange', pauseOnOrientationChange);",
+            '}'
+        ].join('\n'));
+        expect(tris).not.toMatch(/addEventListener\('(?:orientationchange|change)', handleWindowBlur\)/);
+        const pause = tris.match(/function handleWindowBlur\(\) \{[\s\S]*?\n\}/)?.[0];
+        expect(pause).toContain("document.getElementById('pauseOverlay')");
         const anoid = read('play/TurdAnoid.html');
         expect(anoid).toContain('doPause()');
         expect(anoid).toContain("matchMedia('(orientation: landscape)')");

@@ -141,7 +141,7 @@ describe('drawArcadeTable WebJam chess', () => {
     function controllerPlacementBlock() {
         const lobby = readFileSync(join(repoRoot, 'r/45662413410ed051/lobby/lobby.js'), 'utf8');
         const start = lobby.indexOf('        if (table.controller) {');
-        const end = lobby.indexOf('        if (!scope || table.loading) return;');
+        const end = lobby.indexOf('        if (!scope || table.loading', start);
         expect(start).toBeGreaterThan(-1);
         expect(end).toBeGreaterThan(start);
         return lobby.slice(start, end);

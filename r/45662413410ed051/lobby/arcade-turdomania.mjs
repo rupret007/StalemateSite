@@ -12,6 +12,12 @@ const markup = `
 <p class="small arcade-card-status mania-status" data-mania-status role="status"></p>
 <p class="small arcade-next-game" data-next-game hidden>Table full. You’re in line for the next open seat.</p>
 <p class="small arcade-card-error" data-mania-error role="status"></p>
+<div class="arcade-card-actions mania-actions" data-action-finish-options>
+    <button class="btn btn--small" type="button" data-mania-main hidden></button>
+    <button class="btn btn--small" type="button" data-mania-flex hidden>Set up with computers</button>
+    <button type="button" class="btn btn--small btn--ghost" data-start-rematch hidden>Start rematch now</button>
+    <button class="btn btn--small btn--ghost" type="button" data-mania-leave hidden>Leave duel</button>
+</div>
 <div data-card-table data-mania-match hidden>
     <div class="mania-playfield">
         <div class="mania-own" data-mania-own>
@@ -31,12 +37,6 @@ const markup = `
             <div data-mania-score="b"><span></span><b></b><small></small></div>
         </div>
     </div>
-</div>
-<div class="arcade-card-actions mania-actions">
-    <button class="btn btn--small" type="button" data-mania-main hidden></button>
-    <button class="btn btn--small" type="button" data-mania-flex hidden>Open flexible Turdomania</button>
-    <button type="button" class="btn btn--small btn--ghost" data-start-rematch hidden>Start now</button>
-    <button class="btn btn--small btn--ghost" type="button" data-mania-leave hidden>Leave duel</button>
 </div>
 <dialog class="sheet" aria-labelledby="mania-confirm-title" data-mania-confirm>
     <h3 id="mania-confirm-title">Leave this duel?</h3>
@@ -125,6 +125,8 @@ function puzzle(root, select, forecast) {
         const oldNode = buttons.get(active?.id);
         const anchor = [Number(oldNode?.dataset.col) || 0, Number(oldNode?.dataset.row) || 0];
         board = next;
+        const groups = new Map();
+        const remaining = interactive ? tileCount(board) : 0;
         const alive = new Set();
         let fallback, distance = Infinity;
         for (const [col, stack] of next.entries()) for (const [row, tile] of stack.entries()) {
@@ -157,10 +159,20 @@ function puzzle(root, select, forecast) {
             node.style.setProperty('--col', col);
             node.style.setProperty('--row', 5 - row);
             if (interactive) {
+                if (!groups.has(tile.id)) {
+                    const ids = findGroup(board, col, row).map(([c, r]) => board[c][r].id);
+                    const count = ids.length;
+                    const points = scoreForGroup(count) + (count > 1 && count === remaining ? CLEAR_BONUS : 0);
+                    const description = count > 1 ? `${count} matching tiles, worth ${points} ${points === 1 ? 'point' : 'points'}`
+                        : 'No touching matches';
+                    const group = { count, description };
+                    for (const id of ids) groups.set(id, group);
+                }
+                const group = groups.get(tile.id);
                 node.setAttribute('aria-colindex', col + 1);
-                node.toggleAttribute('data-poppable',
-                    groupSteps.some(([, [dx, dy]]) => board[col + dx]?.[row + dy]?.kind === tile.kind));
+                node.toggleAttribute('data-poppable', group.count > 1);
                 node.setAttribute('aria-label', `${POOP_KINDS[tile.kind].name}, row ${6 - row}, column ${col + 1}`);
+                node.setAttribute('aria-description', group.description);
             }
             const parent = interactive ? rows[5 - row] : root;
             if (node.parentNode !== parent) parent.append(node);
@@ -340,7 +352,7 @@ export function mountArcadeTurdomania(container, onMatch) {
             message = matchHiddenText;
         } else if (!model) {
             message = 'Same puzzle. Clear it or score the most in 90 seconds.';
-            if (canOpen) { action = 'open'; label = reopenMode === 'flex' ? 'Reopen flexible Turdomania' : 'Open Turdomania duel'; }
+            if (canOpen) { action = 'open'; label = reopenMode === 'flex' ? 'Reopen with computers' : 'Open Turdomania duel'; }
         } else if (model?.waiting) {
             message = seat ? 'Waiting for a second player.' : 'An opponent is ready.';
             if (flexMode && seat) {
@@ -464,6 +476,7 @@ export function mountArcadeTurdomania(container, onMatch) {
             panel.open = true;
             return panel;
         },
+        sync: client.sync,
         setRoom(next) {
             if (scope?.room === next?.room && scope?.ref === next?.ref && scope?.actor === next?.actor) return;
             scope = next;

@@ -1,9 +1,28 @@
 /* Privacy-safe GoatCounter event helper for stalemate.band */
 (function () {
   'use strict';
+  if (typeof window === 'undefined' || !window.document) return;
   var queue = [];
   var MAX_QUEUE = 5;
   var onceKeys = Object.create(null);
+  // Callers sometimes derive a label from a link. Only published categories may leave the page.
+  var fixedEvents = new Set([
+    'arcade-open', 'hangout-open', 'hub-open', 'hub-card-all-games', 'hub-card-listen-link',
+    'hub-card-shot-turdanoid', 'hub-card-shot-turdomania',
+    'show-calendar', 'show-directions', 'show-details', 'show-ticket-rockin-october',
+    'show-cta-header', 'show-cta-hero', 'show-cta-under-video', 'show-cta-next-fallback',
+    'manic-video-play', 'music-ingame-play', 'music-ingame-mute',
+    'gameover-turdanoid-listen-manic', 'gameover-turdanoid-share', 'gameover-turdanoid-show'
+  ]);
+  var eventFamilies = [
+    /^nav-(home|games|listen|about|contact|shows|hang-out)$/,
+    /^social-(instagram|youtube|facebook|bandcamp|spotify)$/,
+    /^music-(apple|spotify|youtube|bandcamp)$/,
+    /^scroll-(home|404)-(25|50|75|100)$/,
+    /^engagement-(home|arcade)-(30|120|300)s$/,
+    /^hub-card-(game-)?(turdanoid|turdtris|turdjack|crapjack|crapeights|turdrummy|turdspades|turdomania|chess|turdrush|neon-arkanoid)$/,
+    /^play-(turdanoid|turdtris|turdjack|crapeights|turdrummy|turdspades|turdomania|neon-arkanoid)-(start|over|dur-(lt30s|30s-2m|2-5m|5-15m|15m)|level-([1-9]|10plus))$/
+  ];
 
   function sanitize(name) {
     if (name == null) return '';
@@ -24,7 +43,7 @@
 
   function send(name) {
     var path = sanitize(name);
-    if (!path) return;
+    if (!fixedEvents.has(path) && !eventFamilies.some(function (family) { return family.test(path); })) return;
     if (window.goatcounter && typeof window.goatcounter.count === 'function') {
       deliver(path);
       return;

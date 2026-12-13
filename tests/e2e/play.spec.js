@@ -212,6 +212,9 @@ test('homepage Games links reach the hub, with individual games excluded from se
     await expect(play).toHaveAttribute('href', 'play/');
     await expect(games.getByRole('heading', { level: 2 })).toHaveText('Nine free arcade games. Zero dignity.');
     await expect(games.getByRole('link', { name: 'Play Turdanoid' })).toHaveAttribute('href', 'play/TurdAnoid.html');
+    const gamePreviews = games.locator('.games-card__shots');
+    await expect(gamePreviews.getByRole('link', { name: 'Turdanoid', exact: true })).toHaveAttribute('href', 'play/TurdAnoid.html');
+    await expect(gamePreviews.getByRole('link', { name: 'Turdomania', exact: true })).toHaveAttribute('href', 'play/turdomania.html');
     for (const img of await games.locator('.games-shot img').all()) {
         await img.scrollIntoViewIfNeeded();
         await expect(img).toBeVisible();
@@ -226,13 +229,14 @@ test('homepage Games links reach the hub, with individual games excluded from se
     expect(box.height).toBeLessThan((page.viewportSize().width <= 760) ? 740 : 480);
     // Keep the hero first and surface the new Hang Out entry above the Arcade.
     expect(await page.locator('main > section').evaluateAll((s) => s.map((e) => e.id))).toEqual(['home', 'hang-out', 'games', 'listen', 'about', 'contact']);
-    await expect(page.locator('#hang-out').getByRole('link', { name: 'Single player', exact: true })).toHaveAttribute('href', 'play/#hub-games');
-    await expect(page.locator('#home').getByRole('link', { name: 'Play with friends', exact: true }))
+    await expect(page.locator('#hang-out').getByRole('link', { name: 'Play solo', exact: true })).toHaveAttribute('href', 'play/#hub-games');
+    await expect(page.locator('#home').getByRole('link', { name: 'Multiplayer', exact: true }))
         .toHaveAttribute('href', 'https://stalemate-hangout-demo.jeffstory007.workers.dev/multiplayer/?via=stalemate&from=home');
     expect(await page.locator('a[href*="play"]').evaluateAll((a) => a.map((e) => e.getAttribute('href')))).toEqual([
         'play/#hub-games',
         'https://stalemate-hangout-demo.jeffstory007.workers.dev/multiplayer/?via=stalemate&from=home',
         'play/#hub-games',
+        'https://stalemate-hangout-demo.jeffstory007.workers.dev/multiplayer/?via=stalemate&from=home',
         'play/#hub-games',
         'play/TurdAnoid.html',
         'play/turdomania.html',
@@ -417,14 +421,15 @@ test('hub records remain complete and accessible with mode and difficulty contex
         localStorage.setItem('turdomania_best_v1', JSON.stringify({ v: 1, best: { easy: 7777, normal: 123456, hard: 99 } }));
     });
     await page.goto('/play/');
-    for (const [href, text] of [
-        ['turdtris.html', 'Classic best 1,234,567 · Sprint best 1:01.2 · Ultra best 98,765'],
-        ['turdomania.html', 'Easy best 7,777 · Normal best 123,456 · Hard best 99']
+    for (const [href, name, text] of [
+        ['turdtris.html', 'Turdtris', 'Classic best 1,234,567 · Sprint best 1:01.2 · Ultra best 98,765'],
+        ['turdomania.html', 'Turdomania', 'Easy best 7,777 · Normal best 123,456 · Hard best 99']
     ]) {
         const card = page.locator(`.game-card[href="${href}"]`);
         await card.evaluate(el => el.scrollIntoView({ block: 'center' }));
         await expect(card.locator('.suite-hub-stat')).toHaveText(text);
-        await expect(card).toHaveAccessibleName(new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+        await expect(card).toHaveAccessibleDescription(new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+        await expect(card).toHaveAccessibleName(name);
         const fits = await card.locator('.suite-hub-stat').evaluate((el) => ({ width: el.scrollWidth <= el.clientWidth + 1, height: el.scrollHeight <= el.clientHeight + 1, overflow: getComputedStyle(el).textOverflow }));
         expect(fits).toEqual({ width: true, height: true, overflow: 'clip' });
         const badge = card.locator('.suite-hub-stat');
@@ -438,6 +443,15 @@ test('hub records remain complete and accessible with mode and difficulty contex
         await expect(badge).toBeInViewport({ ratio: 1 });
     }
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('turdomania_best_v1')).best.normal)).toBe(123456);
+    await page.evaluate(async () => {
+        const { decorateHubStatBadges } = await import('/play/assets/suite-hub-stats.js');
+        for (const key of ['turdtrisHighScore', 'turdtrisSprint40BestMs_v1', 'turdtrisUltra120Best_v1']) localStorage.setItem(key, '0');
+        decorateHubStatBadges(document, localStorage);
+    });
+    const zero = page.locator('.game-card[href="turdtris.html"]');
+    await expect(zero.locator('.suite-hub-stat')).toHaveCount(0);
+    await expect(zero).toHaveAttribute('aria-describedby', 'solo-description-turdtris');
+    await expect(zero).toHaveAccessibleDescription('Stack blocks. Clear lines.');
 });
 
 test('shared music displays the actual track, confirmed links, mute and visibility state', async ({ page }) => {

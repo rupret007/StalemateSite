@@ -4,6 +4,19 @@ For the open guest demo, use [the standalone demo guide](../hangout-internal/HAN
 Its config is `wrangler.demo.toml` and its Worker name is `stalemate-hangout-demo`.
 It has separate storage and credentials from the invitation-only beta described below.
 
+### Optional shared Jamulus mixer
+
+Set `HANGOUT_BAND_JAMULUS_SERVER` on the shared Worker only after checking the
+advertised hostname and UDP port from outside the network. Use a plain
+`hostname:port` that is safe to share with room members. A host must choose
+**Use band server** before the address appears to guests. Both sites and all
+rooms using that mixer share its audio. A private room does not make the mixer
+private. Selecting a server leaves browser talk unchanged.
+
+Leave this setting unset to keep manual address sharing and browser calls
+available without a band server. To retire a mixer, clear its address in active
+rooms as well. Keep real server addresses out of source, logs and test fixtures.
+
 For the temporary internet preview, see the
 [private playtest guide](../hangout-internal/HANGOUT_PRIVATE_PLAYTEST.md). Its
 room email action opens a draft in the visitor’s email app using the existing

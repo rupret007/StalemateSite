@@ -131,6 +131,94 @@ describe('Game Night phone wake and history recovery', () => {
         }));
     }
 
+    it('tries a fresh table while the browser reports offline and permits one retry after a confirmed snapshot', async () => {
+        vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+        vi.spyOn(Math, 'random').mockReturnValue(0);
+        const scope = { room: '#game-new', ref: 'room-new', actor: 'actor-new' };
+        client.start(scope);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(issue).toHaveBeenCalledTimes(2);
+        const prior = sockets.at(-1);
+        ready(prior, { snapshots: true });
+        snapshot({ phase: 'lobby', room: scope.room });
+
+        issue.mockRejectedValueOnce(new TypeError('Network unavailable'));
+        prior.readyState = WebSocket.CLOSED;
+        prior.dispatchEvent(new CloseEvent('close', { code: 1006 }));
+        await vi.advanceTimersByTimeAsync(300);
+        expect(issue).toHaveBeenCalledTimes(3);
+
+        // The old socket cannot replenish the attempt after its generation ended.
+        snapshot({ phase: 'lobby', room: scope.room });
+        client.start({ ...scope });
+        await vi.advanceTimersByTimeAsync(20_000);
+        expect(issue).toHaveBeenCalledTimes(3);
+    });
+
+    it('pauses even a synced table on an actual offline event, including automatic starts for the same scope', async () => {
+        sockets[0].dispatchEvent(new MessageEvent('message', {
+            data: JSON.stringify({ t: 'match-state', version: 1, room: '#game-fixture', phase: 'lobby', state: null })
+        }));
+        const network = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+        window.dispatchEvent(new Event('offline'));
+        expect(sockets[0].close).toHaveBeenCalledOnce();
+
+        client.start({ room: '#game-fixture', ref: 'fixture' });
+        restored();
+        await vi.advanceTimersByTimeAsync(20_000);
+        expect(issue).toHaveBeenCalledOnce();
+
+        network.mockReturnValue(true);
+        window.dispatchEvent(new Event('online'));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(issue).toHaveBeenCalledTimes(2);
+        expect(sockets).toHaveLength(2);
+    });
+
+    it.each(['admitted', 'denied', 'disconnected'])('retries an invalid cached table pass once despite a false offline hint (%s)', async outcome => {
+        vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+        vi.stubGlobal('HangoutBootstrap', { gameGuest: { tableId: 'fixture-table' } });
+        const status = vi.fn();
+        const onState = vi.fn();
+        const key = 'gn:pass:fixture-table';
+        localStorage.setItem(key, 'rejected-pass');
+        try {
+            client.stop();
+            client = createGameNightMatchClient({ prefix: '/beta/arcade', onStatus: status, onState, onError: vi.fn() });
+            client.start({ room: '#game-fixture', ref: 'fixture', actor: 'invited-guest' });
+            await vi.advanceTimersByTimeAsync(0);
+            const first = sockets.at(-1);
+            ready(first, { snapshots: true });
+            expect(JSON.parse(first.send.mock.calls[0][0])).toEqual({ t: 'hello', version: 1, lastSeq: 0, pass: 'rejected-pass' });
+
+            if (outcome === 'admitted') localStorage.setItem(key, 'newer-pass-from-another-tab');
+            first.dispatchEvent(new CloseEvent('close', { code: 4403, reason: 'table pass unavailable' }));
+            expect(localStorage.getItem(key)).toBe(outcome === 'admitted' ? 'newer-pass-from-another-tab' : null);
+            await vi.advanceTimersByTimeAsync(500);
+
+            expect(issue).toHaveBeenCalledTimes(3); // Initial setup, invited guest, one fallback.
+            const fallback = sockets.at(-1);
+            expect(fallback).not.toBe(first);
+            ready(fallback, { snapshots: true });
+            expect(JSON.parse(fallback.send.mock.calls[0][0])).toEqual({ t: 'hello', version: 1, lastSeq: 0 });
+            if (outcome === 'admitted') {
+                snapshot({ phase: 'lobby', canOpen: true });
+                expect(onState).toHaveBeenCalledOnce();
+                expect(localStorage.getItem(key)).toBe('newer-pass-from-another-tab');
+            } else if (outcome === 'denied') {
+                fallback.dispatchEvent(new CloseEvent('close', { code: 4403, reason: 'room membership ended' }));
+                expect(status).toHaveBeenLastCalledWith('unavailable', 'room');
+            } else {
+                fallback.dispatchEvent(new CloseEvent('close', { code: 1006 }));
+                expect(status).toHaveBeenLastCalledWith('reconnecting');
+            }
+            await vi.advanceTimersByTimeAsync(30_000);
+            expect(issue).toHaveBeenCalledTimes(3);
+        } finally {
+            localStorage.removeItem(key);
+        }
+    });
+
     it('reconnects an open but silent match socket without postponing the first sync deadline', async () => {
         vi.spyOn(Math, 'random').mockReturnValue(0);
         client.start({ room: '#game-fixture', ref: 'fixture' });
@@ -178,7 +266,13 @@ describe('Game Night phone wake and history recovery', () => {
         expect(issue).toHaveBeenCalledTimes(tickets);
     });
 
-    it.each(['reused opener', 'another control'])('keeps keyboard focus useful after opening a match from %s', async focusAfterOpen => {
+    it.each([
+        ['open', 'reused trigger', undefined, true],
+        ['open', 'another control', undefined, false],
+        ['join', 'hidden trigger', 'b', true],
+        ['join', 'another control', 'b', false],
+        ['join', 'hidden trigger', 'next', false]
+    ])('recovers keyboard focus after %s with %s and seat %s', async (action, focusAfterSetup, seat, moveFocus) => {
         const stage = document.createElement('section');
         stage.id = 'chat-pane';
         stage.dataset.activityView = 'stage';
@@ -195,9 +289,14 @@ describe('Game Night phone wake and history recovery', () => {
             client = createGameNightMatchClient({
                 panel, resultStatus: status, prefix: '/beta/arcade', onStatus: vi.fn(), onError: vi.fn(),
                 onState() {
-                    // Some WebKit renders keep focus on a button that was disabled briefly and reused.
-                    trigger.textContent = 'Close waiting match';
-                    status.textContent = 'You’re White · Waiting for an opponent.';
+                    if (action === 'open') {
+                        // WebKit can retain focus on a briefly disabled, reused button.
+                        trigger.textContent = 'Close waiting match';
+                    } else {
+                        trigger.hidden = true;
+                        trigger.blur();
+                    }
+                    status.textContent = 'Your seat is confirmed.';
                 }
             });
             client.start({ room: '#game-fixture', ref: 'fixture' });
@@ -205,11 +304,14 @@ describe('Game Night phone wake and history recovery', () => {
             ready(sockets.at(-1), { snapshots: true });
             trigger.focus();
             expect(trigger.matches('button:focus-visible')).toBe(true);
-            expect(client.send({ action: 'open' })).toBe(true);
-            if (focusAfterOpen === 'another control') other.focus();
+            expect(client.send({ action, seat })).toBe(true);
+            if (focusAfterSetup === 'another control') other.focus();
 
-            snapshot({ phase: 'waiting', state: { id: 'match-fixture', seat: 'w', waiting: true } });
-            expect(document.activeElement).toBe(focusAfterOpen === 'reused opener' ? status : other);
+            const waiting = action === 'open';
+            snapshot({ phase: waiting ? 'waiting' : 'playing',
+                state: { id: 'match-fixture', seat: waiting ? 'w' : 'b', waiting } });
+            const expectedFocus = moveFocus ? status : focusAfterSetup === 'another control' ? other : document.body;
+            expect(document.activeElement).toBe(expectedFocus);
         } finally {
             stage.remove();
         }
@@ -268,6 +370,51 @@ describe('Game Night phone wake and history recovery', () => {
         expect(state).toBe('unavailable');
         expect(matchConnectionErrors[reason]).toBe(instruction);
         expect(sockets).toHaveLength(1); // Only the initial setup reached the match socket.
+    });
+
+    it('waits for room membership before refreshing a match ticket, even on page restore', async () => {
+        vi.spyOn(Math, 'random').mockReturnValue(0);
+        let admitted = true;
+        const identity = { actor: 'phone', room: '#game-fixture', ref: 'fixture' };
+        client.start({ ...identity, isCurrent: () => admitted });
+        await vi.advanceTimersByTimeAsync(0);
+        const current = sockets.at(-1);
+        ready(current, { snapshots: true });
+        snapshot({ phase: 'lobby' });
+        const requests = issue.mock.calls.length;
+        const opened = sockets.length;
+        admitted = false;
+        current.dispatchEvent(new CloseEvent('close', { code: 4403, reason: 'room membership ended' }));
+        await vi.advanceTimersByTimeAsync(500);
+        restored();
+        await vi.advanceTimersByTimeAsync(1200);
+        expect(issue).toHaveBeenCalledTimes(requests);
+        expect(sockets).toHaveLength(opened);
+
+        admitted = true;
+        await vi.advanceTimersByTimeAsync(2500);
+        expect(issue).toHaveBeenCalledTimes(requests + 1);
+        expect(JSON.parse(issue.mock.calls.at(-1)[1].body)).toEqual(identity);
+        expect(sockets).toHaveLength(opened + 1);
+    });
+
+    it('discards a pending grant after lobby loss and cancels its retry on a seat change', async () => {
+        let admitted = true;
+        const identity = { actor: 'phone', room: '#game-fixture', ref: 'fixture' };
+        const opened = sockets.length;
+        client.start({ ...identity, isCurrent: () => admitted });
+        const requests = issue.mock.calls.length;
+        admitted = false;
+        await vi.advanceTimersByTimeAsync(0);
+        expect(sockets).toHaveLength(opened);
+        client.start({ ...identity, actor: 'new-phone', isCurrent: () => true });
+        await vi.advanceTimersByTimeAsync(0);
+        ready(sockets.at(-1), { snapshots: true });
+        snapshot({ phase: 'lobby' });
+        await vi.advanceTimersByTimeAsync(12000);
+        expect(issue).toHaveBeenCalledTimes(requests + 1);
+        expect(JSON.parse(issue.mock.calls.at(-1)[1].body).actor).toBe('new-phone');
+        expect(sockets).toHaveLength(opened + 1);
     });
 
     it.each([0, 0.999])('retries a room refusal during recovery at jitter %s', async jitter => {

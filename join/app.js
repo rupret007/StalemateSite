@@ -1,67 +1,205 @@
 import { readInvite } from "./crypto.js";
 import { acquireMusicStream } from "./audio.js";
+import { micCheckFailure, startMicLevelMonitor } from "./prejoin.js";
 import { WebJoinSession } from "./session.js";
 import { RELAY_ORIGIN } from "./config.js";
 const $ = (id) => document.getElementById(id);
-let invite, session, context, starting = false, activeAttempt;
+let invite, session, context, starting = false, activeAttempt, micCheck;
+let playbackRequest = 0;
+const hostAudio = $("host-audio");
+const resumeAudio = $("resume-audio");
+const initialLatency = $("latency").textContent;
+function resetDiagnostics() {
+  $("latency").textContent = initialLatency;
+  $("warnings").textContent = "";
+}
+
+async function playHostAudio(newTrack = false) {
+  // A remote stream is assigned only after WebJam authorizes the host track.
+  const attempt = activeAttempt;
+  if (!attempt || attempt.signal.aborted || !hostAudio.srcObject || document.hidden) return;
+  const request = ++playbackRequest;
+  const current = () => activeAttempt === attempt && !attempt.signal.aborted && request === playbackRequest;
+  const resumeContext = context?.state === "suspended" || context?.state === "interrupted";
+  if (!newTrack && !hostAudio.paused && !resumeContext) {
+    resumeAudio.hidden = true;
+    return;
+  }
+  // Offer a gesture while Safari is waiting, even if resume() stays pending.
+  resumeAudio.hidden = false;
+  try {
+    // Both calls start inside the tap if the user chose Resume host audio.
+    await Promise.all([resumeContext ? context.resume() : undefined,
+      newTrack || hostAudio.paused ? hostAudio.play() : undefined]);
+    if (current()) resumeAudio.hidden = !hostAudio.paused && context?.state === "running";
+  } catch {
+    if (current()) resumeAudio.hidden = false;
+  }
+}
+resumeAudio.addEventListener("click", () => playHostAudio());
 try { invite = readInvite(location.hash); $("status").textContent = "Your host invited you. Put on headphones, then join."; }
 catch (error) { $("status").textContent = error.message; }
-const refresh = () => { $("join").disabled = !invite || !$("headphones").checked || starting || !!session; };
-$("headphones").addEventListener("change", refresh);
+const refresh = () => {
+  const available = !!invite && !starting && !session;
+  $("mic-check").hidden = !available;
+  $("check-mic").disabled = !$("headphones").checked;
+  $("join").disabled = !available || !$("headphones").checked || !!(micCheck && !micCheck.capture);
+};
+const inviteHasExpired = () => invite && Date.now() >= invite.expiresAt * 1000;
+function captureFor(isCurrent) {
+  return acquireMusicStream({
+    getUserMedia(options) {
+      if (!isCurrent() || expireUnusedInvite()) throw new DOMException("Stopped", "AbortError");
+      return navigator.mediaDevices.getUserMedia(options);
+    },
+  });
+}
+function stopMicCheck(keepCapture = false) {
+  const check = micCheck;
+  micCheck = null;
+  check?.controller.abort();
+  check?.stopMeter?.();
+  if (check && !keepCapture) {
+    check.capture?.stream.getTracks().forEach(track => track.stop());
+    check.context?.close().catch(() => {});
+  }
+  $("check-mic").textContent = "Test microphone";
+  $("mic-level").hidden = true;
+  $("mic-level").value = 0;
+  $("mic-feedback").textContent = "";
+  refresh();
+  return check;
+}
+$("headphones").addEventListener("change", () => {
+  if ($("headphones").checked) return refresh();
+  if (activeAttempt) leave("Audio stopped. Join again when you're wearing headphones.");
+  else stopMicCheck();
+});
+$("check-mic").addEventListener("click", async () => {
+  if (micCheck) { stopMicCheck(); return; }
+  if (expireUnusedInvite() || !invite || !$("headphones").checked || starting || session) return;
+  const check = micCheck = { controller: new AbortController() };
+  const isCurrent = () => micCheck === check;
+  const failed = message => {
+    if (!isCurrent()) return;
+    stopMicCheck();
+    $("check-mic").textContent = "Try microphone again";
+    $("mic-feedback").textContent = message;
+  };
+  $("check-mic").textContent = "Stop microphone test";
+  $("mic-feedback").textContent = "Allow microphone access to test your input on this device.";
+  refresh();
+  try {
+    check.context = new AudioContext({ sampleRate: 48000, latencyHint: "interactive" });
+    await check.context.resume();
+    if (!isCurrent() || expireUnusedInvite()) return;
+    const capture = await captureFor(isCurrent);
+    if (!isCurrent() || expireUnusedInvite()) { capture.stream.getTracks().forEach(track => track.stop()); return; }
+    check.capture = capture;
+    const track = capture.stream.getAudioTracks()[0];
+    const disconnected = () => failed("Microphone disconnected. Reconnect it and try again.");
+    if (track.readyState !== "live") { disconnected(); return; }
+    track.addEventListener("ended", disconnected, { once: true, signal: check.controller.signal });
+    $("mic-level").hidden = false;
+    $("mic-feedback").textContent = "Speak or play a note. Only you can see this level.";
+    check.stopMeter = startMicLevelMonitor({
+      audioContext: check.context, stream: capture.stream, signal: check.controller.signal,
+      onLevel: level => { $("mic-level").value = Math.min(100, Math.round(level * 400)); },
+      onHeard: () => { $("mic-feedback").textContent = "Microphone detected. You're ready to join."; },
+    });
+    refresh();
+  } catch (error) {
+    failed(micCheckFailure(error).message);
+  }
+});
 function leave(message = "You left the session.") {
+  stopMicCheck();
   activeAttempt?.abort(); activeAttempt = null;
   session?.close(); session = null; starting = false;
-  $("host-audio").pause(); $("host-audio").srcObject = null;
+  ++playbackRequest;
+  resumeAudio.hidden = true;
+  hostAudio.pause(); hostAudio.srcObject = null;
+  resetDiagnostics();
   context?.close().catch(() => {}); context = null;
+  if (inviteHasExpired()) {
+    invite = undefined;
+    message = "The invite expired. Ask the host for a new link.";
+  }
   $("leave").hidden = true; $("status").textContent = message; refresh();
 }
+function expireUnusedInvite() {
+  if (session || !inviteHasExpired()) return false;
+  leave();
+  return true;
+}
+function scheduleInviteExpiry() {
+  if (!invite || session) return;
+  setTimeout(() => {
+    if (!expireUnusedInvite()) scheduleInviteExpiry();
+  }, Math.max(0, invite.expiresAt * 1000 - Date.now()));
+}
 $("join").addEventListener("click", async () => {
-  if (!invite || !$("headphones").checked || starting || session) return;
+  if (expireUnusedInvite() || !invite || !$("headphones").checked || starting || session) return;
+  if (micCheck && !micCheck.capture) return;
+  const reuse = !!micCheck?.capture;
+  const checked = stopMicCheck(reuse);
+  resetDiagnostics();
   starting = true; refresh(); $("leave").hidden = false;
   const attempt = activeAttempt = new AbortController();
-  let stream;
+  const isCurrent = () => activeAttempt === attempt && !attempt.signal.aborted;
+  let stream = reuse ? checked.capture.stream : null;
+  // Leave must release a checked input even if iOS never finishes resuming audio.
+  const releasePending = () => stream?.getTracks().forEach(track => track.stop());
+  attempt.signal.addEventListener("abort", releasePending, { once: true });
+  const checkedInput = stream?.getAudioTracks()[0];
+  const disconnected = () => { if (isCurrent()) leave("Microphone disconnected. Reconnect it and join again."); };
+  if (reuse) context = checked.context;
+  if (reuse && checkedInput?.readyState !== "live") { disconnected(); return; }
+  checkedInput?.addEventListener("ended", disconnected, { once: true, signal: attempt.signal });
   const cancel = () => attempt.abort();
-  $("leave").addEventListener("click", cancel, { once: true });
+  $("leave").addEventListener("click", cancel, { once: true, signal: attempt.signal });
   try {
     // Must start in the user gesture on iOS; capture permission can await later.
-    context = new AudioContext({ sampleRate: 48000, latencyHint: "interactive" });
+    if (!reuse) context = new AudioContext({ sampleRate: 48000, latencyHint: "interactive" });
     await context.resume();
-    if (attempt.signal.aborted) return;
-    $("status").textContent = "Allow microphone access to play with your host.";
-    const capture = await acquireMusicStream(navigator.mediaDevices);
+    if (!isCurrent() || expireUnusedInvite()) return;
+    if (!reuse) $("status").textContent = "Allow microphone access to play with your host.";
+    const capture = reuse ? checked.capture : await captureFor(isCurrent);
     stream = capture.stream;
-    if (attempt.signal.aborted) { stream.getTracks().forEach((track) => track.stop()); return; }
+    if (!isCurrent() || expireUnusedInvite()) { stream.getTracks().forEach((track) => track.stop()); return; }
     $("warnings").textContent = capture.warnings.join("\n");
     session = new WebJoinSession({ origin: RELAY_ORIGIN, invite, stream, audioContext: context,
-      onStatus: (message) => { $("status").textContent = message; },
-      onLatency: (milliseconds) => { $("latency").textContent = milliseconds === null ? "Estimated listening delay: unavailable in this browser." : `Estimated listening delay: ${Math.round(milliseconds)} ms (network + playback; excludes capture and host bridge).`; },
-      onTrack: (remote) => {
-        if (attempt.signal.aborted || activeAttempt !== attempt) return;
-        $("host-audio").srcObject = remote;
-        $("host-audio").play().catch(() => {
-          // pause() or a later Join may settle an earlier playback promise.
-          if (!attempt.signal.aborted && activeAttempt === attempt) leave("Playback could not start. Tap Join again.");
-        });
+      onStatus: (message) => { if (isCurrent()) $("status").textContent = message; },
+      onLatency: (milliseconds) => {
+        if (!isCurrent()) return;
+        $("latency").textContent = milliseconds === null ? "Estimated listening delay: unavailable in this browser." : `Estimated listening delay: ${Math.round(milliseconds)} ms (network + playback; excludes capture and host bridge).`;
       },
-      onError: (error) => { if (!attempt.signal.aborted) leave(error.message); },
+      onTrack: (remote) => {
+        if (!isCurrent()) return;
+        hostAudio.srcObject = remote;
+        void playHostAudio(true);
+      },
+      onError: (error) => { if (isCurrent()) leave(error.message); },
     });
+    // The session now owns the input, including an input lost during enrollment.
+    checkedInput?.removeEventListener("ended", disconnected);
+    attempt.signal.removeEventListener("abort", releasePending);
     await session.join();
+    if (!isCurrent()) return;
     starting = false; refresh();
   } catch (error) {
-    stream?.getTracks().forEach((track) => track.stop());
-    if (!attempt.signal.aborted) leave(error.name === "AbortError"
+    if (isCurrent()) leave(error.name === "AbortError"
       ? "Joining timed out or was interrupted. Check your connection and microphone, then try Join again."
       : error.message);
   } finally { $("leave").removeEventListener("click", cancel); }
 });
 $("leave").addEventListener("click", () => leave());
+window.addEventListener("hashchange", () => location.reload());
 window.addEventListener("pagehide", () => leave());
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && context?.state === "suspended") {
-    const attempt = activeAttempt;
-    context.resume().catch(() => {
-      if (attempt && !attempt.signal.aborted && activeAttempt === attempt) leave("Tap Join again to resume audio.");
-    });
-  }
+  if (document.hidden) { if (micCheck) stopMicCheck(); return; }
+  if (expireUnusedInvite()) return;
+  void playHostAudio();
 });
 refresh();
+scheduleInviteExpiry();

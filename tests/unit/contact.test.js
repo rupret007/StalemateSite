@@ -32,24 +32,22 @@ function hasContactLink(html, href) {
 }
 
 describe('contact section', () => {
-    it('homepage form posts to FormSubmit with fields, honeypot, and captcha off', () => {
+    it('homepage booking is a local draft, with independent mail and social options', () => {
         const html = readFileSync(join(repoRoot, 'index.html'), 'utf8');
         expect(html).toContain('id="contact"');
-        expect(html).toMatch(/action="https:\/\/formsubmit\.co\/stalemate\.punk@gmail\.com"/);
-        expect(html).toMatch(/name="name"/);
-        expect(html).toMatch(/name="email"/);
-        expect(html).toMatch(/name="message"/);
-        expect(html).toMatch(/name="_honey"/);
-        expect(html).toMatch(/name="_captcha"/);
-        expect(html).toMatch(/name="_next"/);
-        expect(html).toContain('data-contact-form');
-        const withoutNoscript = html.replace(/<noscript>[\s\S]*?<\/noscript>/gi, '');
-        expect(withoutNoscript).not.toMatch(/mailto:stalemate\.punk@gmail\.com/);
-        expect(html).toMatch(/<noscript>[\s\S]*stalemate\.punk@gmail\.com[\s\S]*<\/noscript>/);
+        const form = html.match(/<form[^>]*data-contact-form[^>]*>[\s\S]*?<\/form>/)[0];
+        expect(form).toContain('method="dialog"');
+        expect(form).toMatch(/<form[^>]* hidden>/);
+        expect(form).not.toMatch(/\b(?:name|action|formaction)=/);
+        expect(form).toContain('Open email draft');
+        expect(form).toContain('Copy draft');
+        expect(html).not.toMatch(/formsubmit\.co|contact-sent|contact-thanks/);
+        expect(html.match(/href="mailto:[^"]+"/g)).toEqual(['href="mailto:stalemate&#46;punk&#64;gmail&#46;com"']);
+        expect(html).not.toMatch(/<script[^>]*contact-mail\.js/);
         expect(html).toContain('https://www.facebook.com/stalemate.band/');
     });
 
-    it('packages contact scripts for Pages', () => {
+    it('packages the draft script and retains the email script for cached Pages', () => {
         const script = readFileSync(join(repoRoot, 'scripts/package-pages.cjs'), 'utf8');
         expect(script).toContain('js/contact-mail.js');
         expect(script).toContain('js/contact-form.js');

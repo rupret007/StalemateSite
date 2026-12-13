@@ -1,5 +1,36 @@
 const { test, expect } = require('./fixtures');
 
+test('Arcade links are ready while the catalog enhancements load', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    let sawRequest;
+    let release;
+    const requested = new Promise(resolve => { sawRequest = resolve; });
+    const pending = new Promise(resolve => { release = resolve; });
+    await page.route(url => url.pathname.endsWith('/games/table-continue-core.js'), async route => {
+        sawRequest();
+        await pending;
+        await route.continue();
+    }, { times: 1 });
+
+    try {
+        await page.goto('/play/', { waitUntil: 'commit' });
+        await requested;
+        const online = page.getByRole('link', { name: 'Multiplayer online', exact: true });
+        const solo = page.locator('#hub-games .game-card').first();
+        await online.click({ trial: true, timeout: 5000 });
+        await solo.click({ trial: true, timeout: 5000 });
+        await expect(online).toBeInViewport({ ratio: 1 });
+        await expect(solo).toHaveAttribute('href', 'TurdAnoid.html');
+        await expect(page.locator('#suite-progress-hub button')).toHaveCount(0);
+    } finally {
+        release();
+    }
+
+    await page.waitForLoadState('domcontentloaded');
+    await expect(page.locator('#suite-progress-hub button').first()).toBeVisible();
+    await expect.poll(() => page.evaluate(() => window.Suite?.isMusicEnabled())).toBe(false);
+});
+
 test('Arcade keyboard entry reaches multiplayer and then the first solo game', async ({ page }) => {
     await page.goto('/play/');
     const skip = page.locator('.suite-skip-link');
@@ -7,20 +38,49 @@ test('Arcade keyboard entry reaches multiplayer and then the first solo game', a
     await page.keyboard.press('Tab');
     await expect(skip).toBeFocused();
     await page.keyboard.press('Enter');
-    const multiplayer = page.getByRole('region', { name: 'Play with friends' });
-    await expect(multiplayer.getByText('Choose a game and invite friends or add computer players.', { exact: true })).toBeVisible();
+    const multiplayer = page.getByRole('group', { name: 'Game modes' });
     await expect(multiplayer).toBeFocused();
     await expect(page).toHaveURL(/#hub-multiplayer$/);
     await expect(skip).toHaveAccessibleName('Skip to play options');
     await page.keyboard.press('Tab');
-    const hangout = multiplayer.getByRole('link', { name: 'Play multiplayer' });
+    const hangout = multiplayer.getByRole('link', { name: 'Multiplayer online', exact: true });
+    await expect(page.locator('a[href*="/multiplayer/"]')).toHaveCount(1);
     await expect(hangout).toHaveAttribute('href', 'https://stalemate-hangout-demo.jeffstory007.workers.dev/multiplayer/?via=stalemate');
     await expect(hangout).toHaveAccessibleDescription('Choose a game and invite friends or add computer players.');
     await expect(hangout).toBeFocused();
     await page.keyboard.press('Tab');
-    await expect(page.locator('#hub-games .game-card').first()).toBeFocused();
+    const games = page.getByRole('region', { name: 'Single-player games', exact: true });
+    const firstGame = games.getByRole('link', { name: 'Turdanoid', exact: true });
+    await expect(firstGame).toBeFocused();
+    await expect(firstGame).toHaveAccessibleDescription('Break bricks. Grab boosts.');
+    await expect(games.getByRole('heading', { level: 2 })).toHaveText('Single-player games');
+    await expect(games.getByRole('heading', { level: 3 })).toHaveText([
+        'Turdanoid', 'Turdtris', 'Crapjack 21', 'Crappy Eights', 'TurdRummy',
+        'TurdSpades', 'Turdomania', 'Royal Flush Chess', 'Turd Rush'
+    ]);
 });
 
+test('Arcade mode selector leaves room for two game rows on a short phone', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/play/');
+    const modes = page.getByRole('group', { name: 'Game modes' });
+    const online = modes.getByRole('link', { name: 'Multiplayer online', exact: true });
+    await expect(online).toBeInViewport({ ratio: 1 });
+    expect((await online.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await expect(modes.getByText('Your records stay on this device.')).toBeInViewport({ ratio: 1 });
+    const cards = page.locator('#hub-games .game-card');
+    await expect(cards).toHaveCount(9);
+    for (const card of (await cards.all()).slice(0, 4)) {
+        await expect(card).toBeInViewport({ ratio: 1 });
+    }
+    await page.locator('html').evaluate(root => { root.style.fontSize = '200%'; });
+    await expect(page.locator('html')).toHaveCSS('font-size', '32px');
+    const records = await modes.getByText('Your records stay on this device.').boundingBox();
+    const enlarged = await online.boundingBox();
+    expect(enlarged.y).toBeGreaterThanOrEqual(records.y + records.height);
+    expect(enlarged.height).toBeGreaterThanOrEqual(44);
+    await expect(online).toBeInViewport({ ratio: 1 });
+});
 
 test('Back to games moves focus to the solo grid and its first game', async ({ page }) => {
     await page.goto('/play/');
@@ -31,7 +91,7 @@ test('Back to games moves focus to the solo grid and its first game', async ({ p
     await expect(page).toHaveURL(/#hub-games$/);
     await expect(games).toBeFocused();
     await page.keyboard.press('Tab');
-    await expect(games.getByRole('link', { name: 'Multiplayer', exact: true })).toBeFocused();
+    await expect(games.getByRole('link', { name: 'Multiplayer online', exact: true })).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(games.locator('.game-card').first()).toBeFocused();
 });
@@ -40,19 +100,18 @@ test('Back to games moves focus to the solo grid and its first game', async ({ p
 for (const path of ['/', '/qr/']) test(`Play solo starts at the solo grid from ${path}`, async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 667 });
     await page.goto(path);
-    await page.getByRole('link', { name: 'Play solo', exact: true }).click();
+    const source = path === '/' ? page.getByRole('region', { name: 'Hang Out & Arcade' }) : page;
+    await source.getByRole('link', { name: 'Play solo', exact: true }).click();
     await expect(page).toHaveURL(/\/play\/#hub-games$/);
     await expect(page.getByRole('region', { name: 'Single-player games' })).toBeFocused();
     await expect(page.getByRole('heading', { name: 'Single-player games' })).toBeInViewport({ ratio: 1 });
-    const multiplayer = page.getByRole('region', { name: 'Play with friends' });
-    await expect(multiplayer).not.toBeInViewport();
-    const switchMode = page.getByRole('region', { name: 'Single-player games' }).getByRole('link', { name: 'Multiplayer', exact: true });
+    const switchMode = page.getByRole('group', { name: 'Game modes' }).getByRole('link', { name: 'Multiplayer online', exact: true });
     await expect(switchMode).toBeInViewport({ ratio: 1 });
     expect((await switchMode.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    const multiplayerUrl = 'https://stalemate-hangout-demo.jeffstory007.workers.dev/multiplayer/?via=stalemate';
+    await page.route(multiplayerUrl, route => route.fulfill({ contentType: 'text/html', body: '<h1>Multiplayer Arcade</h1>' }));
     await switchMode.click();
-    await expect(page).toHaveURL(/#hub-multiplayer$/);
-    await expect(multiplayer).toBeFocused();
-    await expect(multiplayer.getByRole('link', { name: 'Play multiplayer' })).toBeInViewport({ ratio: 1 });
+    await expect(page).toHaveURL(multiplayerUrl);
 });
 
 
@@ -67,4 +126,73 @@ test('Turdtris can return to the solo games directly from its start guide', asyn
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/\/play\/#hub-games$/);
     await expect(page.getByRole('region', { name: 'Single-player games' })).toBeFocused();
+});
+
+for (const [label, viewport, hasTouch] of [
+    ['phone', { width: 320, height: 568 }, true],
+    ['desktop', { width: 1280, height: 800 }, false],
+]) {
+    test.describe('Crappy Eights Arcade exit on ' + label, () => {
+        test.use({ viewport, hasTouch, isMobile: hasTouch, reducedMotion: 'reduce' });
+
+        test('returns from the welcome dialog to the solo games', async ({ page }) => {
+            await page.goto('/play/crapeights.html');
+            const guide = page.getByRole('dialog', { name: 'Good cards. Dirty tricks.' });
+            const start = guide.getByRole('button', { name: 'Quick Start' });
+            const back = guide.getByRole('link', { name: 'Back to Arcade', exact: true });
+
+            await expect(start).toBeFocused();
+            await page.keyboard.press('Tab');
+            await expect(guide.getByRole('button', { name: 'Close Guide' })).toBeFocused();
+            await page.keyboard.press('Tab');
+            await expect(back).toBeFocused();
+            expect((await back.boundingBox()).height).toBeGreaterThanOrEqual(44);
+
+            if (hasTouch) await back.tap();
+            else await page.keyboard.press('Enter');
+
+            await expect(page).toHaveURL(/\/play\/#hub-games$/);
+            const solo = page.getByRole('region', { name: 'Single-player games' });
+            await expect(solo).toBeFocused();
+            await expect(solo.getByRole('link', { name: 'Turdanoid', exact: true })).toBeInViewport({ ratio: 1 });
+        });
+    });
+}
+
+test('Arcade return links land on the solo games and restore focus', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const [game, back] of [
+        ['TurdAnoid.html', '.suite-back-pill'],
+        ['chess.html', '.chess-hub'],
+        ['turdrush.html', '.rush-hub'],
+    ]) {
+        await page.goto(`/play/${game}`);
+        const link = page.locator(back);
+        await expect(link).toHaveAttribute('href', './#hub-games');
+        await link.focus();
+        await page.keyboard.press('Enter');
+        await expect(page).toHaveURL(/\/play\/#hub-games$/);
+        await expect(page.getByRole('region', { name: 'Single-player games' })).toBeFocused();
+    }
+});
+
+test.describe('Arcade navigation with JavaScript disabled', () => {
+    test.use({ javaScriptEnabled: false, viewport: { width: 320, height: 568 } });
+
+    test('every solo game offers a keyboard return at root and the Pages project path', async ({ page }) => {
+        for (const prefix of ['', '/StalemateSite']) {
+            for (const game of ['TurdAnoid.html', 'turdtris.html', 'turdjack.html', 'crapeights.html', 'turdrummy.html', 'turdspades.html', 'turdomania.html', 'chess.html', 'turdrush.html']) {
+                await page.goto(`${prefix}/play/${game}`);
+                await expect(page.getByRole('heading', { level: 1 })).toContainText(/JavaScript/);
+                await page.keyboard.press('Tab');
+                const back = page.getByRole('link', { name: 'Back to Arcade', exact: true });
+                await expect(back).toBeFocused();
+                await expect(back).toBeInViewport({ ratio: 1 });
+                expect((await back.boundingBox()).height).toBeGreaterThanOrEqual(44);
+                await page.keyboard.press('Enter');
+                await expect(page).toHaveURL(new RegExp(prefix + '/play/#hub-games$'));
+                await expect(page.getByRole('region', { name: 'Single-player games', exact: true })).toBeFocused();
+            }
+        }
+    });
 });

@@ -120,40 +120,37 @@ export async function validPrivateReportState(value, now = Date.now()) {
 export function createPrivateReportQueue({ storage, now = () => Date.now(), key = 'private-reports-v1' } = {}) {
     if (!storage || typeof storage.get !== 'function' || typeof storage.put !== 'function'
         || typeof now !== 'function' || typeof key !== 'string' || !/^[a-z0-9-]{1,80}$/.test(key)) throw new TypeError('Private report storage is required');
-    let state = null, storageState = 'loading', reloadNeeded = false;
-    const ready = (async () => {
-        try {
-            const stored = await storage.get(key), time = now();
-            if (!Number.isSafeInteger(time) || time < 0) throw new Error('clock');
-            if (stored === undefined) state = { v: 1, reports: [], receipts: [] };
-            else {
-                if (!await validState(stored, time)) throw new Error('state');
-                state = clone(stored);
-            }
-            storageState = 'ready';
-        } catch { storageState = 'unavailable'; }
+    let state = null, storageState = 'loading', reloadNeeded = false, storedStateSeen = false;
+    async function readState(time) {
+        const stored = await storage.get(key);
+        if (!Number.isSafeInteger(time) || time < 0) throw new Error('clock');
+        if (stored === undefined) {
+            if (storedStateSeen) throw new Error('missing state');
+            state = { v: 1, reports: [], receipts: [] };
+        } else {
+            storedStateSeen = true;
+            if (!await validState(stored, time)) throw new Error('state');
+            state = clone(stored);
+        }
+        reloadNeeded = false;
+    }
+
+    let tail = (async () => {
+        try { await readState(now()); storageState = 'ready'; }
+        catch { storageState = 'unavailable'; }
     })();
-    let tail = ready;
-    function run(work) {
+    function run(work, { retryStartup = false } = {}) {
         const task = tail.then(async () => {
-            if (!state) return failure('private-report-storage-unavailable', 503);
+            if (!state && !retryStartup) return failure('private-report-storage-unavailable', 503);
             try {
                 const time = now();
                 if (!Number.isSafeInteger(time) || time < 0) throw new Error('clock');
-                if (reloadNeeded) {
-                    // A failed put may have committed before its response was
-                    // lost. Read the authoritative object before another write
-                    // can overwrite that uncertain outcome with stale memory.
-                    const stored = await storage.get(key);
-                    if (stored === undefined) {
-                        if (state.receipts.length) throw new Error('missing state');
-                        state = { v: 1, reports: [], receipts: [] };
-                    } else {
-                        if (!await validState(stored, time)) throw new Error('state');
-                        state = clone(stored);
-                    }
-                    reloadNeeded = false;
-                }
+                // Maintenance retries startup reads. A failed put may have
+                // committed, so every later operation reloads before using memory.
+                if (!state) {
+                    await readState(time);
+                    storageState = 'ready';
+                } else if (reloadNeeded) await readState(time);
                 return await work(time);
             } catch { storageState = 'unavailable'; return failure('private-report-storage-unavailable', 503); }
         });
@@ -164,7 +161,7 @@ export function createPrivateReportQueue({ storage, now = () => Date.now(), key 
         if (bytes(next) > LIMITS.stateBytes) return failure('private-report-capacity', 429);
         try { await storage.put(key, clone(next)); }
         catch { storageState = 'unavailable'; reloadNeeded = true; return failure('private-report-storage-unavailable', 503); }
-        state = next; storageState = 'ready';
+        state = next; storageState = 'ready'; storedStateSeen = true;
         return null;
     }
     function status() {
@@ -226,12 +223,14 @@ export function createPrivateReportQueue({ storage, now = () => Date.now(), key 
             return { ...clone(safe), quoteVerified: false };
         }) }));
     }
-    function prune() {
+    function prune({ recover = false } = {}) {
         return run(async time => {
             const next = pruned(state, time), removed = state.reports.length + state.receipts.length - next.reports.length - next.receipts.length;
-            const error = removed ? await commit(next) : null;
+            // A read can recover startup, but only a durable write clears a
+            // previously failed write. An alarm can recheck even an idle queue.
+            const error = removed || recover && storageState === 'unavailable' ? await commit(next) : null;
             return error || { ok: true, removed };
-        });
+        }, { retryStartup: recover });
     }
     return { submit, resolve, snapshot, prune, status };
 }

@@ -117,8 +117,13 @@ describe('public dark theme contrast', () => {
         expect(panelBlock, 'panel token block').not.toBeNull();
         expect(panelBlock[0]).toMatch(/border:\s*1px\s+solid/);
         expect(panelBlock[0]).not.toMatch(/repeating-conic-gradient/);
-        expect(css).toMatch(/prefers-reduced-motion:\s*reduce/);
-        expect(css).toMatch(/prefers-reduced-motion:\s*no-preference/);
+        const reducedMotion = css.match(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{\s*html\s*\{[^}]+\}\s*\*,\s*\*::before,\s*\*::after\s*\{([^}]+)\}/);
+        expect(reducedMotion, 'reduced motion covers the page and its pseudo-elements').not.toBeNull();
+        expect(reducedMotion[1]).toMatch(/animation-duration:\s*0\.01ms\s*!important/);
+        expect(reducedMotion[1]).toMatch(/animation-iteration-count:\s*1\s*!important/);
+        expect(reducedMotion[1]).toMatch(/transition-duration:\s*0\.01ms\s*!important/);
+        expect(reducedMotion[1]).toMatch(/scroll-behavior:\s*auto\s*!important/);
+        expect(css).not.toMatch(/\.hero__copy[^{}]*\{[^}]*\banimation(?:-name)?\s*:/);
         expect(css).toContain('safe-area-inset-top');
         expect(css).toContain('safe-area-inset-bottom');
         expect(css).toContain('safe-area-inset-left');

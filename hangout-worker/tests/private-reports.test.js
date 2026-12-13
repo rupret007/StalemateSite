@@ -198,6 +198,50 @@ describe('durable consent-only private report queue', () => {
         expect(state(storage).reports).toHaveLength(1);
     });
 
+    it('restores staff review after a transient write failure without a new visitor report', async () => {
+        const { queue, storage } = setup();
+        const saved = await queue.submit(control(), provenance());
+        expect(saved.ok).toBe(true);
+
+        storage.fail = 'put-before';
+        expect(await queue.resolve(saved.id, 'resolve')).toMatchObject({ ok: false, status: 503 });
+        expect(queue.status().storage).toBe('unavailable');
+
+        storage.fail = null;
+        expect(await queue.snapshot()).toMatchObject({ ok: true, storage: 'unavailable', reports: [{ id: saved.id }] });
+        expect(await queue.prune({ recover: true })).toEqual({ ok: true, removed: 0 });
+        expect(await queue.snapshot()).toMatchObject({ ok: true, storage: 'ready', reports: [{ id: saved.id }] });
+        expect(await queue.resolve(saved.id, 'resolve')).toMatchObject({ ok: true, status: 'resolved' });
+    });
+
+    it('reloads existing reports on maintenance after a transient startup read failure', async () => {
+        const { queue, storage, restart } = setup();
+        const saved = await queue.submit(control(), provenance());
+        expect(saved.ok).toBe(true);
+        storage.fail = 'get';
+        const cold = restart();
+        expect(await cold.snapshot()).toMatchObject({ ok: false, status: 503 });
+        expect(cold.status().storage).toBe('unavailable');
+
+        storage.fail = null;
+        const writes = storage.put.mock.calls.length;
+        expect(await cold.prune({ recover: true })).toEqual({ ok: true, removed: 0 });
+        expect(await cold.snapshot()).toMatchObject({ ok: true, storage: 'ready', reports: [{ id: saved.id }] });
+        expect(storage.put).toHaveBeenCalledTimes(writes);
+    });
+
+    it('does not treat missing evidence as an empty queue after loading a corrupt record', async () => {
+        const { storage, restart } = setup();
+        storage.values.set('private-reports-v1', { invalid: true });
+        const cold = restart();
+        expect(await cold.snapshot()).toMatchObject({ ok: false, status: 503 });
+
+        storage.values.delete('private-reports-v1');
+        expect(await cold.prune({ recover: true })).toMatchObject({ ok: false, status: 503 });
+        expect(cold.status().storage).toBe('unavailable');
+        expect(storage.put).not.toHaveBeenCalled();
+    });
+
     it('returns a fixed storage error without a memory ghost and permits a durably confirmed retry', async () => {
         const { queue, storage } = setup();
         storage.fail = 'put-before';

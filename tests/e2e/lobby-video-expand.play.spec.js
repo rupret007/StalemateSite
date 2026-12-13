@@ -38,6 +38,47 @@ async function visitor(context, baseURL, relay, nickname, { loaderErrors = false
     return page;
 }
 
+test('a protected Watch Together room keeps video and chat available on short phones', async ({ browser, browserName, baseURL }) => {
+    const relay = hangoutRelayWsBase(baseURL, 'protected-watch-stage-' + randomUUID());
+    const phone = browserName === 'webkit' ? devices['iPhone SE (3rd gen)'] : devices['Pixel 5'];
+    const hostContext = await browser.newContext({ ...phone, viewport: shortPhone });
+    const guestContext = await browser.newContext({ ...phone, viewport: shortLandscape });
+    try {
+        const host = await visitor(hostContext, baseURL, relay, 'ProtectedWatchHost');
+        await host.locator('.phonetabs [data-show="rooms"]').tap();
+        await host.locator('[data-start="watch"]').tap();
+        await expect(host.locator('[data-chat-context]')).toHaveText(/^#watch-/);
+        const channel = await host.locator('[data-chat-context]').textContent();
+        const skip = host.locator('[data-entry-skip]');
+        if (await skip.isVisible()) await skip.tap();
+
+        const input = host.getByRole('textbox', { name: 'YouTube URL' });
+        await expect(input).toBeInViewport({ ratio: 1 });
+        await expect(host.getByRole('button', { name: 'Play video', exact: true })).toBeInViewport({ ratio: 1 });
+        await input.fill('https://youtu.be/oh5p5f5_-7A');
+        await input.press('Enter');
+        await expect(host.locator(frameSelector)).toHaveAttribute('data-state', 'playing');
+
+        const guest = await visitor(guestContext, baseURL, relay, 'ProtectedWatchGuest');
+        await guest.locator('.phonetabs [data-show="rooms"]').tap();
+        await guest.locator('[data-roomlist] button').filter({ hasText: channel }).tap();
+        const guestSkip = guest.locator('[data-entry-skip]');
+        if (await guestSkip.isVisible()) await guestSkip.tap();
+        const iframe = guest.locator(frameSelector);
+        await expect(iframe).toHaveAttribute('data-video-id', 'oh5p5f5_-7A');
+        await expect(iframe).toBeInViewport({ ratio: .8 });
+        const chat = guest.getByRole('button', { name: 'Show room chat', exact: true });
+        await chat.tap();
+        const composer = guest.getByRole('textbox', { name: 'Message', exact: true });
+        await composer.fill('Still here');
+        await guest.getByRole('button', { name: 'Back to video', exact: true }).tap();
+        await expect(iframe).toBeInViewport({ ratio: .8 });
+        await chat.tap();
+        await expect(composer).toHaveValue('Still here');
+    } finally {
+        await Promise.all([guestContext.close(), hostContext.close()]);
+    }
+});
 const playing = page => page.evaluate(() => window.__lobbyRoom.state.room.video?.playing);
 const position = page => page.evaluate(() => window.__ytLog.at(-1).getCurrentTime());
 
@@ -129,13 +170,22 @@ for (const { kind, title, expandLabel, backToActivity, videoId } of [
             await expect(iframe).toHaveAttribute('data-state', 'paused');
             await expect.poll(() => position(guest)).toBe(42);
 
+            await expect(guest.getByText('Jump to time', { exact: true })).toBeHidden();
+            await host.getByText('Jump to time', { exact: true }).click();
+            const jumpTime = host.getByRole('textbox', { name: 'Video time (m:ss or h:mm:ss)', exact: true });
+            await jumpTime.fill('1:05');
+            await host.getByRole('button', { name: 'Jump for everyone', exact: true }).click();
+            await expect.poll(() => position(guest)).toBe(65);
+            await expect.poll(() => playing(guest)).toBe(false);
+            await expect(iframe).toHaveAttribute('data-state', 'paused');
+
             await guest.setViewportSize(shortLandscape);
             await expect(expand).toHaveAccessibleName('Back to room');
             await expectFullPlayer(guest, expand, testInfo, 'Landscape guest');
             await host.evaluate(() => window.__ytLog.at(-1).playVideo());
             await expect.poll(() => playing(guest)).toBe(true);
             await expect(iframe).toHaveAttribute('data-state', 'playing');
-            await expect.poll(() => position(guest)).toBeGreaterThanOrEqual(42);
+            await expect.poll(() => position(guest)).toBeGreaterThanOrEqual(65);
 
             await guest.keyboard.press('Escape');
             await expect(expand).toHaveAccessibleName(expandLabel);
@@ -191,6 +241,8 @@ test('a provider error leaves Back to room available in expanded Paint Along', a
         await page.locator('[data-start="bobross"]').tap();
         const iframe = page.locator(frameSelector);
         await expect(iframe).toHaveAttribute('data-state', 'playing');
+        const jump = page.locator('[data-act-jump]');
+        await expect(jump).toBeVisible();
         const channel = await page.locator('[data-chat-context]').textContent();
         const button = page.locator('[data-fullscreen]');
         await expect(button).toHaveAccessibleName('Expand lesson');
@@ -199,6 +251,7 @@ test('a provider error leaves Back to room available in expanded Paint Along', a
 
         await page.evaluate(() => window.__ytLoaderFixture.failCurrent(150));
         await expect(iframe).toHaveCount(0);
+        await expect(jump).toBeHidden();
         await expect(page.locator('[data-act-video-status]')).toContainText('doesn’t allow playback inside a room');
         const retry = page.getByRole('button', { name: 'Retry video', exact: true });
         await expect(retry).toBeInViewport({ ratio: 1 });
@@ -214,6 +267,19 @@ test('a provider error leaves Back to room available in expanded Paint Along', a
         await retry.press('Enter');
         await expect(iframe).toHaveAttribute('data-state', 'playing');
         await expect(button).toHaveAccessibleName('Expand lesson');
+        await expect(jump).toBeVisible();
+
+        await jump.locator('summary').press('Enter');
+        const time = jump.getByRole('textbox');
+        await time.fill('1:05');
+        await expect(time).toBeFocused();
+        await page.evaluate(() => window.__ytLoaderFixture.failCurrent(150));
+        await expect(jump).toBeHidden();
+        await expect(retry).toBeFocused();
+        await retry.press('Enter');
+        await expect(iframe).toHaveAttribute('data-state', 'playing');
+        await expect(jump).toBeVisible();
+        await expect(time).toHaveValue('1:05');
     } finally {
         await context.close();
     }

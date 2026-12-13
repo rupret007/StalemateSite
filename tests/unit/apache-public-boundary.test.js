@@ -10,11 +10,14 @@ const root = fileURLToPath(new URL('../..', import.meta.url));
 const guard = await readFile(join(root, '.htaccess'), 'utf8');
 const directives = guard.split('\n').map(line => line.trim()).filter(line => line && !line.startsWith('#'));
 const rules = directives.map(line => {
-    const match = line.match(/^RedirectMatch 404 "\(\?i\)(.+)"$/);
-    if (!match) throw new Error(`Unexpected Apache directive: ${line}`);
-    return new RegExp(match[1], 'i');
+    const missing = line.match(/^RedirectMatch 404 "\(\?i\)(.+)"$/);
+    if (missing) return { status: 404, pattern: new RegExp(missing[1], 'i') };
+    const moved = line.match(/^RedirectMatch 302 "([^"]+)" (https:\/\/\S+)$/);
+    if (moved) return { status: 302, pattern: new RegExp(moved[1]), location: moved[2] };
+    throw new Error(`Unexpected Apache directive: ${line}`);
 });
-const blocked = path => rules.some(rule => rule.test(decodeURIComponent(new URL(path, 'https://fixture.invalid').pathname)));
+const responseFor = path => rules.find(({ pattern }) => pattern.test(decodeURIComponent(new URL(path, 'https://fixture.invalid').pathname)));
+const blocked = path => responseFor(path)?.status === 404;
 const packager = await readFile(join(root, 'scripts/package-pages.cjs'), 'utf8');
 function packageList(name) {
     const declaration = packager.match(new RegExp(`const ${name} = \\[([\\s\\S]*?)\\];`));
@@ -50,11 +53,23 @@ describe('Apache repository-root public boundary', () => {
         const files = [...packageList('FILES'), ...(await Promise.all(packageList('DIRS').map(descendants))).flat()];
         expect(files.length).toBeGreaterThan(200);
         for (const file of files) {
-            expect(blocked(`/${file}`), file).toBe(false);
-            expect(blocked(`/StalemateSite/${file}`), file).toBe(false);
+            expect(responseFor(`/${file}`), file).toBeUndefined();
+            expect(responseFor(`/StalemateSite/${file}`), file).toBeUndefined();
         }
         for (const source of ['play/assets/chess/stockfish-19.0.1-source.tar.gz', 'play/assets/chess/chessground-10.5.0-source.tar.gz']) {
             expect(files, 'GPL corresponding sources remain packaged').toContain(source);
+        }
+    });
+
+    it('redirects only the legacy room terms bookmarks to Stalemate House rules', () => {
+        const destination = 'https://stalemate-hangout-demo.jeffstory007.workers.dev/beta/privacy?via=stalemate';
+        for (const prefix of ['', '/StalemateSite']) {
+            const room = `${prefix}/r/45662413410ed051`;
+            for (const suffix of ['terms', 'terms/', 'terms/index.html']) {
+                expect(responseFor(`${room}/${suffix}?source=fixture`)).toMatchObject({ status: 302, location: destination });
+            }
+            expect(responseFor(`${room}/terms-for-guests`)).toBeUndefined();
+            expect(responseFor(`${room}/terms/extra`)).toBeUndefined();
         }
     });
 
@@ -77,7 +92,7 @@ describe('Apache repository-root public boundary', () => {
         '/.well-known/acme-challenge/fixture', '/scripts-night/', '/docs-show/',
         '/package.json-cover.png', '/events/stalemate-rockin-october-2026.ics'
     ])('keeps public media, licensing, aliases and neighboring names available: %s', path => {
-        expect(blocked(path), path).toBe(false);
-        expect(blocked(`/StalemateSite${path}`), path).toBe(false);
+        expect(responseFor(path), path).toBeUndefined();
+        expect(responseFor(`/StalemateSite${path}`), path).toBeUndefined();
     });
 });

@@ -1,5 +1,5 @@
 // #stalemate lobby: real browsers against the local stand-in relay (same engine as the Worker DO).
-const { test, expect } = require('@playwright/test');
+const { test, expect, devices } = require('@playwright/test');
 const { randomUUID } = require('node:crypto');
 const { hangoutRelayWsBase } = require('../../scripts/lib/e2e-test-server.cjs');
 
@@ -14,8 +14,8 @@ test.beforeEach(async ({ baseURL }) => { relayWs = hangoutRelayWsBase(baseURL, `
 const lobbyUrl = () => `/r/${SLUG}/lobby/?preview=${KEY}&relay=${encodeURIComponent(relayWs)}`;
 const adminUrl = (key = ADMIN) => `/r/${SLUG}/admin/?preview=${KEY}&relay=${encodeURIComponent(relayWs)}&devadmin=${key}`;
 
-async function fan(browser, nick, viewport) {
-    const ctx = await browser.newContext(viewport ? { viewport } : {});
+async function fan(browser, nick, viewport, userAgent) {
+    const ctx = await browser.newContext({ viewport, userAgent });
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
@@ -41,7 +41,7 @@ test('no preview key: shut, noindex, no socket; preview key leaves the address b
     expect(page.url()).not.toContain('preview=');
 });
 
-test('blank nick by default, dice fills a fun one, StaleBot says hi, rooms start with one tap, nick remembered', async ({ browser }) => {
+test('blank nick by default, dice fills a fun one, Hang Out welcomes the guest, rooms start with one tap, nick remembered', async ({ browser }) => {
     const ctx = await browser.newContext();
     const page = await ctx.newPage();
     await page.goto(lobbyUrl());
@@ -59,8 +59,8 @@ test('blank nick by default, dice fills a fun one, StaleBot says hi, rooms start
     await expect(page.locator('[data-gate-status]')).toContainText('reserved');
     await page.fill('[data-nick]', 'GhostRider');
     await page.click('[data-enter]');
-    await expect(buffer(page)).toContainText('StaleBot');
-    await expect(buffer(page)).toContainText('welcome to #stalemate');
+    await expect(buffer(page)).toContainText('Hang Out');
+    await expect(buffer(page)).toContainText('welcome to #lobby');
     await page.click('[data-start="bobross"]');
     await expect(page.locator('[data-tabs]')).toContainText('#bobross-');
     await expect(page.locator('[data-modes]')).toContainText('Bob Ross paint-along');
@@ -109,7 +109,7 @@ test('three fans + a band op: chat, /me, slap button, filters, PM accept-first, 
     await admin.goto(adminUrl());
     await admin.click('[data-enter]');
     await expect(admin.locator('[data-panel]')).toBeVisible();
-    await a.locator('[data-tabs] button', { hasText: '#stalemate' }).click();
+    await a.locator('[data-tabs] button', { hasText: '#lobby' }).click();
     await a.locator('[data-buffer] li', { hasText: 'large trout' }).hover();
     await a.locator('[data-buffer] li', { hasText: 'large trout' }).locator('.flag').click();
     await admin.click('[data-tab="queue"]');
@@ -216,7 +216,8 @@ test('open rooms: camera off by default with an 18+ gate; jam hands off to WebJa
         expect(await host.evaluate(() => window.__lobbyRoom.state.stream.getVideoTracks().every(track => track.readyState === 'live'))).toBe(true);
         await expect(host.locator('[data-act-relay-status]')).not.toContainText('Camera could not start');
         await expect(host.getByRole('button', { name: 'Turn off camera', exact: true })).toHaveAttribute('aria-pressed', 'true');
-        jammer = await fan(browser, 'JamHost');
+        // Only the Mac app registers webjam://. Test its link independently of the runner OS.
+        jammer = await fan(browser, 'JamHost', undefined, devices['Desktop Safari'].userAgent);
         await jammer.click('[data-start="jam"]');
         await expect(jammer.locator('[data-jam]')).toContainText('using Jamulus');
         await expect(jammer.locator('[data-jam]')).toContainText('Ethernet is recommended');
@@ -224,6 +225,7 @@ test('open rooms: camera off by default with an 18+ gate; jam hands off to WebJa
         await expect(jammer.locator('[data-jam-web]')).toBeDisabled();
         await jammer.fill('[data-jam-link]', 'webjam://join?v=1#k=abcdef0123');
         await jammer.locator('[data-jam-form] button[type="submit"]').click();
+        await expect(jammer.locator('[data-jam-desktop]')).toBeVisible();
         await expect(jammer.locator('[data-jam-desktop]')).toHaveAttribute('href', 'webjam://join?v=1#k=abcdef0123');
     } finally {
         try { await Promise.all([host, jammer].filter(Boolean).map(page => page.context().close())); }

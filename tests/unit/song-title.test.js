@@ -15,7 +15,11 @@ const BANNED = [
     /\bIt['\u2019]s Only Been\s*(?!18\b)\d+/
 ];
 
-const SKIP_DIRS = new Set(['node_modules', 'dist', '.git', 'pr-assets', 'tests']);
+const SKIP_DIRS = new Set([
+    'node_modules', 'dist', '.git', 'pr-assets', 'tests',
+    // Browser failure reports can quote unrelated interface labels verbatim.
+    'test-results', 'playwright-report', 'live-results'
+]);
 const TEXT_EXT = new Set([
     '.html', '.js', '.css', '.md', '.json', '.cjs', '.mjs', '.sh', '.txt', '.svg'
 ]);

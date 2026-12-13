@@ -37,6 +37,16 @@ cascade. Neither failure was resolved by raising caps or omitting recipients.
 One short passing run is not a soak test or proof against every adversarial
 reader. Raw private-room relay and media traffic have separate limits.
 
+### Sustained local run
+
+Use the same workload and keep all admitted guests connected for a measured interval:
+
+```sh
+node scripts/measure-hangout-local.mjs --clients 150 --rounds 10 --rooms 30 --soak-minutes 1440
+```
+
+Every minute one message goes to the shared lobby and one to a rotating activity room. The runner checks delivery and isolation, records latency and process memory at checkpoints, and runs the same reconnect, backpressure, and restart checks after the interval. Progress appears as JSON lines on standard error. The final JSON result records the completed interval and recovery checks. Use one minute to validate the setup before a long run. These are isolated Node relay measurements. Qualify native Worker and hosted behavior with their separate workloads.
+
 ## Separate native fifty-guest workload
 
 The explicit local command is:

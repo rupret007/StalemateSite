@@ -295,6 +295,9 @@ globalThis.addEventListener('keydown', event => {
   event.preventDefault(); input(keys[key]);
 });
 for (const button of controls) {
+  button.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && event.repeat) {event.preventDefault();}
+  });
   button.addEventListener('pointerdown', event => {
     if (event.button !== 0 || event.isPrimary === false || button.disabled) {return;}
     event.preventDefault(); input(button.dataset.rushAction);

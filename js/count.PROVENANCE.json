@@ -6,11 +6,12 @@
   "source": "public/count.js",
   "sourceBlob": "3b5f6bc87a35c67875fd3efe52e75f8317949d85",
   "shipped": "js/count.js",
-  "sha256": "3665952ef20c1a020ad471871c67f2522cb3d7519fc0b7643d0abbe13b959a57",
+  "sha256": "2d62dbec6a32ddf8016776db6a4261eb53c3ffe36de9ddf89a21f659af687d2d",
   "upstreamByteIdentical": false,
   "modifications": [
     "Preserve analytics opt-out when browser storage is unavailable.",
-    "Send only the page path and the referring site origin, with no URL query or fragment."
+    "Honor Global Privacy Control and Do Not Track before sending analytics.",
+    "Strip referral paths, queries and fragments, and omit IP addresses and local or Tailscale device names."
   ],
   "license": "ISC",
   "copyright": "Copyright \u00a9 Martin Tournoij <martin@arp242.net>",

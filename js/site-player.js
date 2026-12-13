@@ -339,6 +339,9 @@
             syncButtons();
         });
         syncButtons();
+        global.document.querySelectorAll('button[data-site-play][hidden]').forEach(function (button) {
+            if (TRACKS[button.getAttribute('data-site-play')]) button.hidden = false;
+        });
     }
 
     function init() {

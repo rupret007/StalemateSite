@@ -70,6 +70,33 @@ describe('public read-only rules, privacy and safety contact', () => {
         expect(response.headers.get('Content-Security-Policy')).toContain("connect-src 'none'");
         expect(f.unavailable).not.toHaveBeenCalled();
     });
+    it.each([
+        ['stalemate', 'https://stalemate.band/#hang-out', 'Back to Stalemate'],
+        ['rad-dad', 'https://raddadband.com/#hang-out', 'Back to Rad Dad']
+    ])('keeps the %s return link on both policy and fallback paths', async (source, home, label) => {
+        const f = fixture();
+        const redirect = await f.call('/beta/privacy?via=' + source + '&invite=not-public');
+        expect(redirect.status).toBe(303);
+        expect(redirect.headers.get('Location')).toBe(`${root}terms/?via=${source}`);
+        const response = await f.call(redirect.headers.get('Location'));
+        expect(response.status).toBe(200);
+        const html = await response.text();
+        expect(html).toContain(`href="${home}">${label}</a>`);
+        expect(html).toContain('href="#reports">Reports and contact</a>');
+        expect(html).toContain('id="reports" tabindex="-1"');
+        expect(html).not.toContain('not-public');
+        f.assets.mockRejectedValueOnce(Error('asset binding unavailable'));
+        const failed = await f.call(`${root}terms/index.html?via=${source}`);
+        expect(failed.status).toBe(503);
+        expect(await failed.text()).toContain(`href="${home}">${label}</a>`);
+        expect(f.unavailable).not.toHaveBeenCalled();
+    });
+    it.each(['via=rad-dad&via=stalemate', 'via=unknown', 'via=https%3A%2F%2Fother.test'])('ignores invalid or ambiguous branding (%s)', async query => {
+        const f = fixture();
+        expect((await f.call('/beta/privacy?' + query)).headers.get('Location')).toBe(`${root}terms/`);
+        const response = await f.call(`${root}terms/?${query}`);
+        expect(await response.text()).toContain('href="/">Back to Hang Out</a>');
+    });
     it('keeps policy and its single public stylesheet available during configuration/session-service failure, including HEAD', async () => {
         const f = fixture(false);
         for (const path of [`${root}terms/`, `${root}terms/index.html`]) {

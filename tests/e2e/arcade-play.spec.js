@@ -164,14 +164,15 @@ test('phone Arcade separates online play from readable solo game cards', async (
     for (const width of [320, 390]) {
         await page.setViewportSize({ width, height: 844 });
         await page.goto('/play/');
-        const online = page.getByRole('region', { name: 'Play with friends' });
-        await expect(online.getByRole('link', { name: 'Play multiplayer' })).toBeInViewport();
+        const gameModes = page.getByRole('group', { name: 'Game modes', exact: true });
+        await expect(gameModes.getByRole('link', { name: 'Multiplayer online', exact: true })).toBeInViewport();
         const games = page.locator('#hub-games');
         const cards = games.locator('.game-card');
         await expect(cards).toHaveCount(9);
-        const onlineBox = await online.boundingBox();
+        const modesBox = await gameModes.boundingBox();
+        const firstCardBox = await cards.first().boundingBox();
         const gridBox = await games.boundingBox();
-        expect(onlineBox.y + onlineBox.height).toBeLessThanOrEqual(gridBox.y);
+        expect(modesBox.y + modesBox.height).toBeLessThanOrEqual(firstCardBox.y);
         for (const card of await cards.all()) {
             await expect(card).toBeVisible();
             const cover = await card.locator('.cover').boundingBox();

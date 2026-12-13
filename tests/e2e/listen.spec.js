@@ -7,6 +7,35 @@ const TRACKS = [
 const SPOTIFY_ARTIST = 'https://open.spotify.com/artist/5cZqYe3bDw3xcKIk4aPHNH';
 const ALLOWED_SPOTIFY = new Set([SPOTIFY_ARTIST, ...TRACKS.map(([, , , id]) => `https://open.spotify.com/track/${id}`)]);
 
+
+for (const [name, javaScriptEnabled] of [['without JavaScript', false], ['when audio scripts fail to load', true]]) {
+    test.describe(name, () => {
+        test.use({ javaScriptEnabled });
+
+        test('home keeps native media and streaming links available without inert audio controls', async ({ page }) => {
+            if (javaScriptEnabled) {
+                await page.route(url => /\/js\/(music-preference|site-player)\.js$/.test(url.pathname), route => route.abort());
+            }
+            await page.goto('/');
+            const player = page.locator('#manic-video video');
+            await expect(player).toBeVisible();
+            await expect(player).toHaveAttribute('controls', '');
+            await expect(player.locator('source')).toHaveAttribute('src', 'assets/manic.mp4');
+            for (const button of await page.locator('[data-site-play], [data-music-toggle]').all()) {
+                await expect(button).toBeHidden();
+            }
+            const listen = page.locator('#listen');
+            for (const [title, , apple, spotify] of TRACKS) {
+                const artistLink = listen.getByRole('link', { name: `${title} on Spotify` });
+                await expect(artistLink).toHaveAttribute('href', `https://open.spotify.com/track/${spotify}`);
+                await expect(listen.getByRole('link', { name: `${title} on Apple Music` })).toHaveAttribute('href', apple);
+                await artistLink.focus();
+                await expect(artistLink).toBeFocused();
+            }
+            await expect(page.locator('#stalemate-site-player')).toHaveCount(0);
+        });
+    });
+}
 test('hero Play audio starts same-origin Manic audio on first tap', async ({ page }) => {
     await page.goto('/');
     const play = page.locator('#home [data-site-play="manic"]').first();

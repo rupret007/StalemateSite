@@ -42,8 +42,27 @@
 
     function apply(root, now = Date.now()) {
         const timestamp = assertFiniteTime(now);
-        const blocks = Array.from(root.querySelectorAll('[data-next-show]'));
-        const activeShow = blocks.find((block) => remainingParts(block.getAttribute('data-starts-at'), timestamp));
+        let activeShow = null;
+        let nextShowIn = Infinity;
+        let visibleCount = 0;
+
+        root.querySelectorAll('[data-next-show]').forEach((block) => {
+            const parts = remainingParts(block.getAttribute('data-starts-at'), timestamp);
+            block.hidden = !parts;
+            if (!parts) return;
+
+            visibleCount += 1;
+            if (parts.ms < nextShowIn) {
+                activeShow = block;
+                nextShowIn = parts.ms;
+            }
+            const clock = block.querySelector('[data-countdown-clock]');
+            if (clock) {
+                fillClock(block, parts);
+                clock.hidden = false;
+            }
+        });
+
         const spotlight = root.querySelector('.hero-activity');
         const heroShow = root.querySelector('.hero-show');
         const focused = (root.ownerDocument || root).activeElement;
@@ -70,23 +89,6 @@
             element.setAttribute('href', activeShow ? activeShow.getAttribute('data-show-href') : element.getAttribute('data-evergreen-href'));
             element.setAttribute('data-track', activeShow ? element.getAttribute('data-before-track') : 'show-cta-next-fallback');
         });
-        let visibleCount = 0;
-
-        blocks.forEach((block) => {
-            const parts = remainingParts(block.getAttribute('data-starts-at'), timestamp);
-            if (!parts) {
-                block.hidden = true;
-                return;
-            }
-            block.hidden = false;
-            visibleCount += 1;
-            const clock = block.querySelector('[data-countdown-clock]');
-            if (clock) {
-                fillClock(block, parts);
-                clock.hidden = false;
-            }
-        });
-
         return Object.freeze({ visibleCount });
     }
 

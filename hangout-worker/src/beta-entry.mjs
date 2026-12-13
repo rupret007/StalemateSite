@@ -7,14 +7,14 @@ import { previewKeyOk } from './core.mjs';
 import { BETA_TTL, BETA_COOKIE, BETA_IDENTITY_COOKIE, GAME_GUEST_COOKIE, gameGuestCookieName, betaGameGuestAssetSession, BetaSessionUnavailable, equalInvite, isDemoInvite, verifyDemoInvite, signBeta, readBeta, betaCookie, betaSession, readBetaBody } from './beta-auth.mjs';
 import { registryRequest } from './beta-session-client.mjs';
 import { betaHealth } from './beta-ops.mjs';
-import { entrySitesFromConfig, entrySourceFromParams, requestsGameNight } from '../../r/45662413410ed051/entry-sites.mjs';
-import { gameNightLabels } from '../../r/45662413410ed051/lobby/game-night.mjs';
+import { entryReturn, entrySitesFromConfig, entrySourceFromParams, gameNightEntry } from '../../r/45662413410ed051/entry-sites.mjs';
+import { GAME_NIGHT_LOBBY_ORDER, gameNightDescriptions, gameNightLabels, multiplayerCover } from './arcade-lobby-metadata.mjs';
 import { lobbyParticipationMode, participationConfigurationValid } from './lobby-participation.mjs';
 import { incidentSourceConfigurationValid } from './lobby-incident-sources.mjs';
 import { publicBetaHelp } from './beta-public-help.mjs';
 import { arcadeEnabled, arcadeGame, arcadePath, arcadeRoomRequest } from './arcade-transport.mjs';
 import { mediaEnabled, mediaPath } from './game-night-media.mjs';
-import { GAME_GUEST_PATH, GAME_INVITATION_PATH, GAME_INVITE_UNAVAILABLE, gameGuestEnabled, gameGuestScope, gameGuestSessionRef } from './game-night-invitations.mjs';
+import { GAME_GUEST_PATH, GAME_INVITATION_PATH, GAME_INVITE_UNAVAILABLE, gameGuestEnabled, gameNightEnabled, gameGuestScope, gameGuestSessionRef } from './game-night-invitations.mjs';
 import { GAME_ROOM_GRANT_PATH, gameRoomGrantsEnabled } from './game-night-room-grant-routes.mjs';
 import { validRoomGrantValue } from './game-night-room-grants.mjs';
 import { hangoutTurnServiceEnabled } from './turn-config.mjs';
@@ -25,7 +25,8 @@ export { HangoutLobby, HangoutRoom, HangoutQuota, HangoutTurnBudget };
 const ROOT = '/r/45662413410ed051/';
 const LOBBY_PAGE = `${ROOT}lobby/`;
 const ADMIN_PATH = `${ROOT}admin`;
-const ADMIN_ASSETS = new Set([ADMIN_PATH, ...['', 'index.html', 'admin.css', 'admin.js'].map(file => `${ADMIN_PATH}/${file}`)]);
+const ADMIN_PAGES = new Set([ADMIN_PATH, `${ADMIN_PATH}/`, `${ADMIN_PATH}/index.html`]);
+const ADMIN_ASSETS = new Set([...ADMIN_PAGES, `${ADMIN_PATH}/admin.css`, `${ADMIN_PATH}/admin.js`]);
 const GAME_GUEST_QUERY = '?game-guest=1';
 const scopedGuestQuery = tableId => GAME_GUEST_QUERY + (tableId ? '&table=' + tableId : '');
 const CSP = "default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://www.youtube.com https://www.gstatic.com; style-src 'self' 'unsafe-inline'; frame-src https://challenges.cloudflare.com https://www.youtube.com https://www.youtube-nocookie.com; connect-src 'self' wss: https://challenges.cloudflare.com https://www.youtube.com https://*.googlevideo.com; img-src 'self' data: blob: https://i.ytimg.com; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
@@ -58,9 +59,9 @@ const WEB_JOIN_ENTRANCE = openDemo => `<!doctype html>
 <body>
 <main>
 <h1>Enter Hang Out to join WebJam</h1>
-<p>${openDemo ? 'Open Hang Out in a new tab.' : 'Open Hang Out in a new tab and enter the invitation code from your host.'}</p>
-<p><a href="/beta/" target="_blank" rel="noopener noreferrer">Open Hang Out in a new tab</a></p>
-<p>${openDemo ? 'When Hang Out opens, return to this tab and reload to join the music session.' : 'When your invitation is accepted, return to this tab and reload to join the music session.'}</p>
+<p>${openDemo ? 'Open Hang Out in a new tab to connect as a guest.' : 'Open the full Hang Out invitation link your host sent you.'}</p>
+<p><a href="/beta/" target="_blank" rel="noopener noreferrer">${openDemo ? 'Open Hang Out in a new tab' : 'Check my Hang Out access'}</a></p>
+<p>After Hang Out opens, return to this tab and reload to join the music session.</p>
 </main>
 </body>
 </html>`;
@@ -102,76 +103,197 @@ export function betaAccessConfigured(env) {
 const matchingStaff = (session, identity) => session.identity?.kind === 'staff'
     && session.identity.email === identity.email && session.identity.role === identity.role;
 
-const SHELL = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Stalemate · Private community beta</title><link rel="stylesheet" href="/beta/style.css"><script defer src="/beta/client.js"></script></head><body><main><p class="eyebrow">STALEMATE / INVITATION ONLY</p><h1>Hang Out<span aria-hidden="true">_</span></h1><p class="lede">Pick a nick. Find your people.<br>Make something together.</p><p id="status" role="status">Checking your invitation…</p><div class="recovery-actions"><button id="retry" type="button" hidden>Try again</button><button id="retry-leave" type="button" hidden>Retry leaving</button></div><section id="login" hidden><h2>Your private invitation</h2><p>Open the invitation you received, or enter its code here.</p><form id="unlock"><label>Invitation code<input id="code" type="password" autocomplete="off" required></label><button>Enter the community ↗</button></form></section><section id="inside" hidden><h2>You’re on the guest list.</h2><p id="identity"></p><a class="button" href="${ROOT}lobby/">Choose a nickname and join ↗</a><p id="band-games" hidden><a id="band-game-night" class="button secondary" href="${ROOT}lobby/">Enter Game Night ↗</a></p><div class="options"><a id="owner" href="/lobby-owner/login">Verify your email to keep a room</a><a id="staff" href="/lobby-admin/login">Moderator sign-in</a><a id="moderation" href="${ROOT}admin/" hidden>Open moderation panel</a></div><p class="muted">Guest chat needs no account. Email verification is optional and lets you recover your registered rooms on another device. Staff permissions are granted separately.</p><form id="logout"><button class="secondary">Leave this beta</button></form></section><aside><h2>A little field guide</h2><ol><li>Say hello in #stalemate. Chat starts when you join; there’s no earlier backlog.</li><li>Start a Hang Out room to talk, watch a video together, paint along with a lesson, or start a Jam.</li><li>Use Host tools → Keep this room after verifying your email to reserve its name.</li><li>Report abusive messages from their message menu. Hosts manage their rooms; community moderators review reports.</li></ol><a href="/beta/privacy">House rules, data handling &amp; contact</a></aside><p class="muted">Private beta. Cameras stay off until you choose them. Email sign-in uses Cloudflare Access.</p></main></body></html>`;
-const OPEN_DEMO_SHELL = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hang Out · Open demo</title><link rel="stylesheet" href="/beta/style.css"><script type="module" src="/beta/demo.js"></script></head><body><main><h1>Hang Out</h1><p id="status" role="status">Opening the demo…</p><button id="retry" type="button" hidden>Try again</button><noscript>Enable JavaScript to join.</noscript></main></body></html>`;
-const OPEN_DEMO_SOLO_SHELL = OPEN_DEMO_SHELL.replace('<main>', '<main data-solo-preview-entry>');
-const OPEN_DEMO_JS = `import { createEntrySiteRegistry, entrySourceFromParams, openRoomFragment, openRoomTarget, requestsGameNight } from '/beta/entry-sites.mjs';
+const SHELL = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Stalemate · Private community beta</title><link rel="stylesheet" href="/beta/style.css"><script defer src="/beta/client.js"></script></head><body><main><p class="eyebrow">STALEMATE / INVITATION ONLY</p><h1>Hang Out<span aria-hidden="true">_</span></h1><p class="lede">Pick a nick. Find your people.<br>Make something together.</p><p id="status" role="status">Checking your invitation…</p><div class="recovery-actions"><button id="retry" type="button" hidden>Try again</button><button id="retry-leave" type="button" hidden>Retry leaving</button></div><section id="login" hidden><h2>Your private invitation</h2><p>Open the invitation you received, or enter its code here.</p><form id="unlock"><label>Invitation code<input id="code" type="password" autocomplete="off" required></label><button>Enter the community ↗</button></form></section><section id="inside" hidden><h2>You’re on the guest list.</h2><p id="identity"></p><a class="button" href="${ROOT}lobby/">Choose a nickname and join ↗</a><p id="band-games" hidden><a id="band-game-night" class="button secondary" href="${ROOT}lobby/">Enter Game Night ↗</a></p><div class="options"><a id="owner" href="/lobby-owner/login">Verify your email to keep a room</a><a id="staff" href="/lobby-admin/login">Moderator sign-in</a><a id="moderation" href="${ROOT}admin/" hidden>Open moderation panel</a></div><p class="muted">Guest chat needs no account. Email verification is optional and lets you recover your registered rooms on another device. Staff permissions are granted separately.</p><form id="logout"><button class="secondary">Leave this beta</button></form></section><aside><h2>A little field guide</h2><ol><li>Say hello in #lobby. Chat starts when you join; there’s no earlier backlog.</li><li>Start a Hang Out room to talk, watch a video together, paint along with a lesson, or start a Jam.</li><li>Use Host tools → Keep this room after verifying your email to reserve its name.</li><li>Report abusive messages from their message menu. Hosts manage their rooms; community moderators review reports.</li></ol><a href="/beta/privacy">House rules, data handling &amp; contact</a></aside><p class="muted">Private beta. Cameras stay off until you choose them. Email sign-in uses Cloudflare Access.</p></main></body></html>`;
+const MULTIPLAYER_PATH = '/multiplayer/';
+const MULTIPLAYER_COVERS = new Set(GAME_NIGHT_LOBBY_ORDER.map(multiplayerCover));
+
+const demoEscape = value => value.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
+
+function demoBackLink(kind, source, sites) {
+    if (kind === 'multiplayer') {
+        const query = source ? '?' + new URLSearchParams({ via: source }) : '';
+        return { href: MULTIPLAYER_PATH + query, label: 'Back to game picker' };
+    }
+    const site = entryReturn(source, sites);
+    if (!site) return { href: '/beta/privacy', label: 'Read the house rules' };
+    if (source !== 'rad-dad' && source !== 'stalemate') return site;
+    const destination = kind === 'solo-preview' ? 'play/#hub-games' : '#hang-out';
+    return { href: site.href + destination, label: site.label };
+}
+
+function openDemoShell(kind, source, sites) {
+    const multiplayer = kind === 'multiplayer';
+    const soloPreview = kind === 'solo-preview';
+    const title = multiplayer ? 'Multiplayer Arcade' : 'Hang Out';
+    const mode = multiplayer ? ' data-multiplayer-entry' : soloPreview ? ' data-solo-preview-entry' : '';
+    const opening = multiplayer ? 'Getting your game ready…' : 'Opening the demo…';
+    const activity = multiplayer ? 'The Multiplayer Arcade' : soloPreview ? 'The Arcade preview' : 'Hang Out';
+    const back = demoBackLink(kind, source, sites);
+    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${multiplayer ? title : 'Hang Out · Open demo'}</title><link rel="stylesheet" href="/beta/style.css">
+<noscript><style>[data-demo-startup]{display:none}</style></noscript>
+<script type="module" src="/beta/demo.js"></script></head><body><main${mode}><h1>${title}</h1>
+<div data-demo-startup><p id="status" role="status">${opening}</p>
+<p class="muted" data-startup-help>If startup stalls, reload this page.</p>
+<button id="retry" type="button" hidden>Try again</button></div>
+<noscript><p>${activity} needs JavaScript. Enable it and reload this page to continue.</p></noscript>
+<p><a class="button secondary" href="${demoEscape(back.href)}">${demoEscape(back.label)}</a></p></main></body></html>`;
+}
+
+function multiplayerTable(params) {
+    const entry = new URLSearchParams(params);
+    entry.set('game-night', '1');
+    return gameNightEntry(entry)?.table;
+}
+
+function multiplayerPicker(source) {
+    const arcade = source === 'rad-dad' ? 'https://raddadband.com/play/' : 'https://stalemate.band/play/';
+    const games = GAME_NIGHT_LOBBY_ORDER.map(game => {
+        const query = new URLSearchParams({ table: game });
+        if (source) query.set('via', source);
+        return `<li data-game="${game}"><a href="${MULTIPLAYER_PATH}?${query.toString().replaceAll('&', '&amp;')}" aria-labelledby="title-${game}" aria-describedby="description-${game}">
+<img src="${multiplayerCover(game)}" width="320" height="150" alt="" decoding="async">
+<span class="game-card-copy"><span class="game-card-label" id="title-${game}">${gameNightLabels[game]}</span>
+<span class="game-card-arrow" aria-hidden="true">→</span>
+<span class="game-card-description" id="description-${game}">${gameNightDescriptions[game]}</span></span></a></li>`;
+    }).join('');
+    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Multiplayer Arcade</title><link rel="stylesheet" href="/beta/style.css"></head><body>
+<main class="multiplayer-picker"><a class="arcade-back" href="${arcade}#hub-games"><span aria-hidden="true">←</span> Single-player games</a>
+<h1>Multiplayer Arcade</h1><p class="lede">Choose a game to play with friends or computers.</p><ul role="list">${games}</ul>
+</main></body></html>`;
+}
+
+const MULTIPLAYER_PICKER_STYLE = `
+.multiplayer-picker { max-width: 58rem; }
+.multiplayer-picker h1 { font-size: clamp(2.05rem, 6vw, 3.65rem); margin: .8rem 0 .45rem; }
+.multiplayer-picker .lede { margin: 0 0 1.25rem; color: #c7d0c7; font-size: clamp(1rem, 3vw, 1.15rem); }
+.multiplayer-picker ul {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem;
+    list-style: none; margin: 0; padding: 0;
+}
+.multiplayer-picker li { --cover-accent: #d1fa78; min-width: 0; padding: 0; }
+.multiplayer-picker li[data-game="chess"] { --cover-accent: #f2cf97; }
+.multiplayer-picker li[data-game="turdspades"] { --cover-accent: #b7cef4; }
+.multiplayer-picker li[data-game="turdanoid"] { --cover-accent: #9cdbbf; }
+.multiplayer-picker li[data-game="crapeights"] { --cover-accent: #e6c3f1; }
+.multiplayer-picker li[data-game="turdrummy"] { --cover-accent: #b2e4ce; }
+.multiplayer-picker li[data-game="turdjack"] { --cover-accent: #ffdb9d; }
+.multiplayer-picker li[data-game="turdtris"] { --cover-accent: #a7deed; }
+.multiplayer-picker li[data-game="turdomania"] { --cover-accent: #f3c396; }
+.multiplayer-picker li[data-game="turdrush"] { --cover-accent: #a6ebd4; }
+.multiplayer-picker li a {
+    height: 100%; display: flex; flex-direction: column; overflow: hidden; color: #f1ede0;
+    background: linear-gradient(150deg, color-mix(in srgb, var(--cover-accent) 8%, #1b231e), #18201c 78%);
+    border: 1px solid #586559; border-radius: .75rem;
+    box-shadow: 0 3px 8px #060f0b80;
+    font-weight: 650; text-decoration: none;
+}
+.multiplayer-picker li a:hover { border-color: var(--cover-accent); }
+.multiplayer-picker li a:focus-visible { outline: 3px solid var(--cover-accent); outline-offset: 2px; }
+.multiplayer-picker img {
+    display: block; width: 100%; height: auto; aspect-ratio: 32 / 15;
+    object-fit: cover; background: #101817;
+    border-block-end: 1px solid color-mix(in srgb, var(--cover-accent) 45%, #243229);
+}
+.multiplayer-picker .game-card-copy {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: .3rem .4rem;
+    min-width: 0; padding: .58rem .72rem .7rem; line-height: 1.25;
+}
+.multiplayer-picker .game-card-label { color: var(--cover-accent); overflow-wrap: anywhere; }
+.multiplayer-picker .game-card-arrow { color: var(--cover-accent); }
+.multiplayer-picker .game-card-description {
+    grid-column: 1 / -1; color: #d0d4c9; font-size: .875rem; font-weight: 400; line-height: 1.35;
+}
+.multiplayer-picker .arcade-back {
+    display: inline-flex; align-items: center; gap: .45rem; min-height: 2.75rem;
+    color: #d6e1cf; text-underline-offset: .22em;
+}
+@media (max-width: 640px) {
+    .multiplayer-picker ul {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, max(8.25rem, calc((100% - .65rem) / 2))), 1fr));
+        gap: .65rem;
+    }
+    .multiplayer-picker li[data-game="turdrush"] { grid-column: 1 / -1; }
+    .multiplayer-picker li[data-game="turdrush"] a { flex-flow: row wrap; }
+    .multiplayer-picker li[data-game="turdrush"] img { flex: 1 1 7.25rem; width: 0; min-block-size: 4.1rem; }
+    .multiplayer-picker li[data-game="turdrush"] .game-card-copy { flex: 1 1 8.25rem; align-self: center; }
+}
+@media (max-width: 480px) {
+    .multiplayer-picker h1 { font-size: min(clamp(1.65rem, 7.7vw, 2.35rem), 13vw); margin-top: .45rem; }
+    .multiplayer-picker .lede { margin-bottom: .85rem; }
+    .multiplayer-picker .game-card-copy { padding-inline: .55rem; font-size: clamp(.875rem, 3.8vw, 1rem); }
+    .multiplayer-picker .game-card-description { font-size: .8125rem; }
+}
+@media (forced-colors: active) {
+    .multiplayer-picker li a, .multiplayer-picker img { border-color: LinkText; }
+    .multiplayer-picker li a:focus-visible { outline-color: Highlight; }
+}
+`;
+const OPEN_DEMO_JS = `import { createEntrySiteRegistry, entrySourceFromParams, openRoomFragment, openRoomTarget, gameNightEntry, requestsGameNight } from '/beta/entry-sites.mjs';
 const params = new URLSearchParams(location.search);
 const source = entrySourceFromParams(params, createEntrySiteRegistry(__ENTRY_SITES__));
 const soloMounts = __SOLO_PREVIEW_MOUNTS__;
 const soloPreview = params.getAll('solo-preview').length === 1 && params.get('solo-preview') === '1'
     && Object.hasOwn(soloMounts, source) ? soloMounts[source] + 'play/' : null;
 const soloPreviewEntry = document.querySelector('[data-solo-preview-entry]');
+const multiplayer = document.querySelector('[data-multiplayer-entry]');
+if (multiplayer) params.set('game-night', '1');
+const selectedGame = multiplayer ? gameNightEntry(params)?.table : null;
 const status = document.querySelector('#status');
 const retry = document.querySelector('#retry');
-let opening = false;
-async function guestAdmission(signal) {
-    const response = await fetch('/beta/demo/enter', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', signal
-    });
-    signal.throwIfAborted();
-    if (!response.ok) {
-        const { error } = await response.json();
-        return error || 'The demo could not open.';
-    }
-    // Confirm the guest cookie before navigating to any protected entry destination.
-    const session = await fetch('/beta/state', { signal });
-    if (session.ok) return '';
-    return session.status === 401
-        ? 'Allow cookies for this site and try again.' : 'The demo could not open.';
-}
-
+const startupHelp = document.querySelector('[data-startup-help]');
+if (startupHelp) startupHelp.hidden = true;
+let entryPending = false;
 async function enter() {
-    if (opening) return;
-    opening = true;
-    retry.hidden = true;
-    status.textContent = 'Opening the demo…';
-    const controller = new AbortController();
-    const timedOut = new Error('guest-entry-timeout');
-    let timer;
-    const deadline = new Promise((resolve, reject) => {
-        timer = setTimeout(() => {
-            reject(timedOut);
-            controller.abort();
-        }, 10000);
-    });
+    if (entryPending) return;
+    entryPending = true;
+    // A retry remains the keyboard target while another admission is pending.
+    if (!retry.hidden) retry.setAttribute('aria-disabled', 'true');
+    status.textContent = multiplayer ? 'Getting your game ready…' : 'Opening the demo…';
+    const controller = typeof AbortSignal.timeout === 'function' ? null : new AbortController();
+    const deadline = controller?.signal ?? AbortSignal.timeout(15000);
+    const timer = controller ? setTimeout(() => controller.abort(), 15000) : null;
     try {
-        const message = await Promise.race([guestAdmission(controller.signal), deadline]);
-        if (message) {
-            status.textContent = message;
-            retry.hidden = false;
-            return;
+        const response = await fetch('/beta/demo/enter', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', signal: deadline
+        });
+        if (deadline.aborted) throw deadline.reason;
+        if (response.ok) {
+            // Confirm the guest cookie before navigating to any protected entry destination.
+            const session = await fetch('/beta/state', { signal: deadline });
+            if (deadline.aborted) throw deadline.reason;
+            if (session.ok) {
+                if (soloPreviewEntry) return location.reload();
+                if (soloPreview) return location.replace(soloPreview);
+                const lobby = new URL('${LOBBY_PAGE}', location.origin);
+                if (source) lobby.searchParams.set('via', source);
+                lobby.hash = openRoomFragment(openRoomTarget(location.hash));
+                if (!lobby.hash && requestsGameNight(params)) lobby.searchParams.set('game-night', '1');
+                if (selectedGame && !lobby.hash) {
+                    lobby.searchParams.set('arcade', '1');
+                    lobby.searchParams.set('table', selectedGame);
+                }
+                return location.replace(lobby);
+            }
+            status.textContent = session.status === 401
+                ? 'Allow cookies for this site and try again.' : 'The demo could not open.';
+        } else {
+            const { error } = await response.json();
+            status.textContent = error || 'The demo could not open.';
         }
-        if (soloPreviewEntry) return location.reload();
-        if (soloPreview) return location.replace(soloPreview);
-        const lobby = new URL('${LOBBY_PAGE}', location.origin);
-        if (source) lobby.searchParams.set('via', source);
-        lobby.hash = openRoomFragment(openRoomTarget(location.hash));
-        if (!lobby.hash && requestsGameNight(params)) lobby.searchParams.set('game-night', '1');
-        return location.replace(lobby);
-    } catch (error) {
-        status.textContent = error === timedOut
-            ? 'The demo took too long to open. Check your connection, then try again.'
-            : 'Could not reach the demo. Check your connection.';
-        retry.hidden = false;
+    } catch {
+        status.textContent = deadline.aborted ? 'The connection timed out.' : 'Could not reach the demo. Check your connection.';
     } finally {
-        clearTimeout(timer);
-        opening = false;
+        if (timer !== null) clearTimeout(timer);
+        entryPending = false;
     }
+    retry.removeAttribute('aria-disabled');
+    retry.hidden = false;
 }
 retry.addEventListener('click', enter);
 enter();`;
-const STYLE = `:root{color-scheme:dark;font:16px/1.6 system-ui,sans-serif;background:#101414;color:#eeeeda}*{box-sizing:border-box}body{margin:0;padding:32px 20px}main{max-width:680px;margin:auto}h1{font-size:clamp(3rem,12vw,5rem);line-height:1;letter-spacing:-.06em;margin:24px 0}h1 span,a,.eyebrow{color:#d1fa78}h2{font-size:1.35rem;line-height:1.3}p,li{overflow-wrap:anywhere}.eyebrow{font:11px/1.5 ui-monospace,monospace;letter-spacing:.08em}.lede{font-size:1.3rem}section,aside{padding:24px;border:1px solid #343d36;margin:24px 0;background:#171d1a}[hidden]{display:none!important}label{display:block;font-size:14px}input{display:block;width:100%;min-width:0;font:16px/1.5 ui-monospace,monospace;padding:12px;margin:8px 0 16px;background:#101414;color:inherit;border:1px solid #65725d}.button,button{display:inline-flex;justify-content:center;align-items:center;min-height:46px;max-width:100%;padding:12px 18px;font:600 16px/1.4 ui-monospace,monospace;border:1px solid #d1fa78;background:#d1fa78;color:#142014;text-decoration:none;cursor:pointer}.recovery-actions{display:flex;flex-wrap:wrap;gap:12px}button:disabled{opacity:.65;cursor:wait}.secondary{background:none;border-color:#65725d;color:inherit;font-size:16px}.options{display:flex;flex-wrap:wrap;gap:12px 20px;margin:24px 0;font-size:14px}.muted{font-size:13px;color:#a1aaa2}ol{padding-left:20px}li{padding-bottom:10px}a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #d1fa78;outline-offset:4px}#status{color:#e5c181;font:12px/1.6 ui-monospace,monospace}@media(max-width:480px){body{padding:24px 16px}section,aside{padding:20px}.options{flex-direction:column}.button{width:100%}}`;
+const STYLE = `:root{color-scheme:dark;font:16px/1.6 system-ui,sans-serif;background:#101414;color:#eeeeda}*{box-sizing:border-box}body{margin:0;padding:32px 20px}main{max-width:680px;margin:auto}h1{font-size:clamp(3rem,12vw,5rem);line-height:1;letter-spacing:-.06em;margin:24px 0}h1 span,a,.eyebrow{color:#d1fa78}h2{font-size:1.35rem;line-height:1.3}p,li{overflow-wrap:anywhere}.eyebrow{font:11px/1.5 ui-monospace,monospace;letter-spacing:.08em}.lede{font-size:1.3rem}section,aside{padding:24px;border:1px solid #343d36;margin:24px 0;background:#171d1a}[hidden]{display:none!important}label{display:block;font-size:14px}input{display:block;width:100%;min-width:0;font:16px/1.5 ui-monospace,monospace;padding:12px;margin:8px 0 16px;background:#101414;color:inherit;border:1px solid #65725d}.button,button{display:inline-flex;justify-content:center;align-items:center;min-height:46px;max-width:100%;padding:12px 18px;font:600 16px/1.4 ui-monospace,monospace;border:1px solid #d1fa78;background:#d1fa78;color:#142014;text-decoration:none;cursor:pointer}.recovery-actions{display:flex;flex-wrap:wrap;gap:12px}button:disabled,#retry[aria-disabled="true"]{opacity:.65;cursor:wait}.secondary{background:none;border-color:#65725d;color:inherit;font-size:16px}.options{display:flex;flex-wrap:wrap;gap:12px 20px;margin:24px 0;font-size:14px}.muted{font-size:13px;color:#a1aaa2}ol{padding-left:20px}li{padding-bottom:10px}a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #d1fa78;outline-offset:4px}#status{color:#e5c181;font:12px/1.6 ui-monospace,monospace}@media(max-width:480px){body{padding:24px 16px}section,aside{padding:20px}.options{flex-direction:column}.button{width:100%}}`;
 const CLIENT = `import * as entrance from '/beta/entry-sites.mjs';
 const { createEntrySiteRegistry, entrySourceFromParams, ENTRY_HANDOFF_KEY, entryHandoff, GAME_NIGHT_QUERY, gameNightEntry, gameNightFragment } = entrance;
 const entrySites = createEntrySiteRegistry(__ENTRY_SITES__);
@@ -219,11 +341,11 @@ function render(phase, message, identity) {
     $('#moderation').hidden = identity.kind !== 'staff';
     $('#owner').hidden = !identity.emailConfigured || identity.kind === 'owner';
 }
-function begin(kind) {
+function begin(kind, retryTarget) {
     // A queued logout can supersede an outstanding read. All duplicate actions
     // and other overlaps stay disabled; the opaque attempt also fences late data.
     if (operation && !(kind === 'logout' && operation === 'check')) return null;
-    const attempt = currentAttempt = {};
+    const attempt = currentAttempt = { retryTarget };
     operation = kind;
     render('loading', kind === 'logout' ? 'Leaving this beta…' : kind === 'unlock' ? 'Checking your invitation…' : 'Checking community access…');
     return attempt;
@@ -232,6 +354,8 @@ function finish(attempt, phase, message, identity) {
     if (attempt !== currentAttempt) return;
     operation = '';
     render(phase, message, identity);
+    const target = attempt.retryTarget;
+    if (target && !target.hidden && !target.disabled && document.activeElement === document.body) target.focus();
 }
 async function accessRequest(path, options = {}) {
     const controller = new AbortController();
@@ -259,9 +383,9 @@ function validState(value) {
         && typeof value.emailConfigured === 'boolean' && typeof value.staffConfigured === 'boolean'
         && (value.kind !== 'staff' || ['owner', 'band', 'moderator'].includes(value.role));
 }
-async function draw() {
+async function draw(retryTarget) {
     if (leavingUnconfirmed) return;
-    const attempt = begin('check');
+    const attempt = begin('check', retryTarget);
     if (!attempt) return;
     try {
         const response = await accessRequest('/beta/state');
@@ -275,9 +399,9 @@ async function draw() {
         finish(attempt, 'ready', 'Invitation accepted.', identity);
     } catch { finish(attempt, 'unavailable', unavailable); }
 }
-async function unlock(key) {
+async function unlock(key, retryTarget) {
     if (leavingUnconfirmed) return;
-    const attempt = begin('unlock');
+    const attempt = begin('unlock', retryTarget);
     if (!attempt) return;
     try {
         const result = await post('/beta/unlock', { key });
@@ -289,11 +413,11 @@ async function unlock(key) {
             result.status === 401 || result.status === 403 ? 'The invitation was not accepted. Check the code or the house rules before trying again.' : unavailable);
         $('#code').value = '';
         operation = '';
-        await draw();
+        await draw(attempt.retryTarget);
     } catch { finish(attempt, 'unavailable', unavailable); }
 }
-async function leave() {
-    const attempt = begin('logout');
+async function leave(retryTarget) {
+    const attempt = begin('logout', retryTarget);
     if (!attempt) return;
     leavingUnconfirmed = true;
     try {
@@ -310,8 +434,13 @@ async function leave() {
 }
 $('#unlock').addEventListener('submit', event => { event.preventDefault(); unlock($('#code').value); });
 $('#logout').addEventListener('submit', event => { event.preventDefault(); leave(); });
-$('#retry').addEventListener('click', () => inviteFromLink ? unlock(inviteFromLink) : draw());
-$('#retry-leave').addEventListener('click', leave);
+const focusedRetry = event => event.currentTarget === document.activeElement ? event.currentTarget : null;
+$('#retry').addEventListener('click', event => {
+    const target = focusedRetry(event);
+    if (inviteFromLink) unlock(inviteFromLink, target);
+    else draw(target);
+});
+$('#retry-leave').addEventListener('click', event => leave(focusedRetry(event)));
 inviteFromLink = new URLSearchParams(location.hash.slice(1)).get('invite') || '';
 if (location.hash || location.search) history.replaceState(null, '', location.pathname);
 if (inviteFromLink) unlock(inviteFromLink); else draw();`;
@@ -519,9 +648,26 @@ async function betaRequest(request, env, deps = {}) {
     if (openStaff && url.pathname === '/lobby-admin/login') {
         return signInWithAccess(request, env, deps, await betaSession(request, env), { openStaff: true });
     }
+    if (openDemo && [MULTIPLAYER_PATH, '/multiplayer'].includes(url.pathname) && ['GET', 'HEAD'].includes(request.method)) {
+        if (env.HANGOUT_OPEN === '0' || !gameNightEnabled(env)) return reply('Multiplayer is temporarily unavailable.', 503);
+        const sites = entrySitesFromConfig(env.HANGOUT_ENTRY_SITES);
+        const source = entrySourceFromParams(url.searchParams, sites);
+        const page = multiplayerTable(url.searchParams) ? openDemoShell('multiplayer', source, sites) : multiplayerPicker(source);
+        return reply(request.method === 'HEAD' ? null : page, 200, 'text/html; charset=utf-8');
+    }
+    if (openDemo && MULTIPLAYER_COVERS.has(url.pathname) && ['GET', 'HEAD'].includes(request.method)) {
+        const art = await env.ASSETS.fetch(request);
+        if (!art.ok) return reply('Game artwork unavailable.', art.status);
+        return reply(request.method === 'HEAD' ? null : art.body, 200, 'image/svg+xml', {
+            'Cache-Control': 'public, max-age=3600',
+            'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+        });
+    }
     if (openDemo && ['/', '/beta', '/beta/'].includes(url.pathname) && ['GET', 'HEAD'].includes(request.method)) {
         if (env.HANGOUT_OPEN === '0') return reply('The demo is temporarily paused.', 503);
-        return reply(request.method === 'HEAD' ? null : OPEN_DEMO_SHELL, 200, 'text/html; charset=utf-8');
+        const sites = entrySitesFromConfig(env.HANGOUT_ENTRY_SITES);
+        const source = entrySourceFromParams(url.searchParams, sites);
+        return reply(request.method === 'HEAD' ? null : openDemoShell('lobby', source, sites), 200, 'text/html; charset=utf-8');
     }
     if (openDemo && url.pathname === '/beta/demo.js' && ['GET', 'HEAD'].includes(request.method)) {
         return reply(request.method === 'HEAD' ? null : OPEN_DEMO_JS.replace('__ENTRY_SITES__',
@@ -532,7 +678,7 @@ async function betaRequest(request, env, deps = {}) {
         .replace('Stalemate · Private community beta', 'Hang Out · Private community beta')
         .replace('STALEMATE / INVITATION ONLY', 'HANG OUT / INVITATION ONLY')
         .replace('<script defer src="/beta/client.js">', '<script type="module" src="/beta/client.js">'), 200, 'text/html; charset=utf-8');
-    if (url.pathname === '/beta/style.css') return reply(STYLE + GAME_GUEST_STYLE, 200, 'text/css');
+    if (url.pathname === '/beta/style.css') return reply(STYLE + GAME_GUEST_STYLE + MULTIPLAYER_PICKER_STYLE, 200, 'text/css');
     const invitationAssets = [LOBBY_PAGE + 'game-night.mjs', LOBBY_PAGE + 'game-night-audio.mjs'];
     if (gameGuestEnabled(env) && ['GET', 'HEAD'].includes(request.method) && invitationAssets.includes(url.pathname)) {
         const asset = await env.ASSETS.fetch(request);
@@ -640,15 +786,22 @@ async function betaRequest(request, env, deps = {}) {
             && !request.headers.get('Upgrade') && (!destination || destination === 'document')
             && soloPreviewDocument(assetPath, soloBrand)) {
             if (env.HANGOUT_OPEN === '0') return reply('The demo is temporarily paused.', 503);
-            return reply(request.method === 'HEAD' ? null : OPEN_DEMO_SOLO_SHELL, 200, 'text/html; charset=utf-8');
+            return reply(request.method === 'HEAD' ? null : openDemoShell('solo-preview', soloBrand, entrySitesFromConfig(env.HANGOUT_ENTRY_SITES)), 200, 'text/html; charset=utf-8');
         }
+        if (openStaff && ['GET', 'HEAD'].includes(request.method) && !request.headers.get('Upgrade')
+            && ADMIN_PAGES.has(url.pathname)) return redirect('/lobby-admin/login');
         if (['GET', 'HEAD'].includes(request.method) && !request.headers.get('Upgrade')
             && [`${ROOT}lobby`, `${ROOT}lobby/`, `${ROOT}lobby/index.html`].includes(assetPath)) {
             if (openDemo) {
                 const source = entrySourceFromParams(url.searchParams, entrySitesFromConfig(env.HANGOUT_ENTRY_SITES));
                 const entrance = new URLSearchParams();
                 if (source) entrance.set('via', source);
-                if (requestsGameNight(url.searchParams)) entrance.set('game-night', '1');
+                const game = gameNightEntry(url.searchParams);
+                if (game?.table && url.searchParams.get('arcade') === '1') {
+                    entrance.set('table', game.table);
+                    return redirect(MULTIPLAYER_PATH + '?' + entrance);
+                }
+                if (game) entrance.set('game-night', '1');
                 return redirect(entrance.size ? '/?' + entrance : '/');
             }
             return reply(request.method === 'HEAD' ? null : LOBBY_ENTRANCE, 401, 'text/html; charset=utf-8', {

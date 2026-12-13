@@ -203,7 +203,11 @@ async function room(fixture, nicks, hostViewport) {
     await start.click();
     await expect(host.getByRole('region', { name: /Game Night/ })).toBeVisible();
     await expect(host.getByRole('combobox', { name: 'Switch game', exact: true })).toBeVisible();
-    await expect(host.getByText('Open Games to pick a game, then invite friends or fill available seats with computers.', { exact: true })).toBeVisible();
+    const compact = await host.evaluate(() => matchMedia('(max-width: 560px) and (orientation: portrait)').matches);
+    if (compact) {
+        await expect(host.getByRole('heading', { name: 'Choose a game', exact: true })).toBeVisible();
+    }
+    await expect(host.getByText('Choose a game, then invite friends or add computer players.', { exact: true })).toBeVisible();
     for (const [index, guest] of guests.entries()) await invite(host, guest, nicks[index + 1]);
     return pages;
 }
@@ -366,7 +370,7 @@ test('invite-only Game Night keeps the full Chess board and room chat one tap ap
             if (viewport.height === 667) expect((await board.boundingBox()).width).toBeGreaterThanOrEqual(250);
             await expect(offerDraw).toBeInViewport({ ratio: 1 });
             await expect(resign).toBeInViewport({ ratio: 1 });
-            await expect(roomChat).toHaveText('Chat');
+            await expect(roomChat).toHaveText('Room chat');
             await expect(roomChat).toHaveAccessibleName('Show room chat');
             await expect(roomChat).toBeInViewport({ ratio: 1 });
             expect(await roomChat.evaluate(button => button.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
@@ -400,6 +404,9 @@ test('invite-only Game Night keeps the full Chess board and room chat one tap ap
         await expect(composer).toHaveValue('I can see the board.');
         await guest.locator('[data-send]').tap();
         await expect(host.locator('[data-chat-lines]')).toContainText('I can see the board.');
+        await roomChat.tap();
+        await expect(roomChat).toHaveText('Room chat');
+        await expect(board).toBeInViewport({ ratio: 1 });
         await guest.getByRole('combobox', { name: 'Switch game', exact: true }).selectOption('turdspades');
         const savedSeat = guest.getByRole('button', { name: 'Back to my seat', exact: true });
         await expect(savedSeat).toHaveAccessibleDescription('Royal Flush Chess');
@@ -408,7 +415,7 @@ test('invite-only Game Night keeps the full Chess board and room chat one tap ap
         await expect(guest.getByRole('button', { name: 'e4, White pawn' })).toBeVisible();
         await expect(board).toBeInViewport({ ratio: 1 });
         await expect(savedSeat).toBeHidden();
-        await guest.getByRole('tab', { name: '#stalemate', exact: true }).tap();
+        await guest.getByRole('tab', { name: '#lobby', exact: true }).tap();
         await expect(sound).toBeHidden();
         expect(fixture.errors()).toEqual([]);
     } finally { await fixture.close(); }
@@ -454,7 +461,7 @@ test('Chess computer cover plays Black’s turn and hands the same board back to
     try {
         const [host, guest] = await room(fixture, ['CoverHost', 'CoverGuest'], { width: 1440, height: 900 });
         await Promise.all([host, guest].map(page => showTable(page, game)));
-        await host.getByRole('button', { name: 'Open Chess with computer cover', exact: true }).click();
+        await host.getByRole('button', { name: 'Open with computer backup', exact: true }).click();
         await guest.getByRole('button', { name: 'Join as Black', exact: true }).click();
         await host.locator('[data-square="e2"]').click();
         await host.locator('[data-square="e4"]').click();
@@ -500,7 +507,7 @@ test('the room host can start a fresh Chess table after the last handed-off play
     try {
         const [host, guest] = await room(fixture, ['OriginalHost', 'LastPlayer'], { width: 1440, height: 900 });
         await Promise.all([host, guest].map(page => showTable(page, game)));
-        await host.getByRole('button', { name: 'Open Chess with computer cover', exact: true }).click();
+        await host.getByRole('button', { name: 'Open with computer backup', exact: true }).click();
         await guest.getByRole('button', { name: 'Join as Black', exact: true }).click();
         await expect(status(host, game)).toContainText('Your turn');
         const before = (await fixture.record(game.game)).chess;
@@ -525,7 +532,7 @@ test('flexible Turd Rush steers a disconnected phone runner through obstacles an
     try {
         const [host, guest] = await room(fixture, ['RushHost', 'RushGuest'], { width: 1440, height: 900 });
         await Promise.all([host, guest].map(page => showTable(page, game)));
-        await host.getByRole('button', { name: 'Open flexible Turd Rush', exact: true }).click();
+        await host.getByRole('button', { name: 'Set up with computers', exact: true }).click();
         await guest.getByRole('button', { name: 'Join Turd Rush race', exact: true }).click();
         await host.getByRole('button', { name: 'Start race', exact: true }).click();
         const jump = guest.getByRole('button', { name: 'Jump', exact: true });
@@ -558,7 +565,7 @@ test('flexible Turdomania keeps playing when a phone guest loses connection and 
     try {
         const [host, guest] = await room(fixture, ['ManiaHost', 'ManiaGuest'], { width: 1440, height: 900 });
         await Promise.all([host, guest].map(page => showTable(page, game)));
-        await host.getByRole('button', { name: 'Open flexible Turdomania', exact: true }).click();
+        await host.getByRole('button', { name: 'Set up with computers', exact: true }).click();
         await guest.getByRole('button', { name: 'Join Turdomania duel', exact: true }).click();
         await host.getByRole('button', { name: 'Start duel', exact: true }).click();
         const board = guest.locator('[data-mania-match]');
@@ -600,7 +607,7 @@ test('flexible Turdtris keeps a disconnected phone board moving and gives it bac
     try {
         const [host, guest] = await room(fixture, ['TrisHost', 'TrisGuest'], { width: 1440, height: 900 });
         await Promise.all([host, guest].map(page => showTable(page, game)));
-        await host.getByRole('button', { name: 'Open flexible Turdtris', exact: true }).click();
+        await host.getByRole('button', { name: 'Set up with computers', exact: true }).click();
         await guest.getByRole('button', { name: 'Join Turdtris race', exact: true }).click();
         await host.getByRole('button', { name: 'Start race', exact: true }).click();
         const drop = guest.getByRole('button', { name: 'Hard drop', exact: true });
@@ -651,7 +658,7 @@ test('flexible Crapjack settles a round when a phone guest disconnects before be
     try {
         const [host, guest, watcher] = await room(fixture, ['JackHost', 'JackGuest', 'JackWatcher'], { width: 1440, height: 900 });
         await Promise.all([host, guest, watcher].map(page => showTable(page, game)));
-        await host.getByRole('button', { name: 'Open flexible Crapjack', exact: true }).click();
+        await host.getByRole('button', { name: 'Set up with computers', exact: true }).click();
         await guest.getByRole('button', { name: 'Join Seat 2', exact: true }).click();
         await host.getByRole('button', { name: 'Start with 2 computers', exact: true }).click();
         await expect(host.locator('[data-jack-players]')).toContainText('Seat 3 (computer) · 10 chips');
@@ -691,7 +698,7 @@ test('flexible Rummy covers a phone guest’s interrupted discard and restores t
     try {
         const [host, guest, watcher] = await room(fixture, ['RummyHost', 'RummyGuest', 'RummyWatcher'], { width: 1440, height: 900 });
         await Promise.all([host, guest, watcher].map(page => showTable(page, game)));
-        await host.getByRole('button', { name: 'Open flexible Rummy', exact: true }).click();
+        await host.getByRole('button', { name: 'Set up with computers', exact: true }).click();
         await guest.getByRole('button', { name: 'Join Rummy table', exact: true }).click();
         await host.getByRole('button', { name: 'Start match', exact: true }).click();
         await guest.getByRole('button', { name: /^Take / }).click();
@@ -711,7 +718,8 @@ test('flexible Rummy covers a phone guest’s interrupted discard and restores t
         const dialog = guest.getByRole('dialog', { name: 'Leave this table?' });
         await expect(dialog).toContainText('A computer takes your seat and the match continues.');
         await dialog.getByRole('button', { name: 'Leave table', exact: true }).click();
-        await expect(host.locator('[data-rummy-score="b"]')).toContainText('Seat 2 (computer)');
+        await expect(host.locator('[data-rummy-score="b"]')).toContainText('Computer opponent');
+        await expect(watcher.locator('[data-rummy-score="b"]')).toContainText('Seat 2 (computer)');
         await expect(guest.locator('[data-rummy-hand] button')).toHaveCount(0);
         expect(fixture.errors()).toEqual([]);
     } finally { await fixture.close(); }
@@ -723,7 +731,7 @@ test('four-seat Eights fills empty seats and lets a phone guest reclaim their ha
     try {
         const [host, guest, watcher] = await room(fixture, ['EightsHost', 'EightsGuest', 'EightsWatcher'], { width: 1440, height: 900 });
         await Promise.all([host, guest, watcher].map(page => showTable(page, game)));
-        await host.getByRole('button', { name: 'Open four-seat Eights', exact: true }).click();
+        await host.getByRole('button', { name: 'Set up four seats', exact: true }).click();
         await guest.getByRole('button', { name: 'Join Seat 2', exact: true }).click();
         await host.getByRole('button', { name: 'Start with 2 computers', exact: true }).click();
         await expect(host.locator('[data-eights-score="c"]')).toContainText('Seat 3 (computer)');
@@ -775,7 +783,7 @@ test('flexible Turdanoid launches and scores for a disconnected phone and then r
     try {
         const [host, guest] = await room(fixture, ['BrickHost', 'BrickGuest'], { width: 1440, height: 900 });
         await Promise.all([host, guest].map(page => showTable(page, game)));
-        await host.getByRole('button', { name: 'Open flexible Turdanoid', exact: true }).click();
+        await host.getByRole('button', { name: 'Set up with computers', exact: true }).click();
         await guest.getByRole('button', { name: 'Join Turdanoid race', exact: true }).click();
         await host.getByRole('button', { name: 'Start race', exact: true }).click();
         await expect(guest.locator('[data-brick-serve]')).toBeEnabled();
@@ -966,7 +974,7 @@ test('flexible Spades continues after a player leaves the table and after the ho
             await north.getByRole('button', { name: 'Resign', exact: true }).click();
             await north.getByRole('dialog', { name: 'Resign for your team?' }).getByRole('button', { name: 'Resign', exact: true }).click();
             const playAgain = north.getByRole('button', { name: 'Play again', exact: true });
-            await expect(north.getByRole('button', { name: 'Start now', exact: true })).toBeHidden();
+            await expect(north.getByRole('button', { name: 'Start rematch now', exact: true })).toBeHidden();
             await expect(status(north, game)).not.toContainText('ready for a rematch');
             await playAgain.click();
             await expect(north.locator('[data-spades-hand] button')).toHaveCount(13);
@@ -1229,11 +1237,12 @@ for (const game of Object.values(GAMES)) {
                 for (const page of pages) await expect(status(page, game)).toHaveText(game.finished);
                 // Every seated phone has a visible, tappable rematch control.
                 for (const page of pages) {
-                    const ask = panel(page, game).getByRole('button', { name: game.rematch });
+                    const ask = panel(page, game).getByRole('button', { name: game.rematch })
+                        .and(panel(page, game).locator('[data-command="rematch"]'));
                     await expect(ask).toBeVisible();
                     await expect(ask).toBeInViewport();
                 }
-                const startNow = panel(pages[0], game).getByRole('button', { name: 'Start now', exact: true });
+                const startNow = panel(pages[0], game).getByRole('button', { name: 'Start rematch now', exact: true });
                 await expect(startNow).toBeVisible();
                 await startNow.tap();
                 await expect.poll(async () => (await fixture.record(game.game))[game.game].id).not.toBe(first);
@@ -1259,10 +1268,15 @@ for (const game of Object.values(GAMES)) {
                         }
                     }
                 };
-                const controls = ['.tabs button', '[data-roomtools]', '[data-room-chat-toggle]', '[data-arcade-game]',
-                    '[data-leave]', '[data-game-sound]', '[data-game-invite]', '[data-game-share]'];
+                const optionsSelector = '[data-game-room-options] > summary';
+                const controls = ['.tabs button', optionsSelector, '[data-room-chat-toggle]', '[data-arcade-game]',
+                    '[data-game-sound]', '[data-game-invite]', '[data-game-share]'];
                 if (game.game === 'chess') controls.push('.arcade-chess-square');
                 await checkControls(controls);
+                const options = host.locator(optionsSelector);
+                await options.tap();
+                await checkControls(['[data-roomtools]', '[data-leave]']);
+                await options.tap();
                 // Launch ball only shows while a ball waits, so check its phone floor directly.
                 if (game.game === 'turdanoid') expect(await host.locator('[data-brick-serve]').evaluate(serve =>
                     parseFloat(getComputedStyle(serve).minHeight))).toBeGreaterThanOrEqual(44);

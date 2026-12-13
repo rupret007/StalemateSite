@@ -5,6 +5,10 @@ import { betaSession, equalInvite } from '../../../hangout-worker/src/beta-auth.
 const accessPath = /^\/join\/([a-f0-9]{64})\/?$/;
 const entryScriptPath = '/join/preview-entry.js';
 const entryStylePath = '/join/preview-entry.css';
+const webJoinAssets = new Set([
+    'index.html', 'style.css', 'app.js', 'audio.js', 'config.js', 'crypto.js',
+    'game-offer.js', 'mailbox.js', 'policy.js', 'prejoin.js', 'session.js'
+].map(file => '/join/' + file));
 const entryStyle = `
     :root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; background: #0d1011; color: #eeeeda }
     * { box-sizing: border-box }
@@ -91,7 +95,8 @@ export async function previewDirectEntry(request, env, url) {
             ? new Response(request.method === 'HEAD' ? null : script ? entryScript : entryStyle, { headers })
             : new Response(null, { status: 405, headers });
     }
-    if (url.pathname.startsWith('/join/') && url.pathname !== '/join/') {
+    const webJoinAsset = ['GET', 'HEAD'].includes(request.method) && webJoinAssets.has(url.pathname);
+    if (url.pathname.startsWith('/join/') && url.pathname !== '/join/' && !webJoinAsset) {
         const token = accessPath.exec(url.pathname)?.[1];
         const headers = safeHeaders();
         if (!equalInvite(token, env.HANGOUT_BETA_INVITE_KEY)) {

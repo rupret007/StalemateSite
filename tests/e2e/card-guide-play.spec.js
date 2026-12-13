@@ -238,3 +238,44 @@ test.describe('Crapjack menu on a narrow phone', () => {
 
     });
 });
+
+test.describe('Crappy Eights opening hand', () => {
+    test.use({ hasTouch: true });
+
+    for (const viewport of [{ width: 320, height: 568 }, { width: 667, height: 375 }]) {
+        test(`shows the only playable card on a new hand at ${viewport.width}px`, async ({ page }) => {
+            await page.setViewportSize(viewport);
+            await page.addInitScript(() => {
+                const randomized = crypto.getRandomValues.bind(crypto);
+                let seed = 0x524d5931;
+                crypto.getRandomValues = values => {
+                    if (!(values instanceof Uint32Array) || values.length !== 1) return randomized(values);
+                    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+                    values[0] = seed;
+                    return values;
+                };
+            });
+            await page.goto('/play/crapeights.html');
+            await page.getByRole('button', { name: 'Quick Start' }).tap();
+
+            const hand = page.getByRole('group', { name: /^Your cards/ });
+            const legal = hand.getByRole('button', { name: 'K of Clubs, playable' });
+            const pager = page.getByRole('navigation', { name: 'Browse your hand' });
+            await expect(legal).toBeInViewport({ ratio: 1 });
+            await expect(pager).toContainText('7–7 / 7');
+
+            await pager.getByRole('button', { name: 'Previous cards' }).press('Enter');
+            await expect(legal).toBeHidden();
+            const first = hand.getByRole('button').first();
+            await first.tap();
+            await expect(first).toHaveAttribute('aria-pressed', 'true');
+            await expect(legal).toBeHidden();
+
+            await first.press('End');
+            await expect(legal).toBeFocused();
+            await legal.press('Enter');
+            await page.getByRole('button', { name: 'Play Selected', exact: true }).tap();
+            await expect(hand.locator('[data-card-id="52"]')).toHaveCount(0);
+        });
+    }
+});

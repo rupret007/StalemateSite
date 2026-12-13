@@ -34,6 +34,14 @@ function fixture() {
     writeFileSync(join(upstream, 'game.js'), '/* upstream game */');
     writeFileSync(join(upstream, 'favicon.svg'), '<svg/>');
     writeFileSync(join(upstream, 'assets/suite-music.js'), 'export const music = true;');
+    writeFileSync(join(upstream, 'assets/turdsuite.js'), [
+        'function injectBackLink() {',
+        "      const a = document.createElement('a');",
+        "      a.className = 'suite-back-pill';",
+        "      a.href = './';",
+        '      document.body.appendChild(a);',
+        '}'
+    ].join('\n'));
     writeFileSync(join(upstream, 'games/core.js'), 'export const core = true;');
     writeFileSync(join(upstream, 'games/core.test.js'), 'do not ship');
     mkdirSync(join(upstream, 'assets/chess'), { recursive: true });
@@ -79,6 +87,8 @@ describe('committed Turdanoid synchronization', () => {
         expect(readFileSync(join(play, 'VENDORED.txt'), 'utf8')).toContain(`Turdanoid@${f.first}`);
         expect(readFileSync(join(play, 'game.js'), 'utf8')).toBe('/* upstream game */');
         expect(existsSync(join(play, 'games/core.test.js'))).toBe(false);
+        expect(readFileSync(join(play, 'assets/turdsuite.js'), 'utf8'))
+            .toContain("a.href = document.body?.dataset.arcadeGame ? './#hub-games' : './';");
         for (const song of songs) expect(readFileSync(join(play, 'assets/stalemate', song), 'utf8')).toBe(song);
         const hub = readFileSync(join(play, 'index.html'), 'utf8');
         expect(hub).not.toMatch(/changelog/i);
@@ -127,14 +137,19 @@ describe('committed Turdanoid synchronization', () => {
         const result = sync(f, 'main');
         expect(result.status, result.stderr).toBe(0);
         const output = readFileSync(join(f.root, 'play', 'index.html'), 'utf8');
-        expect(output).toContain('/multiplayer/?via=stalemate" aria-describedby="arcade-multiplayer-route">Play multiplayer');
-        expect(output).toContain('<section id="hub-games" tabindex="-1">\n      <div class="arcade-grid-heading">');
-        expect(output.indexOf('Play with friends')).toBeLessThan(output.indexOf('id="hub-games"'));
-        expect(output.indexOf('aria-label="Progress and shortcuts"')).toBeGreaterThan(output.indexOf('id="hub-games"'));
+        const gamesStart = output.indexOf('<section id="hub-games" tabindex="-1">');
+        expect(gamesStart).toBeGreaterThanOrEqual(0);
+        const gamesEnd = output.indexOf('</section>', gamesStart);
+        expect(gamesEnd).toBeGreaterThan(gamesStart);
+        const games = output.slice(gamesStart, gamesEnd);
+        expect(games).toContain('<div class="arcade-grid-heading" id="hub-multiplayer" tabindex="-1" role="group" aria-label="Game modes">');
+        expect(games.match(/href="[^"]*\/multiplayer\/\?via=stalemate" aria-describedby="arcade-multiplayer-route">Multiplayer online<\/a>/g)).toHaveLength(1);
+        expect(games).toContain('id="arcade-multiplayer-route"');
+        expect(output.indexOf('aria-label="Progress and shortcuts"')).toBeGreaterThan(gamesEnd);
         expect(output).toContain('turdtris.html?mode=ultra');
         expect(output).toContain('id="suite-progress-hub"');
         expect(readFileSync(join(f.root, 'play', 'assets', 'arcade-hub.css'), 'utf8'))
-            .toBe(readFileSync(join(sourceRoot, 'scripts/arcade-hub.css'), 'utf8'));
+            .toBe(readFileSync(join(sourceRoot, 'scripts/arcade-hub.css'), 'utf8').replace(/\r\n/g, '\n'));
     });
 
     it('preserves the previous import when ref resolution or transformation fails', () => {

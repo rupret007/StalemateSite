@@ -57,6 +57,20 @@ function copyFile(relativePath) {
 }
 
 const HANGOUT_RUNTIME = /\.(html|css|js|webp|png|jpe?g|gif|svg|woff2?|ttf|otf|ico)$/i;
+const HANGOUT_BACKGROUND_RUNTIME = [
+    'track-processors.mjs',
+    'selfie_segmenter.tflite',
+    'wasm/vision_wasm_internal.js',
+    'wasm/vision_wasm_internal.wasm',
+    'bg/checkerboard.png',
+    'bg/stripes.png',
+    'bg/stage.png',
+    'bg/blue.png',
+    'LICENSE-livekit-track-processors',
+    'LICENSE-mediapipe',
+    'NOTICE.md',
+    'PROVENANCE.json'
+];
 
 function copyHangoutRoomRuntime() {
     const rRoot = path.join(ROOT, 'r');
@@ -67,6 +81,24 @@ function copyHangoutRoomRuntime() {
         for (const ent of fs.readdirSync(roomDir, { withFileTypes: true })) {
             if (!ent.isFile() || /\.md$/i.test(ent.name) || !HANGOUT_RUNTIME.test(ent.name)) continue;
             copyFile(path.join('r', slug.name, ent.name));
+        }
+        // Keep old help bookmarks working without shipping the Worker policy template.
+        if (fs.existsSync(path.join(roomDir, 'terms', 'index.html'))) {
+            const helpUrl = 'https://stalemate-hangout-demo.jeffstory007.workers.dev/beta/privacy?via=stalemate';
+            const legacyHelp = path.join(DIST, 'r', slug.name, 'terms', 'index.html');
+            fs.mkdirSync(path.dirname(legacyHelp), { recursive: true });
+            fs.writeFileSync(legacyHelp, `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<meta http-equiv="refresh" content="0; url=${helpUrl}"><title>House rules · Hang Out</title></head>
+<body><main><h1>House rules</h1><p><a href="${helpUrl}">House rules &amp; reporting</a></p></main></body></html>
+`);
+        }
+        // Public room backgrounds load these assets on demand. The nested lobby remains Worker-only.
+        if (fs.existsSync(path.join(roomDir, 'fx', 'track-processors.mjs'))) {
+            for (const relativePath of HANGOUT_BACKGROUND_RUNTIME) {
+                copyFile(path.join('r', slug.name, 'fx', relativePath));
+            }
         }
     }
 }

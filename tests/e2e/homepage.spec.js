@@ -445,6 +445,84 @@ test('the compact band header keeps the full wordmark and music control apart', 
     }
 });
 
+test('homepage Play options stay visible and focused when setup arrives late', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    let sawSetup;
+    let releaseSetup;
+    const setupRequested = new Promise(resolve => { sawSetup = resolve; });
+    const setupHeld = new Promise(resolve => { releaseSetup = resolve; });
+    await page.route(url => url.pathname === '/script.js', async route => {
+        sawSetup();
+        await setupHeld;
+        await route.continue();
+    }, { times: 1 });
+    const heroCopy = page.locator('.hero__copy');
+    const playOnline = page.locator('.hero-activity').getByRole('link', { name: 'Multiplayer', exact: true });
+    try {
+        await page.goto('/', { waitUntil: 'commit' });
+        await setupRequested;
+        await expect(playOnline).toBeVisible();
+        await page.keyboard.press('Tab');
+        await expect(page.getByRole('link', { name: 'Skip to main content', exact: true })).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(page.getByRole('main')).toBeFocused();
+        await expect(page).not.toHaveURL(/#main-content$/);
+        // A scheduled show can put its links ahead of the Play options.
+        for (let tab = 0; tab < 12; tab += 1) {
+            await page.keyboard.press('Tab');
+            if (await playOnline.evaluate(link => link === document.activeElement)) break;
+        }
+        await expect(playOnline).toBeFocused();
+        await expect(heroCopy).toHaveCSS('opacity', '1');
+        await heroCopy.evaluate(element => {
+            element.addEventListener('animationstart', event => {
+                if (event.target === element) element.dataset.entranceAnimationRan = 'true';
+            });
+        });
+    } finally {
+        releaseSetup();
+    }
+
+    await page.waitForLoadState('domcontentloaded');
+    const animation = await heroCopy.evaluate(async element => {
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        return { started: element.dataset.entranceAnimationRan === 'true', active: element.getAnimations().length };
+    });
+    expect(animation).toEqual({ started: false, active: 0 });
+    await expect(heroCopy).toHaveCSS('opacity', '1');
+    await expect(playOnline).toBeFocused();
+});
+
+test('homepage activities, music links, band roster and contact fit with enlarged text', async ({ page }) => {
+    await page.route(url => url.pathname === '/styles.css', async route => {
+        const response = await route.fetch();
+        await route.fulfill({ response, body: (await response.text()) + '\nhtml { font-size: 200% !important; }' });
+    });
+    for (const width of [320, 375]) {
+        await page.setViewportSize({ width, height: 667 });
+        await page.goto('/');
+        await expect(page.locator('html')).toHaveCSS('font-size', '32px');
+        await page.evaluate(() => document.fonts.ready.then(() => {}));
+        const controls = page.locator([
+            '.hero-activity__actions a', '.hero-video__play .button:visible', '.hangout-card__choice a',
+            '.listen-track__title', '.listen-track__actions .button', '.listen-album .button',
+            '.band-members li', '#contact-name', '#contact-email', '#contact-message', '.mail-form button', '.contact-alt a:visible',
+        ].join(', '));
+        expect(await controls.count()).toBeGreaterThan(10);
+        const clipped = await controls.evaluateAll(elements => elements.flatMap(element => {
+            const bounds = element.getBoundingClientRect();
+            const range = document.createRange();
+            range.selectNodeContents(element);
+            const text = range.getBoundingClientRect();
+            if (bounds.left >= 0 && bounds.right <= innerWidth + 1
+                && (text.width === 0 || text.left >= bounds.left - 1 && text.right <= bounds.right + 1)) return [];
+            return [{ element: element.id || element.textContent.trim(), bounds: [bounds.left, bounds.right], text: [text.left, text.right] }];
+        }));
+        expect(clipped, `clipped content at ${width}px`).toEqual([]);
+    }
+});
+
 test('desktop header leaves room for the page and keeps all navigation usable', async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 768 });
     await page.goto('/');

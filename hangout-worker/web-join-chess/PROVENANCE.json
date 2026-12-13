@@ -11,13 +11,15 @@
     },
     "index.html": {
       "source": "web/join/index.html",
-      "sha256": "b6e053f522d4791cce2f32e390dc2fe2b6790d6cb66bcbe128cd823cad8fc055",
-      "adaptation": "Chess-only delta applied to the reviewed website Web Join client"
+      "sourceCommit": "da7e04580d31bd0fa1039e7e1cbf4c940336edea",
+      "sha256": "6bc640d60c9a1f4cfc2e3900caa9fa475814476803240a7a744a32c7b065f1c3",
+      "adaptation": "Preserve the optional microphone check and audio recovery controls in the reviewed Web Join page and add the Chess game-offer region."
     },
     "session.js": {
       "source": "web/join/session.js",
-      "sha256": "a07653525bfd8f9c0345556499bec609e0867aef64558c8247e575371a5f86ad",
-      "adaptation": "Chess-only delta applied to the reviewed website Web Join client"
+      "sourceCommit": "da7e04580d31bd0fa1039e7e1cbf4c940336edea",
+      "sha256": "4a27019e01a6ec053c0b6d42835e82f869bf1faa0e68b2cdd4ca266b6562cfe9",
+      "adaptation": "Chess game-offer channel handling from the recorded source PR applied to the reviewed Web Join client, with the same microphone-loss and late-event safeguards."
     }
   }
 }

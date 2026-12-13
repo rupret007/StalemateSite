@@ -29,7 +29,6 @@ export async function acquireMusicStream(mediaDevices) {
     throw new Error("A single audio input is required");
   }
   const settings = tracks[0].getSettings();
-  console.info("Web Join audio settings", settings);
   return { stream, warnings: [...(fallback ? ["Your browser needed simpler microphone constraints."] : []), ...constraintWarnings(settings)] };
 }
 

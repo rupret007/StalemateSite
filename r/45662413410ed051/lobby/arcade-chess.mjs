@@ -34,8 +34,8 @@ const markup = `
 <p class="small arcade-chess-feedback" data-chess-error role="status"></p>
 <button type="button" class="btn btn--small" data-chess-primary hidden></button>
 <button type="button" class="btn btn--small btn--ghost" data-chess-computer hidden>Play the computer</button>
-<button type="button" class="btn btn--small btn--ghost" data-chess-flex hidden>Open Chess with computer cover</button>
-<button type="button" class="btn btn--small btn--ghost" data-chess-start-rematch hidden>Start now</button>
+<button type="button" class="btn btn--small btn--ghost" data-chess-flex hidden>Open with computer backup</button>
+<button type="button" class="btn btn--small btn--ghost" data-chess-start-rematch hidden>Start rematch now</button>
 <div class="arcade-chess-playing" data-chess-playing hidden>
     <div class="arcade-chess-clocks" aria-label="Chess clocks">
         <div data-clock-side="w"><span data-clock-label>White</span><time data-clock="w">10:00</time></div>
@@ -360,7 +360,7 @@ export function mountArcadeChess(container, onMatch) {
         } else if (!model) {
             status.textContent = canOpen ? 'Open a ten-minute match for two players.' : 'Waiting for the host to open a match.';
             if (canOpen) {
-                button(reopenMode === 'flex' ? 'Reopen Chess with computer cover'
+                button(reopenMode === 'flex' ? 'Reopen with computer backup'
                     : reopenMode === 'computer' ? 'Play the computer again' : 'Open Chess match', 'open');
                 flex.hidden = !flexible || !!reopenMode;
                 if (computerAvailable) {
@@ -484,6 +484,7 @@ export function mountArcadeChess(container, onMatch) {
             panel.open = true;
             return panel;
         },
+        sync: client.sync,
         setRoom(next) {
             if (scope?.room === next?.room && scope?.ref === next?.ref && scope?.actor === next?.actor) return;
             stop(); scope = next;

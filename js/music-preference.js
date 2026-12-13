@@ -91,6 +91,7 @@
             if (!isOn()) pauseSiteBackgroundMedia();
             global.dispatchEvent(new CustomEvent('stalemate-music-change', { detail: { on: isOn() } }));
         });
+        button.hidden = false;
     }
 
     function init() {

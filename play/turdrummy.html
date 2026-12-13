@@ -17,7 +17,7 @@
   <script src="assets/suite-progress.js?v=cf46f758fae8dff1"></script>
   <script src="assets/suite-share.js?v=ad4aecc45730b022"></script>
   <script src="games/suite-dialog-focus.js"></script>
-  <script src="assets/turdsuite.js?v=167151c9d14a01e2"></script>
+  <script src="assets/turdsuite.js?v=efa45e6f0c385ee0"></script>
   <!-- Bot strength follows turdsuite_difficulty_v1 / Suite.difficulty (turdrummy-ai-core.js). -->
   <script src="games/turdrummy-rules.js?v=7fc23a6923ddd65e"></script>
   <script src="games/turdrummy-ai-core.js"></script>
@@ -2413,9 +2413,9 @@
     }
   </style>
 <link rel="stylesheet" href="stalemate/play-music-pref.css">
-<script src="../js/music-preference.js?v=087a72065db9548f"></script>
+<script src="../js/music-preference.js?v=4de337d473dfe730"></script>
 <link rel="stylesheet" href="assets/mobile-fit.css?v=3f8712619d0678ec">
-<script src="assets/mobile-fit.js?v=72999656504f6560" defer></script>
+<script src="assets/mobile-fit.js?v=5cc2e25930c26f05" defer></script>
 <link rel="stylesheet" href="assets/suite-progress.css?v=90d3f1fc3aa82512">
 <link rel="stylesheet" href="assets/solo-play-finish.css?v=eb8bcdef0864f8c7">
 <style>
@@ -2621,8 +2621,18 @@ body.arcade[data-arcade-game="turdrummy"] .table-stage[data-action="discard"] #d
 }
 </style>
 <link rel="stylesheet" href="stalemate/solo-music-finish.css?v=0c2a6fee40a6d01f">
+<noscript><style>
+  html, body { height:auto !important; min-height:100%; overflow:auto !important; }
+  body { display:block !important; margin:0 !important; background:#101817 !important; color:#f2f5eb; }
+  body > :not(.arcade-no-script) { display:none !important; }
+  .arcade-no-script main { box-sizing:border-box; width:min(calc(100% - 24px), 30rem); margin:clamp(12px, 7vh, 40px) auto; padding:clamp(16px, 5vw, 28px); border:1px solid #52645a; border-radius:12px; background:#1a2521; color:#f2f5eb; overflow-wrap:anywhere; }
+  .arcade-no-script h1 { margin:0 0 .75em; font:700 1.35rem/1.25 system-ui,sans-serif; }
+  .arcade-no-script a { display:inline-flex; align-items:center; min-height:44px; max-width:100%; color:#c9f487; font:600 1rem/1.35 system-ui,sans-serif; text-underline-offset:.2em; }
+  .arcade-no-script a:focus-visible { outline:2px solid #c9f487; outline-offset:3px; }
+</style></noscript>
 </head>
 <body class="suite-ambient suite-no-zoom arcade" data-arcade-game="turdrummy">
+<noscript class="arcade-no-script"><main><h1>This game needs JavaScript to play.</h1><a href="./#hub-games">Back to Arcade</a></main></noscript>
   <div class="app">
     <header class="topbar">
       <div class="title-group">
@@ -2631,7 +2641,7 @@ body.arcade[data-arcade-game="turdrummy"] .table-stage[data-action="discard"] #d
       </div>
       <div class="suite-hud-settings tr-difficulty-stat tr-difficulty-topbar" id="suite-difficulty-mount"></div>
       <div class="top-links">
-        <a href="./" aria-label="Back to game hub">&#x1F3E0; Hub</a>
+        <a id="btnHub" href="./#hub-games" aria-label="Back to Arcade">Arcade</a>
         <button class="btn" id="soundToggleBtn" data-sound-toggle aria-pressed="true">&#x1F50A; Sound On</button>
         <button class="btn" id="difficultyBtn" type="button" aria-label="Bot: Normal. Activate to change difficulty." title="Cycle the bot: Easy, Normal, Sharp">&#x1F916; Bot: Normal</button>
         <button class="btn" id="quickGuideBtn">&#x2753; Rules</button>

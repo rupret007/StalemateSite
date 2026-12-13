@@ -204,7 +204,7 @@ test('a PM person sheet kept open across nickname reuse blocks the original live
         await sender.locator('[data-nicks] button.nick').filter({ hasText: /^Recipient$/ }).click();
         const sheet = sender.locator('dialog[data-sheet]'); await expect(sheet).toBeVisible();
         await send(recipient, '/nick RenamedRecipient');
-        await third.getByRole('tab', { name: '#stalemate', exact: true }).click();
+        await third.getByRole('tab', { name: '#lobby', exact: true }).click();
         await expect(third.locator('[data-nicks] button.nick').filter({ hasText: /^RenamedRecipient$/ })).toHaveCount(1);
         await send(third, '/nick Recipient');
         await expect(third.locator('[data-nicks] button.nick').filter({ hasText: /^Recipient$/ })).toHaveCount(1);
@@ -245,7 +245,7 @@ test('reconnecting renegotiates private actions instead of reusing an earlier se
         fixture.advertise(undefined); fixture.disconnect('Sender');
         await expect.poll(() => fixture.inbound.filter(frame => frame.sender.startsWith('socket-Sender-') && frame.t === 'hello').length).toBe(2);
         await expect(sender.locator('[data-connection]')).toHaveText('Connected');
-        await expect(sender.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(sender.locator('[data-chat-context]')).toHaveText('#lobby');
         fixture.advance(180000); await accept(sender, recipient);
         const before = fixture.inbound.length, draft = '/me the old connection grants no private action support';
         await send(sender, draft); await expect(sender.locator('[data-text]')).toHaveValue(draft);
@@ -564,7 +564,7 @@ test('a delayed genuine close cannot retire a new PM or move an older unsent dra
         await send(recipient, '/quit');
         await expect.poll(() => fixture.delivered.some(frame => frame.recipient === original.recipient && frame.t === 'pm-closed' && frame.ref === original.ref)).toBe(true);
         const replacement = await fixture.guest('Recipient'); fixture.advance(180000);
-        await sender.getByRole('tab', { name: '#stalemate', exact: true }).click();
+        await sender.getByRole('tab', { name: '#lobby', exact: true }).click();
         await send(sender, '/query Recipient');
         await replacement.locator('[data-pmreqs]').getByRole('button', { name: 'Accept', exact: true }).click();
         await expect(sender.locator('[data-chat-context]')).toHaveText('PM · Recipient');
@@ -608,7 +608,7 @@ for (const [label, feature] of [['missing', null], ['a string', '1'], ['a boolea
             await send(sender, `/msg Recipient ${explicit}`);
             await expect(received(recipient, explicit)).toHaveCount(1);
             expect(fixture.delivered.some(frame => frame.t === 'pm' && frame.text === draft)).toBe(false);
-            await sender.getByRole('tab', { name: '#stalemate', exact: true }).click(); fixture.advance(4000);
+            await sender.getByRole('tab', { name: '#lobby', exact: true }).click(); fixture.advance(4000);
             await send(sender, 'Public chat still works when private peer binding is unavailable');
             await recipient.locator('[data-tabs] [data-channel-key="#stalemate"]').click();
             await expect(received(recipient, 'Public chat still works when private peer binding is unavailable')).toHaveCount(1);
@@ -628,7 +628,7 @@ test('a public People sheet kept open across nickname reuse requests only the or
         expect(new Set([senderId, originalId, replacementId]).size).toBe(3);
         for (const page of [sender, original, replacement]) {
             await expect(page.locator('[data-connection]')).toHaveText('Connected');
-            await expect(page.locator('[data-chat-context]')).toHaveText('#stalemate');
+            await expect(page.locator('[data-chat-context]')).toHaveText('#lobby');
             await expect(page.locator('[data-pmreqs] .req')).toHaveCount(0);
         }
         expect(fixture.delivered.filter(frame => ['pm', 'pm-open', 'pm-request'].includes(frame.t))).toEqual([]);
@@ -652,7 +652,7 @@ test('a public People sheet kept open across nickname reuse requests only the or
         await expect(sender.locator(`[data-nicks] button[data-connection-id="${replacementId}"]`)).toHaveText('Original');
         await expect(sender.locator(`[data-nicks] button[data-connection-id="${originalId}"]`)).toHaveText('RenamedOriginal');
         await expect(sheet).toBeVisible();
-        await expect(sender.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(sender.locator('[data-chat-context]')).toHaveText('#lobby');
         await sender.screenshot({ path: testInfo.outputPath('public-person-held-before-pm.png'), fullPage: true });
 
         const incomingStart = fixture.inbound.length, outgoingStart = fixture.delivered.length;
@@ -843,7 +843,7 @@ test('a held room-host person action stays on its original endpoint and refuses 
         await send(replacement, '/nick Original');
         await expect(host.locator(`[data-nicks] button[data-connection-id="${replacementId}"]`)).toHaveText('Original');
         await sheet.getByRole('button', { name: 'Kick', exact: true }).click();
-        await expect(original.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(original.locator('[data-chat-context]')).toHaveText('#lobby');
         await expect(replacement.locator('[data-chat-context]')).toHaveText(room);
         const kick = fixture.inbound.filter(frame => frame.name === 'kick').at(-1);
         expect(kick).toMatchObject({ personContext: 1, personPeer: originalId, ch: room });
@@ -852,7 +852,7 @@ test('a held room-host person action stays on its original endpoint and refuses 
         // Actual authorized close/recreate commands change the room generation
         // while the old selected-person sheet is held; they do not fake roles.
         await host.evaluate(name => window.__lobby.cmd('close', [], name), room);
-        await expect(replacement.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(replacement.locator('[data-chat-context]')).toHaveText('#lobby');
         await host.evaluate(name => window.__lobby.cmd('join', [name]), room);
         await expect(host.locator('[data-chat-context]')).toHaveText(room);
         expect(await host.evaluate(name => window.__lobby.chans.get(name).keepRef, room)).not.toBe(kick.roomInstance);

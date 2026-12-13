@@ -154,6 +154,102 @@ try {
     const root = await mf.dispatchFetch(origin);
     assert.equal(root.status, 200, await root.text());
     browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+    const { page: chatPhone } = await visitor(browser, origin, 'CompactChat', true);
+    try {
+        await chatPhone.setViewportSize({ width: 320, height: 568 });
+        await chatPhone.locator('.phonetabs [data-show="rooms"]').click();
+        await chatPhone.getByRole('button', { name: 'Hang Out', exact: true }).click();
+        await chatPhone.getByRole('textbox', { name: 'Room name' }).fill('compact-chat');
+        await chatPhone.getByRole('button', { name: 'Open room', exact: true }).click();
+        const setup = chatPhone.getByRole('form', { name: 'Join room call' });
+        const message = chatPhone.getByRole('textbox', { name: 'Message', exact: true });
+        const send = chatPhone.getByRole('button', { name: 'Send', exact: true });
+        for (const height of [568, 640]) {
+            await chatPhone.setViewportSize({ width: 320, height });
+            await expect(setup.getByRole('button', { name: 'Chat only' })).toBeInViewport({ ratio: 1 });
+            await expect(message).toBeInViewport({ ratio: 1 });
+            await expect(send).toBeInViewport({ ratio: 1 });
+        }
+        await message.fill('Typing while call setup is open.');
+        await send.click();
+        await expect(chatPhone.getByRole('log', { name: 'Conversation' })).toContainText('Typing while call setup is open.');
+        await setup.getByRole('button', { name: 'Chat only' }).click();
+        await expect(setup).toBeHidden();
+        assert.deepEqual(await chatPhone.evaluate(() => window.testMediaCaptures), []);
+        await chatPhone.setViewportSize({ width: 320, height: 568 });
+        const callToggle = chatPhone.getByRole('button', { name: 'Room call', exact: true });
+        await callToggle.tap();
+        await setup.getByLabel('Microphone', { exact: true }).tap();
+        await setup.getByLabel('Camera', { exact: true }).tap();
+        await setup.getByLabel(/18 or older/).tap();
+        await setup.getByRole('button', { name: 'Join with mic and camera', exact: true }).tap();
+        const call = chatPhone.locator('#game-night-call');
+        const mute = call.getByRole('button', { name: 'Mute mic', exact: true });
+        const unmute = call.getByRole('button', { name: 'Unmute mic', exact: true });
+        await expect(call.locator('[data-call-self] video')).toBeVisible();
+        for (const viewport of [{ width: 320, height: 568 }, { width: 568, height: 320 }]) {
+            await chatPhone.setViewportSize(viewport);
+            await mute.tap();
+            await expect(unmute).toBeVisible();
+            await unmute.tap();
+            await expect(mute).toBeVisible();
+        }
+        await call.getByRole('button', { name: 'Leave call', exact: true }).tap();
+        await expect(call).toBeHidden();
+        await expect(callToggle).toBeFocused();
+        console.log('PASS Compact Hang Out keeps chat and call opt-ins, mute, and leave usable.');
+    } finally {
+        await chatPhone.context().close();
+    }
+    const { page: videoPhone } = await visitor(browser, origin, 'CompactVideo', true);
+    try {
+        await videoPhone.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+        for (const viewport of [{ width: 320, height: 568 }, { width: 568, height: 320 }]) {
+            await videoPhone.setViewportSize(viewport);
+            await videoPhone.locator('.phonetabs [data-show="rooms"]').click();
+            await videoPhone.getByRole('button', { name: 'Paint along', exact: true }).click();
+            const activity = videoPhone.locator('[data-activity]');
+            const lesson = activity.locator('[data-act-player]');
+            const choose = activity.locator('[data-paint-lessons] > summary');
+            await expect(choose).toBeInViewport({ ratio: 1 });
+            await expect(lesson).toBeInViewport({ ratio: 1 });
+
+            await choose.press('Enter');
+            await activity.getByRole('button', { name: 'S7 E11 · Grey Winter', exact: true }).press('Enter');
+            await expect(activity.locator('[data-fake-yt]')).toHaveAttribute('data-video-id', 'sS-hNYgDUak');
+            await expect(choose).toBeFocused();
+            await expect(choose).toBeInViewport({ ratio: 1 });
+            await expect(lesson).toBeInViewport({ ratio: 1 });
+
+            const call = videoPhone.getByRole('button', { name: 'Room call', exact: true });
+            const setup = activity.getByRole('form', { name: 'Join room audio' });
+            const mic = setup.getByLabel('Microphone', { exact: true });
+            await expect(call).toBeInViewport({ ratio: 1 });
+            await call.press('Enter');
+            await expect(mic).toBeFocused();
+            await expect(mic).toBeInViewport({ ratio: 1 });
+            await setup.getByRole('button', { name: 'Skip for now', exact: true }).click();
+            await expect(call).toBeFocused();
+            await expect(lesson).toBeInViewport({ ratio: 1 });
+            assert.deepEqual(await videoPhone.evaluate(() => window.testMediaCaptures), []);
+            await videoPhone.locator('[data-leave]').click();
+            await expect(activity).toBeHidden();
+        }
+        await videoPhone.locator('.phonetabs [data-show="rooms"]').click();
+        await videoPhone.getByRole('button', { name: 'Watch together', exact: true }).click();
+        const watchActivity = videoPhone.locator('[data-activity]');
+        const url = watchActivity.getByRole('textbox', { name: 'YouTube URL', exact: true });
+        await expect(url).toBeInViewport({ ratio: 1 });
+        await url.fill('https://www.youtube.com/watch?v=sS-hNYgDUak');
+        await url.press('Enter');
+        await expect(watchActivity.locator('[data-fake-yt]')).toHaveAttribute('data-video-id', 'sS-hNYgDUak');
+        await expect(watchActivity.locator('[data-act-player]')).toBeInViewport({ ratio: 1 });
+        await expect(watchActivity.locator('[data-act-video]')).toBeFocused();
+        assert.deepEqual(await videoPhone.evaluate(() => window.testMediaCaptures), []);
+        console.log('PASS Short creative rooms put lessons and new videos in view before optional call setup.');
+    } finally {
+        await videoPhone.context().close();
+    }
     const [host, guest] = await Promise.all([visitor(browser, origin, 'PaintHost'), visitor(browser, origin, 'PaintGuest', true)]);
     let holdingMute = false, earlyEnable = false, guestMediaRoute;
     const heldRosters = [];
@@ -462,7 +558,7 @@ try {
     await unmuteMic.click();
     await expect.poll(() => guest.page.evaluate(() => window.delayedMic?.readyState)).toBe('live');
     await guest.page.locator('[data-leave]').click();
-    await expect(guest.page.locator('[data-chat-context]')).toHaveText('#stalemate');
+    await expect(guest.page.locator('[data-chat-context]')).toHaveText('#lobby');
     await expect(guestToggle).toBeHidden();
     await expect(quickMic).toBeHidden();
     await guest.page.evaluate(() => window.completeMic());
@@ -483,7 +579,8 @@ try {
     const hostJamSetup = host.page.getByRole('form', { name: 'Join room audio' });
     await hostJamSetup.getByLabel('Microphone').check();
     await hostJamSetup.getByRole('button', { name: 'Join with mic', exact: true }).click();
-    await guestSetup.getByRole('button', { name: 'Join muted', exact: true }).click();
+    const guestJamSetup = guest.page.getByRole('form', { name: 'Room call (optional)', exact: true });
+    await guestJamSetup.getByRole('button', { name: 'Join muted', exact: true }).click();
     await expectReceivedVoice(guest.page);
     await host.page.evaluate(() => {
         window.jamTalkTrack = window.testPeerConnections.filter(peer => peer.connectionState !== 'closed')
@@ -522,15 +619,30 @@ try {
     await expect(resumeTalk).toBeVisible();
     await expect(guest.page.getByRole('button', { name: 'Resume room talk', exact: true })).toBeHidden();
     await resumeTalk.click();
-    for (const page of [guest.page, host.page]) await expect(page.locator('[data-call-toggle]')).toHaveText('Call');
+    for (const page of [guest.page, host.page]) await expect(page.locator('[data-call-toggle]')).toHaveText('Room call');
     assert.equal(await hostJamVideo.evaluate(video => video.srcObject.getVideoTracks()[0].id), beforeMusic.track);
     await expect(guestJamVideo).toBeVisible();
+
+    const jamPeers = [guest.page, host.page];
+    const capturesBeforeRemoval = await Promise.all(jamPeers.map(page => page.evaluate(() => window.testMediaCaptures)));
+    const cameraTimeBeforeRemoval = await hostJamVideo.evaluate(video => video.currentTime);
+    await pauseTalk.click();
+    for (const page of jamPeers) await expect(page.locator('[data-call-toggle]')).toBeHidden();
+    await host.page.getByRole('button', { name: 'Remove address', exact: true }).click();
+    for (const page of jamPeers) await expect(page.locator('[data-call-toggle]')).toHaveText('Room call');
+    await expect(guest.page.getByLabel('Jamulus server address')).toBeHidden();
+    assert.deepEqual(await Promise.all(jamPeers.map(page => page.evaluate(() => window.testMediaCaptures))), capturesBeforeRemoval);
+    await expect.poll(() => hostJamVideo.evaluate(video => video.currentTime)).toBeGreaterThan(cameraTimeBeforeRemoval);
+    assert.equal(await hostJamVideo.evaluate(video => video.srcObject.getVideoTracks()[0].id), beforeMusic.track);
+    await expect(guestJamVideo).toBeVisible();
+
     await host.page.locator('[data-leave]').click();
     await expect(hostJamVideo).toBeHidden();
     await guest.page.locator('[data-leave]').click();
-    await expect(guest.page.locator('[data-chat-context]')).toHaveText('#stalemate');
+    await expect(guest.page.locator('[data-chat-context]')).toHaveText('#lobby');
     console.log('PASS Standalone Jam names the host controls for pausing and resuming room talk.');
     console.log('PASS Standalone Jam keeps video running while room talk is paused for Jamulus. Guests can opt in during music, and talk returns with microphones off.');
+    console.log('PASS Removing the last Jamulus address restores room call controls without starting media capture or interrupting cameras.');
 
     if (withGameNight) {
         const [gameHost, gameGuest] = await Promise.all([
@@ -559,14 +671,49 @@ try {
         await gameHost.page.getByRole('button', { name: 'Multiplayer', exact: true }).click();
         await expect(gameHost.page.locator('[data-game-admission]')).toHaveText('Open to guests');
         const gameRoom = await gameHost.page.locator('[data-chat-context]').textContent();
-        await invitePrompt(gameHost.page).getByRole('button', { name: 'Invite GameGuest', exact: true }).click();
+        const gameInvite = invitePrompt(gameHost.page);
+        const gameInvitePeople = gameInvite.getByRole('region', { name: 'People online' });
+        await gameInvitePeople.getByRole('button', { name: 'Invite GameGuest', exact: true }).click();
+        await expect(gameInvitePeople.getByRole('status')).toHaveText('Invitation sent to GameGuest.');
+        await gameInvite.getByRole('button', { name: 'Not now', exact: true }).click();
+        await expect(gameInvite).toBeHidden();
         await gameGuest.page.locator('[data-game-offer]').getByRole('button', { name: 'Join Game Night', exact: true }).click();
         await expect(gameGuest.page.locator('[data-chat-context]')).toHaveText(gameRoom);
-        await invitePrompt(gameHost.page).getByRole('button', { name: 'Not now', exact: true }).click();
+        const phone = gameGuest.page;
+        const options = phone.locator('[data-game-room-options] > summary');
+        const audioSetup = phone.getByRole('form', { name: 'Join room audio' });
+        await expect(audioSetup).toBeHidden();
+        await expect(phone.getByRole('heading', { name: 'Choose a game' })).toBeInViewport({ ratio: 1 });
+        for (const selector of ['.arcade-chess > summary', '.arcade-spades > summary']) {
+            await expect(phone.locator(selector)).toBeInViewport({ ratio: 1 });
+        }
+        await expect(phone.locator('[data-report-room]')).toBeHidden();
+        await options.click();
+        await expect(phone.getByRole('button', { name: 'Report room' })).toBeInViewport({ ratio: 1 });
+        await expect(phone.getByRole('button', { name: 'Leave', exact: true })).toBeInViewport({ ratio: 1 });
+        await options.focus();
+        await phone.keyboard.press('Escape');
+        await expect(options).toBeFocused();
+        await expect(phone.locator('[data-report-room]')).toBeHidden();
+        const portrait = phone.viewportSize();
+        await options.click();
+        const report = phone.getByRole('button', { name: 'Report room', exact: true });
+        await report.focus();
+        await expect(report).toBeFocused();
+        await phone.setViewportSize({ width: portrait.height, height: portrait.width });
+        await expect(options).toBeHidden();
+        await expect(report).toBeFocused();
+        await phone.setViewportSize(portrait);
+        await expect(options).toBeFocused();
+        await expect(phone.locator('[data-report-room]')).toBeHidden();
+        await phone.getByRole('button', { name: 'Room call', exact: true }).click();
+        await expect(audioSetup).toBeVisible();
         await Promise.all([joinVoice(gameHost.page, origin), joinVoice(gameGuest.page, origin)]);
         await Promise.all([expectReceivedVoice(gameHost.page), expectReceivedVoice(gameGuest.page)]);
         for (const { page } of [gameHost, gameGuest]) {
-            await expect(page.getByRole('combobox', { name: 'Switch game' }).locator('option:not([value=""])')).toHaveCount(9);
+            const shelves = page.locator('[data-game-night][data-choose-game] > details:not([hidden]) > summary');
+            await expect(shelves).toHaveCount(9);
+            await expect(page.getByRole('combobox', { name: 'Switch game' })).toBeHidden();
         }
         console.log('PASS Open Game Night shows all nine games, supports an in-app guest invite, and decodes voice both ways.');
 
@@ -636,7 +783,8 @@ try {
         const address = await gameHost.page.locator('[data-game-share-value]').inputValue();
         await gameHost.page.getByRole('dialog', { name: 'Game Night room address' })
             .getByRole('button', { name: 'Done', exact: true }).click();
-        await gameHost.page.getByRole('combobox', { name: 'Switch game' }).selectOption('chess');
+        await gameHost.page.locator('.arcade-chess > summary').click();
+        await expect(gameHost.page.getByRole('combobox', { name: 'Switch game' })).toBeVisible();
         await gameHost.page.getByRole('button', { name: 'Open Chess match', exact: true }).click();
         await expect(gameHost.page.locator('[data-chess-status]')).toContainText(/Waiting/i);
         const { page: linkedGuest } = await visitor(browser, origin, 'GameLinkGuest', true, address);
@@ -662,6 +810,9 @@ try {
         const guestBoard = linkedGuest.locator('.arcade-chess #board');
         await expect(guestBoard).toHaveCount(1);
         await expect(guestBoard).toBeHidden();
+        const guestShelf = linkedGuest.locator('.arcade-chess');
+        if (!await guestShelf.evaluate(shelf => shelf.open)) await guestShelf.locator(':scope > summary').tap();
+        await expect(guestShelf).toHaveJSProperty('open', true);
         await play.tap();
         await expect(linkedGuest.locator('[data-chat-context]')).toHaveText(gameRoom);
         await expect(linkedGuest.locator('[data-chess-status]')).toHaveText('You’re Black · White to move');

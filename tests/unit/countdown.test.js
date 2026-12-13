@@ -46,6 +46,21 @@ afterEach(() => {
 });
 
 describe('hero countdown remaining time', () => {
+    it('keeps the private room show link hidden unless the countdown confirms it is upcoming', () => {
+        const html = readFileSync(path.join(repoRoot, 'r/45662413410ed051/index.html'), 'utf8');
+        const dom = new JSDOM(html, { runScripts: 'outside-only', url: 'https://stalemate.band/r/45662413410ed051/' });
+        const { window } = dom;
+        windows.push(window);
+        const link = window.document.querySelector('[data-next-show]');
+        expect(link.hidden).toBe(true);
+        window.eval(source);
+        window.StalemateCountdown.apply(window.document, BEFORE);
+        expect(link.hidden).toBe(false);
+        expect(link.getAttribute('href')).toBe('../../#home');
+        window.StalemateCountdown.apply(window.document, AFTER);
+        expect(link.hidden).toBe(true);
+    });
+
     it('rolls the real homepage promotions over together while raw metadata stays evergreen', () => {
         const html = readFileSync(path.join(repoRoot, 'index.html'), 'utf8');
         const window = loadCountdown(html);
@@ -102,6 +117,27 @@ describe('hero countdown remaining time', () => {
 });
 
 describe('hero countdown and next-show visibility', () => {
+    it('links to the earliest upcoming show and switches at 7 PM Chicago time in CDT and CST', () => {
+        const { document, StalemateCountdown } = loadCountdown(`
+            <a data-show-action data-before-label="Get tickets" data-before-track="tickets" href="/social/">Follow the band</a>
+            <div data-next-show data-starts-at="2026-12-12T19:00:00-06:00" data-show-href="/winter/"></div>
+            <div data-next-show data-starts-at="2026-09-19T19:00:00-05:00" data-show-href="/summer/"></div>
+        `);
+        const action = document.querySelector('[data-show-action]');
+        const expectations = [
+            ['2026-09-19T04:59:59Z', '/summer/', 2],
+            ['2026-09-19T23:59:59Z', '/summer/', 2],
+            ['2026-09-20T00:00:00Z', '/winter/', 1],
+            ['2026-12-13T00:59:59Z', '/winter/', 1],
+            ['2026-12-13T01:00:00Z', '/social/', 0]
+        ];
+
+        for (const [now, href, visibleCount] of expectations) {
+            expect(StalemateCountdown.apply(document, Date.parse(now)), now).toEqual({ visibleCount });
+            expect(action.getAttribute('href'), now).toBe(href);
+        }
+    });
+
     it('promotes the upcoming show without moving the spotlight while it has focus', async () => {
         const window = loadCountdown(`<main>
             <section class="hero-activity"><a href="/play/">Play solo</a></section>

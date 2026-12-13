@@ -22,9 +22,9 @@ const privateQueue = (reports = [report()], storage = 'ready') => ({ storage, re
 test.skip(({ browserName }) => browserName !== 'chromium', 'Private staff UI protocol fixture uses Chromium.');
 test.afterEach(async ({ page }) => { expect(page.staffFixtureErrors || []).toEqual([]); });
 
-async function openFixture(page, baseURL, initial) {
+async function openFixture(page, baseURL, initial, { fromBootstrap = false } = {}) {
     let socket;
-    const commands = [], providerRequests = [], sockets = [];
+    const commands = [], providerRequests = [], sockets = [], admissionUrls = [];
     page.staffFixtureErrors = [];
     page.on('pageerror', error => page.staffFixtureErrors.push(error.message));
     page.on('request', request => {
@@ -35,6 +35,7 @@ async function openFixture(page, baseURL, initial) {
     await page.routeWebSocket(url => url.pathname.endsWith('/lobby-admin'), ws => {
         socket = ws;
         sockets.push(ws);
+        admissionUrls.push(new URL(ws.url()));
         const initialState = typeof initial === 'function' ? initial(sockets.length) : initial;
         ws.onMessage(raw => {
             const frame = JSON.parse(String(raw));
@@ -46,14 +47,37 @@ async function openFixture(page, baseURL, initial) {
         ws.send(JSON.stringify({ t: 'hello', role: 'moderator' }));
     });
     const relay = hangoutRelayWsBase(baseURL, 'private-admin-fixture');
-    await page.goto(`${ROOT}admin/?preview=local-preview-key-0001&relay=${encodeURIComponent(relay)}`);
-    await page.click('[data-enter]');
+    const entry = new URLSearchParams({ relay, ...(fromBootstrap ? { 'signed-in': '1' } : { preview: 'local-preview-key-0001' }) });
+    await page.goto(`${ROOT}admin/?${entry}`);
+    if (!fromBootstrap) await page.click('[data-enter]');
     await expect(page.locator('[data-panel]')).toBeVisible();
-    return { commands, providerRequests,
+    return { commands, providerRequests, admissionUrls,
+        device: token => socket.send(JSON.stringify({ t: 'device', token })),
         socketCount: () => sockets.length,
         close: (index, code = 4401) => sockets[index].close({ code, reason: 'owned staff-session fixture ended' }),
-        publish: state => socket.send(JSON.stringify({ t: 'admin', state })) };
+        publish: state => socket.send(JSON.stringify({ t: 'admin', state })),
+        notice: (kind, text) => socket.send(JSON.stringify({ t: 'notice', kind, text })) };
 }
+
+test('the staff sign-in callback can open Reports when browser storage is blocked', async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.addInitScript(() => {
+        window.HangoutBootstrap = { preview: 'synthetic-protected-bootstrap-preview' };
+        for (const name of ['sessionStorage', 'localStorage']) Object.defineProperty(window, name, {
+            get() { throw new DOMException('Fixture blocks browser storage', 'SecurityError'); }
+        });
+    });
+    const first = snapshot({ privateReports: privateQueue() });
+    const fixture = await openFixture(page, baseURL, first, { fromBootstrap: true });
+    expect(fixture.admissionUrls.map(url => url.searchParams.get('preview')))
+        .toEqual(['synthetic-protected-bootstrap-preview']);
+    await expect(page.getByRole('heading', { name: 'Reports', exact: true })).toBeVisible();
+    expect(new URL(page.url()).search).toBe('');
+    fixture.device('synthetic-device-remembering-is-optional');
+    fixture.publish(snapshot({ privateReports: privateQueue([]) }));
+    await expect(page.locator('[data-queue-empty]')).toBeVisible();
+    await expect(page.locator('[data-panel]')).toBeVisible();
+});
 
 test('private evidence is safely rendered as an unverified claim and counted with the other queues', async ({ page, baseURL }) => {
     const first = report({ claimedName: '<b>Alias</b>', excerpt: '<img src=x onerror="window.injected=true">\nA selected quote.',
@@ -101,6 +125,44 @@ test('Resolve and Dismiss send only exact private report commands and wait for s
     await expect(page.locator('[data-queue-empty]')).toBeVisible();
 });
 
+test('a dropped staff action is reported and retry waits for the server confirmation', async ({ page, baseURL }) => {
+    const fixture = await openFixture(page, baseURL, snapshot({ privateReports: privateQueue() }));
+    const action = page.getByRole('button', { name: 'Resolve report', exact: true });
+    const notice = page.locator('[data-toast]');
+    await page.evaluate(() => {
+        const socket = window.__admin.ws;
+        socket.send = () => { throw new DOMException('Fixture socket cannot send', 'InvalidStateError'); };
+    });
+    await action.click();
+    await expect(notice).toHaveText('The action was not sent. Reconnect and try again.');
+    await expect(action).toBeVisible();
+    expect(fixture.commands).toEqual([]);
+
+    await fixture.close(0, 1000);
+    const reopen = page.getByRole('button', { name: 'Open the panel' });
+    await expect(reopen).toBeFocused();
+    await reopen.press('Enter');
+    await expect(action).toBeVisible();
+    await action.click();
+    await expect.poll(() => fixture.commands).toEqual([
+        { t: 'cmd', name: 'privatereport', args: ['resolve', FIRST], ch: '#stalemate' }
+    ]);
+    await expect(action).toBeVisible();
+    await expect(notice).toBeHidden();
+    fixture.notice('staff-action', 'Private report resolved. No chat was deleted or participant punished.');
+    fixture.publish(snapshot({ privateReports: privateQueue([]) }));
+    await expect(action).toHaveCount(0);
+    await expect(notice).toContainText('Private report resolved.');
+});
+
+test('an unavailable queue with no visible rows does not claim that review is complete', async ({ page, baseURL }) => {
+    const fixture = await openFixture(page, baseURL, snapshot({ privateReports: privateQueue([], 'unavailable') }));
+    await expect(page.locator('[data-private-report-storage]')).toContainText('unavailable');
+    await expect(page.locator('[data-queue-empty]')).toBeHidden();
+    fixture.publish(snapshot({ privateReports: privateQueue([]) }));
+    await expect(page.locator('[data-queue-empty]')).toBeVisible();
+});
+
 test('a ready redraw preserves the focused report action and removal moves focus to status', async ({ page, baseURL }) => {
     const first = report(), second = report({ id: SECOND });
     const fixture = await openFixture(page, baseURL, snapshot({ privateReports: privateQueue([first, second]) }));
@@ -134,8 +196,12 @@ test('an older server snapshot without privateReports keeps the private section 
     fixture.publish(snapshot({ privateReports: privateQueue() }));
     await expect(page.locator('[data-private-report-review]')).toBeVisible();
     await expect(page.locator('[data-qcount]')).toHaveText('(1)');
+    await page.getByRole('button', { name: 'Resolve report', exact: true }).focus();
     fixture.publish(snapshot());
     await expect(page.locator('[data-private-report-review]')).toBeHidden();
+    await expect(page.locator('[data-private-reports]')).toBeEmpty();
+    await expect(page.locator('[data-private-report-storage]')).toBeEmpty();
+    await expect(page.getByRole('heading', { name: 'Reports', exact: true })).toBeFocused();
     await expect(page.locator('[data-qcount]')).toHaveText('');
     await expect(page.locator('[data-queue-empty]')).toBeVisible();
     expect(fixture.commands).toEqual([]);

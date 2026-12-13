@@ -1,9 +1,28 @@
+const { createHash } = require('node:crypto');
 const { join } = require('node:path');
 const { test, expect } = require('./fixtures');
 
-test('unknown paths render the 404 page with a way home', async ({ page }) => {
-    const response = await page.goto('/this-square-is-empty');
+async function openVersionedNotFound(page, missingPath, stylesheetPath) {
+    const [stylesheetResponse, response] = await Promise.all([
+        page.waitForResponse(response => response.request().resourceType() === 'stylesheet'
+            && new URL(response.url()).pathname.endsWith('/styles.css')),
+        page.goto(missingPath)
+    ]);
     expect(response.status()).toBe(404);
+
+    const stylesheet = page.locator('link[rel="stylesheet"][href^="styles.css?"]');
+    await expect(stylesheet).toHaveCount(1);
+    const requested = new URL(await stylesheet.evaluate(link => link.href));
+    expect(requested.origin).toBe(new URL(page.url()).origin);
+    expect(requested.pathname).toBe(stylesheetPath);
+    expect(stylesheetResponse.url()).toBe(requested.href);
+    expect(stylesheetResponse.status()).toBe(200);
+    const hash = createHash('sha256').update(await stylesheetResponse.body()).digest('hex');
+    expect(requested.searchParams.get('v')).toBe(hash.slice(0, 16));
+}
+
+test('unknown paths render the 404 page with a way home', async ({ page }) => {
+    await openVersionedNotFound(page, '/this-square-is-empty', '/styles.css');
     await expect(page).toHaveTitle(/Page not found/);
     await expect(page.locator('h1')).toContainText('Wrong song.');
     const logo = page.locator('img#logo');
@@ -19,8 +38,7 @@ test('unknown paths render the 404 page with a way home', async ({ page }) => {
 });
 
 test('404 under the GitHub Pages prefix still loads styles from the project root', async ({ page }) => {
-    const response = await page.goto('/StalemateSite/missing/nested');
-    expect(response.status()).toBe(404);
+    await openVersionedNotFound(page, '/StalemateSite/missing/nested', '/StalemateSite/styles.css');
     await expect(page.locator('h1')).toContainText('Wrong song.');
     const baseHref = await page.locator('base').getAttribute('href');
     expect(baseHref).toBe('/StalemateSite/');
@@ -28,7 +46,6 @@ test('404 under the GitHub Pages prefix still loads styles from the project root
     await expect(logo).toHaveJSProperty('currentSrc', new URL('/StalemateSite/assets/mark.svg', page.url()).href);
     await expect(page.locator('link[rel="icon"]')).toHaveJSProperty('href', new URL('/StalemateSite/assets/favicon.svg', page.url()).href);
     await expect.poll(() => logo.evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
-    await expect(page.locator('link[rel="stylesheet"][href="styles.css"]')).toHaveCount(1);
     const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
     await expect(navigation.getByRole('link', { name: 'Contact' })).toHaveAttribute('href', './#contact');
     await navigation.getByRole('link', { name: 'About' }).click();

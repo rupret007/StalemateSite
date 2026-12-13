@@ -8,11 +8,11 @@ const SECOND = 'webjam://join?v=3&r=fixture&i=second_synthetic_capability';
 const DRAFT = 'Join my unpublished rehearsal\nwebjam://join?v=3&i=unpublished_synthetic_draft';
 const COMPLETE = `Join a synthetic rehearsal on WebJam:\nPaste this entire invitation.\n${FIRST}\nwebjam-signal:V0pTRQ${'x'.repeat(3000)}`;
 
-async function community(browser, baseURL, { openRooms = false, roomShare = false, openDemo = false, intercept, mapServerFrame, connectionProfiles = {}, limits = {}, commandStep = 5000 } = {}) {
+async function community(browser, baseURL, { openRooms = false, roomShare = false, openDemo = false, openGuestDemo = false, intercept, mapServerFrame, connectionProfiles = {}, limits = {}, commandStep = 5000 } = {}) {
     const { createLobby } = await import('../../hangout-worker/src/lobby-core.mjs');
     const contexts = [], sockets = new Map(), identities = new Map(), inbound = [], held = new Map();
     let at = 1800000000000, serial = 0;
-    const engine = createLobby({ gameNight: true, openRooms, now: () => at, send: (id, frame) => {
+    const engine = createLobby({ gameNight: true, openRooms, openGuestDemo, now: () => at, send: (id, frame) => {
         // Freeze the real engine's frame now, and delay the entire connection's
         // outbound stream in FIFO order. Never let later frames overtake it.
         const raw = JSON.stringify(mapServerFrame ? mapServerFrame(frame) : frame), queue = held.get(id);
@@ -116,13 +116,13 @@ for (const width of [375, 1280]) {
         try {
             const viewport = { width, height: 844 };
             const regular = await fixture.visitor('LobbyVisitor', viewport);
-            await expect(regular.locator('[data-chat-context]')).toHaveText('#stalemate');
+            await expect(regular.locator('[data-chat-context]')).toHaveText('#lobby');
             await expect(regular.locator('[data-start="game"]')).not.toBeFocused();
             const visitor = await fixture.visitor('ArcadeVisitor', viewport, false, true);
             const game = visitor.locator('[data-start="game"]');
             await expect(game).toBeInViewport();
             await expect(game).toBeFocused();
-            await expect(visitor.locator('[data-chat-context]')).toHaveText('#stalemate');
+            await expect(visitor.locator('[data-chat-context]')).toHaveText('#lobby');
             expect(fixture.inbound.some(frame => frame.nick === 'ArcadeVisitor'
                 && (frame.t === 'game-room-open' || frame.name === 'gameopen'))).toBe(false);
             await game.press('Enter');
@@ -179,12 +179,19 @@ test('a same-room game invitation takes priority over a different saved game', a
 
         const guest = await fixture.visitor('SameRoomGuest', { width: 390, height: 844 });
         const tickets = [];
-        await guest.route(/\/beta\/arcade(?:-turdtris)?-ticket$/, route => {
+        const memberships = [];
+        let matchSocket;
+        await guest.route(/\/beta\/arcade(?:-turdtris)?-ticket$/, async route => {
             tickets.push(new URL(route.request().url()).pathname);
+            memberships.push(await guest.evaluate(name => ({
+                state: document.querySelector('[data-connection]').dataset.state,
+                ref: window.__lobby.chans.get(name)?.keepRef
+            }), room));
             return route.fulfill({ json: { ticket: 'm' + 'a'.repeat(32), protocol: 'game-night.v1' } });
         });
         await guest.routeWebSocket(/\/beta\/arcade(?:-turdtris)?-match$/, socket => {
             const turdtris = socket.url().includes('-turdtris-');
+            if (turdtris) matchSocket = socket;
             socket.onMessage(raw => {
                 const command = JSON.parse(String(raw));
                 const now = Date.now();
@@ -212,6 +219,17 @@ test('a same-room game invitation takes priority over a different saved game', a
         await expect(offer).toBeHidden();
         expect(table.view('fixture-guest', Date.now()).seat).toBe('b');
         expect(tickets).toEqual(['/beta/arcade-turdtris-ticket']);
+
+        // The match socket retries sooner than the lobby can restore membership.
+        const prior = matchSocket;
+        fixture.disconnect('SameRoomGuest', 1012);
+        await prior.close({ code: 1012, reason: 'Synthetic match disconnect' });
+        await expect.poll(() => matchSocket !== prior).toBe(true);
+        await expect(guest.locator('[data-chat-context]')).toHaveText(room);
+        await expect(guest.locator('.arcade-tris[open] [data-tris-playfield]')).toBeVisible();
+        expect(table.view('fixture-guest', Date.now()).seat).toBe('b');
+        expect(tickets).toEqual(['/beta/arcade-turdtris-ticket', '/beta/arcade-turdtris-ticket']);
+        expect(memberships).toEqual([{ state: 'connected', ref }, { state: 'connected', ref }]);
     } finally { await fixture.close(); }
 });
 
@@ -408,7 +426,7 @@ test('published fallback and unpublished invite disappear on leave while unrelat
         const host = await f.visitor('FirstHost', { width: 390, height: 844 });
         await host.fill('[data-text]', 'Unrelated lobby chat draft'); await create(host, '#jam-first');
         await share(host, COMPLETE); await fallback(host, COMPLETE); await host.fill('[data-jam-link]', DRAFT);
-        await host.click('[data-leave]'); await expect(host.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await host.click('[data-leave]'); await expect(host.locator('[data-chat-context]')).toHaveText('#lobby');
         await cleared(host); await expect(host.locator('[data-text]')).toHaveValue('Unrelated lobby chat draft');
         await host.screenshot({ path: testInfo.outputPath('invitation-cleanup-390.png'), fullPage: true });
     } finally { await f.close(); }
@@ -439,16 +457,17 @@ test('host-power loss clears only unpublished draft; current members can still c
         await expect(host.locator('[data-jam-link]')).toHaveValue(DRAFT);
         await expect(host.locator('[data-jam-copy-value]')).toHaveValue(FIRST);
         await share(peer, SECOND);
-        await expect(host.locator('[data-jam-link]')).toHaveValue('');
+        await expect(host.locator('[data-jam-link]')).toHaveValue(DRAFT);
         await expect(host.locator('[data-jam-copy-value]')).toHaveValue('');
-        await fallback(host, SECOND); await host.fill('[data-jam-link]', DRAFT);
+        await fallback(host, SECOND);
+        await expect(host.locator('[data-jam-link]')).toHaveValue(DRAFT);
         await command(peer, 'deop', ['PowerHost']); await expect(host.locator('[data-jam-form]')).toBeHidden();
         await expect(host.locator('[data-jam-link]')).toHaveValue(''); await fallback(host, SECOND);
         await host.locator('[data-jam-link]').evaluate((input, value) => { input.value = value; }, DRAFT);
         await host.locator('[data-jam-form]').evaluate(form => form.requestSubmit());
         await expect(host.locator('[data-jam-link]')).toHaveValue('');
         expect(f.inbound.some(frame => frame.name === 'jamlink' && frame.args.includes(DRAFT))).toBe(false);
-        await command(peer, 'kick', ['PowerHost', 'Synthetic removal']); await expect(host.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await command(peer, 'kick', ['PowerHost', 'Synthetic removal']); await expect(host.locator('[data-chat-context]')).toHaveText('#lobby');
         await cleared(host);
     } finally { await f.close(); }
 });
@@ -463,7 +482,7 @@ test('disconnect and reconnect remove cached bearer controls and invitation draf
         expect(await host.evaluate(() => JSON.stringify([...__lobby.chans.values()]))).not.toContain(FIRST);
         await expect(host.locator('[data-text]')).toHaveValue('Unsent room chat survives the invitation cleanup');
         await host.click('[data-reconnect]'); await expect(host.locator('[data-connection]')).toHaveText('Connected');
-        await expect(host.locator('[data-chat-context]')).toHaveText('#stalemate'); await cleared(host);
+        await expect(host.locator('[data-chat-context]')).toHaveText('#lobby'); await cleared(host);
     } finally { await f.close(); }
 });
 
@@ -475,7 +494,7 @@ test('replacement, clear, room changes and disconnect suppress delayed clipboard
         await fallback(guest, FIRST); await share(host, SECOND);
         await expect(guest.locator('[data-jam-copy-value]')).toHaveValue('');
         await guest.evaluate(() => { window.clipboardMode = 'delayed'; }); await guest.click('[data-jam-copy]');
-        await select(guest, '#stalemate'); await select(guest, '#jam-race');
+        await select(guest, '#lobby'); await select(guest, '#jam-race');
         await guest.evaluate(() => window.rejectClipboard());
         await expect(guest.locator('[data-jam-copy-value]')).toHaveValue('');
         await guest.click('[data-jam-copy]'); await share(host, FIRST);
@@ -505,7 +524,7 @@ test('the Game Night starter gives way to another activity and returns in the lo
         await guest.getByRole('button', { name: 'Show room chat', exact: true }).click();
         await expect(guest.locator('[data-send]')).toBeInViewport();
         await guest.getByRole('button', { name: 'Leave', exact: true }).click();
-        await expect(guest.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(guest.locator('[data-chat-context]')).toHaveText('#lobby');
         await expect(starter).toBeVisible();
     } finally { await fixture.close(); }
 });
@@ -621,7 +640,7 @@ for (const scenario of [
             await expect(status).toContainText(scenario.reply === 'rate' ? waiting : 'The room didn’t open. Try again.');
             await expect(join).toBeEnabled();
             await expect(offer).toBeVisible();
-            await expect(guest.locator('[data-chat-context]')).toHaveText('#stalemate');
+            await expect(guest.locator('[data-chat-context]')).toHaveText('#lobby');
             await join.click();
             await expect(guest.locator('[data-chat-context]')).toHaveText(scenario.room);
             await expect(offer).toBeHidden();
@@ -744,8 +763,14 @@ test('Game Night keeps invitations actionable and offers a safe return after a d
         await guest.locator('[data-enter]').click();
         await offer.getByRole('button', { name: 'Return to room' }).press('Enter');
         await expect(roomTab).toBeFocused();
-        await guest.locator('[data-leave]').press('Enter');
-        await expect(guest.getByRole('tab', { name: '#stalemate', exact: true })).toBeFocused();
+        const roomOptions = guest.getByText('Room options', { exact: true });
+        await expect(roomOptions).toBeVisible();
+        await roomOptions.press('Enter');
+        const leave = guest.getByRole('button', { name: 'Leave', exact: true });
+        await expect(leave).toBeVisible();
+        await leave.press('Enter');
+        await expect(guest.getByRole('tab', { name: '#lobby', exact: true })).toBeFocused();
+        await expect(roomOptions).toBeHidden();
         await expect(offer).toBeHidden();
         expect(await guest.evaluate(() => sessionStorage.getItem('hangout-game-return'))).toBeNull();
     } finally {
@@ -813,7 +838,7 @@ test('joining a second Game Night preserves the original return destination', as
         await joinGame.click();
         await expect(context).toHaveText(originalRoom);
         fixture.disconnect('ReturnBothGuest', 1012);
-        await expect(context).toHaveText('#stalemate');
+        await expect(context).toHaveText('#lobby');
         await expect(returnRoom).toBeVisible();
         await expect(guest.locator('[data-connection]')).toHaveText('Connected');
 
@@ -856,7 +881,7 @@ for (const [kind, roomPattern] of [
         await guest.clock.install();
         await guest.clock.fastForward(45 * 60 * 1000);
         fixture.disconnect('ReturnGuest', 1012);
-        await expect(guestContext).toHaveText('#stalemate');
+        await expect(guestContext).toHaveText('#lobby');
         await expect(guest.locator('[data-connection]')).toHaveText('Connected');
 
         const offer = guest.locator('[data-game-offer]');
@@ -869,7 +894,7 @@ for (const [kind, roomPattern] of [
         expect(fixture.inbound.filter(frame => frame.nick === 'ReturnGuest' && frame.t === 'cam' && frame.on)).toEqual([]);
 
         await guest.locator('[data-leave]').press('Enter');
-        await expect(guestContext).toHaveText('#stalemate');
+        await expect(guestContext).toHaveText('#lobby');
         await expect(offer).toBeHidden();
         expect(await guest.evaluate(() => sessionStorage.getItem('hangout-game-return'))).toBeNull();
     } finally { await fixture.close(); }
@@ -892,13 +917,13 @@ test('a saved open-room return cannot enter a replacement with the same name', a
         await expect(returnButton).toBeVisible();
         await expect(guest.locator('[data-connection]')).toHaveText('Connected');
         await command(host, 'close', [], room);
-        await expect(host.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(host.locator('[data-chat-context]')).toHaveText('#lobby');
         await create(host, room);
         expect(await host.evaluate(name => __lobby.chans.get(name).keepRef, room)).not.toBe(original);
 
         await returnButton.click();
         await expect(guest.locator('[data-toast]')).toContainText('It may have closed');
-        await expect(guest.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(guest.locator('[data-chat-context]')).toHaveText('#lobby');
         await expect(offer).toBeHidden();
         expect(await guest.evaluate(() => sessionStorage.getItem('hangout-game-return'))).toBeNull();
         const attempt = fixture.inbound.filter(frame => frame.nick === 'ReplacementGuest' && frame.name === 'join' && frame.args[0] === room).at(-1);
@@ -910,7 +935,7 @@ test('Back shows reconnect when a restored page has a closed socket', async ({ b
     const fixture = await community(browser, baseURL, { openDemo: true, openRooms: true });
     try {
         const page = await fixture.visitor('RestoredGuest', { width: 390, height: 844 });
-        await expect(page.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(page.locator('[data-chat-context]')).toHaveText('#lobby');
         await page.evaluate(() => {
             window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
             // Model a restored document that sees CLOSED before its close event.
@@ -923,7 +948,7 @@ test('Back shows reconnect when a restored page has a closed socket', async ({ b
         await page.evaluate(() => { delete window.__lobby.ws.readyState; });
         await retry.click();
         await expect(page.locator('[data-connection]')).toHaveText('Connected');
-        await expect(page.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(page.locator('[data-chat-context]')).toHaveText('#lobby');
     } finally { await fixture.close(); }
 });
 
@@ -961,6 +986,63 @@ for (const manual of [false, true]) test(`an unanswered open-room invitation is 
         await expect(offer).toBeHidden();
     } finally { await fixture.close(); }
 });
+
+for (const { width, height, keyboardHeight } of [
+    { width: 320, height: 568 },
+    { width: 320, height: 568, keyboardHeight: 350 },
+    { width: 667, height: 375 }
+]) {
+    test('a room invitation keeps the active Watch Together composer usable at ' + width + '×' + (keyboardHeight || height), async ({ browser, baseURL }) => {
+        const fixture = await community(browser, baseURL, { openDemo: true, openRooms: true, openGuestDemo: true });
+        try {
+            const host = await fixture.visitor('OfferHost');
+            const guest = await fixture.visitor('DraftGuest', { width, height });
+            await guest.locator('.phonetabs [data-show="rooms"]').click();
+            await guest.locator('[data-start="watch"]').click();
+            const context = guest.locator('[data-chat-context]');
+            await expect(context).toHaveText(/^#watch-/);
+            const watchRoom = await context.textContent();
+            const showChat = async () => {
+                const toggle = guest.locator('[data-room-chat-toggle]');
+                if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+            };
+            await showChat();
+            const draft = 'An unsent message for the Watch room.';
+            const composer = guest.getByRole('textbox', { name: 'Message' });
+            await composer.fill(draft);
+            if (keyboardHeight) await guest.setViewportSize({ width, height: keyboardHeight });
+            await expect(composer).toBeFocused();
+
+            await host.locator('[data-start="jam"]').click();
+            await expect(host.locator('[data-chat-context]')).toHaveText(/^#jam-/);
+            const jamRoom = await host.locator('[data-chat-context]').textContent();
+            await host.locator('[data-new-room-invite]').getByRole('button', { name: 'Invite DraftGuest' }).click();
+            const join = guest.locator('[data-game-offer]').getByRole('button', { name: 'Join room', exact: true });
+            await expect(join).toBeInViewport({ ratio: 1 });
+            await expect(composer).toBeFocused();
+            await expect(composer).toHaveValue(draft);
+
+            const chat = guest.locator('#chat-pane');
+            await expect.poll(() => chat.evaluate(pane => {
+                const { top, bottom } = pane.getBoundingClientRect();
+                return [...pane.querySelectorAll('[data-text], [data-send]')].every(control => {
+                    const rect = control.getBoundingClientRect();
+                    const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+                    return rect.height > 0 && rect.top >= top && rect.bottom <= bottom + 1 && control.contains(hit);
+                });
+            })).toBe(true);
+            await join.click();
+            await expect(context).toHaveText(jamRoom);
+            await showChat();
+            await expect(composer).toHaveValue('');
+            expect(await chat.evaluate(pane => pane.scrollTop)).toBe(0);
+            await select(guest, watchRoom.trim());
+            await showChat();
+            await expect(composer).toHaveValue(draft);
+            await expect(join).toBeHidden();
+        } finally { await fixture.close(); }
+    });
+}
 
 for (const width of [375, 390, 1280]) test(`a Jam room invitation stays actionable and a dropped or refreshed bandmate can return at ${width}px`, async ({ browser, baseURL }, testInfo) => {
     const fixture = await community(browser, baseURL);
@@ -1011,7 +1093,7 @@ for (const width of [375, 390, 1280]) test(`a Jam room invitation stays actionab
         await guest.clock.fastForward(45 * 60 * 1000);
         fixture.disconnect('JamGuest', 1012);
         await expect(offer).toContainText(`You were disconnected from ${room}.`);
-        await expect(context).toHaveText('#stalemate');
+        await expect(context).toHaveText('#lobby');
         expect(await composerClear()).toBe(true);
         await guest.screenshot({ path: testInfo.outputPath(`jam-room-return-${width}.png`) });
         await offer.getByRole('button', { name: 'Return to room', exact: true }).press('Enter');
@@ -1021,7 +1103,7 @@ for (const width of [375, 390, 1280]) test(`a Jam room invitation stays actionab
 
         // Leaving on purpose is not a disconnect. A fresh invitation is needed.
         await guest.locator('[data-leave]').press('Enter');
-        await expect(context).toHaveText('#stalemate');
+        await expect(context).toHaveText('#lobby');
         await expect(offer).toBeHidden();
         expect(await guest.evaluate(() => sessionStorage.getItem('hangout-game-return'))).toBeNull();
         await inviteGuest();
@@ -1042,11 +1124,11 @@ for (const width of [375, 390, 1280]) test(`a Jam room invitation stays actionab
         const comeBack = offer.getByRole('button', { name: 'Return to room', exact: true });
         await expect(comeBack).toBeVisible();
         await command(host, 'close', [], room);
-        await expect(host.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(host.locator('[data-chat-context]')).toHaveText('#lobby');
         await comeBack.click();
         await expect(guest.locator('[data-toast]')).toContainText(`Couldn’t join ${room}. It may have closed.`);
         await expect(offer).toBeHidden();
-        await expect(context).toHaveText('#stalemate');
+        await expect(context).toHaveText('#lobby');
         expect(await guest.evaluate(() => sessionStorage.getItem('hangout-game-return'))).toBeNull();
     } finally {
         await fixture.close();
@@ -1101,7 +1183,7 @@ test('People puts room invites beside the roster on phones and desktop', async (
         const people = page.getByRole('complementary', { name: 'People', exact: true });
         const invite = people.getByRole('button', { name: 'Invite friends', exact: true });
         const dialog = page.getByRole('dialog', { name: 'Invite to this room' });
-        await expect(people.locator('[data-people-room]')).toHaveText('#stalemate');
+        await expect(people.locator('[data-people-room]')).toHaveText('#lobby');
         await expect(people.locator('[data-people-count]')).toHaveText('2 here');
         const guest = people.getByRole('button', { name: 'RosterFriend', exact: true });
         await expect(guest).toHaveAttribute('aria-haspopup', 'dialog');
@@ -1236,7 +1318,7 @@ test('Activities offers a room-start invite across every mode', async ({ browser
             await expect(prompt(host)).toBeHidden();
             if (kind === 'bobross') {
                 await host.locator('[data-leave]').click();
-                await expect(hostRoom).toHaveText('#stalemate');
+                await expect(hostRoom).toHaveText('#lobby');
                 await command(host, 'join', [room]);
                 await expect(hostRoom).toHaveText(room);
                 await expect(host.getByRole('button', { name: 'Invite people', exact: true })).toBeVisible();
@@ -1298,7 +1380,7 @@ test('one-tap invites respect visitor blocks and private room membership', async
         const dialog = host.getByRole('dialog', { name: 'Invite to this room' });
         const offer = guest.locator('[data-game-offer]');
         await command(guest, 'block', ['QuietHost'], '#stalemate');
-        await expect(guest.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(guest.locator('[data-chat-context]')).toHaveText('#lobby');
         await expect(host.locator('[data-new-room-invite-action]')).toBeHidden();
         await host.locator('[data-new-room-invite-skip]').click();
         await invite.click();
@@ -1354,11 +1436,11 @@ test('a stale direct room invite cannot join its replacement', async ({ browser,
         await create(host, room);
         await invite();
         await command(host, 'close', [], room);
-        await expect(host.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(host.locator('[data-chat-context]')).toHaveText('#lobby');
         await create(host, room);
         await join.click();
         await expect(guest.locator('[data-toast]')).toContainText('It may have closed');
-        await expect(guest.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(guest.locator('[data-chat-context]')).toHaveText('#lobby');
         await expect(offer).toBeHidden();
         await invite();
         await join.click();
@@ -1389,7 +1471,7 @@ test('a fresh protected room link survives a reload before the room join is conf
         const attempted = () => fixture.inbound.filter(frame => frame.nick === guestName && frame.name === 'join' && frame.args[0] === room);
         await expect.poll(() => attempted().length).toBe(1);
         expect(new URL(guest.url()).hash).toBe(hash);
-        await expect(guest.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(guest.locator('[data-chat-context]')).toHaveText('#lobby');
         await guest.reload();
         await guest.locator('[data-enter]').click();
         await expect(guest.locator('[data-chat-context]')).toHaveText(room);
@@ -1429,7 +1511,7 @@ for (const [legacy, joinAgain] of [[false, false], [false, true], [true, false],
             expect(admitted().roomLinkRetry).toBe(legacy ? undefined : request.roomLinkRetry);
             await guest.goBack();
             await expect.poll(() => new URL(guest.url()).hash).toBe('');
-            await expect(context).toHaveText('#stalemate');
+            await expect(context).toHaveText('#lobby');
 
             if (joinAgain) {
                 const line = '/j ' + room;
@@ -1448,7 +1530,7 @@ for (const [legacy, joinAgain] of [[false, false], [false, true], [true, false],
             } else {
                 await expect.poll(departures).toEqual([expect.objectContaining({ ch: room, roomInstance: ref, roomLinkRetry: request.roomLinkRetry })]);
                 await expect.poll(() => host.evaluate(name => __lobby.chans.get(name).count, room)).toBe(1);
-                await expect(context).toHaveText('#stalemate');
+                await expect(context).toHaveText('#lobby');
                 await expect(composer).toHaveValue('Unsent lobby message');
                 await expect(guest.locator('[data-tabs] [role="tab"]').filter({ hasText: room })).toHaveCount(0);
             }
@@ -1503,7 +1585,7 @@ test('a replacement room invitation never changes the room instance of the displ
         await invite();
         await expect(join).toBeVisible();
         await command(host, 'close', [], room);
-        await expect(host.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(host.locator('[data-chat-context]')).toHaveText('#lobby');
         await invite();
         await command(guest, 'definitelyunknown');
         await expect(guest.locator('[data-toast]')).toContainText('Unknown command');
@@ -1512,7 +1594,7 @@ test('a replacement room invitation never changes the room instance of the displ
         // separately received fresh invitation may then be accepted.
         await join.click();
         await expect(guest.locator('[data-toast]')).toContainText('It may have closed');
-        await expect(guest.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(guest.locator('[data-chat-context]')).toHaveText('#lobby');
         await expect(join).toBeEnabled();
         await join.click();
         await expect(guest.locator('[data-chat-context]')).toHaveText(room);
@@ -1568,7 +1650,7 @@ test('a standalone share link works in a tab already connected to Hang Out', asy
 
         // The second paste switches to the existing exact room without
         // reconnecting or sending a redundant join request.
-        await select(guest, '#stalemate');
+        await select(guest, '#lobby');
         await openSameTab();
         await expect(guest.locator('[data-chat-context]')).toHaveText(room);
         await expect.poll(() => guest.evaluate(() => location.hash)).toBe('');
@@ -1578,8 +1660,8 @@ test('a standalone share link works in a tab already connected to Hang Out', asy
     } finally { await fixture.close(); }
 });
 
-test('a closed room link returns keyboard focus to the current room after retry', async ({ browser, baseURL }) => {
-    const fixture = await community(browser, baseURL, { openRooms: true, openDemo: true, limits: { roomMax: 2 } });
+test('a closed public room link focuses Browse after retry', async ({ browser, baseURL }) => {
+    const fixture = await community(browser, baseURL, { openRooms: true, openDemo: true, openGuestDemo: true, limits: { roomMax: 2 } });
     try {
         const host = await fixture.visitor('ClosedRoomHost');
         const seated = await fixture.visitor('ClosedSeatedVisitor');
@@ -1602,10 +1684,16 @@ test('a closed room link returns keyboard focus to the current room after retry'
         await expect(guest.locator('[data-connection]')).toHaveText('Connected');
 
         await command(host, 'close', [], room);
-        await expect(seated.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(seated.locator('[data-chat-context]')).toHaveText('#lobby');
         await retry.press('Enter');
+        await expect(invitation.getByRole('status')).toContainText('This room link is no longer available.');
+        const browse = invitation.getByRole('button', { name: 'Browse open rooms' });
+        await expect(browse).toBeFocused();
+        await expect(retry).toBeHidden();
+        await expect(guest.locator('[data-chat-context]')).toHaveText('#lobby');
+        await browse.press('Enter');
+        await expect(guest.locator('[data-room-directory-title]')).toBeFocused();
         await expect(invitation).toBeHidden();
-        await expect(guest.getByRole('tab', { name: '#stalemate' })).toBeFocused();
     } finally { await fixture.close(); }
 });
 
@@ -1629,7 +1717,7 @@ test('a full room share link can retry the same room after a seat opens', async 
 
         await expect(invitation.getByRole('status')).toContainText('is full');
         await expect(retry).toBeInViewport();
-        await expect(guest.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(guest.locator('[data-chat-context]')).toHaveText('#lobby');
         expect(await guest.evaluate(() => location.hash)).toBe(hash);
         expect(attempts()).toHaveLength(1);
 
@@ -1641,7 +1729,7 @@ test('a full room share link can retry the same room after a seat opens', async 
         expect(attempts()).toHaveLength(1);
 
         await command(seated, 'part', [], room);
-        await expect(seated.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(seated.locator('[data-chat-context]')).toHaveText('#lobby');
         const held = fixture.holdServerFrames('RetryVisitor');
         await retry.click();
         await expect(invitation.getByRole('status')).toHaveText('Joining the room…');
@@ -1681,7 +1769,7 @@ for (const joinAgain of [false, true]) {
             await expect(retry).toBeEnabled();
 
             await command(seated, 'part', [], room);
-            await expect(seated.locator('[data-chat-context]')).toHaveText('#stalemate');
+            await expect(seated.locator('[data-chat-context]')).toHaveText('#lobby');
             if (!joinAgain) for (let index = 0; index < 7; index++) await command(guest, 'who');
             await guest.clock.install();
             const held = fixture.holdServerFrames('LateLinkVisitor');
@@ -1726,7 +1814,7 @@ for (const joinAgain of [false, true]) {
                     return departures();
                 }).toEqual([exactPart, exactPart]);
                 await expect.poll(() => host.evaluate(name => __lobby.chans.get(name).count, room)).toBe(1);
-                await expect(context).toHaveText('#stalemate');
+                await expect(context).toHaveText('#lobby');
                 await expect(composer).toHaveValue('Unsent lobby message');
                 await expect(guest.locator('[data-tabs] [role="tab"]').filter({ hasText: room })).toHaveCount(0);
             }
@@ -1749,7 +1837,7 @@ test('an exact room invite survives an exhausted command budget', async ({ brows
         const invitation = guest.getByRole('region', { name: 'Room invitation' });
         await expect(invitation.getByRole('status')).toHaveText('Wait a moment, then retry joining ' + room + '.');
         expect(await guest.evaluate(() => location.hash)).toBe(hash);
-        await expect(guest.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(guest.locator('[data-chat-context]')).toHaveText('#lobby');
 
         fixture.advance(1000);
         await invitation.getByRole('button', { name: 'Retry join' }).click();
@@ -1777,7 +1865,7 @@ test('a new room link supersedes a late retry before hashchange runs', async ({ 
         const retry = guest.getByRole('button', { name: 'Retry join', exact: true });
         await expect(retry).toBeEnabled();
         await command(seated, 'part', [], first);
-        await expect(seated.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(seated.locator('[data-chat-context]')).toHaveText('#lobby');
 
         const held = fixture.holdServerFrames('NewLinkVisitor');
         await retry.click();
@@ -1792,7 +1880,7 @@ test('a new room link supersedes a late retry before hashchange runs', async ({ 
             __lobby.ws.onmessage({ data });
             return document.querySelector('[data-chat-context]').textContent;
         }, { hash: latest.hash, data: priorJoin });
-        expect(immediatelyActive).toBe('#stalemate');
+        expect(immediatelyActive).toBe('#lobby');
         await expect.poll(() => fixture.inbound.filter(frame => frame.nick === 'NewLinkVisitor' && frame.name === 'part'))
             .toEqual([expect.objectContaining({ ch: first, roomInstance: prior.ref })]);
         held.release();
@@ -1800,6 +1888,23 @@ test('a new room link supersedes a late retry before hashchange runs', async ({ 
         await expect(guest.locator('[data-chat-context]')).toHaveText(next);
         await expect(guest.getByRole('region', { name: 'Room invitation' })).toBeHidden();
         expect(await guest.evaluate(() => location.hash)).toBe('');
+    } finally { await fixture.close(); }
+});
+
+test('the phone invite sheet returns focus to reconnect when its host goes offline', async ({ browser, baseURL }) => {
+    const fixture = await community(browser, baseURL, { openRooms: true, openDemo: true, openGuestDemo: true });
+    try {
+        const host = await fixture.visitor('OfflineInviteHost', { width: 320, height: 568 });
+        await fixture.visitor('AvailableInviteGuest');
+        await create(host, '#offline-invite');
+        await host.locator('.phonetabs [data-show="people"]').click();
+        await host.getByRole('button', { name: 'Invite friends', exact: true }).click();
+        const invite = host.getByRole('dialog', { name: 'Invite to this room' });
+        await expect(invite.getByRole('button', { name: 'Invite AvailableInviteGuest', exact: true })).toBeFocused();
+        fixture.disconnect('OfflineInviteHost', 1000);
+        await expect(host.locator('[data-connection]')).toHaveText('Offline');
+        await expect(invite).toBeHidden();
+        await expect(host.getByRole('button', { name: 'Try again', exact: true })).toBeFocused();
     } finally { await fixture.close(); }
 });
 
@@ -1894,3 +1999,403 @@ test('Watch sharing stays under the pointer as a guest enters', async ({ browser
         await fixture.close();
     }
 });
+
+test('compact public Jam keeps the shared address ahead of optional room audio', async ({ browser, baseURL }) => {
+    const fixture = await community(browser, baseURL, {
+        openRooms: true, openDemo: true,
+        mapServerFrame: frame => frame.t === 'hello' ? { ...frame, features: { ...frame.features, arcadeMedia: 1 } } : frame
+    });
+    try {
+        const host = await fixture.visitor('JamMusicHost', { width: 1280, height: 800 });
+        const guest = await fixture.visitor('JamMusicGuest', { width: 320, height: 568 });
+        await host.getByRole('button', { name: 'Jam', exact: true }).click();
+        await host.getByRole('button', { name: 'Invite JamMusicGuest', exact: true }).click();
+        await guest.locator('[data-game-offer]').getByRole('button', { name: 'Join room', exact: true }).click();
+        const call = guest.getByRole('button', { name: 'Room call', exact: true });
+        const offer = guest.getByRole('form', { name: 'Room call (optional)' });
+        const mic = offer.getByRole('checkbox', { name: 'Microphone' });
+        const camera = offer.getByRole('checkbox', { name: 'Camera' });
+        const address = guest.getByRole('textbox', { name: 'Jamulus server address' });
+        const copy = guest.getByRole('button', { name: 'Copy server address' });
+        const jam = guest.locator('[data-jam]');
+
+        await host.getByLabel('Share a server address').fill('rehearsal.example.test:22124');
+        await host.getByRole('button', { name: 'Share Jamulus address' }).click();
+        await expect(address).toHaveValue('rehearsal.example.test:22124');
+        await expect(address).toBeInViewport({ ratio: 1 });
+        await expect(copy).toBeInViewport({ ratio: 1 });
+        await expect(call).toBeInViewport({ ratio: 1 });
+        expect(await copy.evaluate(button => Boolean(
+            button.compareDocumentPosition(document.querySelector('[data-room-media-join]')) & Node.DOCUMENT_POSITION_FOLLOWING
+        ))).toBe(true);
+
+        await call.click();
+        await expect(mic).toBeFocused();
+        await expect(mic).not.toBeChecked();
+        await camera.check();
+        await expect(offer.getByRole('button', { name: 'Confirm age first' })).toBeDisabled();
+        await guest.setViewportSize({ width: 667, height: 375 });
+        await jam.evaluate(panel => { panel.scrollTop = 0; });
+        await expect(address).toBeInViewport({ ratio: 1 });
+        await expect(copy).toBeInViewport({ ratio: 1 });
+        await call.click();
+        await expect(mic).toBeFocused();
+        await expect(camera).toBeChecked();
+
+        await guest.setViewportSize({ width: 320, height: 568 });
+        await offer.getByRole('button', { name: 'Skip for now' }).click();
+        await expect(offer).toBeHidden();
+        await expect(call).toBeFocused();
+        await expect(address).toBeInViewport({ ratio: 1 });
+        await expect(copy).toBeInViewport({ ratio: 1 });
+
+        await call.click();
+        await expect(mic).toBeFocused();
+        await guest.getByRole('button', { name: 'Show room chat', exact: true }).click();
+        await call.click();
+        const chatOffer = guest.locator('#chat-pane > [data-room-media-join]');
+        await expect(chatOffer.getByRole('checkbox', { name: 'Microphone' })).toBeFocused();
+        await expect(chatOffer.getByRole('checkbox', { name: 'Camera' })).not.toBeChecked();
+        await guest.getByRole('button', { name: 'Back to Jam', exact: true }).click();
+        await expect(address).toBeInViewport({ ratio: 1 });
+        await expect(copy).toBeInViewport({ ratio: 1 });
+
+        // Inspect the first reconnect render. A later welcome or media socket close
+        // can otherwise hide a stale call action before the next locator poll.
+        await expect(call).toBeVisible();
+        await guest.evaluate(() => {
+            const status = document.querySelector('[data-connection]');
+            const observer = new MutationObserver(() => {
+                if (status.dataset.state !== 'reconnecting') return;
+                window.jamCallOnDisconnect = ['[data-call-toggle]', '[data-room-media-join]']
+                    .map(selector => document.querySelector(selector).hidden);
+                observer.disconnect();
+            });
+            observer.observe(status, { attributes: true, attributeFilter: ['data-state'] });
+        });
+        fixture.disconnect('JamMusicGuest', 1012);
+        await expect.poll(() => guest.evaluate(() => window.jamCallOnDisconnect)).toEqual([true, true]);
+        await guest.getByRole('button', { name: 'Return to room', exact: true }).click();
+        await expect(call).toBeVisible();
+        await call.click();
+        await expect(mic).not.toBeChecked();
+        await expect(camera).not.toBeChecked();
+    } finally { await fixture.close(); }
+});
+
+
+test('a disconnected phone host loses stale Jam talk controls and announcements in chat', async ({ browser, baseURL }) => {
+    const fixture = await community(browser, baseURL, {
+        openRooms: true, openDemo: true, openGuestDemo: true,
+        mapServerFrame: frame => frame.t === 'hello' ? { ...frame, features: { ...frame.features, arcadeMedia: 1 } } : frame
+    });
+    try {
+        const host = await fixture.visitor('PausedHost', { width: 390, height: 844 });
+        await host.locator('.phonetabs [data-show="rooms"]').click();
+        await host.locator('[data-start="jam"]').click();
+        await expect(host.locator('[data-chat-context]')).toHaveText(/^#jam-/);
+        const skip = host.locator('[data-room-media-join] [data-entry-skip]');
+        if (await skip.isVisible()) await skip.click();
+        await host.getByRole('button', { name: 'Pause room talk for music', exact: true }).click();
+        await host.locator('[data-room-chat-toggle]').click();
+        const note = host.locator('[data-jam-chat-audio-note]');
+        const resume = host.locator('[data-jam-chat-audio-resume]');
+        const announcement = host.locator('[data-jam-audio-announcement]');
+        await expect(note).toBeVisible();
+        await expect(announcement).toHaveText('Room talk paused for music.');
+        await expect(resume).toBeVisible();
+        await resume.focus();
+        fixture.disconnect('PausedHost', 1000);
+        await expect(host.locator('[data-connection]')).toHaveAttribute('data-state', 'offline');
+        await expect(resume).toBeHidden();
+        await expect(note).toBeHidden();
+        await expect(announcement).toHaveText('');
+        await expect(host.locator('[data-jam-audio-mode]')).toBeHidden();
+        await expect(host.locator('[data-reconnect]')).toBeVisible();
+        await expect(host.locator('[data-reconnect]')).toBeFocused();
+        await host.keyboard.press('Enter');
+        await expect(host.locator('[data-connection]')).toHaveAttribute('data-state', 'connected');
+        await expect(host.locator('[data-reconnect]')).toBeHidden();
+        await expect(resume).toBeHidden();
+        await expect(announcement).toHaveText('');
+    } finally { await fixture.close(); }
+});
+
+for (const [openRooms, phoneHost] of [[true, true], [false, true], [true, false], [false, false]]) {
+    test(`a Jam host can resume room talk from ${phoneHost ? 'chat on a phone' : 'the Jam stage on desktop'} while the guest keeps typing in ${openRooms ? 'an open' : 'a protected'} room`, async ({ browser, baseURL }) => {
+        const fixture = await community(browser, baseURL, {
+            openRooms, openDemo: openRooms, openGuestDemo: openRooms,
+            mapServerFrame: frame => frame.t === 'hello' ? { ...frame, features: { ...frame.features, arcadeMedia: 1 } } : frame
+        });
+        try {
+            const host = await fixture.visitor('AudioNoticeHost', phoneHost ? { width: 320, height: 568 } : { width: 1280, height: 800 });
+            const guest = await fixture.visitor('AudioNoticeGuest', { width: 320, height: 568 });
+            if (phoneHost) await host.locator('.phonetabs [data-show="rooms"]').click();
+            await host.locator('[data-start="jam"]').click();
+            const context = host.locator('[data-chat-context]');
+            await expect(context).toHaveText(/^#jam-/);
+            const room = await context.textContent();
+            await invite(host, guest, room.trim(), 'AudioNoticeGuest');
+            const toggle = guest.locator('[data-room-chat-toggle]');
+            await toggle.click();
+            const composer = guest.getByRole('textbox', { name: 'Message' });
+            const draft = 'This room chat draft is unsent.';
+            await composer.fill(draft);
+            await expect(composer).toBeFocused();
+
+            await guest.evaluate(() => {
+                const node = document.querySelector('[data-jam-audio-announcement]');
+                window.jamAudioAnnouncements = [];
+                if (node) new MutationObserver(() => window.jamAudioAnnouncements.push(node.textContent)).observe(node, { childList: true });
+            });
+            const editor = host.getByLabel('Share a server address');
+            if (!await editor.isVisible()) await host.getByText('Jamulus setup', { exact: true }).click();
+            const shareAddress = async address => {
+                await editor.fill(address);
+                await host.getByRole('button', { name: 'Share Jamulus address', exact: true }).click();
+                await expect(guest.locator('[data-jam-native-address]')).toHaveValue(address);
+            };
+            await shareAddress('rehearsal.example.test:22124');
+            const skipCall = host.locator('[data-room-media-join] [data-entry-skip]');
+            if (await skipCall.isVisible()) await skipCall.click();
+            await host.getByRole('button', { name: 'Pause room talk for music', exact: true }).click();
+            const explanation = guest.locator('[data-jam-chat-audio-note]');
+            await expect(explanation).toHaveText('Room talk paused for music.');
+            await expect(explanation).toBeInViewport({ ratio: 1 });
+            await expect(composer).toBeFocused();
+            await expect(composer).toHaveValue(draft);
+            await shareAddress('replacement.example.test:22125');
+            await toggle.click();
+            await expect(explanation).toBeHidden();
+            await expect(guest.locator('[data-jam-audio-current]')).toContainText('Room talk paused.');
+            await toggle.click();
+            await expect(explanation).toBeInViewport({ ratio: 1 });
+            await composer.focus();
+            const hostResume = host.locator('[data-jam-chat-audio-resume]');
+            await expect(hostResume).toBeHidden();
+            await expect(guest.locator('[data-jam-chat-audio-resume]')).toBeHidden();
+            const hostCall = host.getByRole('button', { name: 'Room call', exact: true });
+            if (phoneHost) {
+                await host.locator('[data-room-chat-toggle]').click();
+                await expect(hostResume).toBeInViewport({ ratio: 1 });
+                expect((await hostResume.boundingBox()).height).toBeGreaterThanOrEqual(44);
+                await hostResume.focus();
+                await host.keyboard.press('Enter');
+                await expect(hostResume).toBeHidden();
+                await expect(hostCall).toBeFocused();
+            } else {
+                await host.getByRole('button', { name: 'Resume room talk', exact: true }).press('Enter');
+                await expect(hostCall).toBeVisible();
+            }
+            await expect(hostCall).toHaveAttribute('aria-expanded', 'false');
+            await expect(host.locator('[data-room-media-join]')).toBeHidden();
+            await expect(explanation).toBeHidden();
+            await expect(composer).toBeFocused();
+            await expect(composer).toHaveValue(draft);
+            await expect.poll(() => guest.evaluate(() => window.jamAudioAnnouncements))
+                .toEqual(['Room talk paused for music.', 'Room talk is available.']);
+        } finally { await fixture.close(); }
+    });
+}
+
+for (const openRooms of [true, false]) {
+    test('short landscape Jam keeps the address actions in view in ' + (openRooms ? 'an open' : 'a protected') + ' room', async ({ browser, baseURL }) => {
+        const fixture = await community(browser, baseURL, {
+            openRooms, openDemo: openRooms, openGuestDemo: openRooms,
+            mapServerFrame: frame => frame.t === 'hello' ? { ...frame, features: { ...frame.features, arcadeMedia: 1 } } : frame
+        });
+        try {
+            const landscape = { width: 568, height: 320 };
+            const host = await fixture.visitor('ReflowHost', landscape);
+            const guest = await fixture.visitor('ReflowGuest', landscape);
+            for (const page of [host, guest]) {
+                await page.locator('html').evaluate(html => { html.style.fontSize = '200%'; });
+            }
+            await host.locator('.phonetabs [data-show="rooms"]').click();
+            await host.locator('[data-start="jam"]').click();
+            const context = host.locator('[data-chat-context]');
+            await expect(context).toHaveText(/^#jam-/);
+            await invite(host, guest, (await context.textContent()).trim(), 'ReflowGuest');
+            const setup = host.locator('[data-jam-native-alternative]');
+            if (!openRooms && !await setup.evaluate(panel => panel.open)) await setup.locator('summary').click();
+
+            const initialAction = async (page, button) => {
+                await page.locator('[data-jam]').evaluate(stage => {
+                    stage.closest('#chat-pane').scrollTop = 0;
+                    stage.scrollTop = 0;
+                });
+                await expect(button).toBeInViewport({ ratio: 1 });
+                expect(await button.evaluate(node => {
+                    const { x, y, width, height } = node.getBoundingClientRect();
+                    return height >= 44 && node.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+                })).toBe(true);
+            };
+            const share = host.getByRole('button', { name: 'Share Jamulus address', exact: true });
+            await initialAction(host, share);
+            await host.getByRole('checkbox', { name: 'Camera', exact: true }).check();
+            await initialAction(host, share);
+            await host.getByRole('button', { name: 'Skip for now' }).click();
+            await initialAction(host, share);
+
+            const address = 'reflow.example.test:22124';
+            const editor = host.getByLabel('Share a server address');
+            await editor.fill(address);
+            await host.setViewportSize({ width: 320, height: 568 });
+            await host.setViewportSize(landscape);
+            await expect(editor).toBeFocused();
+            await expect(editor).toHaveValue(address);
+            await share.click();
+            const guestAddress = guest.getByLabel('Jamulus server address');
+            await expect(guestAddress).toHaveValue(address);
+            const copy = guest.getByRole('button', { name: 'Copy server address', exact: true });
+            await initialAction(guest, copy);
+            await guest.getByRole('checkbox', { name: 'Camera', exact: true }).check();
+            await initialAction(guest, copy);
+            await guest.getByRole('button', { name: 'Skip for now' }).click();
+            await initialAction(guest, copy);
+            const stage = guest.locator('[data-jam]');
+            const bounds = await stage.boundingBox();
+            await guest.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+            await guest.mouse.wheel(0, 64);
+            await expect.poll(() => stage.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+            await initialAction(guest, copy);
+            await guest.evaluate(() => { window.clipboardMode = 'blocked'; });
+            await copy.click();
+            await expect(guestAddress).toBeFocused();
+            expect(await guestAddress.evaluate(input => input.value.slice(input.selectionStart, input.selectionEnd))).toBe(address);
+        } finally { await fixture.close(); }
+    });
+}
+
+test('a protected Jam guest can find a newly shared Jamulus address without hunting for it', async ({ browser, baseURL }) => {
+    const f = await community(browser, baseURL, {
+        mapServerFrame: frame => frame.t === 'hello' ? { ...frame, features: { ...frame.features, arcadeMedia: 1 } } : frame
+    });
+    try {
+        const guestPhone = { width: 320, height: 568 };
+        const host = await f.visitor('AddressHost', { width: 1280, height: 800 });
+        const guest = await f.visitor('AddressGuest', guestPhone);
+        const cohost = await f.visitor('AddressCohost');
+        const room = '#jam-address';
+        await create(host, room); await invite(host, guest, room, 'AddressGuest');
+        await invite(host, cohost, room, 'AddressCohost');
+        await command(host, 'op', ['AddressCohost']);
+        const music = guest.getByRole('region', { name: 'Join with Jamulus', exact: true });
+        const copy = music.getByRole('button', { name: 'Copy server address' });
+        const address = music.getByRole('textbox', { name: 'Jamulus server address' });
+        const disclosure = guest.locator('[data-jam-native-alternative] > summary');
+        await expect(host.getByLabel('Share a server address')).toBeHidden();
+        await expect(music).toBeHidden();
+        await disclosure.focus();
+        await host.getByText('Jamulus setup', { exact: true }).click();
+        await host.getByLabel('Share a server address').fill('rehearsal.example.test:22124');
+        await host.getByRole('button', { name: 'Share Jamulus address' }).click();
+        await expect(disclosure).toBeFocused();
+        await expect(address).toHaveValue('rehearsal.example.test:22124');
+        await expect(copy).toBeInViewport({ ratio: 1 });
+        await expect(guest.locator('[data-jam-wait]')).toBeHidden();
+        await guest.setViewportSize({ width: 667, height: 375 });
+        await expect(copy).toBeInViewport({ ratio: 1 });
+        await guest.setViewportSize(guestPhone);
+        await copy.focus();
+        await cohost.getByText('Jamulus setup', { exact: true }).click();
+        const cohostAddress = cohost.getByLabel('Share a server address');
+        const cohostShare = cohost.getByRole('button', { name: 'Share Jamulus address' });
+        await cohostAddress.fill('changed.example.test:22124');
+        await cohostShare.click();
+        await expect(address).toHaveValue('changed.example.test:22124');
+        await expect(copy).toBeFocused();
+
+        // Keep both paths available if a compatible WebJam invitation follows.
+        await share(host, FIRST);
+        await expect(guest.getByRole('button', { name: 'Copy full invitation' })).toBeVisible();
+        await expect(copy).toBeFocused();
+        const lateGuest = await f.visitor('AddressLateGuest', { width: 390, height: 844 });
+        await invite(host, lateGuest, room, 'AddressLateGuest');
+        await expect(lateGuest.getByText('Jamulus music', { exact: true })).toBeVisible();
+        await expect(lateGuest.getByRole('button', { name: 'Copy server address' })).toBeInViewport({ ratio: 1 });
+        await lateGuest.getByText('Jamulus music', { exact: true }).click();
+        await expect(lateGuest.getByRole('button', { name: 'Copy full invitation' })).toBeInViewport({ ratio: 1 });
+        const chatToggle = guest.getByRole('button', { name: 'Show room chat', exact: true });
+        await chatToggle.click();
+        const chat = guest.locator('[data-text]');
+        await chat.fill('My chat draft stays open.');
+        await expect(chat).toBeFocused();
+        await cohostAddress.fill('third.example.test:22124');
+        await cohostShare.click();
+        await expect(guest.locator('#jam-native-address')).toHaveValue('third.example.test:22124');
+        await expect(chat).toBeFocused();
+        await expect(chat).toHaveValue('My chat draft stays open.');
+        await guest.getByRole('button', { name: 'Back to Jam', exact: true }).click();
+        await expect(copy).toBeInViewport({ ratio: 1 });
+        await copy.focus();
+        await cohost.getByRole('button', { name: 'Remove address', exact: true }).click();
+        await expect(guest.locator('#jam-native-address')).toHaveValue('');
+        await expect(copy).toBeHidden();
+        await expect(music.getByRole('heading', { name: 'Join with Jamulus' })).toBeFocused();
+        await expect(guest.getByRole('button', { name: 'Copy full invitation' })).toBeVisible();
+    } finally { await f.close(); }
+});
+
+
+for (const openRooms of [true, false]) {
+    test(`a busy ${openRooms ? 'open' : 'protected'} room invite sheet keeps its primary controls reachable`, async ({ browser, baseURL }) => {
+        const f = await community(browser, baseURL, { openRooms, openDemo: openRooms });
+        try {
+            const host = await f.visitor('InviteSheetHost', { width: 320, height: 568 });
+            await host.evaluate(() => { Object.defineProperty(navigator, 'share', { value: async () => {} }); });
+            const guest = await f.visitor('InviteSheetGuest', { width: 390, height: 844 });
+            await f.populateLobby(8);
+            await host.locator('nav [data-show="rooms"]').click();
+            await host.locator('[data-start="watch"]').click();
+            await expect(host.locator('[data-chat-context]')).toHaveText(/^#watch-/);
+            const invite = host.getByRole('button', { name: 'Invite friends', exact: true });
+            const dialog = host.getByRole('dialog', { name: 'Invite to this room' });
+            const done = dialog.getByRole('button', { name: 'Done', exact: true });
+            const copy = dialog.getByRole('button', { name: 'Copy link', exact: true });
+            const email = dialog.getByRole('button', { name: 'Invite by email', exact: true });
+            const nativeShare = dialog.getByRole('button', { name: 'Share link', exact: true });
+            const isTappable = node => {
+                const rect = node.getBoundingClientRect();
+                return rect.height >= 44 && node.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+            };
+            for (const [width, height] of [[320, 568], [667, 375], [740, 360], [360, 480], [1440, 900]]) {
+                await host.setViewportSize({ width, height });
+                if (width < 901) await host.locator('nav [data-show="people"]').click();
+                await invite.click();
+                await expect(dialog).toBeVisible();
+                const search = dialog.getByRole('searchbox', { name: 'Find a person' });
+                const list = dialog.locator('[data-room-invite-people]');
+                const first = list.getByRole('button', { name: /^Invite / }).first();
+                await expect(list.getByRole('listitem')).toHaveCount(9);
+                await expect(first).toBeFocused();
+                await expect(first).toBeInViewport({ ratio: 1 });
+                await expect(done).toBeInViewport({ ratio: 1 });
+                expect(await done.evaluate(isTappable)).toBe(true);
+                if (openRooms) {
+                    for (const action of [copy, email, nativeShare]) {
+                        await expect(action).toBeInViewport({ ratio: 1 });
+                        expect(await action.evaluate(isTappable)).toBe(true);
+                    }
+                } else {
+                    await expect(copy).toBeHidden();
+                    await expect(email).toBeHidden();
+                    await expect(nativeShare).toBeHidden();
+                    await expect(dialog.locator('[data-room-share-value]')).toHaveValue('');
+                }
+                await first.press('Shift+Tab');
+                await expect(search).toBeFocused();
+                await search.press('Shift+Tab');
+                await expect(done).toBeFocused();
+                await done.press('Enter');
+                await expect(dialog).toBeHidden();
+                await expect(invite).toBeFocused();
+            }
+            await invite.click();
+            await dialog.getByRole('button', { name: 'Invite InviteSheetGuest', exact: true }).click();
+            const accept = guest.locator('[data-game-offer]').getByRole('button', { name: 'Join room', exact: true });
+            await accept.click();
+            await expect(guest.locator('[data-chat-context]')).toHaveText(await host.locator('[data-chat-context]').innerText());
+        } finally { await f.close(); }
+    });
+}

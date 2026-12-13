@@ -42,6 +42,10 @@ for (const width of [375, 390]) test(`three website entrances share chat, source
             await page.fill('[data-nick]', ['StaleVisitor', 'RadVisitor', 'MakerVisitor'][index]);
             await page.click('[data-enter]');
             await expect(page.locator('[data-app]')).toBeVisible();
+            await expect(page.locator('[data-chat-context]')).toHaveText('#lobby');
+            await expect(page.getByRole('tab', { name: '#lobby', exact: true })).toHaveAttribute('aria-selected', 'true');
+            await expect(page).toHaveTitle('#lobby · Hang Out');
+            expect(await page.evaluate(() => window.__lobby.active)).toBe('#stalemate');
             expect(new URL(page.url()).origin).toBe(new URL(baseURL).origin);
             if (index === 0) {
                 await page.fill('[data-text]', 'A line sent before the other sites arrive'); await page.press('[data-text]', 'Enter');
@@ -66,6 +70,7 @@ for (const width of [375, 390]) test(`three website entrances share chat, source
         await pages[0].screenshot({ path: testInfo.outputPath(`shared-chat-badges-${width}.png`), fullPage: true });
         await pages[0].click('nav [data-show="people"]');
         const people = pages[0].locator('[data-pane="people"]');
+        await expect(people.locator('[data-people-room]')).toHaveText('#lobby');
         await expect(people.locator('.entry-badge')).toHaveText(['via Makers & Friends', 'via Stalemate']);
         await expect(people).not.toContainText('via Rad Dad');
         await pages[1].click('nav [data-show="people"]');
@@ -104,6 +109,13 @@ for (const width of [375, 390]) test(`three website entrances share chat, source
         expect(geometry.page).toBeLessThanOrEqual(geometry.viewport);
         expect(geometry.input).toBeLessThanOrEqual(width); expect(geometry.send).toBeLessThanOrEqual(width); expect(geometry.fontSize).toBe('16px');
         await pages[1].screenshot({ path: testInfo.outputPath(`shared-community-${width}.png`), fullPage: true });
+        await pages[1].fill('[data-text]', '/join #lobby');
+        await pages[1].press('[data-text]', 'Enter');
+        await expect(pages[1].locator('[data-chat-context]')).toHaveText('#lobby');
+        await expect(pages[1].getByRole('tab', { name: '#lobby', exact: true })).toHaveAttribute('aria-selected', 'true');
+        expect(await pages[1].evaluate(() => ({
+            active: window.__lobby.active, separateLobby: window.__lobby.chans.has('#lobby')
+        }))).toEqual({ active: '#stalemate', separateLobby: false });
         expect(errors).toEqual([]);
     } finally {
         await Promise.all(contexts.map((context) => context.close()));

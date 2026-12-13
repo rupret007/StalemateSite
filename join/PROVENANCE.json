@@ -4,18 +4,34 @@
   "sourcePR": "https://github.com/rupret007/webjam/pull/411",
   "license": "MIT",
   "modifications": {
-    "index.html": "Add noindex metadata for the private beta; all other copied files remain unchanged."
+    "index.html": "Add noindex metadata for the private beta. Include the optional microphone check.",
+    "app.js": "Check expiry in an open tab, reload replacement invites, and keep microphone requests, diagnostics and connection updates with their original join attempt. Offer a local input meter and retry, guard input loss through handoff and reuse the checked stream when joining. Recover authorized audio across mobile app switches and offer tap-to-resume playback. Stop pending and active calls when headphone confirmation is withdrawn.",
+    "session.js": "Check microphone availability through enrollment and close the call if the guest loses the input. Discard late authorization and stats after teardown.",
+    "audio.js": "Keep local microphone settings out of the browser console.",
+    "style.css": "Style the local microphone check and wrap the buttons on small screens."
+  },
+  "backports": {
+    "app.js": [
+      {
+        "commit": "dcde2c2451192cdb0ac8e13375fe4b61ff251972",
+        "source": "web/join/app.js"
+      },
+      {
+        "commit": "4a0d8e0b752ab8eb417b70b8dd885cdeef8d5a40",
+        "source": "web/join/app.js"
+      }
+    ]
   },
   "files": {
     "app.js": {
       "source": "web/join/app.js",
       "upstreamSha256": "bc58f36801524baa4928242f025e8fea0432d57c5c52b32b1879fb88c4da12f9",
-      "shippedSha256": "bc58f36801524baa4928242f025e8fea0432d57c5c52b32b1879fb88c4da12f9"
+      "shippedSha256": "6c6756a2b49416efc590115db8de4178df86583c80b626cf021bde0d97f688ed"
     },
     "audio.js": {
       "source": "web/join/audio.js",
       "upstreamSha256": "8023438309b0b7145cfcebd3e448a1c2717d9e82abf0df17a86a9c77d5b438d5",
-      "shippedSha256": "8023438309b0b7145cfcebd3e448a1c2717d9e82abf0df17a86a9c77d5b438d5"
+      "shippedSha256": "b9440e2fff600e5ac95c41e7f2da1e767f2a99e24fb691f9d339b14aa490ed6d"
     },
     "config.js": {
       "source": "web/join/config.js",
@@ -30,7 +46,7 @@
     "index.html": {
       "source": "web/join/index.html",
       "upstreamSha256": "0be444981d7310435cd14d9a12d5788b9e34909fc2930c2ba5488c8081e17b97",
-      "shippedSha256": "cdc27bb124aed18e258d416a8d0da967055ebebf77679fb81dee7f3c6c6d2c49"
+      "shippedSha256": "7e96cabb32a0e3ed0f8bdcfd23fe2333f010cdbc35582a3136338205d9ec93ff"
     },
     "mailbox.js": {
       "source": "web/join/mailbox.js",
@@ -45,12 +61,12 @@
     "session.js": {
       "source": "web/join/session.js",
       "upstreamSha256": "862e96a9f421c2ca9f9062564e6ff67e33a2cf8dd49d3c19aa685ce85f651972",
-      "shippedSha256": "862e96a9f421c2ca9f9062564e6ff67e33a2cf8dd49d3c19aa685ce85f651972"
+      "shippedSha256": "cef957a882f8515ac766b1a37563092bc9d72aea48b9a3b42bdff76125e376c8"
     },
     "style.css": {
       "source": "web/join/style.css",
       "upstreamSha256": "8876121a107c35d360eb60d98893653f336a5490fc993d0f194aa7f9eb9a1924",
-      "shippedSha256": "8876121a107c35d360eb60d98893653f336a5490fc993d0f194aa7f9eb9a1924"
+      "shippedSha256": "1c5670a437a79352dd1620a460adeedf00969af49e51cf8ee52c19b67e9d1063"
     },
     "_headers": {
       "source": "web/join/_headers",
@@ -61,6 +77,12 @@
       "source": "LICENSE",
       "upstreamSha256": "a4280fb054e6e7d066c5face14d72dc65cc8f56f0a46bf2eaf147c872c97e3a1",
       "shippedSha256": "a4280fb054e6e7d066c5face14d72dc65cc8f56f0a46bf2eaf147c872c97e3a1"
+    },
+    "prejoin.js": {
+      "source": "web/join/prejoin.js",
+      "sourceCommit": "8a04b3e1758b77b9986d61804f66873861037537",
+      "upstreamSha256": "edbf0ce755df49046600a3fe8f2e9a3aab94a27ff9e7f1927db8761fd83df2d8",
+      "shippedSha256": "edbf0ce755df49046600a3fe8f2e9a3aab94a27ff9e7f1927db8761fd83df2d8"
     }
   }
 }

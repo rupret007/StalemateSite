@@ -88,8 +88,9 @@ for (const width of [375, 390]) {
             expect(await guest.evaluate(() => window.copiedInvites)).toEqual([INVITE]);
             await expect(guest.locator('[data-toast]')).toContainText('Open WebJam, choose Join');
             await expect(outsider.locator('[data-jam-copy]')).toBeHidden();
-            await expect(outsider.locator('[data-chat-context]')).toHaveText('#stalemate');
+            await expect(outsider.locator('[data-chat-context]')).toHaveText('#lobby');
             expect(await outsider.evaluate(() => document.body.textContent)).not.toContain(INVITE);
+            await guest.getByRole('button', { name: 'Show room chat', exact: true }).click();
             await contained(guest, guest.locator('[data-send]'));
             await guest.screenshot({ path: testInfo.outputPath(`jam-handoff-${width}.png`) });
         } finally { await Promise.all(pages.map(page => page.context().close())); }
@@ -170,7 +171,7 @@ test('the local preview can explicitly rejoin without sending an old private dra
         await guest.locator('[data-reconnect]').click();
         await expect(guest.locator('[data-connection]')).toHaveText('Connected');
         await expect(guest.locator('[data-session-ended]')).toBeHidden();
-        await expect(guest.locator('[data-chat-context]')).toHaveText('#stalemate');
+        await expect(guest.locator('[data-chat-context]')).toHaveText('#lobby');
         await expect(guest.locator('[data-text]')).toHaveValue('');
         expect(fixture.admissions.get('ReturningGuest')).toBe(2);
         expect(fixture.inbound.some(frame => frame.text === 'An unsent private draft' || frame.args?.includes('An unsent private draft'))).toBe(false);
@@ -273,7 +274,11 @@ test('a host losing room controls cannot submit an invitation from an already op
         await say(cohost, '/deop FormerHost');
         await expect(host.locator('[data-invite-dialog]')).toBeHidden();
         await expect(host.locator('[data-invite-nick]')).toHaveValue('');
-        await expect(host.locator('[data-text]')).toBeFocused();
+        const chat = host.getByRole('button', { name: 'Show room chat', exact: true });
+        await expect(chat).toBeInViewport();
+        await expect(chat).toBeFocused();
+        await chat.press('Enter');
+        await expect(host.getByRole('textbox', { name: 'Message', exact: true })).toBeInViewport();
         // An adversarial script can dispatch form events even when its dialog
         // is hidden. The stale form must not emit a new invitation frame.
         const before = fixture.inbound.filter(frame => frame.nick === 'FormerHost' && frame.name === 'invite').length;

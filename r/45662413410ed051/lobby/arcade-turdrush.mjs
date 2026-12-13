@@ -17,10 +17,10 @@ const markup = `
 <p class="small arcade-card-status rush-race-status" data-race-status role="status"></p>
 <p class="small arcade-next-game" data-next-game hidden>Table full. You’re in line for the next open seat.</p>
 <p class="small arcade-card-error" data-race-error role="status"></p>
-<div class="arcade-card-actions rush-race-actions">
+<div class="arcade-card-actions rush-race-actions" data-action-finish-options>
     <button class="btn btn--small" type="button" data-race-main hidden></button>
-    <button class="btn btn--small" type="button" data-race-flex hidden>Open flexible Turd Rush</button>
-    <button type="button" class="btn btn--small btn--ghost" data-start-rematch hidden>Start now</button>
+    <button class="btn btn--small" type="button" data-race-flex hidden>Set up with computers</button>
+    <button type="button" class="btn btn--small btn--ghost" data-start-rematch hidden>Start rematch now</button>
     <button class="btn btn--small btn--ghost" type="button" data-race-leave hidden>Leave race</button>
 </div>
 <div data-card-table data-race-match hidden>
@@ -39,7 +39,7 @@ const markup = `
         </div>
     </div>
     <div class="rush-race-controls" data-race-controls role="group" aria-label="Turd Rush controls" hidden>
-        ${buttons.map(([action, symbol, label]) => `<button type="button" class="btn btn--ghost" data-race-input="${action}" aria-label="${label}">${symbol} <small>${label.replace('Move ', '')}</small></button>`).join('')}
+        ${buttons.map(([action, symbol, label]) => `<button type="button" class="btn btn--ghost" data-race-input="${action}" aria-label="${label}"><span aria-hidden="true">${symbol}</span> <small>${label.replace('Move ', '')}</small></button>`).join('')}
     </div>
 </div>
 <dialog class="sheet" aria-labelledby="race-confirm-title" data-race-confirm>
@@ -802,7 +802,7 @@ export function mountArcadeTurdRush(container, onMatch) {
             message = matchHiddenText;
         } else if (!model) {
             message = `Same 480 m course. Finish or run farther in ${raceSeconds} seconds. Picks break a distance tie.`;
-            if (canOpen) { action = 'open'; label = reopenMode === 'flex' ? 'Reopen flexible Turd Rush' : 'Open Turd Rush race'; }
+            if (canOpen) { action = 'open'; label = reopenMode === 'flex' ? 'Reopen with computers' : 'Open Turd Rush race'; }
         } else if (model?.waiting) {
             message = seat ? 'Waiting for a second runner.' : 'A runner is ready.';
             if (flexMode && seat) {
@@ -877,6 +877,9 @@ export function mountArcadeTurdRush(container, onMatch) {
     });
     for (const button of controls.children) {
         const action = button.dataset.raceInput;
+        button.addEventListener('keydown', event => {
+            if (event.key === 'Enter' && event.repeat) event.preventDefault();
+        });
         button.addEventListener('pointerdown', event => {
             if (event.button === 0 && event.isPrimary !== false) { event.preventDefault(); queue(action); }
         });
@@ -939,6 +942,7 @@ export function mountArcadeTurdRush(container, onMatch) {
             panel.open = true;
             return panel;
         },
+        sync: client.sync,
         setRoom(next) {
             if (scope?.room === next?.room && scope?.ref === next?.ref && scope?.actor === next?.actor) return;
             scope = next;

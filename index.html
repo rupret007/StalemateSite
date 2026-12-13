@@ -22,10 +22,7 @@
     <meta name="twitter:title" content="Stalemate | Original punk rock, played loud">
     <meta name="twitter:description" content="Original punk rock, the Manic lyric video, and nine free Stalemate Arcade games.">
     <meta name="twitter:image" content="https://stalemate.band/assets/og.png">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&amp;family=Source+Sans+3:wght@400;600;700&amp;display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=97b86ea055250b4d">
+    <link rel="stylesheet" href="styles.css?v=1b8d563f5a092aba">
     <script type="application/ld+json">{
     "@context": "https://schema.org",
     "@type": "MusicGroup",
@@ -45,6 +42,18 @@
 </head>
 <body id="top" class="home-page">
     <a class="skip-link" href="#main-content">Skip to main content</a>
+    <script>
+        document.querySelector('.skip-link').addEventListener('click', (event) => {
+            if (document.readyState === 'complete' || event.defaultPrevented || event.button !== 0 ||
+                event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            const main = document.getElementById('main-content');
+            if (!main) return;
+            // A native fragment during load can reclaim focus after the visitor has tabbed onward.
+            event.preventDefault();
+            main.focus({ preventScroll: true });
+            main.scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'instant' });
+        });
+    </script>
     <header class="site-header">
         <div class="site-header__inner page-shell">
             <a class="brand" href="#top" aria-label="Stalemate home">
@@ -52,7 +61,7 @@
                 <span class="brand__text"><strong>Stalemate</strong><small>Punk rock</small></span>
             </a>
             <div class="header-tools">
-                <button type="button" class="music-toggle" data-music-toggle aria-label="Site music on or off">Music on</button>
+                <button type="button" class="music-toggle" data-music-toggle aria-label="Site music on or off" hidden>Music on</button>
                 <nav class="site-nav" aria-label="Primary navigation">
                     <a href="#top">Home</a>
                     <a href="#listen">Listen</a>
@@ -97,9 +106,9 @@
                     <section class="hero-activity" aria-labelledby="hero-activity-title">
                         <h2 id="hero-activity-title">Hang Out &amp; Arcade</h2>
                         <div class="hero-activity__actions">
-                            <a class="button button--listen hero-activity__online" href="https://stalemate-hangout-demo.jeffstory007.workers.dev/multiplayer/?via=stalemate&amp;from=home">Play with friends <span aria-hidden="true">→</span></a>
+                            <a class="button button--listen hero-activity__online" href="https://stalemate-hangout-demo.jeffstory007.workers.dev/multiplayer/?via=stalemate&amp;from=home">Multiplayer <span aria-hidden="true">→</span></a>
                             <a class="button button--ghost" href="play/#hub-games" data-track="arcade-open">Play solo</a>
-                            <a class="button button--ghost" href="https://stalemate-hangout-demo.jeffstory007.workers.dev/?via=stalemate" data-track="hangout-open">Hang Out</a>
+                            <a class="button button--ghost" href="https://stalemate-hangout-demo.jeffstory007.workers.dev/?via=stalemate" data-track="hangout-open">Join Hang Out</a>
                         </div>
                     </section>
                     <div class="hero-show">
@@ -116,7 +125,7 @@
                                 <p class="hero-video__teaser" data-lyric-video-status role="status" hidden></p>
                                 <p class="hero-video__play">
                                     <button class="button button--ghost" type="button" data-lyric-video-retry hidden>Retry video</button>
-                                    <button class="button button--listen" type="button" data-site-play="manic" data-site-play-label="▶ PLAY AUDIO" aria-label="Play Manic audio">▶ PLAY AUDIO</button>
+                                    <button class="button button--listen" type="button" data-site-play="manic" hidden data-site-play-label="▶ PLAY AUDIO" aria-label="Play Manic audio">▶ PLAY AUDIO</button>
                                     <a class="button button--ghost" href="#listen">More tracks</a>
                                 </p>
                             </figcaption>
@@ -169,18 +178,23 @@
                     <div>
                         <p class="board-square">New on the site</p>
                         <h2 id="hangout-title" class="heading-natural">Hang Out</h2>
-                        <p class="hangout-card__lede">Watch YouTube in sync, paint along with Bob Ross, or jam together. Pick a nickname and share a room link.</p>
+                        <p class="hangout-card__lede">Watch YouTube together, paint with Bob Ross, or jam.</p>
                     </div>
                     <div class="hangout-card__actions">
                         <div class="hangout-card__choice">
-                            <p>Multiplayer and group activities</p>
-                            <a class="button button--listen" href="https://stalemate-hangout-demo.jeffstory007.workers.dev/?via=stalemate" data-track="hangout-open">Open Hang Out</a>
+                            <p id="hangout-room-choice">Chat and group activities</p>
+                            <a class="button button--listen" href="https://stalemate-hangout-demo.jeffstory007.workers.dev/?via=stalemate" data-track="hangout-open" aria-describedby="hangout-room-choice">Open Hang Out</a>
                         </div>
                         <div class="hangout-card__choice">
-                            <p>Nine free games</p>
-                            <a class="button button--ghost" href="play/#hub-games">Single player</a>
+                            <p id="hangout-online-choice">Friends or computer players</p>
+                            <a class="button button--ghost" href="https://stalemate-hangout-demo.jeffstory007.workers.dev/multiplayer/?via=stalemate&amp;from=home" aria-describedby="hangout-online-choice">Play online</a>
+                        </div>
+                        <div class="hangout-card__choice">
+                            <p id="hangout-solo-choice">Nine free games</p>
+                            <a class="button button--ghost" href="play/#hub-games" aria-describedby="hangout-solo-choice">Play solo</a>
                         </div>
                     </div>
+                    <a class="hangout-card__help" href="https://stalemate-hangout-demo.jeffstory007.workers.dev/beta/privacy?via=stalemate">House rules &amp; reporting</a>
                 </div>
             </div>
         </section>
@@ -207,8 +221,8 @@
                     </div>
                     <div class="games-card__shots">
                         <div class="games-card__thumb" aria-hidden="true"></div>
-                        <a class="games-shot games-shot--a" href="play/TurdAnoid.html" data-track="hub-card-shot-turdanoid"><img src="assets/games/turdanoid.webp" alt="Turdanoid title screen: glossy bricks and a Start Flushing button" width="480" height="360" loading="lazy" decoding="async"><span>Turdanoid</span></a>
-                        <a class="games-shot games-shot--b" href="play/turdomania.html" data-track="hub-card-shot-turdomania"><img src="assets/games/turdomania.webp" alt="Turdomania board full of poops, corn and toilet paper tiles" width="480" height="360" loading="lazy" decoding="async"><span>Turdomania</span></a>
+                        <a class="games-shot games-shot--a" href="play/TurdAnoid.html" data-track="hub-card-shot-turdanoid"><img src="assets/games/turdanoid.webp" alt="" width="480" height="360" loading="lazy" decoding="async"><span>Turdanoid</span></a>
+                        <a class="games-shot games-shot--b" href="play/turdomania.html" data-track="hub-card-shot-turdomania"><img src="assets/games/turdomania.webp" alt="" width="480" height="360" loading="lazy" decoding="async"><span>Turdomania</span></a>
                     </div>
                 </div>
             </div>
@@ -219,7 +233,7 @@
                 <div class="section-heading">
                     <p class="board-square">Listen</p>
                     <h2 id="listen-title" class="heading-natural" data-show-copy data-before="Homework before the show">Learn the words</h2>
-                    <p data-show-copy data-before="Learn the words now so you can yell them at us on Oct 24. Tap play and it starts right here.">Short songs. Loud choruses. Tap play and it starts right here.</p>
+                    <p data-show-copy data-before="Learn the words now so you can yell them at us on Oct 24. Tap play and it starts right here.">Short songs. Loud choruses. Listen on Apple Music or Spotify.</p>
                 </div>
                 <ol class="listen-list">
                     <li class="listen-track" data-listen-track>
@@ -228,7 +242,7 @@
                             <p class="listen-track__release">Single</p>
                         </div>
                         <div class="listen-track__actions">
-                            <button class="button button--listen listen-track__play" type="button" data-site-play="andrea" data-site-play-label="▶ PLAY HERE" aria-label="Play Andrea here">▶ PLAY HERE</button>
+                            <button class="button button--listen listen-track__play" type="button" data-site-play="andrea" hidden data-site-play-label="▶ PLAY HERE" aria-label="Play Andrea here">▶ PLAY HERE</button>
                             <a class="button button--ghost" href="https://music.apple.com/us/album/andrea/1718463871?i=1718463872" target="_blank" rel="noopener noreferrer" aria-label="Andrea on Apple Music">Apple Music</a>
                             <a class="button button--ghost" href="https://open.spotify.com/track/6GBydFSUtZ7wZ7pSAvbytw" target="_blank" rel="noopener noreferrer" aria-label="Andrea on Spotify">Spotify</a>
                         </div>
@@ -239,13 +253,13 @@
                             <p class="listen-track__release">Single</p>
                         </div>
                         <div class="listen-track__actions">
-                            <button class="button button--listen listen-track__play" type="button" data-site-play="only-been-18" data-site-play-label="▶ PLAY HERE" aria-label="Play It’s Only Been 18 here">▶ PLAY HERE</button>
+                            <button class="button button--listen listen-track__play" type="button" data-site-play="only-been-18" hidden data-site-play-label="▶ PLAY HERE" aria-label="Play It’s Only Been 18 here">▶ PLAY HERE</button>
                             <a class="button button--ghost" href="https://music.apple.com/us/album/its-been-only-18/1718464113?i=1718464114" target="_blank" rel="noopener noreferrer" aria-label="It’s Only Been 18 on Apple Music">Apple Music</a>
                             <a class="button button--ghost" href="https://open.spotify.com/track/00i8GYyog0bCGJnhtqNJKo" target="_blank" rel="noopener noreferrer" aria-label="It’s Only Been 18 on Spotify">Spotify</a>
                         </div>
                     </li>
                 </ol>
-                <p class="listen-games-link"><a href="#games" data-track="hub-card-listen-link">Done with homework? Go play something gross.</a></p>
+                <p class="listen-games-link"><a href="#games" data-track="hub-card-listen-link">Play something gross in the Arcade.</a></p>
                 <p class="listen-album"><a class="button button--hot" href="https://music.apple.com/us/album/my-mom-says-were-cool/1718884118" target="_blank" rel="noopener noreferrer">The whole album: My Mom Says We’re Cool</a> <a class="button button--ghost" href="https://open.spotify.com/artist/5cZqYe3bDw3xcKIk4aPHNH" target="_blank" rel="noopener noreferrer">Everything on Spotify</a></p>
             </div>
         </section>
@@ -280,45 +294,34 @@
                     <p>Booking, weird ideas, or just hello — drop a line.</p>
                 </div>
                 <div class="contact-layout">
-                    <div data-contact-thanks class="contact-thanks panel" hidden tabindex="-1">
-                        <p class="board-square">Sent</p>
-                        <p><strong>Thanks — we got it.</strong> We’ll read it between practices.</p>
-                        <a href="./#contact">Send another message</a>
-                    </div>
-                    <div id="contact-sent" class="contact-thanks panel contact-thanks--fallback" tabindex="-1">
-                        <p class="board-square">Sent</p>
-                        <p><strong>Thanks for the message.</strong> We’ll read it between practices.</p>
-                        <a href="./#contact">Send another message</a>
-                    </div>
-                    <div data-contact-panel class="contact-panel">
-                        <form class="mail-form" data-contact-form method="POST" action="https://formsubmit.co/stalemate.punk@gmail.com">
-                            <input type="hidden" name="_subject" value="New message from stalemate.band">
-                            <input type="hidden" name="_captcha" value="false">
-                            <input type="hidden" name="_next" value="https://stalemate.band/#contact-sent">
-                            <p class="contact-form__honeypot" aria-hidden="true">
-                                <label for="contact-honey">Leave blank</label>
-                                <input type="text" name="_honey" id="contact-honey" tabindex="-1" autocomplete="off" aria-hidden="true">
-                            </p>
+                    <div class="contact-panel">
+                        <form class="mail-form" data-contact-form method="dialog" aria-describedby="contact-draft-help" hidden>
+                            <p id="contact-draft-help">Write a draft here, then send it from an email app. For booking, include the venue, city, date, and event type.</p>
                             <p>
                                 <label for="contact-name">Name</label>
-                                <input type="text" id="contact-name" name="name" required autocomplete="name">
+                                <input type="text" id="contact-name" required autocomplete="name">
                             </p>
                             <p>
                                 <label for="contact-email">Email</label>
-                                <input type="email" id="contact-email" name="email" required autocomplete="email" inputmode="email">
+                                <input type="email" id="contact-email" required autocomplete="email" inputmode="email">
                             </p>
                             <p>
                                 <label for="contact-message">Message</label>
-                                <textarea id="contact-message" name="message" rows="5" required></textarea>
+                                <textarea id="contact-message" rows="5" required></textarea>
                             </p>
-                            <p><button class="button button--hot" type="submit">Send it</button></p>
+                            <div class="contact-draft-actions">
+                                <button class="button button--hot" type="submit">Open email draft</button>
+                                <button class="button button--ghost" data-contact-copy type="button">Copy draft</button>
+                            </div>
+                            <p class="contact-draft-status" data-contact-status role="status"></p>
+                            <p data-contact-copy-fallback hidden>
+                                <label for="contact-copy-text">Draft to copy</label>
+                                <textarea id="contact-copy-text" rows="5" readonly></textarea>
+                            </p>
                         </form>
-                        <p class="contact-alt" data-contact-email hidden>
-                            Prefer email? <a data-contact-mailto></a>
+                        <p class="contact-alt">
+                            Email directly <a href="mailto:stalemate&#46;punk&#64;gmail&#46;com">stalemate&#46;punk&#64;gmail&#46;com</a>
                         </p>
-                        <noscript>
-                            <p class="contact-alt">Prefer email? <a href="mailto:stalemate.punk@gmail.com">stalemate.punk@gmail.com</a></p>
-                        </noscript>
                         <p class="contact-alt">
                             Or say hi on
                             <a class="social-link" href="https://www.facebook.com/stalemate.band/" target="_blank" rel="noopener noreferrer">
@@ -374,13 +377,12 @@
             </div>
         </div>
     </footer>
-    <script src="js/music-preference.js?v=087a72065db9548f"></script>
+    <script src="js/music-preference.js?v=4de337d473dfe730"></script>
     <script src="site-base.js" defer></script>
-    <script src="js/contact-mail.js" defer></script>
-    <script src="js/contact-form.js?v=367e6c3d71c7ea25" defer></script>
-    <script src="js/site-player.js?v=5b54f2965cf08982" defer></script>
+    <script src="js/contact-form.js?v=61a0cc84da57cc49" defer></script>
+    <script src="js/site-player.js?v=09830558ba60ed48" defer></script>
     <script src="countdown.js" defer></script>
-    <script src="script.js?v=81654b5773d3bf8c" defer></script>
+    <script src="script.js?v=3588aee0dc11090b" defer></script>
     <script data-goatcounter="https://stalemate.goatcounter.com/count" async src="js/count.js"></script>
     <script src="js/track.js" defer></script>
     <script src="js/site-track.js" defer></script>

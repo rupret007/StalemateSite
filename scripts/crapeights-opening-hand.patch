@@ -1,0 +1,60 @@
+diff --git a/crapeights.html b/crapeights.html
+--- a/crapeights.html
++++ b/crapeights.html
+@@ -2110,6 +2110,7 @@
+       discard.push(opener);
+       activeSuit = opener.suit;
+       currentPlayer = (roundNumber - 1) % players.length;
++      ui.playerHand.setAttribute('data-reveal-opening-play', '');
+       applyPendingEffectsAtTurnStart();
+       const intro = `Round ${roundNumber} started. ${players[currentPlayer].name} leads with ${opener.rank}${suitGlyph(opener.suit)} on top.`;
+       setStatus(intro, true);
+@@ -2315,6 +2316,7 @@
+       document.querySelectorAll('[data-suit]').forEach((btn) => btn.addEventListener('click', () => handleSuitChoice(btn.getAttribute('data-suit'))));
+       document.getElementById('cancelSuitBtn').addEventListener('click', () => { playSfx('ui'); hideSuitChooser(); updateAll(); });
+       document.getElementById('sortHandBtn').addEventListener('click', () => {
++        ui.playerHand.removeAttribute('data-reveal-opening-play');
+         playSfx('select');
+         sortMode = sortMode === 'suit' ? 'rank' : 'suit';
+         document.getElementById('sortHandBtn').textContent = `Sort: ${sortMode === 'suit' ? 'Suit' : 'Rank'}`;
+diff --git a/assets/mobile-fit.js b/assets/mobile-fit.js
+--- a/assets/mobile-fit.js
++++ b/assets/mobile-fit.js
+@@ -93,6 +93,15 @@
+       hand.classList.toggle('mobile-hand', fitted);
+       // Width comes from the hand, since landscape tables use side-by-side columns.
+       size = Math.max(1, Math.min(8, Math.floor((hand.clientWidth - 4) / 48)));
++      // Help with the new deal once, when the player can first act.
++      if (paginate && hand.hasAttribute('data-reveal-opening-play')) {
++        const ready = card => card.getAttribute('aria-disabled') === 'false';
++        if (cards.some(ready)) {
++          hand.removeAttribute('data-reveal-opening-play');
++          const firstPlayable = cards.findIndex(card => ready(card) && card.classList.contains('playable'));
++          if (fitted && firstPlayable >= 0) start = Math.floor(firstPlayable / size) * size;
++        }
++      }
+       start = Math.min(start, Math.max(0, Math.ceil(cards.length / size) - 1) * size);
+       nav.hidden = !fitted || !paginate || cards.length <= size;
+       const shortLandscape = innerWidth > innerHeight && innerHeight <= 400;
+@@ -109,11 +118,18 @@
+         card.hidden = hidden;
+       });
+     }
+-    prev.addEventListener('click', () => { start = Math.max(0, start - size); update(); });
+-    next.addEventListener('click', () => { start += size; update(); });
++    function browse(change) {
++      hand.removeAttribute('data-reveal-opening-play');
++      start = Math.max(0, start + change * size);
++      update();
++    }
++    prev.addEventListener('click', () => browse(-1));
++    next.addEventListener('click', () => browse(1));
+     function reveal(card) {
+       const index = [...hand.querySelectorAll('button, .card')].indexOf(card);
+-      if (index >= 0 && (index < start || index >= start + size)) { start = Math.floor(index / size) * size; update(); }
++      if (index < 0) return;
++      hand.removeAttribute('data-reveal-opening-play');
++      if (index < start || index >= start + size) { start = Math.floor(index / size) * size; update(); }
+     }
+     // Hidden cards cannot receive focus. Reveal the intended page before the
+     // game's keyboard handler calls focus, then retain native focus behavior.

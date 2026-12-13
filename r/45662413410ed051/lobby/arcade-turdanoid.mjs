@@ -23,11 +23,11 @@ const markup = `
 <p class="small arcade-card-status brick-race-status" data-brick-status role="status"></p>
 <p class="small arcade-next-game" data-next-game hidden>Table full. You’re in line for the next open seat.</p>
 <p class="small arcade-card-error" data-brick-error role="status"></p>
-<div class="arcade-card-actions brick-race-actions">
+<div class="arcade-card-actions brick-race-actions" data-action-finish-options>
     <button class="btn btn--small" type="button" data-brick-main hidden></button>
     <button type="button" class="btn btn--small btn--ghost" data-brick-computer hidden>Race the computer</button>
-    <button type="button" class="btn btn--small btn--ghost" data-brick-flex hidden>Open flexible Turdanoid</button>
-    <button type="button" class="btn btn--small btn--ghost" data-start-rematch hidden>Start now</button>
+    <button type="button" class="btn btn--small btn--ghost" data-brick-flex hidden>Set up with computers</button>
+    <button type="button" class="btn btn--small btn--ghost" data-start-rematch hidden>Start rematch now</button>
     <button class="btn btn--small btn--ghost" type="button" data-brick-leave hidden>Leave race</button>
 </div>
 <div data-card-table data-brick-match hidden>
@@ -661,7 +661,7 @@ export function mountArcadeTurdanoid(container, onMatch) {
             message = matchHiddenText;
         } else if (!model) {
             message = 'Same wall and three balls. Clear it first or break the most bricks in 75 seconds.';
-            if (canOpen) { action = 'open'; label = reopenMode === 'flex' ? 'Reopen flexible Turdanoid' : 'Open Turdanoid race'; }
+            if (canOpen) { action = 'open'; label = reopenMode === 'flex' ? 'Reopen with computers' : 'Open Turdanoid race'; }
         } else if (model?.waiting) {
             message = seat ? 'Waiting for a second player.' : 'An opponent is ready.';
             if (flexMode && seat) {
@@ -856,6 +856,7 @@ export function mountArcadeTurdanoid(container, onMatch) {
             panel.open = true;
             return panel;
         },
+        sync: client.sync,
         setRoom(next) {
             if (scope?.room === next?.room && scope?.ref === next?.ref && scope?.actor === next?.actor) return;
             scope = next;

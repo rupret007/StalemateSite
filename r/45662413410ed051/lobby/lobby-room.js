@@ -26,6 +26,9 @@
             sound: $('[data-act-sound]'),
             videoStatus: $('[data-act-video-status]'),
             watchLink: $('[data-act-watch-link]'),
+            jump: $('[data-act-jump]'),
+            jumpForm: $('[data-act-jump-form]'),
+            jumpTime: $('[data-act-jump-time]'),
             source: $('[data-act-source]'),
             load: $('[data-act-load]'),
             url: $('[data-act-url]'),
@@ -46,13 +49,36 @@
             applying: 0, seekAt: -Infinity, seekPending: false, autoplayBlocked: false, seenPlaying: false,
             playPending: null, lastPlaying: null, bufferedAt: null, cuedPosition: null,
             bufferingSince: null, bufferingRetry: false };
-        const youtube = window.HangoutYouTube.create({
+        // A network change can interrupt the local video script during admission.
+        // Keep chat, cameras and Jam usable. Retry only when a video is requested.
+        let youtube, helperLoad;
+        function loadVideoHelper() {
+            if (helperLoad) return helperLoad;
+            helperLoad = new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                const timer = setTimeout(finish, 10000);
+                function finish() {
+                    clearTimeout(timer);
+                    script.onload = script.onerror = null;
+                    script.remove();
+                    if (window.HangoutYouTube?.create) resolve();
+                    else reject(new Error('Video helper unavailable'));
+                }
+                script.onload = script.onerror = finish;
+                script.src = '../youtube-player.js';
+                document.head.append(script);
+            }).finally(() => { helperLoad = null; });
+            return helperLoad;
+        }
+        const createYouTube = () => window.HangoutYouTube.create({
             getElement: () => ui.yt, setElement: (element) => { ui.yt = element; },
             onStateChange: onYtState, onAutoplayBlocked: onYtAutoplayBlocked,
             onError: (error, hadFocus) => videoFailure(player.key, error, hadFocus)
         });
         let videoPublishTimer, videoSelectionTimer;
         const pendingVideoSelections = [];
+        let pendingVideoJump = null;
+        let pendingPlayback = null;
         // Each joined room retains its local mute choice across tab switches.
         const mutedVideoRooms = new WeakSet();
         let live = null;
@@ -69,7 +95,7 @@
 
         window.__lobbyRoom = { state, player }; // test hook
 
-        const actSend = (obj, onSent) => send(Object.assign({ t: 'act', ch: state.ch }, obj), null, onSent);
+        const actSend = (obj, onSent, expectedVideo) => send(Object.assign({ t: 'act', ch: state.ch }, obj), null, onSent, expectedVideo);
         const isOp = () => {
             const c = app.chans.get(state.ch);
             return app.band || (c && c.names && c.names.some((n) => n.nick === app.me && n.prefix === '@'));
@@ -125,6 +151,8 @@
         }
         function currentActivity(item) {
             if (item.generation !== roomGeneration || item.channel !== state.ch || state.ch !== app.active || !state.names.has(state.myId)) return false;
+            // A queued pause must never restore a video another host has replaced.
+            if (item.expectedVideo && item.expectedVideo !== state.room.video) return false;
             if (item.kind === 'clear' || item.kind === 'video') return isOp();
             if (item.kind !== 'rtc') return paintActive();
             if (!item.entry?.current()) return false;
@@ -161,12 +189,12 @@
             }
             if (activity.queue.length) activity.timer = window.setTimeout(flushActivity, 125);
         }
-        function send(frame, entry, onSent) {
+        function send(frame, entry, onSent, expectedVideo) {
             if (frame.t !== 'act') return rawSend(frame) !== false;
             const raw = JSON.stringify(frame), bytes = new Blob([raw]).size;
             const ufrag = frame.ice?.usernameFragment || /(?:^|\s)ufrag\s+(\S+)/.exec(frame.ice?.candidate || '')?.[1] || '';
             const item = { raw, bytes, channel: frame.ch, generation: roomGeneration, kind: frame.kind,
-                entry, to: frame.to, sdp: frame.sdp, ufrag, onSent,
+                entry, to: frame.to, sdp: frame.sdp, ufrag, onSent, expectedVideo,
                 iceSelector: frame.ice ? { sdpMid: frame.ice.sdpMid, sdpMLineIndex: frame.ice.sdpMLineIndex } : null,
                 epoch: entry?.descriptionEpoch, iceGeneration: frame.ice ? iceGeneration(entry?.pc.localDescription, frame.ice, ufrag) : null,
                 priority: frame.kind === 'rtc' && !!frame.sdp };
@@ -210,6 +238,8 @@
             cancelStroke();
             clearTimeout(videoPublishTimer);
             clearVideoSelections();
+            pendingVideoJump = null;
+            pendingPlayback = null;
             turnClient?.stop(); turnClient = null; turnInit = null; state.ice = null;
             ui.relayStatus.textContent = '';
             cameraFailureNotice = '';
@@ -228,7 +258,11 @@
             ui.video.hidden = true;
             ui.url.value = '';
             ui.url.setCustomValidity('');
-            youtube.cancel(); player.yt = null;
+            ui.jump.hidden = true;
+            ui.jump.open = false;
+            ui.jumpTime.value = '';
+            ui.jumpTime.setCustomValidity('');
+            youtube?.cancel(); player.yt = null;
             clearBufferingRetry();
             player.key = ''; player.readyKey = ''; player.failedKey = ''; player.loading = null; player.autoplayBlocked = false;
             player.seenPlaying = false; player.playPending = null; player.lastPlaying = null; player.bufferedAt = null; player.seekAt = -Infinity; player.seekPending = false;
@@ -293,6 +327,7 @@
             state.names.clear();
             (chan.names || []).forEach((n) => { if (n.id) state.names.set(n.id, n.nick); });
             state.myId = (chan.names || []).find((n) => n.nick === app.me)?.id || state.myId;
+            drawRoomPlayback();
             refreshAv();
         }
 
@@ -330,8 +365,15 @@
             refreshAv();
         }
 
+        // A link opened in another player needs the relay's confirmed time, even
+        // while this browser's playback clock estimate is ahead or behind.
+        let lastRelayReceipt;
         function observeTimestamp(ts) {
-            if (Number.isFinite(ts)) state.clock.sample(ts);
+            if (!Number.isFinite(ts)) return;
+            state.clock.sample(ts);
+            if (!lastRelayReceipt || ts > lastRelayReceipt.ts) {
+                lastRelayReceipt = { ts, receivedAt: performance.now() };
+            }
         }
 
         function onAct(m) {
@@ -348,10 +390,18 @@
                 redraw();
             }
             if (m.kind === 'video' && m.video) {
+                const previous = state.room.video;
                 const applied = H.apply(state.room, { type: 'video', source: m.video.source, playing: m.video.playing, pos: m.video.pos }, { t: m.video.t });
                 if (applied) {
+                    // Local player retries do not acknowledge a shared pause or resume.
+                    pendingPlayback = null;
                     if (m.by === app.me && m.video.playing && m.video.pos === 0) confirmVideoSelection(m.video.source.id);
-                    syncToState(m.by !== app.me);
+                    const jump = pendingVideoJump;
+                    const jumpConfirmed = jump && m.by === app.me && jump.sourceId === m.video.source.id
+                        && jump.pos === m.video.pos && jump.playing === m.video.playing;
+                    if (jumpConfirmed) jump.video = state.room.video;
+                    else if (jump && (jump.video || jump.sourceId !== m.video.source.id)) pendingVideoJump = null;
+                    syncToState(m.by !== app.me || jumpConfirmed, false, previous);
                 }
             }
             if (m.kind === 'rtc' && m.from) onRtc(m.from, m);
@@ -492,6 +542,27 @@
                 chooseVideo(id, ui.url.value);
             });
             ui.url.addEventListener('input', () => ui.url.setCustomValidity(''));
+            ui.jumpForm.addEventListener('submit', (event) => {
+                event.preventDefault();
+                const video = state.room.video;
+                if (!isOp() || !video || pendingVideoSelections.length) return;
+                const time = /^(?:(\d{1,2}):)?(\d{1,2}):([0-5]\d)$/.exec(ui.jumpTime.value.trim());
+                const [, hours, minutes, seconds] = time || [];
+                const pos = Number(hours || 0) * 3600 + Number(minutes) * 60 + Number(seconds);
+                if (!time || (hours !== undefined && Number(minutes) >= 60) || pos > 86400) {
+                    ui.jumpTime.setCustomValidity('Enter a time like 1:05 or 1:01:05.');
+                    ui.jumpTime.reportValidity();
+                    return;
+                }
+                const duration = player.yt?.getDuration?.();
+                if (duration > 0 && pos > duration) {
+                    ui.jumpTime.setCustomValidity('Enter a time before the end of the video.');
+                    ui.jumpTime.reportValidity();
+                    return;
+                }
+                requestVideoJump(video.source, video.playing, pos);
+            });
+            ui.jumpTime.addEventListener('input', () => ui.jumpTime.setCustomValidity(''));
             ui.tap.addEventListener('click', () => {
                 if (player.bufferingRetry) {
                     // Retry only this viewer's player and follow the current room position.
@@ -499,6 +570,18 @@
                     player.readyKey = '';
                 } else if (player.autoplayBlocked && !explicitlyMutedVideo()) enableVideoSound();
                 void syncToState(true, true);
+            });
+            // Preserve the keyboard path from Retry to the host's video chooser.
+            ui.roomPlayback = document.createElement('button');
+            ui.roomPlayback.type = 'button';
+            ui.roomPlayback.className = 'btn btn--small btn--ghost op-only';
+            ui.roomPlayback.dataset.actRoomPlayback = '';
+            ui.roomPlayback.hidden = true;
+            ui.tap.before(ui.roomPlayback);
+            ui.roomPlayback.addEventListener('click', toggleRoomPlayback);
+            ui.watchLink.addEventListener('click', refreshWatchDestination);
+            ui.watchLink.addEventListener('auxclick', event => {
+                if (event.button === 1) refreshWatchDestination(event);
             });
             ui.sound.addEventListener('click', () => {
                 const channel = app.chans.get(state.ch);
@@ -534,9 +617,76 @@
             if (ui.sound.textContent !== action) ui.sound.textContent = action;
         }
 
+        function sharedPosition(video) {
+            const relayTime = lastRelayReceipt
+                ? lastRelayReceipt.ts + (performance.now() - lastRelayReceipt.receivedAt)
+                : state.clock.relayNow();
+            return H.expectedPosition(video, relayTime);
+        }
+
+        function canControlFailedVideo(video) {
+            return state.ch && state.ch === app.active && isOp() && video?.source.kind === 'yt' &&
+                player.key === 'yt:' + video.source.id && player.failedKey === player.key;
+        }
+
+        function awaitingVideoUpdate(video) {
+            return pendingVideoSelections.length ||
+                (pendingVideoJump && !pendingVideoJump.video && performance.now() - pendingVideoJump.requestedAt < VIDEO_SELECTION_MS) ||
+                (pendingPlayback?.video === video && performance.now() - pendingPlayback.at < VIDEO_SELECTION_MS);
+        }
+
+        function drawRoomPlayback() {
+            const button = ui.roomPlayback;
+            if (!button) return;
+            const video = state.room.video;
+            button.hidden = !canControlFailedVideo(video);
+            if (button.hidden) return;
+            const action = video.playing ? 'Pause for everyone' : 'Resume for everyone';
+            if (button.textContent !== action) button.textContent = action;
+            button.setAttribute('aria-disabled', awaitingVideoUpdate(video) ? 'true' : 'false');
+        }
+
+        function toggleRoomPlayback() {
+            const video = state.room.video;
+            if (!canControlFailedVideo(video) || awaitingVideoUpdate(video)) return;
+            // The local iframe is gone. Control only the shared timeline and wait
+            // for the relay echo. Re-selecting the source would also retry it here.
+            clearTimeout(videoPublishTimer);
+            const pos = Math.min(86400, sharedPosition(video));
+            if (actSend({ kind: 'video', source: video.source, playing: !video.playing, pos }, null, video)) {
+                pendingPlayback = { video, at: performance.now() };
+                drawRoomPlayback();
+            }
+        }
+
+        function showWatchLink(video, buffering = false) {
+            const url = new URL('/watch', 'https://www.youtube.com');
+            url.searchParams.set('v', video.source.id);
+            const seconds = Math.floor(sharedPosition(video));
+            if (Number.isSafeInteger(seconds) && seconds > 0) url.searchParams.set('t', String(seconds));
+            if (ui.watchLink.href !== url.href) ui.watchLink.href = url.href;
+            drawRoomPlayback();
+            const label = 'Open on YouTube (separate playback) ↗';
+            if (ui.watchLink.textContent !== label) ui.watchLink.textContent = label;
+            ui.watchLink.toggleAttribute('data-buffering', buffering);
+            if (ui.watchLink.hidden) ui.watchLink.hidden = false;
+        }
+
+        function refreshWatchDestination(event) {
+            const video = state.room.video;
+            if (ui.watchLink.hidden || !state.ch || state.ch !== app.active || video?.source.kind !== 'yt' ||
+                player.key !== 'yt:' + video.source.id || (!player.bufferingRetry && player.failedKey !== player.key)) {
+                event.preventDefault();
+                return;
+            }
+            showWatchLink(video, player.bufferingRetry);
+        }
+
         function clearWatchLink() {
+            if (ui.roomPlayback) ui.roomPlayback.hidden = true;
             ui.watchLink.hidden = true;
             ui.watchLink.removeAttribute('href');
+            ui.watchLink.removeAttribute('data-buffering');
         }
 
         function setVideoStatus(message) {
@@ -562,23 +712,27 @@
 
         function videoFailure(key, error, hadFocus = false) {
             if (!state.ch || player.key !== key) return;
+            const restoreFocus = hadFocus || ui.jump.contains(document.activeElement);
+            ui.jump.hidden = true;
             clearBufferingRetry();
             player.yt = null; player.readyKey = ''; player.failedKey = key; player.autoplayBlocked = false;
             player.seenPlaying = false; player.playPending = null; player.lastPlaying = null; player.bufferedAt = null;
-            setVideoStatus(window.HangoutYouTube.failureMessage(error, { canChooseVideo: Boolean(isOp()) }));
-            const source = state.room.video?.source;
-            if (source?.kind === 'yt' && key === `yt:${source.id}`) {
-                ui.watchLink.href = new URL('/watch?v=' + encodeURIComponent(source.id), 'https://www.youtube.com');
-                ui.watchLink.hidden = false;
-            }
-            showVideoPrompt('Retry video', hadFocus);
+            setVideoStatus(window.HangoutYouTube?.failureMessage(error, { canChooseVideo: Boolean(isOp()) })
+                ?? 'The video player couldn’t load. Check your connection, then retry.');
+            const video = state.room.video;
+            if (video?.source.kind === 'yt' && key === `yt:${video.source.id}`) showWatchLink(video);
+            showVideoPrompt('Retry video', restoreFocus);
         }
 
-        async function ensureSource(source, retry = false) {
+        async function ensureSource(video, retry = false) {
+            const { source } = video;
             if (!state.ch || source.kind !== 'yt' || !/^[A-Za-z0-9_-]{11}$/.test(source.id || '')) return false;
             const key = `${source.kind}:${source.id}`;
             if (player.key === key) {
-                if (player.failedKey === key && !retry) return false;
+                if (player.failedKey === key && !retry) {
+                    showWatchLink(video);
+                    return false;
+                }
                 if (player.loading) return player.loading;
                 if (player.readyKey === key) return true;
             }
@@ -589,7 +743,10 @@
             if (state.kind === 'watch') ui.submit.textContent = 'Switch video';
             const focused = document.activeElement;
             setVideoStatus('Loading YouTube…');
-            if ([ui.yt, ui.tap, ui.sound, ui.watchLink].includes(focused)) ui.videoStatus.focus({ preventScroll: true });
+            if ([ui.yt, ui.tap, ui.sound, ui.roomPlayback, ui.watchLink].includes(focused) || ui.jump.contains(focused)) {
+                ui.videoStatus.focus({ preventScroll: true });
+            }
+            ui.jump.hidden = true;
             clearWatchLink();
             for (const lesson of ui.bobPicks.querySelectorAll('[data-lesson]')) {
                 lesson.setAttribute('aria-pressed', String(lesson.dataset.lesson === source.id));
@@ -605,12 +762,18 @@
             const generation = roomGeneration;
             const loading = (async () => {
                 try {
+                    if (!window.HangoutYouTube?.create) {
+                        await loadVideoHelper();
+                        if (generation !== roomGeneration || !state.ch || player.key !== key) return false;
+                    }
+                    youtube ??= createYouTube();
                     const instance = await youtube.select(source.id);
                     if (!instance || generation !== roomGeneration || !state.ch || player.key !== key) return false;
                     // A host's new source replaces the iframe. Restore this visitor's
                     // mute choice before the replacement receives any playback command.
                     if (explicitlyMutedVideo()) instance.mute?.();
                     player.yt = instance; player.readyKey = key;
+                    ui.jump.hidden = false;
                     const loadingFocused = document.activeElement === ui.videoStatus;
                     setVideoStatus('');
                     drawVideoSound();
@@ -645,20 +808,20 @@
             hold(() => player.yt.pauseVideo());
         }
 
-        async function syncToState(force, retry = false) {
+        async function syncToState(force, retry = false, previous = null) {
             const requested = state.room.video;
             if (!requested) return;
             const generation = roomGeneration;
             const sourceKey = `${requested.source.kind}:${requested.source.id}`;
             // Keep playVideo in the original click when the player is ready.
-            if (player.readyKey !== sourceKey && !await ensureSource(requested.source, retry)) return;
+            if (player.readyKey !== sourceKey && !await ensureSource(requested, retry)) return;
             const v = state.room.video;
             if (generation !== roomGeneration || v !== requested || player.readyKey !== sourceKey) return;
             const phase = localState();
             const want = H.expectedPosition(v, state.clock.relayNow());
             const needsSeek = force || H.needsCorrection(localTime(), want);
             if (!v.playing) {
-                if (clearBufferingRetry()) setVideoStatus('');
+                dismissBufferingRetry();
                 player.autoplayBlocked = false;
                 player.seekPending = false;
                 hideVideoPrompt();
@@ -685,8 +848,14 @@
                 const duration = player.yt.getDuration?.();
                 if (Number.isFinite(duration) && duration > 0 && want >= duration) return;
             }
-            if ((player.autoplayBlocked || phase === YT.BUFFERING) && !retry) return;
-            if (phase !== YT.PLAYING) {
+            const buffering = !retry && updateBufferingRetry(v, phase);
+            if (!retry && player.autoplayBlocked) return;
+            if (buffering) {
+                // A second confirmed jump can escape a stalled seek. Never
+                // restart buffering for a clock tick, duplicate or first load.
+                if (!force || !player.seekPending || !previous?.playing || previous.source.id !== v.source.id ||
+                    !H.needsCorrection(H.expectedPosition(previous, v.t), v.pos)) return;
+            } else if (phase !== YT.PLAYING) {
                 // The first playing event can align to the current timeline.
                 // Seeking before then may restart buffering or be ignored.
                 if (player.playPending === null || retry) playLocal();
@@ -717,16 +886,28 @@
             if (pendingVideoSelections.length) return;
             clearTimeout(videoSelectionTimer);
             if (choice.link !== undefined) {
-                if (ui.url.value === choice.link) ui.url.value = '';
-            } else if (ui.lessonPicker.open) {
-                if (ui.bobPicks.contains(document.activeElement)) ui.lessonPicker.querySelector('summary').focus({ preventScroll: true });
+                if (ui.url.value === choice.link) {
+                    ui.url.value = '';
+                    if (ui.load.contains(document.activeElement)) {
+                        ui.video.focus({ preventScroll: true });
+                        ui.video.scrollIntoView({ block: 'start', behavior: 'instant' });
+                    }
+                }
+            } else if (ui.lessonPicker.open && document.activeElement === choice.focusAtSelection) {
+                // A delayed confirmation must not interrupt newer keyboard navigation.
+                const summary = ui.lessonPicker.querySelector('summary');
+                const focusInPicker = ui.bobPicks.contains(document.activeElement);
                 ui.lessonPicker.open = false;
+                if (focusInPicker) summary.focus({ preventScroll: true });
+                if (summary.getClientRects().length) summary.scrollIntoView({ block: 'nearest', behavior: 'instant' });
             }
         }
 
         function chooseVideo(id, link) {
+            const focusAtSelection = document.activeElement;
             if (!hostVideo({ kind: 'yt', id }, true, 0)) return;
-            pendingVideoSelections.push({ id, link });
+            pendingVideoJump = null;
+            pendingVideoSelections.push({ id, link, focusAtSelection });
             clearTimeout(videoSelectionTimer);
             // Recover normal controls when a choice was dropped without an echo.
             videoSelectionTimer = setTimeout(clearVideoSelections, VIDEO_SELECTION_MS);
@@ -746,6 +927,12 @@
             });
         }
 
+        function requestVideoJump(source, playing, pos) {
+            const previousJump = pendingVideoJump;
+            pendingVideoJump = { sourceId: source.id, playing, pos, requestedAt: performance.now(), video: null };
+            if (!hostVideo(source, playing, pos)) pendingVideoJump = previousJump;
+        }
+
         function clearBufferingRetry() {
             const offered = player.bufferingRetry;
             player.bufferingSince = null;
@@ -753,12 +940,20 @@
             return offered;
         }
 
+        function dismissBufferingRetry() {
+            if (!clearBufferingRetry()) return false;
+            setVideoStatus('');
+            if (document.activeElement === ui.watchLink) {
+                const control = ui.sound.hidden ? ui.yt : ui.sound;
+                control.focus({ preventScroll: true });
+            }
+            clearWatchLink();
+            return true;
+        }
+
         function updateBufferingRetry(video, phase) {
             if (!video?.playing || phase !== YT.BUFFERING) {
-                if (clearBufferingRetry()) {
-                    setVideoStatus('');
-                    hideVideoPrompt();
-                }
+                if (dismissBufferingRetry()) hideVideoPrompt();
                 return false;
             }
             const now = performance.now();
@@ -767,9 +962,10 @@
                 player.bufferingRetry = true;
                 player.playPending = null;
                 const hadFocus = document.activeElement === ui.yt;
-                setVideoStatus('Video is still buffering. Check your connection, then retry.');
+                setVideoStatus('Video is still buffering. You can retry here or open YouTube in a new tab.');
                 showVideoPrompt('Retry video', hadFocus);
             }
+            if (player.bufferingRetry) showWatchLink(video, true);
             return true;
         }
 
@@ -791,9 +987,22 @@
             const playing = phase === YT.PLAYING, pos = localTime();
             if (!playing && v.playing && player.playPending !== null) return;
             if (playing && v.playing && player.seekPending && performance.now() - player.seekAt < VIDEO_SYNC_MS) return;
+            const want = H.expectedPosition(v, state.clock.relayNow());
+            const jump = pendingVideoJump;
+            if (jump?.video === v && H.needsCorrection(pos, want)) {
+                // YouTube can retain its pre-seek position while the new frame
+                // loads. Preserve the shared jump and allow the host to play
+                // or pause at that position without echoing the old time.
+                if (phase !== YT.ENDED && playing !== v.playing) requestVideoJump(v.source, playing, want);
+                // A long seek can resume at the original target while guests
+                // kept playing. Catch up locally after the usual settle window.
+                else if (playing && v.playing) void syncToState(false);
+                return;
+            }
+            if (jump && !jump.video && performance.now() - jump.requestedAt < VIDEO_SELECTION_MS) return;
+            pendingVideoJump = null;
             if (playing && v.playing) rememberPlayingPosition(pos);
             if (playing === v.playing) {
-                const want = H.expectedPosition(v, state.clock.relayNow());
                 const echoed = performance.now() < player.applying && Math.abs(pos - want) < 2;
                 // Opposite host controls still count during our own sync window.
                 if (fromEvent ? echoed : !H.needsCorrection(pos, want)) return;
@@ -863,6 +1072,7 @@
         setInterval(() => {
             drawVideoSound(); // YouTube does not publish a local volume-change event.
             const v = state.room.video;
+            if (v && player.failedKey === 'yt:' + v.source.id) showWatchLink(v);
             if (!updateBufferingRetry(v, localState()) && player.playPending !== null
                 && performance.now() - player.playPending >= PLAY_START_MS) onYtAutoplayBlocked();
             if (!isOp()) return syncToState(false);

@@ -16,7 +16,7 @@
 <link rel="stylesheet" href="assets/chess/chessground.base.css" data-game-required>
 <link rel="stylesheet" href="assets/chess/chess-board.css?v=10bf35ec205864aa" data-game-required>
 <script src="games/table-continue-core.js?v=4243bbb6509df430"></script>
-<script src="assets/turdsuite.js?v=167151c9d14a01e2"></script>
+<script src="assets/turdsuite.js?v=efa45e6f0c385ee0"></script>
 <link rel="stylesheet" href="assets/suite-progress.css?v=90d3f1fc3aa82512">
 <script src="games/suite-progress-core.js?v=3c92de426327c7d1"></script>
 <script src="assets/suite-progress.js?v=cf46f758fae8dff1"></script>
@@ -24,17 +24,27 @@
 <script type="module" src="games/chess-ui.js?v=83519a179ba2fd87" data-game-required></script>
 <link rel="stylesheet" href="assets/solo-play-finish.css?v=eb8bcdef0864f8c7">
 <link rel="stylesheet" href="stalemate/play-music-pref.css">
-<script src="../js/music-preference.js?v=087a72065db9548f"></script>
+<script src="../js/music-preference.js?v=4de337d473dfe730"></script>
 <link rel="stylesheet" href="stalemate/solo-music-finish.css?v=0c2a6fee40a6d01f">
+<noscript><style>
+  html, body { height:auto !important; min-height:100%; overflow:auto !important; }
+  body { display:block !important; margin:0 !important; background:#101817 !important; color:#f2f5eb; }
+  body > :not(.arcade-no-script) { display:none !important; }
+  .arcade-no-script main { box-sizing:border-box; width:min(calc(100% - 24px), 30rem); margin:clamp(12px, 7vh, 40px) auto; padding:clamp(16px, 5vw, 28px); border:1px solid #52645a; border-radius:12px; background:#1a2521; color:#f2f5eb; overflow-wrap:anywhere; }
+  .arcade-no-script h1 { margin:0 0 .75em; font:700 1.35rem/1.25 system-ui,sans-serif; }
+  .arcade-no-script a { display:inline-flex; align-items:center; min-height:44px; max-width:100%; color:#c9f487; font:600 1rem/1.35 system-ui,sans-serif; text-underline-offset:.2em; }
+  .arcade-no-script a:focus-visible { outline:2px solid #c9f487; outline-offset:3px; }
+</style></noscript>
 </head>
 <!-- New chess page and source modules: GPL-3.0-or-later. See assets/chess/credits.html. -->
 <body class="arcade chess-page" data-arcade-game="chess" data-suite-no-difficulty="1" data-suite-no-back="1" data-suite-no-bg="1">
+<noscript class="arcade-no-script"><main><h1>Chess needs JavaScript to play on your device.</h1><a href="./#hub-games">Back to Arcade</a></main></noscript>
 <a class="chess-skip chess-setup-skip" href="#new-game">Skip to match setup</a>
 <a class="chess-skip chess-board-skip" href="#board">Skip to chessboard</a>
 <main class="chess-shell">
-<noscript><p>Chess needs JavaScript to play on your device. <a href="./">Return to the arcade</a>.</p></noscript>
+
 <header class="chess-header">
-<a class="chess-hub" href="./" aria-label="Back to arcade">← Arcade</a>
+<a class="chess-hub" href="./#hub-games" aria-label="Back to arcade">← Arcade</a>
 <div class="chess-title"><p class="chess-kicker">TAKE THE THRONE</p><h1>Royal Flush <span>Chess</span></h1></div>
 <div class="chess-audio-controls"><span data-suite-music-slot></span><button id="mute" type="button" aria-pressed="false">Sound on</button></div>
 </header>
