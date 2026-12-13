@@ -1828,6 +1828,55 @@ body.desktop-cabinet .status {
     bottom: auto !important;
   }
 }
+/* Each group occupies both menu columns when moved out of the top bar. */
+.mobile-menu-actions > #suite-difficulty-mount,
+.mobile-menu-actions > .run-settings {
+  grid-column: 1 / -1;
+  min-width: 0;
+  width: 100%;
+}
+.mobile-menu-actions > #suite-difficulty-mount {
+  display: grid;
+  order: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+#suite-difficulty-mount .suite-difficulty-seg { box-sizing: border-box; }
+.mobile-menu-actions #suite-difficulty-mount .suite-difficulty-seg {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(44px, 1fr) minmax(64px, 1.25fr) minmax(44px, 1fr);
+}
+.mobile-menu-actions #suite-difficulty-mount .suite-difficulty-btn {
+  padding-inline: 2px;
+  overflow-wrap: anywhere;
+}
+html[data-mobile-game="turdtris"] .mobile-menu-actions > .run-settings {
+  display: grid !important;
+  gap: 8px;
+  margin-top: 0;
+  padding-top: 8px;
+  text-align: left;
+  grid-template-columns: minmax(0, 1fr);
+}
+.mobile-menu-actions .run-settings label {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 56%);
+  overflow-wrap: anywhere;
+}
+.mobile-menu-actions .run-settings select { min-height: 44px; width: 100%; }
+@media (max-width: 980px) {
+  /* Keep the trigger anchored and the panel's scroll area clear of the paused controls. */
+  body.board-focus .topbar .mobile-menu details[open] {
+    position: relative;
+    width: auto;
+    max-height: none;
+    overflow: visible;
+  }
+  .mobile-menu details[open] summary { padding-inline: 0; }
+  body:has(.mobile-menu details[open]) .mobile-controls .control-btn {
+    visibility: hidden;
+    pointer-events: none !important;
+  }
+}
 </style>
 <script src="assets/suite-game-view.js?v=380748c17e40e3a2" defer></script>
 <noscript><style>
@@ -2281,7 +2330,9 @@ function fitBoardBackingStore() {
   if (canvas.width === width) return;
   canvas.width = width;
   canvas.height = Math.round(width * BOARD_H / BOARD_W);
-  if (paused || gameOver) drawPlayfield();
+  // A resize erases the bitmap. Repaint before the browser presents it,
+  // even during play, without waiting for the next simulation step.
+  if (tetromino || paused || gameOver) drawPlayfield();
 }
 setupHiDpi(nextCanvas, PREVIEW_W, PREVIEW_H);
 setupHiDpi(holdCanvas, PREVIEW_W, PREVIEW_H);
@@ -2351,7 +2402,7 @@ let rAF = null;
 let onboardingOpen = false;
 let hasStartedRun = false;
 let guidePausedGame = false;
-let clearHoldIntervalRef = () => {};
+let clearTouchRepeatRef = () => {};
 let cancelBoardGesture = () => {};
 
 function clearHeldInput() {
@@ -2359,7 +2410,7 @@ function clearHeldInput() {
   if (rotationBuffer) rotationBuffer.clear();
   document.querySelectorAll('.control-btn.is-pressed').forEach(btn => btn.classList.remove('is-pressed'));
   softDrop = false;
-  clearHoldIntervalRef();
+  clearTouchRepeatRef();
   dasLeftHeld = false;
   dasRightHeld = false;
   dasLeftMs = 0;
@@ -4201,6 +4252,7 @@ function loop(timestamp) {
     }
 
     tickDasRepeat(delta);
+    if (!gameOver && !paused) tickMobileRepeat(timestamp);
   }
 
   updateMusic();
@@ -4342,8 +4394,19 @@ touchButtonsToggle.addEventListener('click', () => {
   setHype(touchButtonsHidden ? 'Touch buttons hidden. Tap or swipe on the board.' : 'Touch buttons restored.', 90);
   updateScore();
 });
-let holdInterval = null;
-let holdDelayTimeout = null;
+// Repeat on painted game frames, just like keyboard movement. On a stalled
+// display, timers could move several columns before a thumb release arrived.
+let mobileRepeat = null;
+function tickMobileRepeat(timestamp) {
+  const held = mobileRepeat;
+  if (!held || !Number.isFinite(timestamp) || timestamp <= held.last) return;
+  held.wait -= Math.min(MAX_FRAME_MS, timestamp - held.last);
+  held.last = timestamp;
+  if (held.wait <= 0) {
+    held.wait += MOBILE_REPEAT_MS;
+    held.run();
+  }
+}
 if (mobileControls) {
   let repeatPointerId = null;
   const pressedButtons = new Map();
@@ -4354,19 +4417,12 @@ if (mobileControls) {
     if (['rotate', 'drop', 'hold', 'pause'].includes(action)) e.preventDefault();
   });
 
-  const clearHoldInterval = () => {
-    if (holdInterval) {
-      clearInterval(holdInterval);
-      holdInterval = null;
-    }
-    if (holdDelayTimeout) {
-      clearTimeout(holdDelayTimeout);
-      holdDelayTimeout = null;
-    }
+  const clearTouchRepeat = () => {
+    mobileRepeat = null;
     repeatPointerId = null;
   };
-  clearHoldIntervalRef = () => {
-    clearHoldInterval();
+  clearTouchRepeatRef = () => {
+    clearTouchRepeat();
     pressedButtons.clear();
   };
 
@@ -4389,7 +4445,7 @@ if (mobileControls) {
     const repeats = action === 'left' || action === 'right' || action === 'down';
     // Another direction can take over repeat. A separate Rotate or Hold press cannot.
     if (repeats) {
-      clearHoldInterval();
+      clearTouchRepeat();
       if (action !== 'down') softDrop = false;
     }
     const run = () => {
@@ -4408,17 +4464,18 @@ if (mobileControls) {
     updateScore();
     if (!gameOver && !paused && repeats) {
       repeatPointerId = e.pointerId;
-      holdDelayTimeout = setTimeout(() => {
-        holdDelayTimeout = null;
-        holdInterval = setInterval(run, MOBILE_REPEAT_MS);
-      }, MOBILE_REPEAT_INITIAL_DELAY_MS);
+      mobileRepeat = {
+        last: performance.now(),
+        wait: MOBILE_REPEAT_INITIAL_DELAY_MS + MOBILE_REPEAT_MS,
+        run
+      };
     }
   });
 
   const endHold = (e) => {
     if (e.pointerId === repeatPointerId) {
       softDrop = false;
-      clearHoldInterval();
+      clearTouchRepeat();
     }
     const button = pressedButtons.get(e.pointerId);
     pressedButtons.delete(e.pointerId);

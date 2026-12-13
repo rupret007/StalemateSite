@@ -173,7 +173,13 @@ export function mountArcadeTurdtris(container, onMatch) {
     let lastPaint = -Infinity, previewKey, feedbackTimer;
 
     function ensureArt() {
-        art ||= createTurdtrisArt(() => document.createElement('canvas'), () => { previewKey = undefined; });
+        art ||= createTurdtrisArt(() => {
+            // These are offscreen sources copied into the board on each redraw.
+            // Keep the small tile and background caches off the GPU upload path.
+            const source = document.createElement('canvas');
+            source.getContext('2d', { willReadFrequently: true });
+            return source;
+        }, () => { previewKey = undefined; });
         return art;
     }
 
@@ -241,6 +247,11 @@ export function mountArcadeTurdtris(container, onMatch) {
             drawKey = '';
             render();
             if (reveal) container.scrollTop = 0;
+            // Warm the shared art while a seat is open. Avoid building every
+            // sprite and backdrop on the first frame of the shared countdown.
+            if (!art && state?.waiting && panel.open) requestAnimationFrame(() => {
+                if (panel.open && model?.waiting && !document.hidden) ensureArt();
+            });
         },
         onError(reason) {
             clearPending();

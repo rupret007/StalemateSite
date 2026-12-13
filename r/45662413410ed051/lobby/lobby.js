@@ -845,10 +845,10 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         turdrummy: { label: 'TurdRummy', load: () => import('./arcade-turdrummy.mjs').then(module => module.mountArcadeTurdRummy) },
         turdspades: { label: 'TurdSpades', load: () => import('./arcade-turdspades.mjs').then(module => module.mountArcadeTurdSpades) },
         turdjack: { label: 'Crapjack 21', load: () => import('./arcade-turdjack.mjs').then(module => module.mountArcadeTurdJack) },
-        turdtris: { label: 'Turdtris Sprint', load: () => import('./arcade-turdtris.mjs').then(module => module.mountArcadeTurdtris) },
+        turdtris: { label: 'Turdtris Sprint', load: () => import('./arcade-turdtris.mjs?v=9eb476c208c34abf').then(module => module.mountArcadeTurdtris) },
         turdomania: { label: 'Turdomania Duel', load: () => import('./arcade-turdomania.mjs').then(module => module.mountArcadeTurdomania) },
-        turdrush: { label: 'Turd Rush Race', load: () => import('./arcade-turdrush.mjs?v=34829a4faf9721e1').then(module => module.mountArcadeTurdRush) },
-        turdanoid: { label: 'Turdanoid Brick Race', load: () => import('./arcade-turdanoid.mjs').then(module => module.mountArcadeTurdanoid) }
+        turdrush: { label: 'Turd Rush Race', load: () => import('./arcade-turdrush.mjs?v=52d8398c3b6fd19b').then(module => module.mountArcadeTurdRush) },
+        turdanoid: { label: 'Turdanoid Brick Race', load: () => import('./arcade-turdanoid.mjs?v=8a4f188f1be8041d').then(module => module.mountArcadeTurdanoid) }
     };
     const arcadeTables = new Map(GAME_NIGHT_LOBBY_ORDER.map(game => [game, arcadeTableDefs[game]]));
     const gameLabel = game => arcadeTables.get(game)?.label || gameNightLabels[game] || 'Game Night';
@@ -1162,7 +1162,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const ws = new WebSocket(`${relayBase}/${ownerSession ? 'lobby-owner' : 'lobby'}?${q}`);
         app.ws = ws;
         const heartbeat = createIdleHeartbeat(ws, () => attempt === connectionAttempt && app.ws === ws);
-        let opened = false;
+        let opened = false, receivedFrame = false;
         let sessionNick = nick;
         let joinTimer, guestRetryTimer, ackTimer, ackSeq = 0, ackFrames = 0, ackSentAt = -Infinity;
         cancelTransportAck = () => {
@@ -1188,6 +1188,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         };
         ws.onmessage = (e) => {
             if (attempt !== connectionAttempt) return;
+            receivedFrame = true;
             let m; try { m = JSON.parse(e.data); } catch (err) { return; }
             if (!m || typeof m !== 'object') return;
             heartbeat.received();
@@ -1236,7 +1237,13 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             const interruptedRetry = !opened && (retryMode === 'automatic' || retryFromNetworkPause) && app.me && e.code === 1006
                 && !timedOut && !app.kicked && !savedMessages.size;
             if (networkDrop) arcadeMedia?.markInterrupted?.();
-            setConnection(networkDrop || interruptedRetry ? 'reconnecting' : 'offline');
+            // An empty retry socket never established a new session or
+            // changed room capabilities. Keep one outage announcement and
+            // leave the existing reconnect view in place. Even a hello can
+            // change that view, so any received frame requires normal cleanup.
+            const stillWaiting = retryMode === 'automatic' && app.me && !receivedFrame
+                && connectionState === 'reconnecting' && (networkDrop || interruptedRetry);
+            if (!stillWaiting) setConnection(networkDrop || interruptedRetry ? 'reconnecting' : 'offline');
             if (roomApi) roomApi.onLeave();
             if (timedOut) {
                 const message = 'Hang Out took too long to respond. Try again.';
@@ -1293,7 +1300,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
                 return;
             }
             if (removed || [4003, 4503].includes(e.code) || app.kicked || e.code === 1000) return;
-            retryConnection(nick, true);
+            retryConnection(nick, !stillWaiting);
         };
         ws.onclose = onClose;
         if (gameGuest && !gameGuestSeated) guestRetryTimer = setTimeout(() => {
@@ -3587,6 +3594,10 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         if (mediaJoin.hidden) return;
         mediaJoin.toggleAttribute('data-open-room', !!c.openAdmission);
         const hangOut = c.kind === 'chat';
+        const jamCall = c.kind === 'jam' && nativeJamulusSupported && !mediaJoin.parentElement.matches('[data-jam]');
+        $('#jam-call-hint').hidden = !jamCall;
+        if (jamCall) mediaJoin.setAttribute('aria-describedby', 'jam-call-hint');
+        else mediaJoin.removeAttribute('aria-describedby');
         $('#room-media-title').textContent = mediaJoin.parentElement.matches('[data-jam]')
             ? 'Room call (optional)' : hangOut ? 'Join room call' : 'Join room audio';
         $('[data-entry-skip]').textContent = hangOut ? 'Chat only' : 'Skip for now';

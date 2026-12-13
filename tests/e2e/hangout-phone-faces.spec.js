@@ -1,4 +1,5 @@
 // Hang Out room phone faces: viewport fit for 2–4 people at three phone sizes.
+const { iceArgs } = require('../support/loopback-browser.cjs');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { test, expect } = require('@playwright/test');
@@ -25,7 +26,7 @@ test.use({
         args: [
             '--use-fake-device-for-media-stream',
             '--use-fake-ui-for-media-stream',
-            '--disable-features=WebRtcHideLocalIpsWithMdns'
+            '--disable-features=WebRtcHideLocalIpsWithMdns', ...iceArgs
         ]
     }
 });

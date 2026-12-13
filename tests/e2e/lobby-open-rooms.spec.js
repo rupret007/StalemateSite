@@ -11,13 +11,21 @@ const FAKE_YT = path.join(__dirname, 'support/fake-youtube.js');
 
 test.use({
     permissions: ['camera', 'microphone'],
-    launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--disable-features=WebRtcHideLocalIpsWithMdns'] }
+    launchOptions: { args: [
+        '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--disable-features=WebRtcHideLocalIpsWithMdns',
+        // Isolated runners have no non-loopback ICE candidates. Exercise the
+        // actual peer connection and track teardown without an external relay.
+        ...(process.env.ARCADE_TEST_LOOPBACK === '1' ? ['--allow-loopback-in-peer-connection'] : [])
+    ] }
 });
 test.skip(({ browserName }) => browserName !== 'chromium', 'Chromium carries the lobby open-room suite');
 test.describe.configure({ mode: 'serial' });
 
 let relayWs;
 test.beforeEach(async ({ baseURL }) => {
+    if (process.env.ARCADE_TEST_LOOPBACK === '1') {
+        expect(['localhost', '127.0.0.1', '[::1]']).toContain(new URL(baseURL).hostname);
+    }
     relayWs = hangoutRelayWsBase(baseURL, `activities-${randomUUID()}`);
 });
 

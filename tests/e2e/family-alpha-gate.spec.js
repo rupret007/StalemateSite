@@ -8,6 +8,7 @@
 // WebSockets are routed to those engines in this process, and the protected
 // shell marker is added the same way lobby-invitation-lifecycle.spec.js adds it.
 // tests/runtime/arcade-transport.mjs runs the same code inside workerd.
+const { ensureOnline } = require('../support/loopback-browser.cjs');
 const { randomBytes, randomUUID } = require('node:crypto');
 const path = require('node:path');
 const { test, expect } = require('@playwright/test');
@@ -103,6 +104,7 @@ async function gameNight(browser, baseURL) {
             await route.fulfill({ status: response.status, contentType: 'application/json', body: await response.text() });
         });
         const page = await context.newPage();
+        await ensureOnline(page);
         person.page = page;
         person.errors = [];
         page.on('pageerror', error => person.errors.push(error.message));
@@ -475,6 +477,7 @@ test('Chess computer cover plays Black’s turn and hands the same board back to
         expect((await fixture.record(game.game)).chess.match.moves).toHaveLength(2);
 
         await guest.context().setOffline(false);
+        await ensureOnline(guest);
         await expect.poll(() => fixture.view('CoverGuest', game.game) !== original
             && fixture.view('CoverGuest', game.game).deserializeAttachment().seat).toBe('b');
         await host.locator('[data-square="g1"]').click();
@@ -548,6 +551,7 @@ test('flexible Turd Rush steers a disconnected phone runner through obstacles an
             .toBeGreaterThan(140);
 
         await guest.context().setOffline(false);
+        await ensureOnline(guest);
         await expect.poll(() => fixture.view('RushGuest', game.game) !== original
             && fixture.view('RushGuest', game.game).deserializeAttachment().seat).toBe('b');
         await expect(jump).toBeEnabled();
@@ -580,6 +584,7 @@ test('flexible Turdomania keeps playing when a phone guest loses connection and 
         await expect(score.locator('small')).not.toHaveText('36 left', { timeout: 12000 });
 
         await guest.context().setOffline(false);
+        await ensureOnline(guest);
         await expect.poll(() => fixture.view('ManiaGuest', game.game) !== original
             && fixture.view('ManiaGuest', game.game).deserializeAttachment().seat).toBe('b');
         const resumed = (await fixture.record(game.game)).turdomania;
@@ -641,6 +646,7 @@ test('flexible Turdtris keeps a disconnected phone board moving and gives it bac
             .toBeGreaterThan(before.match.boards.b.score);
 
         await guest.context().setOffline(false);
+        await ensureOnline(guest);
         await expect.poll(() => fixture.view('TrisGuest', game.game) !== original
             && fixture.view('TrisGuest', game.game).deserializeAttachment().seat).toBe('b');
         await expect(board).toHaveAttribute('data-sequence', '1');
@@ -684,6 +690,7 @@ test('flexible Crapjack settles a round when a phone guest disconnects before be
         expect(finished.match).toMatchObject({ round: 1, phase: 'settled', seats: { two: { wager: 10 } } });
 
         await guest.context().setOffline(false);
+        await ensureOnline(guest);
         await expect.poll(() => fixture.view('JackGuest', game.game) !== previous
             && fixture.view('JackGuest', game.game).deserializeAttachment().seat).toBe('two');
         await expect(guest.locator('[data-jack-hands]')).not.toBeEmpty();
@@ -710,6 +717,7 @@ test('flexible Rummy covers a phone guest’s interrupted discard and restores t
         await expect.poll(async () => (await fixture.record(game.game))[game.game].match.revision).toBe(2);
         await expect(watcher.locator('[data-rummy-hand] button')).toHaveCount(0);
         await guest.context().setOffline(false);
+        await ensureOnline(guest);
         await expect.poll(() => fixture.view('RummyGuest', game.game) !== previous
             && fixture.view('RummyGuest', game.game).deserializeAttachment().seat).toBe('b');
         await expect(guest.locator('[data-rummy-hand] button')).toHaveCount(10);
@@ -762,6 +770,7 @@ test('four-seat Eights fills empty seats and lets a phone guest reclaim their ha
             .toBeGreaterThan(record[game.game].match.revision);
 
         await guest.context().setOffline(false);
+        await ensureOnline(guest);
         await expect.poll(() => fixture.view('EightsGuest', game.game) !== previous
             && fixture.view('EightsGuest', game.game).deserializeAttachment().seat).toBe('b');
         await expect(guest.locator('[data-eights-hand-label]')).toContainText('Your hand');
@@ -798,6 +807,7 @@ test('flexible Turdanoid launches and scores for a disconnected phone and then r
         await expect.poll(async () => (await fixture.record(game.game)).turdanoid.match.racers.b.run.score).toBeGreaterThan(0);
 
         await guest.context().setOffline(false);
+        await ensureOnline(guest);
         await expect.poll(() => fixture.view('BrickGuest', game.game) !== original
             && fixture.view('BrickGuest', game.game).deserializeAttachment().seat).toBe('b');
         const track = guest.locator('[data-brick-match]');
@@ -895,6 +905,7 @@ test('a flexible Spades table plays a disconnected phone seat and returns it whe
         await expect.poll(async () => (await fixture.record(game.game))[game.game].match.played.map(card => card.seat))
             .toEqual(['west', 'north', 'east']);
         await guest.context().setOffline(false);
+        await ensureOnline(guest);
         await expect.poll(() => fixture.view('FlexibleGuest', game.game) !== previous
             && fixture.view('FlexibleGuest', game.game).deserializeAttachment().seat).toBe('west');
         await expect(status(host, game)).not.toContainText('Computer playing for West');
@@ -928,6 +939,7 @@ test('a Spades spectator stays in line when a seated phone loses both connection
         await expect(watcher.locator('[data-spades-hand] button')).toHaveCount(0);
 
         await west.context().setOffline(false);
+        await ensureOnline(west);
         await expect.poll(() => fixture.view('QueueWest', game.game).deserializeAttachment().seat).toBe('west');
         await expect(queueNotice).toHaveText('You’re in line for the next game.');
         await expect(watcher.locator('[data-spades-hand] button')).toHaveCount(0);
@@ -1128,6 +1140,7 @@ for (const game of Object.values(GAMES)) {
                 await expect(pill).toHaveText('Reconnecting…');
                 await expect(status(host, game)).toContainText('link still works');
                 await guest.context().setOffline(false);
+                await ensureOnline(guest);
                 await expect(pill).toBeHidden();
                 await expect(status(guest, game)).toHaveText(game.live.at(-1));
                 await expect(guest.locator(game.board)).toBeVisible();

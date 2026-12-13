@@ -1928,7 +1928,7 @@ html:has(body.home-page) {
 }
 @media (max-width: 719px) {
     .hero { padding-top: 0.5rem; }
-    .hero__copy > .board-square { margin-top: 0.25rem; }
+    .hero-topline > .board-square { margin-top: 0.25rem; }
     .hero-show-card .sr-only { margin: 0; }
     .hero-show-card .next-show-block .board-square { display: none; }
     .hero-show-card .next-show-event { font-size: 1.75rem; }
@@ -1973,3 +1973,162 @@ html:has(body.home-page) {
 .booking-contact { overflow-wrap:anywhere; }
 .booking-contact a { display:inline-flex; align-items:center; min-height:44px; color:inherit; }
 .hero-show:has([data-next-show][hidden]) { grid-template-columns:minmax(0,1fr); grid-template-areas:"video" "ctas"; max-width:48rem; }
+
+/* When there is no upcoming gig, put the single beside the band name.
+   A scheduled date still gets the full show layout and the first tab stop. */
+@media (min-width: 64rem) {
+    .hero__copy:has(.hero-next[hidden]) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr);
+        grid-template-rows: repeat(4, auto) 1fr;
+        column-gap: clamp(2rem, 4vw, 4rem);
+        align-items: start;
+        max-width: none;
+    }
+    .hero__copy:has(.hero-next[hidden]) > .hero-topline { min-width: 0; }
+    .hero__copy:has(.hero-next[hidden]) > h1 {
+        font-size: clamp(3.6rem, 6.2vw, 5.25rem);
+        margin-block: .7rem;
+    }
+    .hero__copy:has(.hero-next[hidden]) .hero-activity {
+        margin-block: clamp(1.5rem, 3vw, 2.25rem) 0;
+    }
+    .hero__copy:has(.hero-next[hidden]) .hero-activity__actions {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr));
+    }
+    .hero-show:has(.hero-next[hidden]) {
+        grid-area: 1 / 2 / 6 / 3;
+        margin: 0;
+        width: 100%;
+    }
+    .hero-show:has(.hero-next[hidden]) .hero-video figcaption {
+        margin-block-start: 0;
+        padding: 1.25rem;
+        gap: .4rem .85rem;
+    }
+    .hero-show:has(.hero-next[hidden]) .hero-video__play {
+        flex-basis: 100%;
+        margin-block-start: .3rem;
+    }
+}
+
+/* Keep per-song sharing separate from playback and the site-wide share. */
+.song-link {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .25rem .6rem;
+    max-width: 100%;
+    min-width: 0;
+    font-size: .9rem;
+}
+.song-link button {
+    min-width: 44px;
+    min-height: 44px;
+    border: 0;
+    padding: .5rem;
+    font: inherit;
+    font-weight: 700;
+    color: var(--cream);
+    text-decoration: underline;
+    text-underline-offset: .2em;
+    background: transparent;
+    cursor: pointer;
+}
+.song-link button:focus-visible, .song-link input:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+.song-link [aria-live]:empty { position: absolute; }
+.song-link input {
+    min-height: 44px;
+    width: min(100%, 18rem);
+    min-width: 0;
+    font-size: 1rem;
+    padding: .5rem;
+    color: #141414;
+    background: white;
+}
+.hero-video .song-link { margin-inline-start: auto; }
+/* A compact set list. Keep playback first and the streaming links paired. */
+.listen-track__meta .song-link button { padding-inline-start: 0; }
+@media (max-width: 54rem) {
+    .listen-track { grid-template-columns: minmax(0,1fr); gap: .5rem; }
+    .listen-track__meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: .25rem .5rem;
+    }
+    .listen-track__title { font-size: 1.4rem; overflow-wrap: anywhere; }
+    .listen-track__meta .song-link button { padding-inline: .25rem; }
+    .listen-track__actions {
+        display: grid;
+        grid-template-columns: repeat(2,minmax(0,1fr));
+        gap: .6rem;
+    }
+    .listen-track__actions .button {
+        min-width: 0;
+        padding: .7rem .4rem;
+        text-align: center;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        font-size: 1rem;
+        letter-spacing: .035em;
+        line-height: 1.1;
+    }
+    .listen-track__actions .listen-track__play {
+        grid-column: 1 / -1;
+        min-height: 52px;
+        font-size: 1.18rem;
+    }
+}
+.listen-track[id], #manic-video { scroll-margin-top: 1rem; }
+.listen-track:target, #manic-video:target {
+    outline: 3px solid var(--cream);
+    outline-offset: 5px;
+}
+
+/* The ticket and countdown keep first billing while a show is scheduled. */
+.hero-topline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    column-gap: .5rem;
+}
+.hero-topline .board-square { margin-block: .25rem; }
+.hero-topline .daily-pick { display: none; }
+.hero__copy:has(.hero-next[hidden]) .daily-pick:not([hidden]) {
+    display: inline-grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: .72rem;
+    max-width: 100%;
+    min-width: 44px;
+    min-height: 44px;
+    text-decoration: none;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+    padding: .32rem .7rem .5rem;
+    border-inline-start: 3px solid var(--pink);
+    background: var(--ink);
+    color: var(--cream);
+    font-size: .94rem;
+}
+.daily-pick > span:first-child {
+    text-transform: uppercase;
+    font: 700 .75rem/1.35 var(--display);
+    letter-spacing: .1em;
+}
+.daily-pick > span[aria-hidden] {
+    grid-area: 1 / 2 / 3 / 3;
+    font: 700 1.25rem/1 system-ui, sans-serif;
+}
+.daily-pick strong {
+    color: var(--lime);
+    text-decoration: underline;
+    text-underline-offset: .2em;
+}
+.daily-pick:hover strong { color: var(--cream); }

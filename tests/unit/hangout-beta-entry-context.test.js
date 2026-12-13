@@ -573,6 +573,9 @@ describe('optional storage in the actual private beta client', () => {
                 $('[data-text]').value = 'Not stored anywhere by the optional hints';
                 $('[data-say]').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
                 expect(ws.sent).toContainEqual(expect.objectContaining({ t: 'say', text: 'Not stored anywhere by the optional hints' }));
+                // Deliver the last MutationObserver callbacks while the document
+                // and the error listener are still alive.
+                await new Promise(resolve => setImmediate(resolve));
                 expect(failures.length).toBeGreaterThan(0); expect(errors).toEqual([]);
             } finally { dom.window.close(); }
         });

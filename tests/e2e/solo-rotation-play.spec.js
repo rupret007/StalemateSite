@@ -9,6 +9,38 @@ async function rotatePhone(page) {
     await page.setViewportSize({ width: Math.max(size.height, 568), height: Math.min(size.width, 390) });
 }
 
+test('Turdtris Run Menu keeps all three difficulty options separate from movement settings', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.addInitScript(() => {
+        localStorage.setItem('turdsuite_guides_seen_v1', JSON.stringify({ 'turdtris.html': true }));
+    });
+    await page.goto('/play/turdtris.html');
+    const play = page.locator('#attractPlay');
+    await expect(play).toBeEnabled();
+    if (await play.isVisible()) await play.click();
+    await page.locator('.mobile-menu summary').click();
+    const menu = page.locator('.mobile-menu-actions');
+    const options = menu.locator('.suite-difficulty-btn');
+    await expect(options).toHaveCount(3);
+    await options.last().scrollIntoViewIfNeeded();
+    const fit = await menu.evaluate(panel => {
+        const settings = panel.querySelector('.run-settings').getBoundingClientRect();
+        const buttons = [...panel.querySelectorAll('.suite-difficulty-btn')];
+        return {
+            noOverflow: panel.scrollWidth <= panel.clientWidth,
+            clear: buttons.every(button => {
+                const r = button.getBoundingClientRect();
+                return r.width >= 44 && r.height >= 44 && (r.bottom <= settings.top || r.top >= settings.bottom)
+                    && button.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+            }),
+            selectors: [...panel.querySelectorAll('.run-settings select')].map(select => select.getBoundingClientRect().height >= 44)
+        };
+    });
+    expect(fit).toEqual({ noOverflow: true, clear: true, selectors: [true, true, true, true] });
+    await options.last().click();
+    await expect(options.last()).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('Turdtris auto-pauses on rotation and resumes the same piece', async ({ page }) => {
     await page.addInitScript(() => {
         localStorage.setItem('turdsuite_guides_seen_v1', JSON.stringify({ 'turdtris.html': true }));
@@ -22,6 +54,18 @@ test('Turdtris auto-pauses on rotation and resumes the same piece', async ({ pag
     await expect.poll(() => page.evaluate(() => tetromino && tetromino.name)).toBeTruthy();
     const piece = await page.evaluate(() => tetromino.name);
     const board = page.locator('#game');
+    // Changing the backing dimensions clears every pixel. Even a delayed
+    // next animation frame must not expose an empty board to the player.
+    const resize = await board.evaluate(canvas => {
+        const piece = tetromino;
+        fitBoardBackingStore();
+        const target = canvas.width;
+        canvas.width = target - 1;
+        fitBoardBackingStore();
+        const alpha = canvas.getContext('2d').getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1).data[3];
+        return { samePiece: piece === tetromino, sized: canvas.width === target, drawn: alpha > 0, running: !paused && !gameOver };
+    });
+    expect(resize).toEqual({ samePiece: true, sized: true, drawn: true, running: true });
     await board.focus();
     // Mobile Chromium can dispatch this before the landscape viewport has settled.
     await page.evaluate(() => window.dispatchEvent(new Event('orientationchange')));

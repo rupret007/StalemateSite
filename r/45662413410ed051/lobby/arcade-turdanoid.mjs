@@ -1,6 +1,7 @@
 import { gameNightCue } from './game-night-audio.mjs';
 import { canReplayWithComputers, createGameNightMatchClient, matchConnectionErrors, matchHiddenText, matchUnavailableText } from './game-night-match-client.mjs';
 import '/play/games/turdanoid-sprites-core.js?v=60bc2e7e6e9895ce';
+import { ACTION_INPUT_BUFFER_MS } from '/play/games/arcade-action-clock.js';
 import { advanceBrickRacer, brickRaceWall, brickRacePaddle, brickRaceTick, BRICK_LIMIT_TICKS, BRICK_WIDTH, BRICK_HEIGHT } from '/play/games/turdanoid-race.js';
 
 const { paintWorldStage, paintAtmosphere, paintSewerPumpworks, worldBasinColors, paintBrickBevel, paintHpPips, paintPaddle, createCourtCues, paintReturnRail, paintBall, paintCapsule, loadCapsuleArt } = globalThis.TurdanoidSprites;
@@ -282,11 +283,14 @@ function paintRaceBrick(scenery, brick, hp) {
 
 function createPainter(canvas) {
     const capsuleArt = loadCapsuleArt('/play/assets/turdanoid-capsules.webp?v=24127e9e5179279a');
-    const document = canvas.ownerDocument, ctx = canvas.getContext('2d');
+    // The stage is read into the wall layer and then into the court. Keep
+    // those repeated copies on the same drawing path from the first frame.
+    const layers = { willReadFrequently: true };
+    const document = canvas.ownerDocument, ctx = canvas.getContext('2d', layers);
     const layer = document.createElement('canvas'), stage = document.createElement('canvas');
     layer.width = stage.width = BRICK_WIDTH;
     layer.height = stage.height = BRICK_HEIGHT;
-    const scenery = layer.getContext('2d');
+    const scenery = layer.getContext('2d', layers);
     let field, pattern, previousRebounds, staged = false;
     const courtCues = createCourtCues();
     // Reused for every frame so painting allocates no option objects.
@@ -320,7 +324,7 @@ function createPainter(canvas) {
             }
         }
         if (refreshWall) {
-            if (!staged) { paintSewerStage(stage.getContext('2d')); staged = true; }
+            if (!staged) { paintSewerStage(stage.getContext('2d', layers)); staged = true; }
             scenery.drawImage(stage, 0, 0);
             for (const [id, brick] of wall.bricks.entries()) {
                 if (!run.hp[id]) continue;
@@ -422,6 +426,7 @@ export function mountArcadeTurdanoid(container, onMatch) {
     const inputBufferLimit = 8;
     let launchPointer = null, desiredAxis = null, keyboardActive = false, pointerStart = null, canRetryAim = false, retryAim = null;
     let buffer = [], flights = [], keys = new Set();
+    let serveClockOffset = 0;
     const serverNow = time => model.match.at + Math.max(0, time - receivedAt);
     function clearPending() { clearTimeout(pending); pending = null; }
     function clearInputs(keepKeyboard = false) {
@@ -473,12 +478,23 @@ export function mountArcadeTurdanoid(container, onMatch) {
             if (!reconnecting && !changed && state?.seat && state.match?.runner?.run.score > model?.match?.runner?.run.score) {
                 gameNightCue('ta.brick');
             }
+            // A delayed snapshot is authoritative for physics, but its timestamp
+            // is only a lower bound for the time of a new tap. Preserve the best
+            // recent clock sample for this connection within one input window.
+            receivedAt = performance.now();
+            if (state?.match) {
+                const offset = state.match.at - receivedAt;
+                const continuing = !changed && !reconnecting && model?.match &&
+                    model.match.startsAt === state.match.startsAt && model.match.id === state.match.id;
+                serveClockOffset = continuing
+                    ? Math.max(offset, Math.min(serveClockOffset, offset + ACTION_INPUT_BUFFER_MS))
+                    : offset;
+            }
             model = state;
             canOpen = host;
             computerAvailable = computer === true;
             flexible = supportsFlexible === true;
             reopenMode = savedMode;
-            receivedAt = performance.now();
             connection = 'ready';
             connectionError = undefined;
             clearPending();
@@ -559,7 +575,7 @@ export function mountArcadeTurdanoid(container, onMatch) {
         if (serving) {
             // Launch once, using the send time instead of the tap time. A delayed
             // frame may have used up much of the server's input window already.
-            const sendTick = brickRaceTick(model.match.startsAt, serverNow(performance.now()));
+            const sendTick = brickRaceTick(model.match.startsAt, performance.now() + serveClockOffset);
             const firstTick = Math.min(BRICK_LIMIT_TICKS, sendTick + serveLeadTicks);
             for (const input of [...inputs, ...buffer]) input[0] = Math.max(input[0], firstTick);
         }

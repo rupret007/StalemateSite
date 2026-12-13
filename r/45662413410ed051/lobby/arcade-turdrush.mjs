@@ -2,7 +2,7 @@ import { gameNightCue } from './game-night-audio.mjs';
 import { canReplayWithComputers, createGameNightMatchClient, matchConnectionErrors, matchHiddenText, matchUnavailableText } from './game-night-match-client.mjs';
 import { classifyRushSwipe, TUNING } from '/play/games/turdrush-core.js';
 import { advanceRushRacer, RUSH_LIMIT_TICKS, RUSH_TICKS_PER_SECOND, rushRaceTick, unpackRushRacer } from '/play/games/turdrush-race.js';
-import { paintRushHazardCue, paintRushHitCue, RUSH_GATE_FRACTIONS, RUSH_HAZARD_ACTIONS, RUSH_SIGNAL_COLOR, rushHazardCue, rushHazardPlaque, rushLaneGateStamp, rushServiceBeacon, rushGroundContact, TurdRushRenderer } from '/play/games/turdrush-renderer.js?v=e8ee74e998f2f51a';
+import { paintRushHazardCue, paintRushHitCue, RUSH_GATE_FRACTIONS, RUSH_HAZARD_ACTIONS, RUSH_SIGNAL_COLOR, rushHazardCue, rushHazardPlaque, rushLaneGateStamp, rushServiceBeacon, rushGroundContact, TurdRushRenderer } from '/play/games/turdrush-renderer.js?v=0c46ed474e5c65fb';
 import { planRushInputBatch, predictPendingRushInputs } from './turdrush-input-timing.mjs?v=00841a2703a90b89';
 
 const keys = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'jump', w: 'jump', ' ': 'jump', ArrowDown: 'slide', s: 'slide' };
@@ -52,6 +52,10 @@ const markup = `
 </dialog>`;
 
 const hazardLabelDistance = 28;
+// These small canvases are copied into the illustrated course repeatedly.
+// Keeping the backing stores together avoids stalling the countdown on cold
+// compositors. The full-size WebGL course retains its own context options.
+const flatContext = { willReadFrequently: true };
 const flatScenery = new WeakMap();
 const runnerSprites = new Map();
 
@@ -66,7 +70,7 @@ function runnerSprite(document, slide) {
     sprite = document.createElement('canvas');
     sprite.width = 96;
     sprite.height = 104;
-    const ctx = sprite.getContext('2d');
+    const ctx = sprite.getContext('2d', flatContext);
     ctx.scale(2, 2);
     ctx.translate(24, 50);
     const squash = slide ? 20 / 42 : 1;
@@ -316,7 +320,7 @@ function hazardSprite(document, kind) {
     if (sprite) return sprite;
     sprite = document.createElement('canvas');
     sprite.width = sprite.height = Math.round(spriteUnit * 2.1);
-    const ctx = sprite.getContext('2d'), TAU = Math.PI * 2, outline = '#0b1a22';
+    const ctx = sprite.getContext('2d', flatContext), TAU = Math.PI * 2, outline = '#0b1a22';
     ctx.translate(sprite.width / 2, spriteUnit * 2);
     ctx.scale(spriteUnit, spriteUnit);
     ctx.lineJoin = ctx.lineCap = 'round';
@@ -427,7 +431,7 @@ function paintFlat(ctx, run, cue) {
         const image = canvas.ownerDocument.createElement('canvas');
         image.width = w;
         image.height = h;
-        paintFlatScenery(image.getContext('2d'), beacon);
+        paintFlatScenery(image.getContext('2d', flatContext), beacon);
         scenery = { image, beacon };
         flatScenery.set(canvas, scenery);
     }
@@ -515,7 +519,7 @@ export function mountArcadeTurdRush(container, onMatch) {
     let flexible, reopenMode;
     let scope, model, canOpen, connection, connectionError, visual, receivedAt, renderer, fallback = false, raf = 0, previous = 0,
         lastSent = -Infinity, lastSync = -Infinity, retryAt = 0, pending, gesture, redraw = true;
-    let buffer = [], flights = [], slowFrames = 0, trackVisible = false;
+    let buffer = [], flights = [], slowFrames = 0, trackVisible = false, compactCourse;
     const serverNow = time => model.match.at + Math.max(0, time - receivedAt);
     const clearInputs = () => { buffer = []; flights = []; gesture = null; };
     const clearPending = () => { clearTimeout(pending); pending = null; };
@@ -613,6 +617,10 @@ export function mountArcadeTurdRush(container, onMatch) {
             // A new match, seat, page load or reconnect only records the hit
             // already in the authoritative runner; a later new hit is shown.
             const freshHits = scopeHits(state?.match, state?.seat);
+            if (freshHits) {
+                compactCourse = undefined;
+                redraw = true;
+            }
             noteHit(state?.match?.runner, wasReady && !changed && !freshHits);
             rebuild();
             render();
@@ -650,6 +658,13 @@ export function mountArcadeTurdRush(container, onMatch) {
         buffer.push({ input, queuedAt });
         visual.queue.push(input);
         put(error, '');
+        // A frame can be late on a busy GPU. Send an eligible move while the
+        // event is fresh, keeping the same pace and in-flight limits as redraw.
+        if (canFlush(queuedAt)) flushInputs(match, queuedAt);
+    }
+
+    function canFlush(time) {
+        return buffer.length && flights.length < 4 && !pending && time >= retryAt && time - lastSent >= 85;
     }
 
     function flushInputs(match, sentAt) {
@@ -681,7 +696,7 @@ export function mountArcadeTurdRush(container, onMatch) {
         if (!match || !visual || !panel.open || panel.hidden) return;
         if (connection === 'ready' && !match.result) {
             if (flights.length && time - flights[0].sent > 4000) { client.start(scope); return; }
-            if (buffer.length && flights.length < 4 && !pending && time >= retryAt && time - lastSent >= 85) {
+            if (canFlush(time)) {
                 flushInputs(match, performance.now());
             }
             if (time - lastSync >= 950 && time - lastSent >= 350 && client.send({ action: 'sync' })) lastSync = time;
@@ -724,17 +739,29 @@ export function mountArcadeTurdRush(container, onMatch) {
             if (progress.getAttribute('aria-label') !== label + ' progress') progress.setAttribute('aria-label', label + ' progress');
             if (Math.floor(progress.value) !== distance) progress.value = distance;
         }
-        const render3d = !!seat && !fallback;
+        // The short landscape layout caps the track at 170 CSS px. On a
+        // cold GPU, shader compilation can consume the entire countdown.
+        // Choose the illustrated course before creating a GL context and
+        // keep it for this race, including rotation and keyboard zoom.
+        const firstLayout = seat && !fallback && !renderer && compactCourse === undefined;
+        if (firstLayout) {
+            const height = track.clientHeight;
+            if (height > 0) compactCourse = height <= 170 && track.clientWidth > height && !!flat.getContext('2d', flatContext);
+        }
+        const render3d = !!seat && !fallback && (!!renderer || compactCourse === false);
         canvas.hidden = !render3d;
         flat.hidden = render3d;
-        if (render3d && !renderer) {
+        const startingGL = render3d && !renderer;
+        if (startingGL) {
             try { renderer = new TurdRushRenderer(canvas, { reducedMotion: motion.matches, adaptiveFlat: true, onLost: fallbackView }); }
             catch { fallbackView(); canvas.hidden = true; flat.hidden = false; }
         }
         if (renderer && previous && !document.hidden) {
             // Keep input responsive if the 3D renderer repeatedly stalls the race.
             slowFrames = time - previous > 180 ? slowFrames + 1 : 0;
-            if (slowFrames >= 3) {
+            // A multi-second frame can miss the opening obstacles on its own.
+            // Keep ordinary frame skips and isolated brief stalls in 3D.
+            if (slowFrames >= 3 || (time - previous >= 1250 && flat.getContext('2d', flatContext))) {
                 fallbackView();
                 canvas.hidden = true;
                 flat.hidden = false;
@@ -748,20 +775,29 @@ export function mountArcadeTurdRush(container, onMatch) {
             const active = cueLive && trackVisible && !document.hidden;
             const keep3D = needsPaint ? renderer.render(run, dt, [], cue, active)
                 : renderer.pixelRatio > renderer.minimumPixelRatio || renderer.updateQuality(dt, active);
-            if (keep3D === false) {
-                if (flat.getContext('2d')) {
+            // Don't wait another three frames for an unusably slow first draw.
+            const missedStart = startingGL && !document.hidden && performance.now() - time >= 1250;
+            if (keep3D === false || missedStart) {
+                if (flat.getContext('2d', flatContext)) {
                     fallbackView();
                     canvas.hidden = true;
                     flat.hidden = false;
                 } else {
                     renderer.adaptiveFlat = false;
-                    if (needsPaint) renderer.render(run, 0, [], cue, active);
+                    if (needsPaint && !keep3D) renderer.render(run, 0, [], cue, active);
                 }
             }
         }
         if (needsPaint || redraw) {
-            if (!renderer) paintFlat(flat.getContext('2d'), run, cue);
-            redraw = false;
+            // Show the starter lights before drawing the tunnel. The first
+            // resize supplies the real aspect ratio, avoiding a second build
+            // of the static scenery for a 640 x 340 placeholder.
+            if (firstLayout && compactCourse && countdown > 0 && !match.result) {
+                redraw = true;
+            } else {
+                if (!renderer) paintFlat(flat.getContext('2d', flatContext), run, cue);
+                redraw = false;
+            }
         }
         table.dataset.renderer = renderer ? '3d' : '2d';
         previous = time;
@@ -788,6 +824,12 @@ export function mountArcadeTurdRush(container, onMatch) {
 
     function render() {
         const match = model?.match, seat = model?.seat, result = match?.result;
+        // Decode the two small course decals in the ready room, before either
+        // player commits to the server countdown. Loading is cached per document.
+        if (model?.waiting && panel.open && !panel.hidden) {
+            rushServiceBeacon(document);
+            rushGroundContact(document);
+        }
         const flexMode = model?.mode === 'flex';
         const replay = canReplayWithComputers(model);
         let message = 'Connecting to the race…', action = '', label = '';

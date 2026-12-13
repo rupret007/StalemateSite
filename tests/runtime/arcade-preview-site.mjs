@@ -24,19 +24,16 @@ function insertBefore(html, marker, content) {
 
 function previewHtml(name, html, radDad) {
     html = html.replace(/<script\b[^>]*data-goatcounter[^>]*>[\s\S]*?<\/script>/gi, '');
-    if (radDad) {
-        // This is the link produced by Rad Dad's optional private arcade build.
-        if (name === 'play/index.html') return insertBefore(insertBefore(html, '</head>', onlineAction), '<div class="arcade-grid-heading">',
-            '<p class="arcade-mode-shortcut"><a class="private-online" href="/beta/?via=rad-dad">Play online with friends →</a></p>');
-        return html;
+    // Exercise the authored links at their real size and location. Only the
+    // destination changes, so the browser never needs a live room or account.
+    const brand = radDad ? 'rad-dad' : 'stalemate';
+    if (name === 'play/index.html' || name === 'index.html' && !radDad) {
+        const home = name === 'index.html';
+        const href = `href="https://stalemate-hangout-demo.jeffstory007.workers.dev/multiplayer/?via=${brand}${home ? '&amp;from=home' : ''}"`;
+        if (html.split(href).length !== (home ? 3 : 2)) throw new Error('Unexpected branded Multiplayer destinations in ' + name);
+        return html.replaceAll(href, `href="${radDad ? '/beta/?via=rad-dad' : GAME_NIGHT}"`);
     }
-    if (name === 'index.html') {
-        html = html.replace('href="play/#hub-games"', 'href="play/"');
-        return insertBefore(html, '<div class="hero-show">',
-            `<p class="hero-video__play"><a class="button button--hot" href="${GAME_NIGHT}">Play online with friends</a></p>`);
-    }
-    if (name === 'play/index.html') return insertBefore(insertBefore(html, '</head>', onlineAction), '<div class="arcade-grid-heading">',
-        `<p class="arcade-mode-shortcut"><a class="private-online" href="${GAME_NIGHT}">Play online with friends →</a></p>`);
+    if (radDad) return html;
     if (name === 'play/chess.html') return insertBefore(insertBefore(html, '</head>', onlineAction), '<p>Challenge the computer',
         `<p><a class="chess-hub private-online" href="${GAME_NIGHT}&amp;table=chess">Play chess online with a friend</a></p>`);
     return html;

@@ -380,6 +380,9 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             else for (const value of entries) collection.add(value);
         });
     }
+    // Opening a guest socket and claiming its first public nickname have
+    // no peer consent dependency. Never infer this from client fields.
+    const ordinaryGuest = c => c?.role === 'fan' && !c.admin && !c.account && !c.gameGuest;
     function participationConnections(fn, args) {
         // A reservation prepays this actor's controls from the shared request
         // budget. It grants no peer purpose; current actor commit fences stay.
@@ -390,9 +393,10 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         if (fn === connect) {
             const candidate = { account: '', role: 'fan', admin: false, ...args[0] };
             candidate.admin = ['band', 'owner', 'moderator'].includes(candidate.role) && candidate.admin;
+            if (participationReady && ordinaryGuest(candidate) && !conns.has(candidate.id)) return [connectionView(candidate)];
             return [...conns.values()].map(connectionView).concat(connectionView(candidate));
         }
-        // Ordinary text in a currently joined public channel also depends on
+        // Ordinary text in a currently joined public channel likewise depends on
         // the author alone. Commands, PM contexts, media and every other action
         // retain the full roster. This selects dependencies, never permissions:
         // prepare, both atomic commit checks and any provider start stay fresh.
@@ -400,6 +404,12 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             && encoder.encode(args[1]).byteLength <= L.frameBytes) {
             try {
                 const frame = JSON.parse(args[1]), actor = conns.get(args[0]);
+                // This only narrows preparation. hello() still checks nick,
+                // age and publicArtifact; the transaction still revalidates
+                // the actor's binding and purpose before and after writes.
+                if (participationReady && frame?.t === 'hello' && frame.age13 === true
+                    && typeof frame.nick === 'string' && ordinaryGuest(actor)
+                    && !actor.nick && !actor.channels.size && !actor.safetyOnly) return [connectionView(actor)];
                 const room = typeof frame?.ch === 'string' && !isPrivateContext(frame.ch) ? ch(frame.ch) : null;
                 if (frame?.t === 'say' && typeof frame.text === 'string' && !frame.text.startsWith('/')
                     && actor?.nick && publicChannel(room) && room.members.has(actor.id)) return [connectionView(actor)];

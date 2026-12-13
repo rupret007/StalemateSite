@@ -155,6 +155,26 @@ describe('Game Night phone wake and history recovery', () => {
         expect(issue).toHaveBeenCalledTimes(3);
     });
 
+    it('waits for online if a retry opens but never confirms the board while offline', async () => {
+        sockets[0].dispatchEvent(new MessageEvent('message', {
+            data: JSON.stringify({ t: 'match-state', version: 1, room: '#game-fixture', phase: 'lobby', state: null })
+        }));
+        const network = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+        sockets[0].readyState = WebSocket.CLOSED;
+        sockets[0].dispatchEvent(new CloseEvent('close', { code: 1006 }));
+        await vi.advanceTimersByTimeAsync(550);
+        expect(sockets).toHaveLength(2);
+        ready(sockets[1]);
+        await vi.advanceTimersByTimeAsync(20_000);
+        expect(sockets[1].close).toHaveBeenCalledOnce();
+        expect(issue).toHaveBeenCalledTimes(2);
+        network.mockReturnValue(true);
+        window.dispatchEvent(new Event('online'));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(sockets).toHaveLength(3);
+        expect(issue).toHaveBeenCalledTimes(3);
+    });
+
     it('pauses even a synced table on an actual offline event, including automatic starts for the same scope', async () => {
         sockets[0].dispatchEvent(new MessageEvent('message', {
             data: JSON.stringify({ t: 'match-state', version: 1, room: '#game-fixture', phase: 'lobby', state: null })

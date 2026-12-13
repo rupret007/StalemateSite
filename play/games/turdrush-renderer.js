@@ -653,9 +653,16 @@ export class TurdRushRenderer {
   constructor(canvas, { reducedMotion = false, adaptiveFlat = false, onLost = () => {} } = {}) {
     this.canvas = canvas; this.reducedMotion = reducedMotion; this.onLost = onLost;
     this.adaptiveFlat = adaptiveFlat;
-    const context = canvas.getContext('webgl2', { alpha: false, antialias: true, powerPreference: 'high-performance' });
+    // Dense displays already oversample. On standard displays ask for
+    // smoother edges only when the browser can provide a fast context.
+    const options = { alpha: false, powerPreference: 'high-performance' };
+    const smooth = (globalThis.devicePixelRatio || 1) < 1.5
+      && canvas.getContext('webgl2', { ...options, antialias: true, failIfMajorPerformanceCaveat: true });
+    const context = smooth || canvas.getContext('webgl2', { ...options, antialias: false });
+    const antialias = Boolean(smooth);
+    this.lowPower = (globalThis.devicePixelRatio || 1) < 1.5 && !smooth;
     if (!context) {throw new Error('WebGL 2 is unavailable');}
-    this.renderer = new THREE.WebGLRenderer({ canvas, context, alpha: false, antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ canvas, context, alpha: false, antialias, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace; this.renderer.setClearColor(TUNNEL_FOG);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.25;
     this.scene = new THREE.Scene(); this.scene.background = new THREE.Color(TUNNEL_FOG); this.scene.fog = new THREE.Fog(TUNNEL_FOG, 29, 105);
@@ -664,7 +671,12 @@ export class TurdRushRenderer {
     const sun = new THREE.DirectionalLight(0xfff0d4, 2.8); sun.position.set(-8, 14, 8); this.scene.add(sun);
     const rim = new THREE.DirectionalLight(0x92d6df, 1.45); rim.position.set(8, 5, -16); this.scene.add(rim);
     this.floorMap = floorTexture(); this.checkerMap = checkerTexture();
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(9.8, 170), new THREE.MeshStandardMaterial({ map: this.floorMap, roughness: 0.76, metalness: 0.08 }));
+    // A software context can use the painted highlights already in the floor texture.
+    // Keep full lighting on the runner, hazards and pickups.
+    const surface = this.lowPower
+      ? new THREE.MeshBasicMaterial({ map: this.floorMap, toneMapped: false })
+      : new THREE.MeshStandardMaterial({ map: this.floorMap, roughness: 0.76, metalness: 0.08 });
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(9.8, 170), surface);
     this.floorMaterial = floor.material;
     // Opaque foreground establishes depth before the full-width floor shades.
     floor.renderOrder = 1;
@@ -752,7 +764,7 @@ export class TurdRushRenderer {
     this.hazardBatches = new Map();
     this.hazardTransform = new THREE.Object3D();
     this.hazardInstanceMatrix = new THREE.Matrix4();
-    this.elapsed = 0; this.pixelRatio = Math.min(globalThis.devicePixelRatio || 1, 1.65); this.renderedFrames = 0;
+    this.elapsed = 0; this.pixelRatio = Math.min(globalThis.devicePixelRatio || 1, this.lowPower ? 0.9 : 1.65); this.renderedFrames = 0;
     this.contextLost = event => { event.preventDefault(); this.onLost(); };
     canvas.addEventListener('webglcontextlost', this.contextLost);
     this.calmApplied = false;
@@ -764,7 +776,7 @@ export class TurdRushRenderer {
     const sizeKey = `${width}:${height}:${this.pixelRatio}`;
     if (sizeKey === this.sizeKey) {return false;}
     this.sizeKey = sizeKey;
-    this.minimumPixelRatio = width * height > 700000 ? 0.6 : 0.85;
+    this.minimumPixelRatio = width * height > 700000 ? 0.6 : (this.lowPower ? 0.75 : 0.85);
     this.qualityWarmup = Math.max(this.qualityWarmup, 0.35);
     this.resetQualitySamples();
     this.renderer.setPixelRatio(this.pixelRatio); this.renderer.setSize(width, height, false);

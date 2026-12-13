@@ -64,7 +64,9 @@ describe('hidden hangout room', () => {
     });
 
     it.each(['index.html', 'lobby/index.html', 'admin/index.html', 'terms/index.html'])('%s says noindex, nofollow and sends no referrer', (page) => {
-        const html = readFileSync(join(ROOM, page), 'utf8');
+        const source = page === 'terms/index.html'
+            ? join(repoRoot, 'hangout-worker', 'templates', 'terms.html') : join(ROOM, page);
+        const html = readFileSync(source, 'utf8');
         expect(html).toMatch(/<meta name="robots" content="[^"]*noindex[^"]*nofollow[^"]*">/);
         expect(html).toMatch(/<meta name="googlebot" content="noindex, nofollow">/);
         expect(html).toMatch(/<meta name="referrer" content="no-referrer">/);
@@ -73,7 +75,7 @@ describe('hidden hangout room', () => {
 
     it('never commits a preview key or a relay secret', () => {
         const roomFiles = (dir) => readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? roomFiles(join(dir, n)) : [join(dir, n)]));
-        for (const file of roomFiles(ROOM)) {
+        for (const file of [...roomFiles(ROOM), join(repoRoot, 'hangout-worker', 'templates', 'terms.html')]) {
             const name = relative(ROOM, file);
             const text = readFileSync(file, 'utf8');
             expect(text, name).not.toMatch(/preview=[A-Za-z0-9_-]{8,}/);

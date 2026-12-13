@@ -882,6 +882,12 @@ for (const [openDemo, bandServer] of [[false, false], [true, false], [false, tru
         }
         await expect(music).toBeVisible();
         await expect(music.getByRole('status').filter({ hasText: 'Waiting for the host to share a server address.' })).toBeVisible();
+        await expect(music).toHaveAccessibleDescription('Music · separate app');
+        if (openDemo) {
+            await expect(guest.getByRole('form', { name: 'Join room audio', exact: true }))
+                .toHaveAccessibleDescription('Optional · for talking');
+        }
+        await expect(music.locator('[data-jam-handoff]')).toBeHidden();
         const bandChoice = host.getByRole('button', { name: 'Use band server', exact: true });
         await expect(guest.getByRole('button', { name: 'Use band server', exact: true })).toBeHidden();
         await expect(guest.getByLabel('Jamulus server address')).toBeHidden();
@@ -896,6 +902,14 @@ for (const [openDemo, bandServer] of [[false, false], [true, false], [false, tru
             await expect(audience).toBeVisible();
             await expect(bandChoice).toBeHidden();
             if (openDemo) {
+                const toolbar = host.getByRole('group', { name: 'Room controls', exact: true });
+                await expect(toolbar.getByRole('button', { name: 'Invite people', exact: true })).toBeVisible();
+                for (const button of await toolbar.locator('button:visible').all()) {
+                    const { width, height } = await button.boundingBox();
+                    expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
+                }
+                await expect(host.locator('#jam-connect-steps')).toBeInViewport({ ratio: 1 });
+                await expect(host.locator('[data-say] input')).toBeInViewport({ ratio: 1 });
                 const otherTab = await guest.context().newPage();
                 await otherTab.bringToFront();
                 await otherTab.close();
@@ -1011,6 +1025,8 @@ for (const [openDemo, bandServer] of [[false, false], [true, false], [false, tru
         }
         await copy.click();
         await expect(guest.locator('[data-jam-native-copy-status]')).toHaveText('Copied. Open Jamulus and paste the address in Connect.');
+        await expect(copy).toHaveAccessibleDescription(/Server Address/);
+        await expect(music.locator('[data-jam-handoff]')).toBeVisible();
         expect(await guest.evaluate(() => window.copiedJamAddress)).toBe('rehearsal.example.test:22124');
         await guest.evaluate(() => { window.denyJamClipboard = true; });
         await copy.click();

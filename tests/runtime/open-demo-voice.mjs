@@ -9,10 +9,15 @@ const app = fileURLToPath(new URL('../../', import.meta.url));
 const withGameNight = process.argv.includes('--game-night');
 const mf = await openDemoFixture(app, withGameNight);
 const expect = playwrightExpect.configure({ timeout: 15000 });
+const isolatedMedia = process.env.ARCADE_TEST_LOOPBACK === '1';
 const mediaPath = '/beta/game-night-media-ticket';
 
 async function visitor(browser, origin, nick, phone = false, address) {
     const context = await browser.newContext({ ...(phone ? devices['Pixel 7'] : { viewport: { width: 1366, height: 850 } }), ignoreHTTPSErrors: true });
+    if (isolatedMedia) {
+        assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(new URL(origin).hostname));
+        await context.grantPermissions(['microphone', 'camera'], { origin });
+    }
     await context.route('**/*', route => {
         const url = new URL(route.request().url());
         if (url.origin === origin) return route.continue();
@@ -153,7 +158,10 @@ try {
     const origin = (await mf.ready).origin;
     const root = await mf.dispatchFetch(origin);
     assert.equal(root.status, 200, await root.text());
-    browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+    browser = await chromium.launch({ args: [
+        '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream',
+        ...(isolatedMedia ? ['--allow-loopback-in-peer-connection', '--disable-features=WebRtcHideLocalIpsWithMdns'] : [])
+    ] });
     const { page: chatPhone } = await visitor(browser, origin, 'CompactChat', true);
     try {
         await chatPhone.setViewportSize({ width: 320, height: 568 });

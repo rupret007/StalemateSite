@@ -10,6 +10,29 @@ const budget = (overrides = {}) => ({
 
 describe('Turd Rush input timing', () => {
     it.each([
+        { moves: [840, 1980], picks: [0, 1], winner: 'b' },
+        { moves: [1980, 840], picks: [1, 0], winner: 'a' },
+        { moves: [4400, 4980], picks: [3, 3], winner: null }
+    ])('ranks identical crashes correctly for opening picks $picks', ({ moves, picks, winner }) => {
+        const id = 'pick-timing';
+        const race = new TurdRushRace(id, 10000, null, 1);
+        const start = race.view('a', 10000).startsAt;
+        // Seed 1 puts a hazard in the left lane at 100 m. Apply in time order.
+        for (const i of (moves[0] < moves[1] ? [0, 1] : [1, 0])) {
+            const t = start + moves[i];
+            const event = { id, version: 1, action: 'input', sequence: 1, inputs: [[rushRaceTick(start, t), 'left']] };
+            expect(race.command(i ? 'b' : 'a', event, t + 90).ok).toBe(true);
+        }
+        race.expire(start + 13000);
+        const { players, result } = race.view('a', start + 13000);
+        expect([players.a.status, players.b.status]).toEqual(['crashed', 'crashed']);
+        expect(players.a.distance).toBe(players.b.distance);
+        expect(Math.floor(players.a.distance)).toBe(99);
+        expect([players.a.picks, players.b.picks]).toEqual(picks);
+        expect(result).toMatchObject({ reason: 'course', winner });
+    });
+
+    it.each([
         {
             label: '225 ms in the local queue', receivedAt: 10869, queuedAt: 11559, sentAt: 11784,
             matchAt: 5945, beforeReceipt: 5941, openingTick: 234, openingReceipt: 2154,

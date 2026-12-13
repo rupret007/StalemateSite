@@ -91,13 +91,27 @@ describe('durable delivery receipts without a saved chat backlog', () => {
     });
 
     it('bounds count and expires receipt metadata after 24 hours with a durable removal', () => {
+        // Retain a distinct snapshot for every write. The engine replaces
+        // receipts on change, so clone unchanged delivery witnesses only once.
+        const copies = new WeakMap();
+        boot((kind, value) => {
+            if (kind !== 'sessions') return writes.push([kind, structuredClone(value)]);
+            const { receipts, ...metadata } = value;
+            return writes.push([kind, { ...structuredClone(metadata), receipts: receipts.map(receipt => {
+                if (!copies.has(receipt)) copies.set(receipt, structuredClone(receipt));
+                return copies.get(receipt);
+            }) }]);
+        });
         const sender = guest('Sender', 'owner'); guest('Witness'); let first;
         for (let i = 0; i < 1003; i += 1) { const line = say(sender, `Bounded receipt ${i}`); if (!first) first = line; }
         const current = engine.sessionSnapshot(); expect(current.receipts).toHaveLength(1000);
         expect(current.receipts.some((r) => r.id === first.id)).toBe(false);
         expect(new TextEncoder().encode(JSON.stringify(current.receipts)).byteLength).toBeLessThanOrEqual(1024 * 1024);
+        const retained = writes.filter(([kind]) => kind === 'sessions').at(-1)[1].receipts;
+        expect(retained).toEqual(current.receipts);
         now += 86400000; engine.tick();
         expect(engine.sessionSnapshot().receipts).toEqual([]);
+        expect(retained).toHaveLength(1000);
         expect(writes.filter(([kind]) => kind === 'sessions').at(-1)[1].receipts).toEqual([]);
     });
 

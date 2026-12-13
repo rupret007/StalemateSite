@@ -23,6 +23,12 @@ const roomDirectories = fs.readdirSync(rooms, { withFileTypes: true })
 for (const room of roomDirectories) {
     const index = path.join(room, 'index.html');
     if (!fs.existsSync(index)) continue;
+    // Apache serves the repository as-is, so the checked-in bookmark must
+    // remain public-safe. Only Worker packages get the renderable template.
+    const terms = path.join(room, 'terms', 'index.html');
+    if (fs.existsSync(terms)) {
+        fs.copyFileSync(path.join(root, 'hangout-worker', 'templates', 'terms.html'), terms);
+    }
     const html = fs.readFileSync(index, 'utf8');
     // Protected rooms return to their own authenticated lobby, but show information is on the band site.
     const privateRoom = html.replace(/(<a class="show-link lobby-link" href=")https:[^"]+"/, '$1lobby/"')

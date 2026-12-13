@@ -1,4 +1,5 @@
 // Room video: Webex-style basics on the peer-to-peer mesh, two real browsers over the local relay.
+const { iceArgs, ensureOnline } = require('../support/loopback-browser.cjs');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { test, expect } = require('@playwright/test');
@@ -12,7 +13,7 @@ const SHOTS = process.env.HANGOUT_VIDEO_SHOTS || '';
 test.use({
     permissions: ['camera', 'microphone'],
     trace: 'retain-on-failure',
-    launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--disable-features=WebRtcHideLocalIpsWithMdns'] }
+    launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--disable-features=WebRtcHideLocalIpsWithMdns', ...iceArgs] }
 });
 test.skip(({ browserName }) => browserName !== 'chromium', 'Chromium carries the two-browser call suite');
 
@@ -1098,6 +1099,7 @@ networkIsolationTest('a face that drops off the network past every ICE restart c
     const pages = [];
     for (const name of ['Jeff', 'Karen', 'Sam']) {
         const page = await openBrowser(name === 'Sam' ? offlineBrowser : browser);
+        await ensureOnline(page);
         // Chromium's offline switch leaves established WebRTC media flowing on this
         // machine, so the dead network is modelled where it bites: while a page is
         // "down" its media transports are gone and new ones cannot gather a path.
@@ -1139,6 +1141,7 @@ networkIsolationTest('a face that drops off the network past every ICE restart c
         }
     });
     await sam.context().setOffline(false);
+    await ensureOnline(sam);
     // Every person sees and hears both others again, and nobody keeps a ghost tile.
     await Promise.all(pages.map((page) => expect.poll(() => remoteFaces(page), { timeout: 20000 }).toEqual([LIVE_FACE, LIVE_FACE])));
     for (const page of pages) await expect(page.locator('[data-tiles] .tile')).toHaveCount(3);

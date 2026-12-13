@@ -1,5 +1,6 @@
 // Go/no-go for a private Hang Out faces room (invite room, not Game Night).
 // Four people: one desktop host and three coarse-pointer phones, then a voice-only guest.
+const { iceArgs } = require('../support/loopback-browser.cjs');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { test, expect, webkit, devices } = require('@playwright/test');
@@ -22,7 +23,7 @@ test.use({
     trace: 'off',
     video: 'off',
     screenshot: 'off',
-    launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--disable-features=WebRtcHideLocalIpsWithMdns'] }
+    launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--disable-features=WebRtcHideLocalIpsWithMdns', ...iceArgs] }
 });
 test.beforeEach(({ browserName }) => {
     test.skip(browserName !== 'chromium', 'Chromium project owns this check; WebKit is launched inside it');

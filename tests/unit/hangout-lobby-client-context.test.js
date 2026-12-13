@@ -220,7 +220,10 @@ describe('private entry recovery after a rejected socket admission', () => {
         const count = view.sockets.length;
         expect([...view.timers.values()].some(task => task.delay === delay)).toBe(true);
         view.flush(delay);
-        await vi.waitFor(() => expect(view.sockets).toHaveLength(count + 1));
+        // The no-site-key fixture only awaits a resolved challenge. Flush
+        // its microtasks and require a new socket on the very next turn.
+        await new Promise(resolve => setImmediate(resolve));
+        expect(view.sockets).toHaveLength(count + 1);
         return view.sockets.at(-1);
     }
 
@@ -254,11 +257,19 @@ describe('private entry recovery after a rejected socket admission', () => {
         const fetch = vi.fn(async () => ({ status: 200 }));
         const view = await interruptedGuest(fetch);
         const { window, draft, connection, sockets } = view;
+        const changes = [];
+        const observer = new window.MutationObserver(records => changes.push(...records));
+        observer.observe(connection, { childList: true });
         for (const delay of [875, 1750, 3500, 7000, 8750]) {
             const socket = await nextRetry(view, delay);
             socket.open();
             await socket.close(1012);
         }
+        changes.push(...observer.takeRecords());
+        observer.disconnect();
+        // Five empty automatic attempts are the same outage. Only the
+        // transition to Offline should replace the accessible status.
+        expect(changes).toHaveLength(1);
         const retry = window.document.querySelector('[data-reconnect]');
         expect(connection.textContent).toBe('Offline');
         expect(retry.hidden).toBe(false);
@@ -269,7 +280,8 @@ describe('private entry recovery after a rejected socket admission', () => {
 
         const count = sockets.length;
         retry.click();
-        await vi.waitFor(() => expect(sockets).toHaveLength(count + 1));
+        await new Promise(resolve => setImmediate(resolve));
+        expect(sockets).toHaveLength(count + 1);
         const recovered = sockets.at(-1);
         recovered.open();
         recovered.receive({ t: 'hello', role: 'fan', lock: 'off', budget: 'ok' });

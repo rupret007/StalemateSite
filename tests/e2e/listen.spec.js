@@ -527,3 +527,62 @@ test('QR playback and lyric video controls fit a 320px phone with enlarged text'
         expect(bounds.height).toBeGreaterThanOrEqual(44);
     }
 });
+
+test('song links carry only a known track, with neither autoplay nor an implicit copy on cancel', async ({ page }) => {
+    await page.addInitScript(() => {
+        window.sent = [];
+        window.copies = [];
+        Object.defineProperty(navigator, 'share', { value: async data => {
+            window.sent.push(data);
+            throw new DOMException('Cancelled', 'AbortError');
+        } });
+        Object.defineProperty(navigator, 'clipboard', { value: { writeText: async value => window.copies.push(value) } });
+    });
+    await page.goto('/?ignore=private#contact');
+    for (const [title, id] of [['Manic', 'manic-video'], ['Andrea', 'andrea'], ['It’s Only Been 18', 'only-been-18']]) {
+        const button = page.getByRole('button', { name: 'Share ' + title, exact: true });
+        expect((await button.boundingBox()).height).toBeGreaterThanOrEqual(44);
+        await button.press('Enter');
+        await expect(button).toBeFocused();
+        await expect(button).not.toHaveAttribute('aria-disabled', 'true');
+        expect(await page.evaluate(() => window.sent.at(-1))).toEqual({
+            title: title + ' · Stalemate', url: 'https://stalemate.band/#' + id
+        });
+        await page.goto('/?ignore=private#' + id);
+        await expect(page.locator('#' + id + ':target')).toBeInViewport();
+        expect(await page.evaluate(() => Array.from(document.querySelectorAll('audio,video')).every(el => el.paused))).toBe(true);
+    }
+    expect(await page.evaluate(() => window.copies)).toEqual([]);
+});
+
+test('song links keep manual copy available on a narrow phone when clipboard access changes', async ({ page }) => {
+    await page.addInitScript(() => {
+        window.copies = [];
+        Object.defineProperty(navigator, 'share', { value: undefined });
+        Object.defineProperty(navigator, 'clipboard', { value: { writeText: async value => {
+            if (window.copies.length) throw Error('denied');
+            window.copies.push(value);
+        } } });
+    });
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/?discard=private#andrea');
+    const actions = page.locator('#andrea .listen-track__actions');
+    const button = page.getByRole('button', { name: 'Copy link to Andrea' });
+    const play = actions.locator('[data-site-play]');
+    await expect(play).toBeVisible();
+    const [a, b] = await actions.getByRole('link').all();
+    const [playBox, apple, spotify] = await Promise.all([play, a, b].map(node => node.boundingBox()));
+    expect(apple.y).toBeCloseTo(spotify.y, 0);
+    expect(playBox.width).toBeGreaterThanOrEqual(apple.width + spotify.width);
+    expect(playBox.y + playBox.height).toBeLessThanOrEqual(apple.y);
+    for (const box of [playBox, apple, spotify]) expect(box.height).toBeGreaterThanOrEqual(44);
+    await button.press('Enter');
+    await expect(page.locator('#andrea [aria-live="polite"]', { hasText: 'Link copied.' })).toBeVisible();
+    expect(await page.evaluate(() => window.copies)).toEqual(['https://stalemate.band/#andrea']);
+    await button.press('Enter');
+    const field = page.getByRole('textbox', { name: 'Link to Andrea' });
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue('https://stalemate.band/#andrea');
+    expect(await field.evaluate(el => el.selectionStart === 0 && el.selectionEnd === el.value.length)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+});

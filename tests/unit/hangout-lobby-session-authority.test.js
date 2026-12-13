@@ -1061,6 +1061,51 @@ describe('actor-only control preparation on the actual SQLite authority', () => 
         return person;
     };
 
+    it('admits a first guest without reading other sessions or consent partitions and refreshes the complete roster afterwards', async () => {
+        const f = await fixture({ participation: true }), ledger = await participationLedger(f);
+        const app = f.makeEngine({ participation: productionParticipation(f) });
+        const peers = [];
+        for (let i = 0; i < 3; i++) peers.push(await admit(f, ledger, app, `prior${i}`, `Prior${i}`));
+        const guest = await f.enroll('late'); await ledger.grant(guest.binding);
+        const records = await f.authority.records.transaction(tx => tx.list({ prefix: partitionPrefix, limit: 4 }));
+        function keys(person) {
+            const grant = [...records].find(([, state]) => state.subjects[0].record.principalRef === `s_${person.request.sid}`);
+            return ['authority-session:' + person.request.sid, 'authority-connection:' + person.binding.id, grant[0]];
+        }
+        const observed = key => {
+            const encoded = ':' + Buffer.from(key, 'ascii').toString('hex');
+            return f.driver.stats.operations.some(event => event.name === 'get' && event.key?.includes(encoded));
+        };
+        const peerKeys = peers.flatMap(keys), ownKeys = keys(guest);
+        for (const phase of ['connect', 'hello']) {
+            f.driver.resetOperations();
+            if (phase === 'connect') expect((await app.engine.connect(guest.binding)).ok).toBe(true);
+            else await app.message('late', { t: 'hello', nick: 'LateGuest', age13: true, entrySource: 'rad-dad' });
+            expect(peerKeys.filter(observed)).toEqual([]);
+            expect(ownKeys.every(observed)).toBe(true);
+        }
+        expect(app.frames.filter(frame => frame.t === 'welcome' && frame.recipient === 'late')).toHaveLength(1);
+        expect(app.frames.some(frame => frame.t === 'join' && frame.recipient === 'late')).toBe(true);
+        f.driver.resetOperations();
+        await app.engine.refreshParticipation();
+        expect(peerKeys.every(observed)).toBe(true);
+    });
+
+    it.each(['withdrawn', 'revoked', 'aged out'])('never welcomes a guest whose authority was %s between connect and hello', async cause => {
+        const f = await fixture({ participation: true }), ledger = await participationLedger(f);
+        const app = f.makeEngine({ participation: productionParticipation(f) });
+        await admit(f, ledger, app, 'bystander', 'Bystander');
+        const guest = await f.enroll('arriving'); await ledger.grant(guest.binding, { expiresIn: 1000 });
+        expect((await app.engine.connect(guest.binding)).ok).toBe(true);
+        if (cause === 'withdrawn') expect((await ledger.withdraw(guest.binding)).state).toBe('withdrawn');
+        if (cause === 'revoked') await f.authority.revoke(guest.request);
+        if (cause === 'aged out') f.advance(1001);
+        app.frames.length = 0;
+        expect((await app.message('arriving', { t: 'hello', nick: 'NewGuest', age13: true, role: 'owner' })).ok).toBe(false);
+        expect(app.frames.some(frame => ['welcome', 'join'].includes(frame.t))).toBe(false);
+        expect(app.engine._debug.conns.get('arriving')?.nick).toBeFalsy();
+    });
+
     it('keeps real reservation reads independent of unrelated admitted peers and still prepays 21 controls in two blocks', async () => {
         const f = await fixture({ participation: true }), ledger = await participationLedger(f);
         const app = f.makeEngine({ participation: productionParticipation(f) });

@@ -39,7 +39,9 @@ describe('hangout lobby pages CSP', () => {
 
     for (const page of PAGES) {
         it(`${page} carries exactly the hangout CSP meta and no inline scripts`, () => {
-            const html = readFileSync(join(ROOM, page), 'utf8');
+            const source = page === 'terms/index.html'
+                ? join(repoRoot, 'hangout-worker', 'templates', 'terms.html') : join(ROOM, page);
+            const html = readFileSync(source, 'utf8');
             expect(cspFromHtml(html)).toBe(page === 'lobby/index.html' ? LOBBY_PAGE_CSP : HANGOUT_PAGE_CSP);
             assertNoInlineScript(html, page);
         });
