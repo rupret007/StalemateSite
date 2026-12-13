@@ -352,6 +352,7 @@ test('the keychain lyric video link focuses the visible player on a compact phon
     const player = target.locator('video');
     await expect(target).toBeFocused();
     await expect(player).toBeInViewport({ ratio: 1 });
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await expect.poll(async () => (await player.boundingBox()).y -
         await page.locator('.site-header').evaluate(header => header.getBoundingClientRect().bottom)
     ).toBeGreaterThanOrEqual(0);
@@ -570,8 +571,15 @@ test('song links keep manual copy available on a narrow phone when clipboard acc
     const button = page.getByRole('button', { name: 'Copy link to Andrea' });
     const play = actions.locator('[data-site-play]');
     await expect(play).toBeVisible();
-    const [a, b] = await actions.getByRole('link').all();
-    const [playBox, apple, spotify] = await Promise.all([play, a, b].map(node => node.boundingBox()));
+    await expect(page.locator('#andrea')).toBeInViewport();
+    await expect(actions.getByRole('link')).toHaveCount(2);
+    // Snapshot one layout. Separate boundingBox calls can straddle two
+    // animation frames while WebKit scrolls to the song fragment.
+    const [playBox, apple, spotify] = await actions.evaluate(row =>
+        [row.querySelector('[data-site-play]'), ...row.querySelectorAll('a[href]')].map(node => {
+            const { y, width, height } = node.getBoundingClientRect();
+            return { y, width, height };
+        }));
     expect(apple.y).toBeCloseTo(spotify.y, 0);
     expect(playBox.width).toBeGreaterThanOrEqual(apple.width + spotify.width);
     expect(playBox.y + playBox.height).toBeLessThanOrEqual(apple.y);

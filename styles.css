@@ -2085,6 +2085,11 @@ html:has(body.home-page) {
     }
 }
 .listen-track[id], #manic-video { scroll-margin-top: 1rem; }
+@media (max-width: 719px) and (min-height: 481px) {
+    /* A line above the video can collapse as the compact header and
+       song title settle. Keep the frame and its focus ring clear. */
+    #manic-video { scroll-margin-top: 2rem; }
+}
 .listen-track:target, #manic-video:target {
     outline: 3px solid var(--cream);
     outline-offset: 5px;
