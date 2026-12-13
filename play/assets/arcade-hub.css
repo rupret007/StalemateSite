@@ -207,4 +207,11 @@ body.arcade :is(.footer-note, .site-footer--play) a {
   body.arcade[data-arcade-game="hub"]::after,
   body.arcade[data-arcade-game="hub"] .suite-bg { display: none; }
   body.arcade[data-arcade-game="hub"] .shell { box-shadow: inset 0 1px #ffffff0e; }
+  body.arcade[data-arcade-game="hub"] .game-card {
+    box-shadow: inset 0 1px #ffffff10;
+  }
+  body.arcade[data-arcade-game="hub"] .masthead h1 { filter: none; }
+  @media (hover: none) {
+    body.arcade[data-arcade-game="hub"] .game-card::before { content: none; }
+  }
 }
