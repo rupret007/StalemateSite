@@ -3207,47 +3207,34 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
         async function checkHostRenderer() {
             if (engine === 'chromium') {
                 await expect(race(a)).toHaveAttribute('data-renderer', '3d');
-                async function stallFrames(count) {
-                    const stalled = await a.evaluate(count => new Promise((resolve, reject) => {
-                        const match = document.querySelector('[data-race-match]');
-                        const original = window.requestAnimationFrame;
-                        let remaining = count, done = false;
-                        const timeout = setTimeout(() => finish(new Error('Turd Rush did not schedule another frame')), 5000);
-                        function finish(error) {
-                            if (done) return;
-                            done = true;
+                // Sample the host in one browser task chain. A driver round trip
+                // between stalls can let a busy GPU adapt before the next stall
+                // is injected. Leave the game's own frame scheduler untouched.
+                const frames = await a.evaluate(() => new Promise((resolve, reject) => {
+                    const match = document.querySelector('[data-race-match]');
+                    const modes = [match.dataset.renderer];
+                    let frame;
+                    const timeout = setTimeout(() => {
+                        cancelAnimationFrame(frame);
+                        reject(new Error('Turd Rush did not schedule another frame'));
+                    }, 5000);
+                    function stall() {
+                        const until = performance.now() + 200;
+                        while (performance.now() < until) { /* Simulate a stalled frame. */ }
+                        // The race already queued its next draw. Read the result
+                        // immediately after that draw, before another slow frame.
+                        frame = requestAnimationFrame(() => {
+                            modes.push(match.dataset.renderer);
+                            if (modes.length < 6 && modes.at(-1) === '3d') return stall();
                             clearTimeout(timeout);
-                            window.requestAnimationFrame = original;
-                            if (error) reject(error);
-                            else resolve(count - remaining);
-                        }
-                        window.requestAnimationFrame = function (callback) {
-                            // An already queued frame can switch to 2D before this hook
-                            // sees a callback. Always settle and restore the scheduler.
-                            if (done || !remaining || match.dataset.renderer !== '3d') {
-                                finish();
-                                return original.call(this, callback);
-                            }
-                            return original.call(this, time => {
-                                if (done) return callback(time);
-                                const until = performance.now() + 200;
-                                while (performance.now() < until) { /* Simulate a stalled frame. */ }
-                                remaining--;
-                                try {
-                                    callback(performance.now());
-                                } catch (error) {
-                                    finish(error);
-                                    throw error;
-                                }
-                                if (!remaining || match.dataset.renderer !== '3d') finish();
-                            });
-                        };
-                    }), count);
-                    assert.ok(stalled >= 1 && stalled <= count, 'The race must actually receive the simulated stall');
-                }
-                await stallFrames(1);
-                await expect(race(a)).toHaveAttribute('data-renderer', '3d');
-                await stallFrames(4);
+                            resolve(modes);
+                        });
+                    }
+                    stall();
+                }));
+                assert.deepEqual(frames.slice(0, 2), ['3d', '3d'], 'A single stalled frame must stay in 3D');
+                assert.ok(frames.length >= 3 && frames.length <= 6, 'The race must receive one stall and up to four more');
+                assert.equal(frames.at(-1), '2d', 'Repeated stalled frames must trigger the fallback');
                 await expect(race(a)).toHaveAttribute('data-renderer', '2d');
             }
         }
