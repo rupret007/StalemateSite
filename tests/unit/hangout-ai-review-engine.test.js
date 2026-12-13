@@ -8,9 +8,20 @@ const flagged = { status: 'reviewed', flagged: true, model: 'test-moderation', c
 let clock, engine, requests, frames, writes, seq;
 function boot(options = {}) {
     clock = 1800000000000; requests = []; frames = new Map(); writes = []; seq = 0;
+    // Each write still has its own snapshot. The core replaces immutable
+    // delivery receipts, so don't clone the same object a thousand times.
+    const copies = new WeakMap();
+    function snapshot(key, value) {
+        if (key !== 'sessions') return structuredClone(value);
+        const { receipts, ...metadata } = value;
+        return { ...structuredClone(metadata), receipts: receipts.map(receipt => {
+            if (!copies.has(receipt)) copies.set(receipt, structuredClone(receipt));
+            return copies.get(receipt);
+        }) };
+    }
     engine = createLobby({ now: () => clock, reviewPublicText: (request) => { requests.push(request); },
         send: (id, frame) => { if (!frames.has(id)) frames.set(id, []); frames.get(id).push(frame); },
-        persist: (key, value) => writes.push([key, structuredClone(value)]), ...options });
+        persist: (key, value) => writes.push([key, snapshot(key, value)]), ...options });
 }
 function guest(nick, role = 'fan') {
     const id = `c${++seq}`;
@@ -190,7 +201,12 @@ describe('public text AI review boundary', () => {
         for (let i = 0; i < 102; i += 1) { say(band, `queue words ${i}`); engine.applyAiReview(latest().id, flagged); }
         const queue = engine.adminState().aiReviews;
         expect(queue).toHaveLength(100); expect(queue[0].text).toBe('queue words 2');
+        const persistedReceipts = () => writes.findLast(([key]) => key === 'sessions')[1].receipts;
+        const initial = persistedReceipts();
         for (let i = 0; i < 1001; i += 1) say(band, `later words ${i}`);
+        expect(initial.some(receipt => receipt.id === queue[0].id)).toBe(true);
+        expect(persistedReceipts()).toHaveLength(1000);
+        expect(persistedReceipts().some(receipt => receipt.id === queue[0].id)).toBe(false);
         expect(engine._debug.lines.has(queue[0].id)).toBe(false);
         cmd(band, 'delete', [queue[0].id]);
         expect(engine.adminState().aiReviews.some((entry) => entry.id === queue[0].id)).toBe(false);

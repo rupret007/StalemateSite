@@ -3,6 +3,7 @@
 // SQLite gateway composition. These routes do not approve consent or test OTP.
 const { randomUUID } = require('node:crypto');
 const { test, expect } = require('@playwright/test');
+const { iceArgs } = require('../support/loopback-browser.cjs');
 const { hangoutRelayWsBase } = require('../../scripts/lib/e2e-test-server.cjs');
 const ROOT = '/r/45662413410ed051/lobby/';
 const PREVIEW = 'local-preview-key-0001';
@@ -132,7 +133,7 @@ test('unconfirmed Stop preserves unknown status and explicit reread recovers a s
 test.describe('active camera shutdown after own sharing confirmation', () => {
     test('Stop ends decoded camera capture and native peers while the same socket can report a received line', async ({ playwright, baseURL }, testInfo) => {
         testInfo.annotations.push({ type: 'scope', description: 'Actual client, loopback engine, native WebRTC and synthetic camera; only own-status HTTP replies are simulated. No backend withdrawal, remote-roster, hosted identity or WAN claim.' });
-        const cameraBrowser = await playwright.chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+        const cameraBrowser = await playwright.chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', ...iceArgs] });
         const app = await scenario(cameraBrowser, baseURL, 390, { camera: true }).catch(async error => { await cameraBrowser.close(); throw error; });
         const decoded = page => page.evaluate(async () => {
             const state = window.__lobbyRoom?.state;

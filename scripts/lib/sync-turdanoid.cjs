@@ -159,6 +159,10 @@ function transform(stage) {
 
     for (const filename of fs.readdirSync(stage).filter((name) => name.endsWith('.html'))) {
         let html = fs.readFileSync(path.join(stage, filename), 'utf8');
+        // Leave a little more than 44px for the touch target during dialog entry.
+        if (filename === 'crapeights.html') {
+            html = html.replace(/(\.ce-dialog-arcade\s*\{[^}]*?min-height:\s*)44px/, (_, rule) => rule + '48px');
+        }
         html = html.replace(/<meta\b[^>]*\bname\s*=\s*["']robots["'][^>]*>\s*/gi, '')
             .replace(/<meta\b[^>]*\bhttp-equiv\s*=\s*["']Content-Security-Policy["'][^>]*>\s*/gi, '');
         if (!/<head\b[^>]*>/i.test(html)) throw new Error(`${filename}: missing head`);
@@ -196,6 +200,7 @@ function transform(stage) {
                 html = html.replace("injectSkipLink(document, 'hub-games')", "injectSkipLink(document, 'hub-multiplayer', 'Skip to play options')");
                 const hubStyles = fs.readFileSync(path.join(ROOT, 'scripts/arcade-hub.css'), 'utf8').replace(/\r\n/g, '\n');
                 fs.writeFileSync(path.join(stage, 'assets/arcade-hub.css'), hubStyles);
+                fs.copyFileSync(path.join(ROOT, 'scripts/arcade-previews.webp'), path.join(stage, 'assets/arcade-previews.webp'));
                 html = html.replace(hubActions, '');
                 const games = /    (<div class="arcade-grid-heading">[^\n]*<\/div>)[\n ]+(<section\b[^>]*\bid="hub-games"[^>]*>)/;
                 if (games.test(html)) {

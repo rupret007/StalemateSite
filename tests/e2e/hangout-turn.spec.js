@@ -1,8 +1,9 @@
 const { test, expect } = require('@playwright/test');
+const { iceArgs } = require('../support/loopback-browser.cjs');
 const { hangoutRelayWsBase } = require('../../scripts/lib/e2e-test-server.cjs');
 const KEY = 'local-preview-key-0001';
 const DEVICE = `${'a'.repeat(22)}.${'b'.repeat(32)}`;
-test.use({ permissions: ['camera', 'microphone'], launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] } });
+test.use({ permissions: ['camera', 'microphone'], launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', ...iceArgs] } });
 let testOrigin;
 test.beforeAll(async ({ baseURL }) => { testOrigin = baseURL; });
 const roomUrl = (extra = '') => `/r/45662413410ed051/?preview=${KEY}&relay=${encodeURIComponent(hangoutRelayWsBase(testOrigin))}${extra}`;

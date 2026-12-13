@@ -14,7 +14,7 @@ let browser;
 
 try {
     const origin = (await fixture.ready).origin;
-    browser = await engine.launch();
+    browser = await engine.launch({ headless: !(phone && process.env.ARCADE_WEBKIT_DISPLAY === '1') });
     async function freshPage() {
         const context = await browser.newContext({
             ...(phone ? devices['iPhone SE (3rd gen)'] : { viewport: { width: 1280, height: 800 } }),
@@ -138,6 +138,10 @@ try {
         const resign = soloChessHost.getByRole('button', { name: 'Resign', exact: true });
         for (const viewport of [{ width: 320, height: 568 }, { width: 568, height: 320 }]) {
             await soloChessHost.setViewportSize(viewport);
+            // Headed mobile WebKit may paint the previous orientation until the resize settles.
+            await expect.poll(() => soloChessHost.evaluate(() => ({
+                width: document.documentElement.clientWidth, height: document.documentElement.clientHeight
+            })), { message: 'Chess renders at the requested viewport' }).toEqual(viewport);
             for (const fontSize of ['100%', '200%']) {
                 await soloChessHost.locator('html').evaluate((root, size) => { root.style.fontSize = size; }, fontSize);
                 await soloChessHost.locator('[data-game-night]').evaluate(stage => { stage.scrollTop = 0; });
@@ -145,6 +149,17 @@ try {
                 const context = 'Chess with ' + fontSize + ' text at ' + viewport.width + 'px';
                 await expect(board, context + ' shows the full position').toBeInViewport({ ratio: 1 });
                 await expect(clocks, context + ' keeps both clocks visible').toBeInViewport({ ratio: 1 });
+                const seats = clocks.locator('[data-clock-side]');
+                await expect(seats).toHaveCount(2);
+                for (const seat of await seats.all()) {
+                    const side = await seat.boundingBox();
+                    for (const item of [seat.locator('[data-clock-label]'), seat.locator('[data-clock]')]) {
+                        await expect(item, context + ' shows the complete player and time').toBeInViewport({ ratio: 1 });
+                        const rect = await item.boundingBox();
+                        assert.ok(rect.x >= side.x && rect.x + rect.width <= side.x + side.width,
+                            context + ' keeps the player and time inside their own clock');
+                    }
+                }
                 if (viewport.width > viewport.height) {
                     const heading = soloChessHost.locator('.arcade-chess > summary');
                     const status = soloChessHost.locator('[data-chess-status]');
@@ -361,6 +376,12 @@ try {
             await table.getByRole('button', { name: 'Set up with computers', exact: true }).click();
             await table.getByRole('button', { name: 'Start with computer', exact: true }).click();
             const race = table.locator('[data-race-match]');
+            if (phone) {
+                await expect(race).toHaveAttribute('data-phase', 'countdown');
+                await expect(race).toHaveAttribute('data-renderer', '2d');
+                await expect(race.locator('[data-race-2d]')).toBeVisible();
+                await expect(race.locator('[data-race-overlay]')).toBeInViewport();
+            }
             await expect(race).toHaveAttribute('data-phase', 'play');
             const track = race.getByRole('region', { name: 'Turd Rush race track', exact: true });
             const left = race.getByRole('button', { name: 'Move left', exact: true });
@@ -495,6 +516,14 @@ try {
                     const label = 'Turdomania with ' + fontSize + ' text at ' + viewport.width + 'px';
                     await expect(puzzle, label + ' shows every row').toBeInViewport({ ratio: 1 });
                     await expect(clock, label + ' keeps the clock visible').toBeInViewport({ ratio: 1 });
+                    if (viewport.width > viewport.height) {
+                        const readout = await clock.evaluate(timer => {
+                            const text = document.createRange();
+                            text.selectNodeContents(timer);
+                            return { lines: text.getClientRects().length, overflow: timer.scrollWidth - timer.clientWidth };
+                        });
+                        assert.deepEqual(readout, { lines: 1, overflow: 0 }, label + ' keeps the time readable on one line');
+                    }
                     await expect(scores.nth(0), label + ' keeps the first score visible').toBeInViewport({ ratio: 1 });
                     await expect(scores.nth(1), label + ' keeps the second score visible').toBeInViewport({ ratio: 1 });
                     await expect(leave, label + ' keeps Leave duel visible').toBeInViewport({ ratio: 1 });

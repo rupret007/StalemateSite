@@ -13,7 +13,7 @@ test.beforeAll(async () => {
     const env = { HANGOUT_MODERATION_CONTACT: 'moderator@example.test', ASSETS: { fetch: async request => {
         expect(request.url).toBe(`${origin}${TERMS}index.html`);
         expect(request.headers.get('Cookie')).toBeNull();
-        return new Response(await readFile(path.join(__dirname, '../../r/45662413410ed051/terms/index.html')), { headers: { 'Content-Type': 'text/html' } });
+        return new Response(await readFile(path.join(__dirname, '../../hangout-worker/templates/terms.html')), { headers: { 'Content-Type': 'text/html' } });
     } } };
     server = createServer(async (request, response) => {
         try {

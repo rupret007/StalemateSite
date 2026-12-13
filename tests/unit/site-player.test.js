@@ -53,11 +53,20 @@ describe('site player', () => {
         const win = loadPlayer(storage);
         win.StalemateMusicPref.write('off');
         const button = win.document.querySelector('[data-site-play="manic"]');
+        // jsdom has no scrolling implementation. Verify the real player asks
+        // to reveal its own status without moving the whole page.
+        const scrolls = [];
+        win.HTMLElement.prototype.scrollIntoView = function (options) {
+            scrolls.push({ element: this, options });
+        };
         button.click();
         const status = win.document.getElementById('stalemate-site-play-status');
         expect(status).not.toBeNull();
         expect(status.hidden).toBe(false);
         expect(status.textContent).toMatch(/Site music is off/i);
+        expect(scrolls).toHaveLength(1);
+        expect(scrolls[0].element).toBe(status);
+        expect(scrolls[0].options).toEqual({ block: 'nearest', behavior: 'instant' });
     });
 
     it('pauses when another media element starts playing', async () => {

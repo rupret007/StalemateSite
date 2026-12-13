@@ -2,6 +2,7 @@
 // entry origins. devadmin/as/devowner are the loopback relay's explicit identity fixture,
 // not Cloudflare Access. Socket close + credential removal below do not prove
 // hosted logout, JWT expiry or beta-registry revocation; those have separate tests.
+const { ensureOnline } = require('../support/loopback-browser.cjs');
 const http = require('node:http');
 const { randomUUID } = require('node:crypto');
 const { test, expect } = require('@playwright/test');
@@ -94,6 +95,7 @@ async function scenario(browser, baseURL) {
             };
         });
         const page = await profile.newPage();
+        await ensureOnline(page);
         await beforeOpen?.(page);
         await page.goto(adminUrl(LOCAL_STAFF)); await page.fill('[data-nick]', nickname); await page.click('[data-enter]');
         await expect(page.locator('[data-panel]')).toBeVisible();

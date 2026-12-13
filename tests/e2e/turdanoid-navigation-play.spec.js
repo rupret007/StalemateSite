@@ -45,6 +45,9 @@ for (const [screen, viewport, hasTouch] of [
             const solo = page.getByRole('region', { name: 'Single-player games' });
             await expect(solo).toBeFocused();
             await expect(solo.getByRole('link', { name: 'Turdanoid', exact: true })).toBeInViewport({ ratio: 1 });
+            // The grid can focus before the last project-path asset finishes.
+            await page.waitForLoadState('load');
+            await page.unrouteAll({ behavior: 'wait' });
         });
     });
 }

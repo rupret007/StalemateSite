@@ -1,4 +1,5 @@
 // Two real browsers in one hidden room, synced over the local stand-in for the relay Worker.
+const { iceArgs } = require('../support/loopback-browser.cjs');
 const path = require('node:path');
 const { test, expect } = require('@playwright/test');
 const { hangoutRelayWsBase } = require('../../scripts/lib/e2e-test-server.cjs');
@@ -9,7 +10,7 @@ const FAKE_YT = path.join(__dirname, 'support/fake-youtube.js');
 
 test.use({
     permissions: ['camera', 'microphone'],
-    launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--disable-features=WebRtcHideLocalIpsWithMdns'] }
+    launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--disable-features=WebRtcHideLocalIpsWithMdns', ...iceArgs] }
 });
 test.skip(({ browserName }) => browserName !== 'chromium', 'Chromium carries the two-browser sync suite');
 

@@ -1,4 +1,5 @@
 // #stalemate lobby: real browsers against the local stand-in relay (same engine as the Worker DO).
+const { iceArgs } = require('../support/loopback-browser.cjs');
 const { test, expect, devices } = require('@playwright/test');
 const { randomUUID } = require('node:crypto');
 const { hangoutRelayWsBase } = require('../../scripts/lib/e2e-test-server.cjs');
@@ -193,7 +194,7 @@ test('open rooms: camera off by default with an 18+ gate; jam hands off to WebJa
     // Scope the owned browser to this test rather than changing other guests.
     const browser = await playwright.chromium.launch({
         ...(testInfo.project.use.channel ? { channel: testInfo.project.use.channel } : {}),
-        args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--disable-features=WebRtcHideLocalIpsWithMdns']
+        args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--disable-features=WebRtcHideLocalIpsWithMdns', ...iceArgs]
     });
     let host, jammer;
     try {

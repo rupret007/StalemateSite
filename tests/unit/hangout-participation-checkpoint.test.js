@@ -63,6 +63,39 @@ describe('bounded, transient participation rollback checkpoint', () => {
         expect(fixed.value).toBe(1); expect(Object.isSealed(fixed)).toBe(true);
     });
 
+    it('leaves unchanged recipient arrays alone while restoring changed descriptors and contents', () => {
+        const recipients = Array.from({ length: 150 }, (_, i) => String(i).padStart(128, 'x'));
+        const item = { recipients, score: -0, a: 1, b: 2 };
+        const rooms = new Map([['room', item]]), peers = new Set([item]);
+        const checkpoint = createParticipationCheckpoint({ rooms, peers });
+        rooms.clear(); peers.clear();
+        item.score = 0;
+        delete item.a; item.c = 3;
+        Object.defineProperty(item, 'b', { get() { throw new Error('must not run'); } });
+        const define = vi.spyOn(Object, 'defineProperty');
+        let rewrites;
+        try {
+            checkpoint.restore();
+            rewrites = define.mock.calls.filter(([object]) => object === recipients).length;
+        } finally { define.mockRestore(); }
+        expect(rewrites).toBe(0);
+        expect(rooms.get('room')).toBe(item); expect(peers.has(item)).toBe(true);
+        expect(item.recipients).toBe(recipients); expect(item.score).toBe(-0);
+        expect(item.a).toBe(1); expect(item.b).toBe(2); expect('c' in item).toBe(false);
+    });
+
+    it('restores value-only, attribute-only and sparse changes despite matching key counts', () => {
+        const values = [-0, NaN], record = { flag: false }, sparse = [, 'old'];
+        const checkpoint = createParticipationCheckpoint({ values, record, sparse });
+        values[0] = 0;
+        Object.defineProperty(record, 'flag', { enumerable: false, writable: false });
+        delete sparse[1]; sparse[0] = 'new';
+        checkpoint.restore();
+        expect(values[0]).toBe(-0); expect(values[1]).toBeNaN();
+        expect(Object.getOwnPropertyDescriptor(record, 'flag')).toMatchObject({ enumerable: true, writable: true });
+        expect(Object.hasOwn(sparse, 0)).toBe(false); expect(sparse[1]).toBe('old');
+    });
+
     it('removes staged collection accessors without invoking them', () => {
         let invoked = false;
         const map = new Map([['original', 1]]), set = new Set(['original']);

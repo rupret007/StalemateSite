@@ -1,3 +1,4 @@
+const { iceArgs } = require('../support/loopback-browser.cjs');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { test, expect } = require('@playwright/test');
@@ -8,7 +9,7 @@ const FAKE_YT = path.join(__dirname, 'support/fake-youtube.js');
 const contexts = new Set();
 let origin;
 test.use({ permissions: ['camera', 'microphone'], trace: 'retain-on-failure',
-    launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--disable-features=WebRtcHideLocalIpsWithMdns'] } });
+    launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--disable-features=WebRtcHideLocalIpsWithMdns', ...iceArgs] } });
 test.skip(({ browserName }) => browserName !== 'chromium', 'Two-browser native media checks use Chromium');
 test.beforeAll(async ({ baseURL }) => { origin = baseURL; });
 test.afterEach(async () => { await Promise.all([...contexts].map((context) => context.close())); contexts.clear(); });

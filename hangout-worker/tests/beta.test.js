@@ -266,7 +266,7 @@ describe('isolated open guest demo', () => {
         const configText = readFileSync(new URL('../wrangler.demo.toml', import.meta.url), 'utf8');
         const contact = /^HANGOUT_MODERATION_CONTACT = "([^"]+)"$/m.exec(configText)?.[1];
         expect(contact).toBe('rad.dad.band@gmail.com');
-        const terms = readFileSync(new URL('../../r/45662413410ed051/terms/index.html', import.meta.url), 'utf8');
+        const terms = readFileSync(new URL('../../hangout-worker/templates/terms.html', import.meta.url), 'utf8');
         const config = { ...env(), HANGOUT_OPEN_GUEST_DEMO: '1', HANGOUT_BETA_INVITE_KEY: undefined,
             HANGOUT_MODERATION_CONTACT: contact, HANGOUT_OWNER_EMAIL: 'staff-owner@example.test',
             HANGOUT_MODERATOR_EMAILS: 'staff-reviewer@example.test',

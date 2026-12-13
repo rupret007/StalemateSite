@@ -71,6 +71,31 @@ describe('durable JSON records over an actual SQLite transaction', () => {
         expect(parts.reduce((n, p) => n + p.byteLength, 0)).toBe(meta.bytes);
     });
 
+    it.each([1, 2, 3, 4, 5, 8])('verifies %i chunks plus the absence of trailing parts in bounded pages', async chunks => {
+        const f = await fixture();
+        const value = 'x'.repeat((chunks - 1) * DURABLE_RECORD_CEILINGS.chunkBytes + 1);
+        await write(f, 'pages', value);
+        f.driver.resetOperations();
+        expect(await read(f, 'pages')).toBe(value);
+        const pages = f.driver.stats.operations.filter(event => event.name === 'list');
+        expect(pages).toHaveLength(Math.ceil((chunks + 1) / DURABLE_RECORD_CEILINGS.listPage));
+        for (const event of pages) expect(event.value.limit).toBeLessThanOrEqual(DURABLE_RECORD_CEILINGS.listPage);
+        const key = manifestKey(f, 'pages');
+        await f.driver.transaction(tx => tx.put(partKey(key, chunks + 4), new Uint8Array([7])));
+        await expect(read(f, 'pages')).rejects.toThrow('storage-corrupt');
+    });
+
+    it.each([' true', '\ufefftrue', '1.0', '"\\u0061"'])('rejects noncanonical JSON with a matching digest %j', async text => {
+        const f = await fixture();
+        await write(f, 'canonical', true);
+        const key = manifestKey(f, 'canonical'), bytes = enc.encode(text);
+        await f.driver.transaction(async tx => {
+            await tx.put(key, { ...await tx.get(key), bytes: bytes.length, sha256: sha(bytes) });
+            await tx.put(partKey(key, 0), bytes);
+        });
+        await expect(read(f, 'canonical')).rejects.toThrow('storage-corrupt');
+    });
+
     it('supports 512-byte opaque ASCII keys and isolates namespaces', async () => {
         const f = await fixture(), key = 'K'.repeat(512);
         await write(f, key, { private: 'one namespace' });

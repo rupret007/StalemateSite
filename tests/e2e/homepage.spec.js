@@ -244,6 +244,24 @@ test.describe('hero countdown before the set', () => {
 test.describe('hero countdown after the set', () => {
     test.use({ showTime: '2026-10-24T16:45:00-05:00' });
 
+    test('desktop visitors can start the single or play a game without scrolling after the show', async ({ page }) => {
+        await page.goto('/');
+        await expect(page.locator('.hero-next')).toBeHidden();
+        for (const [width, height] of [[1440, 900], [1280, 720], [1024, 768]]) {
+            await page.setViewportSize({ width, height });
+            await page.evaluate(() => document.fonts.ready);
+            const title = await page.locator('#band-title').boundingBox();
+            const video = await page.locator('.hero-video__player').boundingBox();
+            expect(video.x).toBeGreaterThanOrEqual(title.x + title.width);
+            expect(video.y + video.height).toBeLessThanOrEqual(height);
+            expect(video.x + video.width).toBeLessThanOrEqual(width);
+            for (const control of [page.locator('[data-site-play="manic"]'), page.locator('.hero-activity__online')]) {
+                await expect(control).toBeInViewport({ ratio: 1 });
+                expect((await control.boundingBox()).height).toBeGreaterThanOrEqual(44);
+            }
+        }
+    });
+
     test('hides the countdown and next-show block without a leftover placeholder', async ({ page }) => {
         await page.goto('/');
         await expect(page.locator('[data-next-show]')).toBeHidden();
@@ -550,4 +568,35 @@ test('desktop header leaves room for the page and keeps all navigation usable', 
         const panel = document.getElementById('listen');
         return panel.getBoundingClientRect().top - document.querySelector('.site-header').getBoundingClientRect().bottom;
     })).toBeGreaterThanOrEqual(-1);
+});
+
+test('daily music stays on Chicago time through the evening and rolls at midnight', async ({ page }) => {
+    await page.setViewportSize({width: 390, height: 844});
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    const choices = { '#andrea':'Andrea', '#manic-video':'Manic', '#only-been-18':'It’s Only Been 18' };
+    const pick = page.locator('[data-daily-pick]');
+    const inspect = async instant => {
+        await page.clock.setFixedTime(new Date(instant));
+        await page.goto('/');
+        await expect(pick).toBeVisible();
+        const anchor = await pick.getAttribute('href');
+        expect(Object.keys(choices)).toContain(anchor);
+        await expect(pick.locator('strong')).toHaveText(choices[anchor]);
+        const size = await pick.boundingBox();
+        expect(Math.min(size.height, size.width)).toBeGreaterThanOrEqual(44);
+        expect(size.x).toBeGreaterThanOrEqual(0);
+        expect(size.x + size.width).toBeLessThanOrEqual(390);
+        expect(await page.evaluate(() => [...document.querySelectorAll('audio,video')].every(item => item.paused))).toBe(true);
+        return anchor;
+    };
+    for (const [day, tomorrow, offset] of [['2026-12-13','2026-12-14','-06:00'], ['2027-06-04','2027-06-05','-05:00']]) {
+        const noon = await inspect(day + 'T12:00:00' + offset);
+        expect(await inspect(day + 'T19:00:00' + offset)).toBe(noon);
+        expect(await inspect(day + 'T23:59:59' + offset)).toBe(noon);
+        const next = await inspect(tomorrow + 'T00:00:00' + offset);
+        expect(next).not.toBe(noon);
+        await pick.click();
+        await expect.poll(() => new URL(page.url()).hash).toBe(next);
+        await expect(page.locator(next)).toBeInViewport();
+    }
 });

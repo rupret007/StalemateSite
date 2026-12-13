@@ -52,10 +52,12 @@ export function createParticipationCheckpoint(roots, options = {}) {
     // Property names and short values such as room member IDs repeat in the
     // graph. Capture-local caches still charge each occurrence in full and
     // preserve the existing clock checks for keys and values.
+    // Connection and block IDs can reach 128 characters. At this size
+    // stringSize still has at most one internal timer check per string.
     const keySizes = new Map();
     const valueSizes = new Map();
     function shortStringSize(value, sizes) {
-        if (value.length > 64 || !value.length && sizes === valueSizes) return stringSize(value);
+        if (value.length > 128 || !value.length && sizes === valueSizes) return stringSize(value);
         const cached = sizes.get(value);
         if (cached !== undefined) {
             if (cached > limits.maxBytes - bytes) exceeded();
@@ -168,36 +170,51 @@ export function createParticipationCheckpoint(roots, options = {}) {
                 if (item.kind === 'map') inspected += mapSize.call(item.value);
                 if (item.kind === 'set') inspected += setSize.call(item.value);
                 if (inspected > limits.maxNodes) exceeded();
-                const wanted = new Map(), remove = [];
-                for (let i = 0; i < item.properties.length; i += 2) wanted.set(item.properties[i], item.properties[i + 1]);
-                for (const key of keys) {
+                // Most objects, including long arrays of receipt recipients, did
+                // not change. Validate them in capture order without allocating
+                // a lookup table or redefining thousands of identical properties.
+                const remove = [];
+                let wanted, rewrite = keys.length * 2 !== item.properties.length;
+                for (let index = 0; index < keys.length; index++) {
+                    const key = keys[index];
                     timeCheck(restoreStarted);
                     if (typeof key !== 'string') unsupported();
                     // Inspect only known original objects' keys/descriptors;
                     // never traverse new values or invoke an accessor.
                     currentBytes += 48 + stringSize(key, limits.maxBytes - currentBytes - 48, restoreStarted);
                     if (currentBytes > limits.maxBytes) exceeded();
-                    const current = Object.getOwnPropertyDescriptor(item.value, key), desired = wanted.get(key);
+                    const current = Object.getOwnPropertyDescriptor(item.value, key);
+                    if (!wanted && item.properties[index * 2] !== key) {
+                        rewrite = true;
+                        wanted = new Map();
+                        for (let i = 0; i < item.properties.length; i += 2) wanted.set(item.properties[i], item.properties[i + 1]);
+                    }
+                    const desired = wanted ? wanted.get(key) : item.properties[index * 2 + 1];
                     if (!desired) {
                         if (!current.configurable) unsupported();
                         remove.push(key); continue;
                     }
+                    if (!rewrite && (!dataDescriptor(current) || !Object.is(current.value, desired.value)
+                        || current.configurable !== desired.configurable || current.enumerable !== desired.enumerable
+                        || current.writable !== desired.writable)) rewrite = true;
                     if (!current.configurable && (desired.configurable || desired.enumerable !== current.enumerable
                         || !dataDescriptor(current) || !current.writable && (desired.writable || !Object.is(current.value, desired.value)))) unsupported();
                 }
                 if (!item.extensible && item.properties.some((key, index) => index % 2 === 0 && !Object.hasOwn(item.value, key))) unsupported();
-                plans.push({ item, remove });
+                plans.push({ item, remove, rewrite });
             }
             timeCheck(restoreStarted);
-            for (const { item, remove } of plans) {
+            for (const { item, remove, rewrite } of plans) {
                 if (Object.getPrototypeOf(item.value) !== item.prototype) Object.setPrototypeOf(item.value, item.prototype);
                 for (const key of remove) if (!Reflect.deleteProperty(item.value, key)) unsupported();
-                // Array length comes last, after original indices/extra entries.
-                for (let i = 0; i < item.properties.length; i += 2) {
-                    const key = item.properties[i], descriptor = item.properties[i + 1];
-                    if (item.kind !== 'array' || key !== 'length') Object.defineProperty(item.value, key, descriptor);
+                if (rewrite) {
+                    // Array length comes last, after original indices/extra entries.
+                    for (let i = 0; i < item.properties.length; i += 2) {
+                        const key = item.properties[i], descriptor = item.properties[i + 1];
+                        if (item.kind !== 'array' || key !== 'length') Object.defineProperty(item.value, key, descriptor);
+                    }
+                    if (item.kind === 'array') Object.defineProperty(item.value, 'length', item.properties[item.properties.indexOf('length') + 1]);
                 }
-                if (item.kind === 'array') Object.defineProperty(item.value, 'length', item.properties[item.properties.indexOf('length') + 1]);
                 if (item.kind === 'map') {
                     Map.prototype.clear.call(item.value);
                     for (let i = 0; i < item.contents.length; i += 2) Map.prototype.set.call(item.value, item.contents[i], item.contents[i + 1]);

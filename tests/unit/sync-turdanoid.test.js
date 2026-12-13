@@ -21,7 +21,7 @@ function fixture() {
     mkdirSync(join(root, 'scripts/stalemate-overlay'), { recursive: true });
     mkdirSync(join(root, 'assets/table-art'), { recursive: true });
     cpSync(join(sourceRoot, 'assets/table-art/felt-weave.webp'), join(root, 'assets/table-art/felt-weave.webp'));
-    for (const file of ['scripts/sync-turdanoid.sh', 'scripts/lib/sync-turdanoid.cjs', 'scripts/lib/arcade-asset-versions.cjs', 'scripts/play-track.js', 'scripts/play-music-pref.js', 'scripts/play-music-pref.css', 'scripts/stalemate-strip.css', 'scripts/arcade-hub.css', 'scripts/chess-compact.css', 'scripts/chess-stockfish-loader.js']) {
+    for (const file of ['scripts/sync-turdanoid.sh', 'scripts/lib/sync-turdanoid.cjs', 'scripts/lib/arcade-asset-versions.cjs', 'scripts/play-track.js', 'scripts/play-music-pref.js', 'scripts/play-music-pref.css', 'scripts/stalemate-strip.css', 'scripts/arcade-hub.css', 'scripts/arcade-previews.webp', 'scripts/chess-compact.css', 'scripts/chess-stockfish-loader.js']) {
         cpSync(join(sourceRoot, file), join(root, file));
     }
     for (const song of songs) writeFileSync(join(root, 'scripts/stalemate-overlay', song), song);
@@ -148,6 +148,8 @@ describe('committed Turdanoid synchronization', () => {
         expect(output.indexOf('aria-label="Progress and shortcuts"')).toBeGreaterThan(gamesEnd);
         expect(output).toContain('turdtris.html?mode=ultra');
         expect(output).toContain('id="suite-progress-hub"');
+        expect(readFileSync(join(f.root, 'play', 'assets', 'arcade-previews.webp')))
+            .toEqual(readFileSync(join(sourceRoot, 'scripts/arcade-previews.webp')));
         expect(readFileSync(join(f.root, 'play', 'assets', 'arcade-hub.css'), 'utf8'))
             .toBe(readFileSync(join(sourceRoot, 'scripts/arcade-hub.css'), 'utf8').replace(/\r\n/g, '\n'));
     });

@@ -142,6 +142,14 @@ async function main() {
             return;
         }
 
+        // In source mode the test server also hosts the protected lobby.
+        // Its terms page uses the Worker template, never the public redirect.
+        if (!SERVE_PAGES_ARTIFACT && /^\/r\/[a-f0-9]{16}\/terms(?:\/(?:index\.html)?)?$/.test(stripPrefix(urlPath))
+            && fs.existsSync(filePath)) {
+            sendFile(request, response, path.join(ROOT, 'hangout-worker', 'templates', 'terms.html'));
+            return;
+        }
+
         if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
             sendFile(request, response, filePath);
             return;

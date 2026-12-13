@@ -24,6 +24,13 @@ const digest = async bytes => {
     }
     return nodeDigest ? nodeDigest(bytes) : webDigest(bytes);
 };
+// The source has already passed SHA-256 verification. Compare the encoded
+// round trip directly to it, including any unexpected BOM or whitespace.
+function sameBytes(left, right) {
+    if (left.length !== right.length) return false;
+    for (let i = 0; i < left.length; i++) if (left[i] !== right[i]) return false;
+    return true;
+}
 const exact = (value, keys) => value && Object.getPrototypeOf(value) === Object.prototype
     && Reflect.ownKeys(value).length === keys.length && keys.every(key => {
         const d = Object.getOwnPropertyDescriptor(value, key); return d?.enumerable && Object.hasOwn(d, 'value');
@@ -109,7 +116,10 @@ export function createDurableRecordStorage({ storage, namespace, maxRecordBytes 
                     const bytes = new Uint8Array(meta.bytes);
                     for (let i = 0; i < meta.chunks; i += DURABLE_RECORD_CEILINGS.listPage) {
                         const count = Math.min(DURABLE_RECORD_CEILINGS.listPage, meta.chunks - i);
-                        const parts = await row('list', { prefix: partPrefix(base), limit: count, ...(i ? { startAfter: partKey(base, i - 1) } : {}) });
+                        // On a short final page, ask for one more row so trailing parts
+                        // are detected in the same read. Full pages still need a probe.
+                        const limit = Math.min(count + 1, DURABLE_RECORD_CEILINGS.listPage);
+                        const parts = await row('list', { prefix: partPrefix(base), limit, ...(i ? { startAfter: partKey(base, i - 1) } : {}) });
                         if (!(parts instanceof Map) || parts.size !== count) fail('storage-corrupt');
                         let index = i;
                         for (const [physical, part] of parts) {
@@ -119,8 +129,10 @@ export function createDurableRecordStorage({ storage, namespace, maxRecordBytes 
                             bytes.set(part, offset); index += 1;
                         }
                     }
-                    const extra = await row('list', { prefix: partPrefix(base), startAfter: partKey(base, meta.chunks - 1), limit: 1 });
-                    if (!(extra instanceof Map) || extra.size) fail('storage-corrupt');
+                    if (meta.chunks % DURABLE_RECORD_CEILINGS.listPage === 0) {
+                        const extra = await row('list', { prefix: partPrefix(base), startAfter: partKey(base, meta.chunks - 1), limit: 1 });
+                        if (!(extra instanceof Map) || extra.size) fail('storage-corrupt');
+                    }
                     if (await digest(bytes) !== meta.sha256) fail('storage-corrupt');
                     let value;
                     try { value = JSON.parse(dec.decode(bytes)); } catch { fail('storage-corrupt'); }
@@ -130,8 +142,8 @@ export function createDurableRecordStorage({ storage, namespace, maxRecordBytes 
                     // and as the fallback if stringify disagrees.
                     try {
                         const canonical = enc.encode(JSON.stringify(value));
-                        if (canonical.byteLength === bytes.byteLength && await digest(canonical) === meta.sha256) return value;
-                        if (await digest(encode(value, maxRecordBytes)) !== meta.sha256) fail('storage-corrupt');
+                        if (sameBytes(canonical, bytes)) return value;
+                        if (!sameBytes(encode(value, maxRecordBytes), bytes)) fail('storage-corrupt');
                     } catch { fail('storage-corrupt'); }
                     return value;
                 };

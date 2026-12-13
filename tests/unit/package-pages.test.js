@@ -165,6 +165,11 @@ describe('GitHub Pages package', () => {
             expect(publicHelp).toContain('content="0; url=https://stalemate-hangout-demo.jeffstory007.workers.dev/beta/privacy?via=stalemate"');
             expect(publicHelp).toContain('href="https://stalemate-hangout-demo.jeffstory007.workers.dev/beta/privacy?via=stalemate">House rules &amp; reporting');
             expect(publicHelp).not.toContain('data-contact');
+            // The custom domain can serve checked-in bytes without processing .htaccess.
+            expect(readFileSync(join(repoRoot, 'r', SLUG, 'terms', 'index.html'), 'utf8')).toBe(publicHelp);
+            expect(publicHelp).toContain('name="robots" content="noindex"');
+            expect(publicHelp).toContain('name="referrer" content="no-referrer"');
+            expect(publicHelp).not.toMatch(/<script|draft for the next release|href="\.\.\/lobby/i);
             expect(existsSync(join(roomDir, 'terms', 'terms.css'))).toBe(false);
             const sourceRoom = readFileSync(join(repoRoot, 'r', SLUG, 'index.html'), 'utf8');
             expect(packagedRoom).toBe(sourceRoom);
@@ -213,11 +218,16 @@ describe('GitHub Pages package', () => {
             const script = join(fixture, 'scripts', 'package-pilot.cjs');
             stageFile('countdown.js');
             stageFile('scripts', 'package-pilot.cjs');
+            stageFile('hangout-worker', 'templates', 'terms.html');
             stageFile('scripts', 'lib', 'arcade-presentation-overlay.cjs');
             const result = spawnSync(process.execPath, [script, target], { cwd: fixture, encoding: 'utf8' });
             expect(result.status, result.stderr).toBe(0);
             const output = join(fixture, '.' + target + '-assets');
             const room = join(output, 'r', SLUG);
+            const protectedTerms = readFileSync(join(room, 'terms', 'index.html'), 'utf8');
+            expect(protectedTerms).toBe(readFileSync(join(repoRoot, 'hangout-worker', 'templates', 'terms.html'), 'utf8'));
+            expect(protectedTerms).toContain('id="contact-details"');
+            expect(protectedTerms).not.toContain('http-equiv="refresh"');
             for (const file of tableArt) {
                 expect(readFileSync(join(output, 'assets', file))).toEqual(readFileSync(join(repoRoot, 'play', 'assets', file)));
             }

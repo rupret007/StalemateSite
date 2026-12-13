@@ -269,6 +269,16 @@
     .hud .center .val{font-size:1.2em}
     .life-pip{width:9px;height:11px}
   }
+  /* The ball moves as soon as play resumes. A fading pause screen can obscure it. */
+  #pauseScreen:not(.show){display:none}
+  @media (max-width:980px){
+    /* Let the artwork animate without moving a phone user's tap targets. */
+    #titleScreen.show #btnStart,
+    #pauseScreen.show #btnResume,
+    :is(#titleScreen,#pauseScreen).show .menu-secondary{animation:none}
+    #playShell .overlay h2{filter:none}
+    #playShell .hud,#playShell .iconbtn{-webkit-backdrop-filter:none;backdrop-filter:none}
+  }
   @media (prefers-reduced-motion:reduce){
     #titleScreen h2,#titleScreen.show h2,#titleScreen.show #btnStart,#mobileLaunch.show,.chip,.hud .col.critical,
     .overlay,.overlay.show,.overlay.show > *,

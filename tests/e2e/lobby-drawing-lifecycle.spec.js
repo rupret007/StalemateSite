@@ -83,9 +83,17 @@ async function activityVisitors(browser, baseURL) {
     }
     async function paint(page, channel, start, end) {
         const before = received.get(page).length;
-        const box = await page.locator('[data-act-canvas]').boundingBox(); expect(box).not.toBeNull();
-        await page.mouse.move(box.x + box.width * start, box.y + box.height * start); await page.mouse.down();
-        await page.mouse.move(box.x + box.width * end, box.y + box.height * end); await page.mouse.up();
+        const canvas = page.locator('[data-act-canvas]');
+        // A visible canvas can still be moving as the room and fonts finish loading.
+        // Wait for the same room and a hittable surface before pressing the brush.
+        await expect.poll(() => page.evaluate(() => [__lobby.active, __lobbyRoom.state.ch])).toEqual([channel, channel]);
+        await page.evaluate(() => document.fonts.ready.then(() => true));
+        await canvas.hover({ trial: true });
+        const box = await canvas.boundingBox(); expect(box).not.toBeNull();
+        await canvas.hover({ position: { x: box.width * start, y: box.height * start } });
+        await page.mouse.down();
+        const target = await canvas.boundingBox(); expect(target).not.toBeNull();
+        await page.mouse.move(target.x + target.width * end, target.y + target.height * end); await page.mouse.up();
         // Observe the production engine's accepted stroke, rather than only
         // the sender's optimistic local drawing or an elapsed timer.
         await expect.poll(() => received.get(page).slice(before).find(frame => frame.ch === channel && frame.kind === 'stroke')?.stroke.id).toBeTruthy();

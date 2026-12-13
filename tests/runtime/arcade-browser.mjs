@@ -17,11 +17,46 @@ const runProcess = promisify(execFile);
 const isMatchView = frame => frame.t === 'snapshot' || frame.t === 'match-state';
 const pageEngine = page => page.context().browser().browserType().name();
 
+// Dispatching a DOM event alone does not change the network hint. In an
+// offline runner the loopback server stays reachable throughout the test.
+// Drive the hint and event together without touching the actual match socket.
+async function signalNetwork(page, online, persisted = false) {
+    const result = await page.evaluate(({ online, persisted, loopback }) => {
+        delete navigator.onLine;
+        const native = navigator.onLine;
+        if (!online || (loopback && !native)) {
+            Object.defineProperty(navigator, 'onLine', { configurable: true, value: online });
+        }
+        window.dispatchEvent(new Event(online ? 'online' : 'offline'));
+        if (persisted) window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+        return { native, delivered: navigator.onLine };
+    }, { online, persisted, loopback: process.env.ARCADE_TEST_LOOPBACK === '1' });
+    assert.equal(result.delivered, online, 'the simulated event agrees with navigator.onLine');
+    if (online && !result.native) console.log('Loopback browser reported offline during simulated network recovery.');
+}
+
+async function revealRoomLeave(page) {
+    const options = page.locator('[data-game-room-options]');
+    if (await options.isVisible() && !(await options.evaluate(menu => menu.open))) {
+        const summary = options.locator('summary');
+        await expect(summary).toHaveText('Room options');
+        await summary.click();
+    }
+    const leave = page.locator('[data-leave]');
+    await expect(leave).toBeVisible();
+    await expect(leave).toHaveAccessibleName('Leave');
+    return leave;
+}
+
 export async function runArcadeBrowser(engine, origin, invitation, evidence, entrances, media, relay = false, options = {}) {
     const mixed = options.previousClient || options.previousWorker ? options : null;
     const launch = name => ({ chromium, webkit })[name].launch({
-        headless: true, ...(name === 'chromium' ? { executablePath: process.env.HANGOUT_MATRIX_CHROMIUM || undefined,
+        headless: !(name === 'webkit' && process.env.ARCADE_WEBKIT_DISPLAY === '1'),
+        ...(name === 'chromium' ? { executablePath: process.env.HANGOUT_MATRIX_CHROMIUM || undefined,
             args: ['--enable-unsafe-swiftshader',
+            // An offline test container has only loopback. Keep the real ICE and RTP path.
+            ...(media && !relay && process.env.ARCADE_TEST_LOOPBACK === '1'
+                ? ['--allow-loopback-in-peer-connection', '--disable-features=WebRtcHideLocalIpsWithMdns'] : []),
             ...(media ? ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] : [])] } : {})
     });
     const browser = await launch(engine);
@@ -38,6 +73,11 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
     async function guest(source, name, viewport, hasTouch = false, gameUrl = null, previousClient = false) {
         const context = await (hasTouch ? phoneBrowser : browser).newContext({ viewport, hasTouch, reducedMotion: 'reduce', serviceWorkers: 'block', ignoreHTTPSErrors: true,
             ...(previousClient ? { extraHTTPHeaders: { 'X-Fixture-Previous-Lobby': '1' } } : {}) });
+        // Fake capture alone does not expose loopback ICE candidates in headless Chromium.
+        if (media && !relay && process.env.ARCADE_TEST_LOOPBACK === '1' && context.browser().browserType().name() === 'chromium') {
+            assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(new URL(origin).hostname));
+            await context.grantPermissions(['microphone', 'camera'], { origin });
+        }
         if (hasTouch) await context.addInitScript(() => {
             const native = HTMLCanvasElement.prototype.getContext;
             HTMLCanvasElement.prototype.getContext = function (type, ...options) {
@@ -271,7 +311,7 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
                 }
                 await captureArcadeInvite(friend, viewport, '02-seated');
                 console.log(`Passed ${engine} ${viewport.width}x${viewport.height} ${label} invitation, one guest tap to the same table.`);
-                await friend.locator('[data-leave]').click();
+                await (await revealRoomLeave(friend)).click();
                 await expect(friend.locator('[data-game-night]')).toBeHidden();
                 if (phone) {
                     await host.getByRole('button', { name: 'Open Chess match' }).click();
@@ -284,7 +324,7 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
                     await accept.tap();
                     await expect(friend.getByText('This game invitation no longer has an open seat. Ask the host for a fresh invitation.')).toBeVisible();
                     await expect(host.locator('[data-chess-status]')).toContainText('Waiting for an opponent');
-                    await friend.locator('[data-leave]').click();
+                    await (await revealRoomLeave(friend)).click();
                     await expect(friend.locator('[data-game-night]')).toBeHidden();
                     await host.getByRole('button', { name: 'Close waiting match' }).click();
                 } else {
@@ -451,10 +491,10 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
             const inviteFromTable = host.locator('.arcade-chess').getByRole('button', { name: 'Invite a friend', exact: true });
             if (phone) {
                 await expect(inviteFromTable).toBeVisible();
-                await host.evaluate(() => window.dispatchEvent(new Event('offline')));
+                await signalNetwork(host, false);
                 await expect(host.locator('[data-chess-status]')).toContainText('Reconnecting');
                 await expect(inviteFromTable).toBeHidden();
-                await host.evaluate(() => window.dispatchEvent(new Event('online')));
+                await signalNetwork(host, true);
                 await expect(inviteFromTable).toBeVisible();
             }
             await inviteFromTable.click();
@@ -560,6 +600,13 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
                     await route.continue();
                 }, { times: 1 });
                 await guest.route(url => url.pathname.endsWith('/lobby/arcade-chess.mjs'), route => route.abort(), { times: 1 });
+                // Exercise the normal artwork on the phone and the licensed SVG
+                // fallback on desktop with the sprite sheet deliberately unavailable.
+                let sheetBlocked = false;
+                if (!phone) await guest.route('**/assets/chess/royal-flush-pieces.webp', route => {
+                    sheetBlocked = true;
+                    return route.abort();
+                });
                 try {
                     if (phone) {
                         await join.tap();
@@ -611,11 +658,29 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
                 assert.deepEqual(joiningAudio, [{ contexts: 1, cues: 0 }], 'Join unlocks without playing a cue');
                 const pieces = guest.locator('.arcade-chess [data-square] img');
                 await expect(pieces).toHaveCount(32);
-                await expect(pieces.first()).toBeVisible();
+                const figures = guest.locator('.arcade-chess [data-square] .chess-piece-figure');
+                await expect(figures).toHaveCount(32);
+                await expect(guest.locator('.arcade-chess [data-square] .chess-piece-figure:visible')).toHaveCount(32);
+                if (phone) {
+                    await expect(figures.first()).toHaveCSS('background-image', /royal-flush-pieces\.webp/);
+                    await expect.poll(() => figures.evaluateAll(nodes => nodes.every(node => {
+                        const style = getComputedStyle(node);
+                        return style.backgroundImage.includes('royal-flush-pieces.webp') &&
+                            style.backgroundSize === '600% 200%' && style.visibility === 'visible';
+                    }))).toBe(true);
+                    await expect(pieces.first()).toBeHidden();
+                } else {
+                    await expect.poll(() => sheetBlocked).toBe(true);
+                    await expect(pieces.first()).toBeVisible();
+                    await expect(guest.locator('.arcade-chess [data-square] img:visible')).toHaveCount(32);
+                    await expect.poll(() => pieces.evaluateAll(images => images.every(
+                        image => image.complete && image.naturalWidth > 0 && image.naturalHeight > 0))).toBe(true);
+                }
                 await expect(guest.getByLabel('Your nick')).toBeHidden();
                 await expect(guest.getByRole('combobox', { name: 'Switch game' })).toBeHidden();
                 await expect(guest.locator('[data-call-toggle]')).toBeHidden();
                 await expect(guest.getByRole('tab', { name: '#stalemate' })).toHaveCount(0);
+                await expect(guest.getByRole('tab', { name: '#lobby' })).toHaveCount(0);
                 assert.equal((await context.request.get(origin + '/beta/state')).status(), 401, 'room guest lacks community access');
                 assert.equal((await context.request.post(origin + '/beta/arcade-turdanoid-ticket?game-guest=1', {
                     headers: { Origin: origin }, data: {}
@@ -700,21 +765,14 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
                     };
                     guest.on('request', countTicket);
                     try {
-                        await guest.evaluate(() => {
-                            Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
-                            window.dispatchEvent(new Event('offline'));
-                            window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
-                        });
+                        await signalNetwork(guest, false, true);
                         await expect(guest.locator('[data-chess-status]')).toContainText('Reconnecting');
                         const reconnectPill = guest.locator('details.arcade-chess summary .arcade-reconnect');
                         await expect(reconnectPill).toHaveText('Reconnecting…');
                         await expect(reconnectPill).toBeInViewport({ ratio: 1 });
                         assert.equal(requests, 0, 'a restored page does not request a ticket while offline');
                         const recovered = guest.waitForRequest(request => new URL(request.url()).pathname === ticketPath);
-                        await guest.evaluate(() => {
-                            delete navigator.onLine;
-                            window.dispatchEvent(new Event('online'));
-                        });
+                        await signalNetwork(guest, true);
                         await recovered;
                         await expect(guest.locator('[data-chess-status]')).toHaveText('You’re Black · Your turn');
                         await expect(guest.getByRole('button', { name: 'e4, White pawn' })).toBeVisible();
@@ -878,7 +936,7 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
                     await expect(guest.locator('[data-chess-status]')).toContainText('This match is open in another tab');
                     await secondTab.getByRole('button', { name: 'Resign', exact: true }).click();
                     await secondTab.getByRole('dialog', { name: 'Resign match?' }).getByRole('button', { name: 'Resign', exact: true }).click();
-                    await expect(host.getByRole('button', { name: 'Start now', exact: true })).toBeVisible();
+                    await expect(host.getByRole('button', { name: 'Start rematch now', exact: true })).toBeVisible();
                     await host.getByRole('button', { name: 'Request rematch', exact: true }).click();
                     await secondTab.close();
                     await expect(host.locator('[data-chess-status]')).toHaveText('You’re White · Your turn · Waiting for Black, link still works.');
@@ -911,7 +969,7 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
                 await context.request.post(origin + '/beta/game-night/invitation/leave', { headers: { Origin: origin }, data: { sessionRef: '0'.repeat(64) } });
                 assert.equal((await context.request.get(origin + '/beta/state?game-guest=1')).status(), 200, 'an obsolete tab cannot close a different invitation');
                 if (!phone) await guest.route('**/beta/game-night/invitation/leave', route => route.fulfill({ status: 503 }), { times: 1 });
-                await guest.locator('[data-leave]').click();
+                await (await revealRoomLeave(guest)).click();
                 await expect(guest.locator('[data-game-night]')).toBeHidden();
                 if (!phone) await guest.getByRole('button', { name: 'Retry closing invitation', exact: true }).click();
                 await expect.poll(async () => (await context.request.get(origin + '/beta/state?game-guest=1')).status()).toBe(401);
@@ -950,6 +1008,15 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
                 await expect(join).toBeEnabled();
                 await captureArcadeInvite(friend, viewport, 'guest-retry-01-error');
                 if (!phone) await expect(join).toBeFocused();
+                // Interrupt the match server four times while the guest remains
+                // online. Isolated containers have no default route. A browser
+                // reporting offline must pause after the first failed handshake,
+                // which is covered separately from this reconnect exercise.
+                if (phone && process.env.ARCADE_TEST_LOOPBACK === '1') {
+                    await friend.addInitScript(() => {
+                        if (!navigator.onLine) Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+                    });
+                }
                 let interrupted = 0;
                 if (phone) await friend.routeWebSocket(url => url.pathname === '/beta/arcade-match', socket => {
                     if (interrupted >= 4) {
@@ -963,13 +1030,14 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
                 if (phone) {
                     const gate = friend.locator('[data-game-guest-connecting]');
                     await expect(gate.getByRole('status')).toHaveText('Reconnecting…');
+                    assert.equal(await friend.evaluate(() => navigator.onLine), true, 'the browser is online during server interruptions');
                     await expect(friend.locator('[data-app]')).toBeHidden();
                     await captureArcadeInvite(friend, viewport, 'guest-retry-02-reconnecting');
                 }
                 await expect(friend.locator('[data-chess-status]')).toHaveText('You’re Black · White to move', { timeout: 15000 });
                 if (phone) assert.equal(interrupted, 4, 'the seat reconnects automatically after four interruptions');
                 await captureArcadeInvite(friend, viewport, 'guest-retry-02-seated');
-                await friend.locator('[data-leave]').click();
+                await (await revealRoomLeave(friend)).click();
                 await expect(friend.locator('[data-game-night]')).toBeHidden();
                 console.log(`Passed ${engine} ${viewport.width}x${viewport.height} Game Night Join retry after a temporary server error.`);
             } finally { await context.close(); }
@@ -1108,7 +1176,7 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
             await expect(status(friend)).toContainText('1/2 ready for a rematch');
             await friend.getByRole('button', { name: 'Accept Spades rematch' }).click();
             await expect(cards(friend)).toHaveCount(13);
-            await friend.locator('[data-leave]').click();
+            await (await revealRoomLeave(friend)).click();
             await expect(friend.locator('[data-game-night]')).toBeHidden();
             console.log(`Passed ${engine} 2-player TurdSpades, one tap to the original table, two computer partners, a scored round, reload and two-player rematch.`);
         } finally {
@@ -1279,7 +1347,7 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
             await refresh(second);
             const leaving = first.player.waitForResponse(response =>
                 new URL(response.url()).pathname === '/beta/game-night/invitation/leave' && response.ok());
-            await first.player.locator('[data-leave]').tap();
+            await (await revealRoomLeave(first.player)).tap();
             await leaving;
             await expect(first.player.locator('[data-game-night]')).toBeHidden();
             await refresh(second);
@@ -1392,10 +1460,10 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
             const waiting = player.locator('[data-game-waiting]');
             const status = player.locator('[data-chess-status]');
             await expect(waiting).toBeHidden();
-            await player.evaluate(() => window.dispatchEvent(new Event('offline')));
+            await signalNetwork(player, false);
             await expect(status).toContainText('Reconnecting');
             await expect(waiting).toBeHidden();
-            await player.evaluate(() => window.dispatchEvent(new Event('online')));
+            await signalNetwork(player, true);
             await expect(status).toHaveText('You’re Black · Your turn');
             await expect(player.getByRole('button', { name: 'e4, White pawn' })).toBeVisible();
             await expect(waiting).toBeHidden();
@@ -1459,12 +1527,12 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
                 page.on('pageerror', error => errors.push(`Stalemate preview: ${error.message}`));
                 await page.goto(origin + '/site/');
                 await expect(page.getByRole('heading', { name: 'Stalemate', exact: true })).toBeVisible();
-                await expect(page.getByRole('link', { name: 'Play online with friends', exact: true })).toBeInViewport({ ratio: 1 });
+                await expect(page.getByRole('region', { name: 'Hang Out & Arcade' }).getByRole('link', { name: 'Multiplayer', exact: true })).toBeInViewport({ ratio: 1 });
                 await expect(page.locator('video[title="Manic lyric video"]')).toBeAttached();
                 await captureArcadeInvite(page, viewport, 'site-00-home');
                 await page.getByRole('link', { name: 'Arcade', exact: true }).first().click();
                 assert.equal(new URL(page.url()).pathname, '/site/play/');
-                const arcadeOnline = page.getByRole('link', { name: /Play online with friends/ });
+                const arcadeOnline = page.getByRole('link', { name: 'Multiplayer online', exact: true });
                 await expect(arcadeOnline).toBeInViewport({ ratio: 1 });
                 assert.ok((await arcadeOnline.boundingBox()).height >= 44, 'the Arcade online action is a full touch target');
                 await expect(page.getByText('Your records stay on this device.')).toBeVisible();
@@ -1519,11 +1587,21 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
                 await expect(host.getByRole('heading', { level: 1, name: new RegExp(brand) })).toBeVisible();
                 await host.getByRole('link', { name: radDad ? /^Enter the arcade$/ : /^Arcade$/ }).first().click();
                 assert.equal(new URL(host.url()).pathname, root + 'play/');
-                const online = host.getByRole('link', { name: /Play online with friends/ });
-                await expectUncoveredControl(online);
+                await host.waitForLoadState('domcontentloaded');
+                const online = host.getByRole('link', { name: 'Multiplayer online', exact: true });
+                try {
+                    await expectUncoveredControl(online);
+                } catch (error) {
+                    console.error('Arcade entry state', await host.evaluate(() => ({
+                        ready: document.readyState, title: document.title, width: innerWidth, height: innerHeight,
+                        labels: Array.from(document.querySelectorAll('a')).map(link => link.ariaLabel || link.innerText.trim()).slice(0, 12)
+                    })));
+                    throw error;
+                }
                 await captureArcadeInvite(host, viewport, step('00-arcade'));
                 await online.click();
                 assert.equal(new URL(host.url()).pathname, '/beta/');
+                assert.equal(new URL(host.url()).searchParams.get('via'), source);
                 await expect(host.getByLabel('Invitation code')).toBeVisible();
                 const demoUrl = new URL(host.url());
                 demoUrl.search = new URLSearchParams({ 'game-night': '1', via: source });
@@ -1544,7 +1622,7 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
                 await host.getByRole('button', { name: 'Start Game Night', exact: true }).click();
                 const gamePicker = host.getByRole('combobox', { name: 'Switch game' });
                 await expect(gamePicker.locator('option:not([disabled])')).toHaveText([
-                    'Games', 'Royal Flush Chess', 'TurdSpades', 'Turdanoid Brick Race', 'Crappy Eights', 'TurdRummy',
+                    'Choose game', 'Royal Flush Chess', 'TurdSpades', 'Turdanoid Brick Race', 'Crappy Eights', 'TurdRummy',
                     'Crapjack 21', 'Turdtris Sprint', 'Turdomania Duel', 'Turd Rush Race'
                 ]);
                 const roomUrl = host.url();
@@ -1657,7 +1735,7 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
             socket.close(4000, 'fixture connection interrupted');
         }, type);
         for (const page of [host, player]) {
-            await page.getByRole('button', { name: 'Call', exact: true }).click();
+            await page.getByRole('button', { name: 'Room call', exact: true }).click();
             await page.getByRole('button', { name: 'Join call', exact: true }).click();
             await expect(page.locator('[data-call-toggle]')).toHaveText('Call joined');
             await page.getByRole('button', { name: 'Unmute mic' }).click();
@@ -1668,6 +1746,11 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
         const before = await packetCount(player, 'audio');
         assert.equal(await count('match'), 1);
         assert.equal(await count('call'), 1);
+        // Only the match socket fails here. A route-less test container can
+        // deliver real calls and games over loopback while reporting offline.
+        // An actual offline hint deliberately pauses the next unconfirmed retry.
+        if (process.env.ARCADE_TEST_LOOPBACK === '1') await signalNetwork(player, true);
+        assert.equal(await player.evaluate(() => navigator.onLine), true, 'only the match transport is interrupted');
         await interrupt('match');
         await expect.poll(() => count('match')).toBe(2);
         const recoveringStatus = await player.locator('[data-chess-status]').textContent();
@@ -1951,7 +2034,7 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
     }
     async function joinCalls(a, b) {
         for (const page of [a, b]) {
-            await page.getByRole('button', { name: 'Call', exact: true }).click();
+            await page.getByRole('button', { name: 'Room call', exact: true }).click();
             await page.getByRole('button', { name: 'Join call', exact: true }).click();
             await expect(page.locator('[data-call-toggle]')).toHaveText('Call joined');
             assert.deepEqual(await page.evaluate(() => window.testLocalTracks.map(track => track.kind)), []);
@@ -2643,7 +2726,7 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
     }
     async function joinSpadesCall([host, west, north, east]) {
         for (const page of [north, east]) {
-            await page.getByRole('button', { name: 'Call', exact: true }).click();
+            await page.getByRole('button', { name: 'Room call', exact: true }).click();
             await page.getByRole('button', { name: 'Join call', exact: true }).click();
             await expect(page.locator('[data-call-toggle]')).toHaveText('Call joined');
             assert.deepEqual(await page.evaluate(() => window.testLocalTracks.map(track => track.kind)), []);
@@ -2790,9 +2873,16 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
         const score = page => page.locator('[data-tris-score]');
         const board = page => page.locator('[data-tris-playfield] canvas');
         await a.getByRole('button', { name: 'Open Turdtris race' }).click();
-        await b.getByRole('button', { name: 'Join Turdtris race' }).click();
-        await expect(table(a)).toHaveAttribute('data-phase', 'countdown');
-        await expect(table(b)).toHaveAttribute('data-phase', 'countdown');
+        const joinButton = b.getByRole('button', { name: 'Join Turdtris race' });
+        await expect(joinButton).toBeEnabled();
+        // The clocks start together. A slow host must not mask a missed
+        // countdown on the phone, or make us sample it only after play starts.
+        await Promise.all([
+            joinButton.click(),
+            expect(table(a)).toHaveAttribute('data-phase', 'countdown'),
+            expect(table(b)).toHaveAttribute('data-phase', 'countdown'),
+            ...[a, b].map(page => expect(page.locator('[data-tris-countdown]')).toBeVisible()),
+        ]);
         assert.equal(await a.locator('[data-tris-preview]').textContent(), await b.locator('[data-tris-preview]').textContent());
         const preview = b.locator('[data-tris-preview]');
         await expect(preview).toContainText(/Hold .*Next /);
@@ -2948,9 +3038,15 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
             return stacks.filter(stack => stack.length);
         });
         await a.getByRole('button', { name: 'Open Turdomania duel' }).click();
-        await b.getByRole('button', { name: 'Join Turdomania duel' }).click();
-        await expect(table(a)).toHaveAttribute('data-phase', 'countdown');
-        await expect(table(b)).toHaveAttribute('data-phase', 'countdown');
+        const joinButton = b.getByRole('button', { name: 'Join Turdomania duel' });
+        await expect(joinButton).toBeEnabled();
+        // The clocks start together. A slow host must not mask a missed
+        // countdown on the phone, or make us sample it only after play starts.
+        await Promise.all([
+            joinButton.click(),
+            expect(table(a)).toHaveAttribute('data-phase', 'countdown'),
+            expect(table(b)).toHaveAttribute('data-phase', 'countdown'),
+        ]);
         const opening = await current(a);
         assert.deepEqual(await current(b), opening);
         const path = findDuelSolution(opening);
@@ -3099,81 +3195,114 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
         const track = page => page.getByRole('region', { name: 'Turd Rush race track' });
         const clock = page => page.locator('[data-race-clock]');
         await a.getByRole('button', { name: 'Open Turd Rush race' }).click();
-        await b.getByRole('button', { name: 'Join Turd Rush race' }).click();
-        await expect(race(b)).toHaveAttribute('data-phase', 'countdown');
-        await expect(clock(b)).toHaveText('0:45');
-        await expect(clock(b)).toBeInViewport();
-        await expect(race(b)).toHaveAttribute('data-renderer', '2d');
-        if (engine === 'chromium') {
-            await expect(race(a)).toHaveAttribute('data-renderer', '3d');
-            async function stallFrames(count) {
-                await a.evaluate(count => new Promise(resolve => {
-                    const match = document.querySelector('[data-race-match]');
-                    const original = window.requestAnimationFrame;
-                    let remaining = count;
-                    window.requestAnimationFrame = function (callback) {
-                        if (!remaining || match.dataset.renderer !== '3d') {
-                            window.requestAnimationFrame = original;
-                            return original.call(this, callback);
-                        }
-                        return original.call(this, () => {
-                            const until = performance.now() + 200;
-                            while (performance.now() < until) { /* Simulate a stalled frame. */ }
-                            remaining--;
-                            callback(performance.now());
-                            if (!remaining || match.dataset.renderer !== '3d') {
-                                window.requestAnimationFrame = original;
-                                resolve();
-                            }
-                        });
-                    };
-                }), count);
-            }
-            await stallFrames(1);
-            await expect(race(a)).toHaveAttribute('data-renderer', '3d');
-            await stallFrames(4);
-            await expect(race(a)).toHaveAttribute('data-renderer', '2d');
+        // Both devices enter countdown together. Observe the host's 3D frames
+        // immediately, even when checking the guest's layout takes several frames.
+        // A slow host may already have adapted by the time WebKit finishes.
+        async function checkGuestCountdown() {
+            await expect(race(b)).toHaveAttribute('data-phase', 'countdown');
+            await expect(clock(b)).toHaveText('0:45');
+            await expect(clock(b)).toBeInViewport();
+            await expect(race(b)).toHaveAttribute('data-renderer', '2d');
         }
+        async function checkHostRenderer() {
+            if (engine === 'chromium') {
+                await expect(race(a)).toHaveAttribute('data-renderer', '3d');
+                // Sample the host in one browser task chain. A driver round trip
+                // between stalls can let a busy GPU adapt before the next stall
+                // is injected. Leave the game's own frame scheduler untouched.
+                const frames = await a.evaluate(() => new Promise((resolve, reject) => {
+                    const match = document.querySelector('[data-race-match]');
+                    const modes = [match.dataset.renderer];
+                    let frame;
+                    const timeout = setTimeout(() => {
+                        cancelAnimationFrame(frame);
+                        reject(new Error('Turd Rush did not schedule another frame'));
+                    }, 5000);
+                    function stall() {
+                        const until = performance.now() + 200;
+                        while (performance.now() < until) { /* Simulate a stalled frame. */ }
+                        // The race already queued its next draw. Read the result
+                        // immediately after that draw, before another slow frame.
+                        frame = requestAnimationFrame(() => {
+                            modes.push(match.dataset.renderer);
+                            if (modes.length < 6 && modes.at(-1) === '3d') return stall();
+                            clearTimeout(timeout);
+                            resolve(modes);
+                        });
+                    }
+                    stall();
+                }));
+                assert.deepEqual(frames.slice(0, 2), ['3d', '3d'], 'A single stalled frame must stay in 3D');
+                assert.ok(frames.length >= 3 && frames.length <= 6, 'The race must receive one stall and up to four more');
+                assert.equal(frames.at(-1), '2d', 'Repeated stalled frames must trigger the fallback');
+                await expect(race(a)).toHaveAttribute('data-renderer', '2d');
+            }
+        }
+        await Promise.all([
+            b.getByRole('button', { name: 'Join Turd Rush race' }).click(),
+            checkGuestCountdown(),
+            checkHostRenderer()
+        ]);
         await expect(spectator.locator('[data-race-controls]')).toBeHidden();
         await expect.poll(() => !!opening).toBe(true);
         const danger = unpackRushRacer(opening.runner).run.entities
             .find(entity => entity.at === 100 && entity.lane !== 1 && ['crate', 'beam', 'barrier'].includes(entity.kind)).lane;
         const direction = danger === 0 ? 'left' : 'right';
-        const originalViewport = b.viewportSize();
-        try {
-            for (const viewport of [{ width: 375, height: 667 }, { width: 667, height: 375 }]) {
-                await b.setViewportSize(viewport);
-                await expect.poll(() => b.locator('[data-race-2d]').evaluate(canvas => {
-                    const { width, height } = canvas.getBoundingClientRect();
-                    return width > 0 && height > 0 && Math.abs(canvas.height - canvas.width * height / width) <= 1;
-                }), { message: '2D canvas matches the display at ' + viewport.width + '×' + viewport.height }).toBe(true);
+        // One live race, two devices. A host can focus the course while the
+        // phone rotates. Neither player moves until both are ready.
+        async function checkPhoneLayout() {
+            const originalViewport = b.viewportSize();
+            try {
+                for (const viewport of [{ width: 375, height: 667 }, { width: 667, height: 375 }]) {
+                    await b.setViewportSize(viewport);
+                    await expect.poll(() => b.locator('[data-race-2d]').evaluate(canvas => {
+                        const { width, height } = canvas.getBoundingClientRect();
+                        return width > 0 && height > 0 && Math.abs(canvas.height - canvas.width * height / width) <= 1;
+                    }), { message: '2D canvas matches the display at ' + viewport.width + '×' + viewport.height }).toBe(true);
+                }
+            } finally {
+                await b.setViewportSize(originalViewport);
             }
-        } finally {
-            await b.setViewportSize(originalViewport);
+            await fitPortraitArena(b, 'Turd-Rush', track(b), b.locator('[data-race-controls]'), 'height', 220);
+            await fitLandscape(b, track(b), track(b), b.locator('[data-race-controls]'));
+            await expect(track(b)).toBeInViewport({ ratio: 1 });
+            await expect(b.locator('[data-race-controls]')).toBeInViewport({ ratio: 1 });
+            await expectGameChatControl(b, send => expect(send).toBeInViewport({ ratio: 1 }));
+            assert.equal(await b.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+            await expect(race(b)).toHaveAttribute('data-phase', 'play');
+            const control = b.getByRole('button', { name: 'Move ' + direction });
+            const controlBox = await control.boundingBox();
+            assert.ok(controlBox?.width >= 44 && controlBox.height >= 44, 'phone-sized Turd Rush control');
+            return controlBox;
         }
-        await fitPortraitArena(b, 'Turd-Rush', track(b), b.locator('[data-race-controls]'), 'height', 220);
-        await fitLandscape(b, track(b), track(b), b.locator('[data-race-controls]'));
-        await expect(track(b)).toBeInViewport({ ratio: 1 });
-        await expect(b.locator('[data-race-controls]')).toBeInViewport({ ratio: 1 });
-        await expectGameChatControl(b, send => expect(send).toBeInViewport({ ratio: 1 }));
-        assert.equal(await b.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-        await track(a).focus();
-        await expect(race(a)).toHaveAttribute('data-phase', 'play');
-        await expect(race(b)).toHaveAttribute('data-phase', 'play');
-        if (pauseReconnect) {
-            const returnTrack = await pauseReconnect();
-            await expect(a.locator('[data-race-status]')).toHaveText('Reconnecting · the course keeps moving');
-            await expect(track(a)).toBeInViewport({ ratio: 1 });
-            await expect(a.getByRole('button', { name: 'Move left' })).toBeDisabled();
-            await track(a).press('ArrowLeft');
-            returnTrack();
-            await expect(a.getByRole('button', { name: 'Move left' })).toBeEnabled();
-            await expect(race(a)).toHaveAttribute('data-lane', '1');
-            await expect(race(a)).toHaveAttribute('data-sequence', '0');
+        async function prepareKeyboard() {
+            await track(a).focus();
+            await expect(race(a)).toHaveAttribute('data-phase', 'play');
+            if (pauseReconnect) {
+                const returnTrack = await pauseReconnect();
+                await expect(a.locator('[data-race-status]')).toHaveText('Reconnecting · the course keeps moving');
+                await expect(track(a)).toBeInViewport({ ratio: 1 });
+                await expect(a.getByRole('button', { name: 'Move left' })).toBeDisabled();
+                await track(a).press('ArrowLeft');
+                returnTrack();
+                await expect(a.getByRole('button', { name: 'Move left' })).toBeEnabled();
+                await expect(race(a)).toHaveAttribute('data-lane', '1');
+                await expect(race(a)).toHaveAttribute('data-sequence', '0');
+            }
+            // Set up both devices before either player moves. WebKit can take
+            // several frames to position a pointer on a moving WebGL course.
+            await expect(a.locator('[data-race-leave]')).toBeVisible();
+            await a.locator('[data-race-leave]').focus();
+            await expect(a.locator('[data-race-leave]')).toBeFocused();
+            await track(a).click();
+            await expect(track(a)).toBeFocused();
         }
-        const control = b.getByRole('button', { name: 'Move ' + direction });
-        const controlBox = await control.boundingBox();
-        assert.ok(controlBox?.width >= 44 && controlBox.height >= 44, 'phone-sized Turd Rush control');
+        const [controlBox] = await Promise.all([checkPhoneLayout(), prepareKeyboard()]);
+        // The opening center trail is at 18, 30 and 42 m. If the phone moves
+        // just before a pick and the keyboard just after, 99 m is not a draw.
+        // Wait for the authoritative scoreboard on both seats before moving.
+        await Promise.all(['a', 'b'].map(seat => expect(
+            a.locator('[data-race-score="' + seat + '"]')).toContainText('3 picks')));
         const prediction = media ? b.evaluate(async expectedLane => {
             const table = document.querySelector('[data-race-match]');
             const start = performance.now();
@@ -3195,10 +3324,6 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
                 await connection.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
             } finally { await connection.detach(); }
         } else await b.touchscreen.tap(controlBox.x + controlBox.width / 2, controlBox.y + controlBox.height / 2);
-        await expect(a.locator('[data-race-leave]')).toBeVisible();
-        await a.locator('[data-race-leave]').focus();
-        await expect(a.locator('[data-race-leave]')).toBeFocused();
-        await track(a).click();
         await expect(track(a)).toBeFocused();
         await a.keyboard.press(danger === 0 ? 'ArrowLeft' : 'ArrowRight');
         if (prediction) assert.equal(await prediction, true, 'native phone swipe moves locally before delayed confirmation');
@@ -3225,7 +3350,9 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
         for (const page of [a, b, spectator]) {
             await expect(race(page)).toHaveAttribute('data-phase', 'finished', { timeout: 14000 });
             await expect(page.locator('[data-race-score="a"]')).toContainText(/99 m .*Out/);
+            await expect(page.locator('[data-race-score="a"]')).toContainText('3 picks');
             await expect(page.locator('[data-race-score="b"]')).toContainText(/99 m .*Out/);
+            await expect(page.locator('[data-race-score="b"]')).toContainText('3 picks');
             await expect(clock(page)).toHaveText(/^Final · 0:\d{2}$/);
             await expect(clock(page)).toHaveText(await clock(a).textContent());
             await expect(page.locator('[data-race-status]')).toHaveText('Draw · both runners out');
@@ -3681,7 +3808,7 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
         await players[1].getByRole('dialog', { name: 'Resign for your team?' })
             .getByRole('button', { name: 'Resign', exact: true }).tap();
         await expect(page.locator('[data-spades-status]')).toContainText('win by resignation');
-        await expect(page.getByRole('button', { name: /Spades rematch|Start now/ })).toBeHidden();
+        await expect(page.getByRole('button', { name: /Spades rematch|Start rematch now|Start now/ })).toBeHidden();
         await host.getByRole('button', { name: 'Request Spades rematch' }).click();
         for (const player of players.slice(1)) await player.getByRole('button', { name: 'Accept Spades rematch' }).tap();
         await expect.poll(() => read()?.match?.id === previousMatch ? null : read()?.match?.id).toBeTruthy();
@@ -3713,7 +3840,7 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
             /^3\/4 seated.*Stay here to watch when the next hand starts\.$/);
         await expect(page.getByRole('button', { name: /^Join / })).toHaveCount(0);
         const lobbyAddress = new URL(page.url());
-        await page.locator('[data-leave]').tap();
+        await (await revealRoomLeave(page)).tap();
         await expect(page.locator('[data-session-reason]')).toHaveText('You left Game Night. Ask your host for a fresh invitation.');
         assert.equal((await extra.request.get(origin + '/beta/state' + lobbyAddress.search)).status(), 401);
         await page.reload();
@@ -3898,6 +4025,10 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
                 const leave = document.querySelector('[data-leave]');
                 dialog.addEventListener('close', () => resolve(document.activeElement === leave), { once: true });
                 cancel.click();
+                // The compact layout puts Leave in a disclosure. Open it in
+                // this same task, before the browser delivers dialog.close.
+                const menu = leave.closest('[data-game-room-options]');
+                if (menu && !menu.open) menu.querySelector('summary').click();
                 leave.focus();
             }));
             assert.equal(preservedFocus, true, 'the queued dialog close event respects a later focus change');
@@ -3920,8 +4051,9 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
             await submitCallReport(b, 'Synthetic report after a peer was blocked.');
             console.log('Passed Chromium phone report consent, accessible cancel and focus, durable acknowledgement, continued audio and reporting a recently blocked peer.');
         }
-        const leaveRoom = b.locator('[data-leave]');
+        const leaveRoom = await revealRoomLeave(b);
         await leaveRoom.focus();
+        await expect(leaveRoom).toBeFocused();
         await leaveRoom.press('Enter');
         try {
             await expect(b.locator('[data-game-night]')).toBeHidden();
@@ -3934,7 +4066,7 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
             }
             throw error;
         }
-        await expect(b.getByRole('tab', { name: '#stalemate', exact: true })).toBeFocused();
+        await expect(b.getByRole('tab', { name: '#lobby', exact: true })).toBeFocused();
         if (media) {
             await expect.poll(() => b.evaluate(() => window.testLocalTracks.every(track => track.readyState === 'ended'))).toBe(true);
             await expect(a.locator('[data-call-peers] li')).toHaveCount(0);

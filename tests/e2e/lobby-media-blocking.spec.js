@@ -1,5 +1,6 @@
 // Visible controls, real loopback relay/engine and real Chromium WebRTC with
 // synthetic camera devices. This does not qualify TURN/WAN or hosted identity.
+const { iceArgs } = require('../support/loopback-browser.cjs');
 const http = require('node:http');
 const { writeFile } = require('node:fs/promises');
 const { randomUUID, createHash } = require('node:crypto');
@@ -8,7 +9,7 @@ const { hangoutRelayWsBase } = require('../../scripts/lib/e2e-test-server.cjs');
 
 const ROOT = '/r/45662413410ed051/lobby/', PREVIEW = 'local-preview-key-0001';
 const diagnostic = process.env.HANGOUT_MEDIA_DIAGNOSTIC === '1';
-test.use({ launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--disable-features=WebRtcHideLocalIpsWithMdns'] } });
+test.use({ launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--disable-features=WebRtcHideLocalIpsWithMdns', ...iceArgs] } });
 test.skip(({ browserName }) => browserName !== 'chromium', 'Chromium supplies the synthetic cameras');
 
 async function scenario(browser, baseURL, width, { heldCaptureFor = null } = {}) {

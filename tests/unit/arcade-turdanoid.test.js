@@ -209,6 +209,52 @@ describe('Turdanoid brick race phone friction', () => {
         expect(view.table.dataset.stuck).toBe('true');
     });
 
+    it('sends one valid launch after a snapshot arrives 200 ms late', () => {
+        const now = vi.spyOn(performance, 'now').mockReturnValue(10);
+        try {
+            const view = mount();
+            view.publish(54_000);
+            view.pump(100);
+            now.mockReturnValue(310);
+            view.publish(54_100);
+            view.launch.click();
+            view.launch.click();
+            view.pump(200);
+            const frames = client.sent.filter(frame => frame.action === 'input');
+            expect(frames).toHaveLength(1);
+            expect(frames[0].inputs.map(input => input[1])).toEqual(['serve']);
+            const server = new TurdanoidBrickRace('race-12345', 50_000, null, 1);
+            const arrival = 54_300 + 220;
+            expect(server.command('b', { ...frames[0], version: 1 }, arrival)).toEqual({ ok: true });
+            server.expire(arrival + 320);
+            expect(server.view('b', arrival + 320).runner.run.serves).toBe(1);
+        } finally {
+            now.mockRestore();
+        }
+    });
+
+    it('discards the previous launch clock when reconnecting', () => {
+        const now = vi.spyOn(performance, 'now').mockReturnValue(10);
+        try {
+            const view = mount();
+            view.publish(54_000);
+            view.pump(100);
+            client.handlers.onStatus('connecting');
+            now.mockReturnValue(310);
+            view.publish(54_100);
+            view.pump(200);
+            expect(view.launch.disabled).toBe(false);
+            view.launch.click();
+            view.pump(1);
+            const [frame] = client.sent.filter(frame => frame.action === 'input');
+            expect(frame.inputs.map(input => input[1])).toEqual(['serve']);
+            const server = new TurdanoidBrickRace('race-12345', 50_000, null, 1);
+            expect(server.command('b', { ...frame, version: 1 }, 54_100)).toEqual({ ok: true });
+        } finally {
+            now.mockRestore();
+        }
+    });
+
     it('confirms one launch when a frame stalls before the usual network delay', () => {
         const now = vi.spyOn(performance, 'now').mockReturnValue(10);
         try {
