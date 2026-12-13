@@ -878,6 +878,10 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         for (const chan of channels.values()) if (!jamulusPublisher(chan) && chan.nativeJamulusResume)
             chan.nativeJamulusResume = undefined;
     }
+    // A delayed roster has no participation context to check the host's
+    // server choice. Stage these small Jam rosters with the membership change
+    // instead, and publish only after the same authorization commit succeeds.
+    const needsJamContext = room => participationConfigured && bandServer && room.kind === 'jam';
     const sendChan = (chan, { presence = false } = {}) => {
         const publisher = jamulusPublisher(chan);
         if (publisher && !activeJamulusHost(chan, conns.get(publisher))) clearJamulusHandoff(chan);
@@ -889,7 +893,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
                 chan[field] = null;
             }
         }
-        if (presence && typeof deferPresence === 'function') return queuePresence({ channel: chan.name, generation: chan.generation });
+        if (presence && typeof deferPresence === 'function' && !needsJamContext(chan)) return queuePresence({ channel: chan.name, generation: chan.generation });
         const view = chanView(chan);
         for (const member of membersOf(chan)) out(member, { t: 'chan', ch: { ...view, jam: jamView(chan, member), ...(member.gameGuest && roomKind(chan) === 'game' ? { gameCall: '', gameOutside: '' } : {}), mediaBlocked: mediaBlocked(chan, member) } });
         for (const c of membersOf(chan)) if (owns(c, chan)) out(c, { t: 'ownership', ch: chan.name,
@@ -929,7 +933,8 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             : batch.channels.map(({ name, generation }) => ch(name)).filter((room, index) => room && room.generation === batch.channels[index].generation);
         // Resolve current members/roles/visibility, not the recipients or values
         // that existed when a presence marker was made.
-        for (const room of current) sendChan(room);
+        // An overflow refresh also includes rooms that never queued a marker.
+        for (const room of current) if (!needsJamContext(room)) sendChan(room);
         if (batch.directory) pushList();
     }
     const banned = (list, c) => list.some((b) => (!b.until || b.until > now()) && (b.mask === `dev:${c.dev}` || c.account && b.mask === `account:${c.account}` || b.mask === `iph:${c.iph}` || (c.nick && b.mask === `nick:${lc(c.nick)}`)));

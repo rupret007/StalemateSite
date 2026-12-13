@@ -27,7 +27,7 @@ function store() {
 function gate() {
     let enter, release; return { entered: new Promise(resolve => { enter = resolve; }), wait: () => { enter(); return new Promise(resolve => { release = resolve; }); }, release: () => release() };
 }
-async function setup({ purposes = PARTICIPATION_PURPOSES, peerPurposes = PARTICIPATION_PURPOSES, provider = false, maxFrames = 4000 } = {}) {
+async function setup({ purposes = PARTICIPATION_PURPOSES, peerPurposes = PARTICIPATION_PURPOSES, provider = false, maxFrames = 4000, bandJamulusServer, deferPresence, readWithdrawn } = {}) {
     let at = START, serial = 0;
     const reference = () => `synthetic_reference_${String(++serial).padStart(6, '0')}`, storage = store(), participants = new Map(), decisions = new Map(), guardians = new Map(), identities = new Map();
     const config = { policy: { version: 1, policyVersion: 'synthetic-policy-v1', revision: 1, communityRef: 'synthetic_shared_community',
@@ -59,7 +59,7 @@ async function setup({ purposes = PARTICIPATION_PURPOSES, peerPurposes = PARTICI
         return !!current && !!session && current.expiresAt > time && current.principalRef === identity.principalRef && current.communityRef === identity.communityRef
             && ['dev', 'account', 'role', 'admin'].every(key => session[key] === connection[key]);
     };
-    const enforcement = createParticipationEnforcement({ storage, now: () => at, resolveConnection: async connection => clone(identities.get(connection.id)), validateConnection,
+    const enforcement = createParticipationEnforcement({ storage, readWithdrawn, now: () => at, resolveConnection: async connection => clone(identities.get(connection.id)), validateConnection,
         providerQualified: () => controls.providerReady, dispatchStart: request => controls.skipValidate ? request.start() : storage.dispatchStart({
             validate: async tx => { await request.validate(tx); controls.afterValidate?.(); }, start: request.start }),
         beforeCommit: async ({ costsOnly }) => { if (!costsOnly && controls.commitGate) { const held = controls.commitGate; controls.commitGate = null; await held.wait(); } },
@@ -74,7 +74,7 @@ async function setup({ purposes = PARTICIPATION_PURPOSES, peerPurposes = PARTICI
     const moderator = createAiModerator({ enabled: provider, apiKey: 'synthetic_only', now: () => at, fetchImpl: providerFetch,
         saveUsage: async () => { if (providerControls.quotaGate) { const held = providerControls.quotaGate; providerControls.quotaGate = null; await held.wait(); } } });
     let engine;
-    const make = () => createLobby({ now: () => at, participation: enforcement, persist: legacyPersist,
+    const make = () => createLobby({ now: () => at, participation: enforcement, persist: legacyPersist, bandJamulusServer, deferPresence,
         send: (id, frame) => frames.push({ recipient: id, ...clone(frame) }), close: (...args) => closed.push(args),
         limits: { defaultSlow: 0, pmMinLobbyMs: 0, framesPerConnection: maxFrames },
         reviewPublicText: provider ? request => { const task = moderator.review(request).then(result => engine.applyAiReview(request.id, result)); providerTasks.push(task); return task; } : null });
@@ -99,6 +99,49 @@ async function setup({ purposes = PARTICIPATION_PURPOSES, peerPurposes = PARTICI
 }
 
 describe('controlled C3 engine integration', () => {
+    it('keeps band server selection with the authorized Jam host when deferred presence flushes', async () => {
+        const pending = [], server = 'band.example.test:22124', room = '#jam-players';
+        const f = await setup({ bandJamulusServer: server, deferPresence: mark => pending.push(mark),
+            readWithdrawn: async ({ tx, identities }) => {
+                const { subjects } = await tx.get(PARTICIPATION_LEDGER_KEY);
+                return identities.map(({ principalRef }) => subjects.some(({ record }) =>
+                    record.principalRef === principalRef && record.state === 'withdrawn'));
+            } });
+        const flush = () => {
+            const changes = pending.splice(0);
+            f.engine.flushPresence({ directory: changes.some(m => m.directory), allChannels: false,
+                channels: changes.filter(m => m.channel).map(m => ({ name: m.channel, generation: m.generation })) });
+        };
+        const state = id => f.frames.filter(m => m.recipient === id && ['join', 'chan'].includes(m.t)
+            && m.ch.name === room).at(-1)?.ch;
+        for (const id of ['alice', 'bravo']) {
+            await f.connect(id);
+            expect(f.engine._debug.conns.get(id).nick).toBeTruthy();
+        }
+        await f.cmd('alice', 'join', [room]);
+        expect(state('alice')?.jam.bandServerAvailable).toBe(true);
+        flush();
+        expect(state('alice')?.jam.bandServerAvailable).toBe(true);
+        await f.message('alice', { t: 'cmd', name: 'invite', args: ['Bravo'], ch: room, personNamed: true });
+        await f.cmd('bravo', 'join', [room]);
+        flush();
+        expect(state('alice').names).toHaveLength(2);
+        expect(state('alice').jam.bandServerAvailable).toBe(true);
+        expect(state('bravo').jam.bandServerAvailable).toBeUndefined();
+        expect(JSON.stringify(f.frames)).not.toContain(server);
+        f.engine.flushPresence({ directory: true, allChannels: true, channels: [] });
+        expect(state('alice').jam.bandServerAvailable).toBe(true);
+        const choose = id => f.message(id, { t: 'cmd', name: 'jamlink', ch: room,
+            args: ['band'], roomInstance: state(id).keepRef });
+        await choose('bravo');
+        expect(JSON.stringify(f.frames)).not.toContain(server);
+        await choose('alice');
+        expect(state('bravo').jam.nativeAddress).toBe(server);
+        expect((await f.withdraw('alice')).state).toBe('withdrawn');
+        await f.engine.refreshParticipation();
+        expect(f.frames.some(m => m.recipient === 'alice' && m.t === 'sharing-stopped')).toBe(true);
+        expect(state('bravo').jam.nativeAddress).toBeUndefined();
+    });
     it('uses verified C2 subjects in actual chat/room/artifact/registration actions without ordinary persist fallback', async () => {
         const f = await setup(); await f.connect('alice'); await f.connect('bravo');
         await f.message('alice', { t: 'say', ch: '#stalemate', text: 'Benign synthetic shared chat' });
