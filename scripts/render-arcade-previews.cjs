@@ -36,6 +36,7 @@ async function render() {
         }, images);
         assert.match(data, /^data:image\/webp;base64,/);
         const bytes = Buffer.from(data.split(',')[1], 'base64');
+        fs.writeFileSync(path.join(__dirname, 'arcade-previews.webp'), bytes);
         fs.writeFileSync(path.join(root, 'assets', 'arcade-previews.webp'), bytes);
         console.log('Refresh the preview hash in both hub stylesheets and the CSS version in play/index.html.');
         console.log(require('node:crypto').createHash('sha256').update(bytes).digest('hex').slice(0, 16));
