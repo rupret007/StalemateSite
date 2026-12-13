@@ -2958,6 +2958,28 @@ body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] .status[da
   }
   body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] .status[data-tone="push"] { outline-color: CanvasText; }
 }
+
+/* The phone shell fills the screen. Avoid blurring a second scene behind
+   every score, chip and menu when a hand changes or the screen rotates. */
+@media (max-width: 980px) {
+  body.arcade[data-arcade-game="crapjack"]::before,
+  body.arcade[data-arcade-game="crapjack"]::after,
+  body.arcade[data-arcade-game="crapjack"] .suite-bg,
+  body.arcade[data-arcade-game="crapjack"] .shell::before { display: none; }
+  body.arcade[data-arcade-game="crapjack"] .shell {
+    /* Keep the same containing block for the fixed controls without blur. */
+    transform: translateZ(0);
+  }
+  body.arcade[data-arcade-game="crapjack"] :is(.shell, .status, .card-stat, .mobile-pit, .suite-back-pill) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  body.arcade[data-arcade-game="crapjack"] .table { background-blend-mode: normal; }
+  body.arcade[data-arcade-game="crapjack"] :is(.topbar h1, .chip-btn:disabled, .btn:disabled) { filter: none; }
+  body.arcade[data-arcade-game="crapjack"] :is(.card-stat, .mobile-pit, .btn, .chip-btn):not(.hot, :focus-visible, :active) {
+    box-shadow: inset 0 1px #ffffff12, 0 2px 0 #160d1680;
+  }
+}
 </style>
 <link rel="stylesheet" href="stalemate/solo-music-finish.css?v=0c2a6fee40a6d01f">
 <noscript><style>

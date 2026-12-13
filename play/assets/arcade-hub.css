@@ -199,3 +199,12 @@ body.arcade :is(.footer-note, .site-footer--play) a {
   body.arcade .game-card :is(h2, h3) { font-size: 1rem; }
   body.arcade .game-card .play { font-size: .62rem; }
 }
+
+/* On phones the opaque catalogue covers the ambient layer. Avoid rasterizing
+   full-screen blurs underneath it before the first link is usable. */
+@media (max-width: 980px) {
+  body.arcade[data-arcade-game="hub"]::before,
+  body.arcade[data-arcade-game="hub"]::after,
+  body.arcade[data-arcade-game="hub"] .suite-bg { display: none; }
+  body.arcade[data-arcade-game="hub"] .shell { box-shadow: inset 0 1px #ffffff0e; }
+}
