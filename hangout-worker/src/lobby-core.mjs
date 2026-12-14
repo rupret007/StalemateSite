@@ -823,6 +823,8 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             resume: chan.nativeJamulusResume,
             ...(chan.nativeJamulus ? {
                 address: chan.nativeJamulus.address,
+                // A once-shared mixer must not silently become a custom address after rotation.
+                ...(bandEndpoint && jamulusEndpoint(chan.nativeJamulus.address) === bandEndpoint ? { bandServer: true } : {}),
                 ...(chan.jam.audioMode === 'music' ? { music: true } : {})
             } : { pause: true }) });
     }
@@ -865,10 +867,16 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
                 } else if (typeof handoff?.room === 'string') jamulusSocketUpdate(id, handoff.room);
             }
         }
+        const retired = [];
         for (const [chan, handoff] of matches) {
             const conflicting = conflicts.get(chan);
             if (conflicting) {
                 for (const candidate of conflicting) jamulusSocketUpdate(candidate.by, chan.name);
+                continue;
+            }
+            if (handoff.bandServer === true && (!handoff.address || !bandEndpoint ||
+                jamulusEndpoint(handoff.address) !== bandEndpoint)) {
+                retired.push([chan, handoff.by]);
                 continue;
             }
             if (handoff.pause === true) chan.nativeJamulusPauseBy = handoff.by;
@@ -877,6 +885,14 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
         }
         for (const chan of channels.values()) if (!jamulusPublisher(chan) && chan.nativeJamulusResume)
             chan.nativeJamulusResume = undefined;
+        // Sleeping browsers still display the previous endpoint. Refresh only affected
+        // rooms after the durable resume identifiers have been retired successfully.
+        if (retired.length) return () => {
+            for (const [room, by] of retired) {
+                jamulusSocketUpdate(by, room.name);
+                if (ch(room.name) === room) sendChan(room);
+            }
+        };
     }
     // A delayed roster has no participation context to check the host's
     // server choice. Stage these small Jam rosters with the membership change

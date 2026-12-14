@@ -1,6 +1,7 @@
 // Explicit human preview. This module is excluded from the Pages package and is
 // never imported by the Worker or the automated test server.
 import http from 'node:http';
+import arcadePresentation from './lib/arcade-presentation-overlay.cjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -109,7 +110,7 @@ export async function startPreview({ port = 4387, statePath = defaultPreviewStat
         try { relative = decodeURIComponent(match[2] || '/'); } catch { return send(res, 400, 'Invalid path'); }
         if (relative.split('/').includes('..') || relative.includes('\\') || relative.includes('\0')) return send(res, 400, 'Invalid path');
         if (!(relative.startsWith(`${productPrefix}/`) || relative.startsWith('/assets/') || relative.startsWith('/js/') || relative === '/countdown.js')) return send(res, 404, 'Preview asset not found');
-        const filePath = path.resolve(ROOT, `.${relative}${relative.endsWith('/') ? 'index.html' : ''}`);
+        const filePath = path.resolve(ROOT, `.${arcadePresentation.roomSourcePath(relative)}${relative.endsWith('/') ? 'index.html' : ''}`);
         if (!filePath.startsWith(`${ROOT}${path.sep}`) || !fs.existsSync(filePath) || !fs.statSync(filePath).isFile() || !MIME[path.extname(filePath)]) return send(res, 404, 'Preview asset not found');
         let body = fs.readFileSync(filePath);
         if (path.extname(filePath) === '.html') {

@@ -258,6 +258,43 @@ describe('Jamulus state across Lobby hibernation', () => {
         expect(guestState()).not.toHaveProperty('audioMode');
     });
 
+    it.each([['removed', ''], ['rotated', second]])('withdraws a %s band mixer on wake until a host makes a new choice', async (_, replacement) => {
+        const { state, command, update, guestState, wake, host, guest, ref } = await rehearsal();
+        const settings = { HANGOUT_OPEN_GUEST_DEMO: '1', HANGOUT_BAND_JAMULUS_SERVER: first };
+        await wake(state, settings);
+        await command(host, 'jamlink', ['band'], { roomInstance: ref });
+        await update(host, 'audio', 'music');
+        expect(guestState()).toMatchObject({ nativeAddress: first, bandServer: true, audioMode: 'music' });
+        const before = guest.frames.length;
+        await wake(state, { ...settings, HANGOUT_BAND_JAMULUS_SERVER: replacement });
+        expect(guest.frames.slice(before).some(frame => frame.t === 'chan' && frame.ch.name === room)).toBe(true);
+        expect(guestState()).not.toHaveProperty('nativeAddress');
+        await command(guest, 'away');
+        expect(guestState()).not.toHaveProperty('nativeAddress');
+        expect(guestState()).not.toHaveProperty('audioMode');
+        expect(host.attachment).not.toHaveProperty('jamulusHandoffs');
+        expect(JSON.stringify([...state.values])).not.toContain(first);
+        if (replacement) {
+            await command(host, 'jamlink', ['band'], { roomInstance: ref });
+            expect(guestState()).toMatchObject({ nativeAddress: second, bandServer: true });
+        }
+    });
+
+    it('keeps equivalent mixer spellings and leaves independent custom servers alone', async () => {
+        const { state, command, update, guestState, wake, host, guest, ref } = await rehearsal();
+        const using = server => wake(state, { HANGOUT_OPEN_GUEST_DEMO: '1', HANGOUT_BAND_JAMULUS_SERVER: server });
+        await using(first);
+        await command(host, 'jamlink', ['band'], { roomInstance: ref });
+        await using('REHEARSAL.example.test');
+        await command(guest, 'away');
+        expect(guestState()).toMatchObject({ nativeAddress: first, bandServer: true });
+        await update(host, 'jamulus', second);
+        await using('');
+        await command(guest, 'away');
+        expect(guestState().nativeAddress).toBe(second);
+        expect(guestState()).not.toHaveProperty('bandServer');
+    });
+
     it('restores the exact publishing socket and paused state without storing addresses or bearer links in records', async () => {
         const { state, command, update, guestState, snapshot, handoff, wake, host, guest, ref } = await rehearsal();
         await update(host, 'jamulus', first);

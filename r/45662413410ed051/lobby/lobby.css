@@ -353,7 +353,27 @@ body:has(> [data-gate]:not([hidden])) .connection-tools [data-connection][data-s
 #jam-call-hint { margin-inline-start: .65rem; color: var(--blue); }
 #jam-native-purpose { color: var(--lime); }
 .jam-native:has(.jam-native-ready:not([hidden])) { border-color: #789453; }
-.jam-native [data-jam-native-address] { color: var(--cream); font-variant-numeric: tabular-nums; }
+/* Keep the iOS installer at the top without pushing Copy below the fold on short screens. */
+.jam-native-ios > [data-jam-install-primary] .btn {
+  color: var(--blue); border-color: currentColor; font-weight: 650;
+}
+@media (min-width: 361px) and (min-height: 610px) {
+  .jam-native-ios { grid-template-columns: minmax(0, 1fr) auto; }
+  .jam-native-ios > :not(h4, [data-jam-install-primary]) { grid-column: 1 / -1; }
+  .jam-native-ios #jam-native-title { display: grid; align-content: center; }
+  .jam-native-ios > [data-jam-install-primary] { max-width: 8rem; }
+}
+@media (max-width: 360px), (max-height: 609px) {
+  .jam-native-ios:has(.jam-native-ready:not([hidden]), .jam-native-form:not([hidden]))
+    > :is([data-jam-install-primary], details) { order: 1; }
+}
+/* Soft wrapping keeps the port visible without copying any line breaks. */
+.jam-native textarea[data-jam-native-address] {
+  field-sizing: content; min-width: 0; min-height: 44px; max-height: 7em; flex: 1 1 13rem;
+  padding: 4px 10px; border-radius: 4px; resize: none; overflow-wrap: anywhere;
+  color: var(--cream); font: 16px/1.25 var(--body); font-variant-numeric: tabular-nums;
+  align-content: center;
+}
 .jam-native [data-jam-native-copy-status]:not(:empty) { color: var(--lime); font-weight: 600; }
 .jam-native [data-jam-handoff] { padding-inline-start: .6rem; border-inline-start: 2px solid var(--blue); }
 .jam-native [data-jam-native-copy-status]:empty ~ [data-jam-handoff] { display: none; }
@@ -364,7 +384,14 @@ body:has(> [data-gate]:not([hidden])) .connection-tools [data-connection][data-s
   #jam-band-explain { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 
-.jam-native-ready, .jam-native-form, .jam-native-help-body { display: grid; gap: .4rem; }
+.jam-native-ready, .jam-native-form, #jam-custom-editor, .jam-native-help-body { display: grid; gap: .4rem; }
+.jam-native-form:has(> #jam-custom-editor[hidden]) {
+  display: flex; flex-wrap: wrap; align-items: center;
+}
+.jam-native-form > [data-jam-native-status] { flex-basis: 100%; }
+.jam-native-form > .btn { justify-self: start; }
+.jam-native-form > [data-jam-custom-toggle] { color: var(--blue); }
+[data-jam-band-choice] [data-jam-band-use] { min-width: min(100%, 12rem); }
 .jam-native [data-jam-native-copy-status] { scroll-margin-block: 8px; }
 .jam-native-ready:not([hidden]) + .jam-native-form { border-block-start: 1px solid var(--line); padding-block-start: .5rem; }
 .jam-native-address-row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
@@ -1736,7 +1763,7 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
   #chat-pane[data-activity-view="stage"] .jam-native { gap: 6px; margin-block-start: 0; padding-block: 6px; }
   #chat-pane[data-activity-view="stage"] :is(.jam-native-ready, .jam-native-form) { gap: 6px; }
   #chat-pane[data-activity-view="stage"] .jam-native:has(> :is(.jam-native-ready, .jam-native-form):not([hidden])) > h4,
-  #chat-pane[data-activity-view="stage"] :is(.jam-native-ready, .jam-native-form) > label {
+  #chat-pane[data-activity-view="stage"] :is(.jam-native-ready, #jam-custom-editor) > label {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
   }
   #chat-pane[data-activity-view="stage"]

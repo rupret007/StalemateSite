@@ -1555,7 +1555,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
                     bandEndedTimer = 0;
                     drawNativeJamulus(c);
                 }
-                status.textContent = 'Server address removed.';
+                status.textContent = 'Server address removed. Disconnect in Jamulus if you joined.';
             } else if (m.status === 'invalid') status.textContent = 'Enter a server name or address, optionally followed by a port.';
             else status.textContent = 'Sharing a server address is unavailable right now.';
             break;
@@ -3149,6 +3149,15 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     }
 
     const jamNativeInput = $('[data-jam-native-input]');
+    const jamCustomToggle = $('[data-jam-custom-toggle]');
+    const jamCustomEditor = $('#jam-custom-editor');
+    function showJamEditor(open) {
+        jamCustomEditor.hidden = !open;
+        jamNativeInput.disabled = !open;
+        jamCustomToggle.setAttribute('aria-expanded', String(open));
+        jamCustomToggle.textContent = open ? 'Hide server entry' : 'Use another server';
+    }
+    jamCustomToggle.addEventListener('click', () => showJamEditor(jamCustomEditor.hidden));
 
     function revealJamulusInput() {
         if (!openDemo || innerWidth > 980 || innerHeight > 450 || innerWidth <= innerHeight) return;
@@ -3185,7 +3194,16 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     function prioritizeJamulusInstaller() {
         if (!musicPlatform) return;
         const primary = $('[data-jam-install-primary]');
-        primary.append($(`[data-jam-platform-install="${musicPlatform}"]`));
+        const installer = $(`[data-jam-platform-install="${musicPlatform}"]`);
+        primary.append(installer);
+        if (musicPlatform === 'ios') {
+            // iOS has no supported server URL. Keep the store link independent of the address.
+            installer.setAttribute('aria-label', 'Get Jamulus for iPhone and iPad on the App Store');
+            installer.textContent = 'App Store ↗';
+            const heading = $('#jam-native-title');
+            heading.after(primary);
+            heading.parentElement.classList.add('jam-native-ios');
+        }
         primary.hidden = false;
         $('[data-jam-native-install] summary').textContent = 'Install on another device';
     }
@@ -3228,6 +3246,13 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const restoreInput = removedAddress && host && focused === remove;
         const revealInput = restoreInput && remove.matches(':focus-visible');
         if (changedRoom || changedAuthority) jamNativeInput.value = '';
+        // Lead with the ready mixer. Keep a co-host's draft and keyboard focus
+        // through roster updates, server changes and orientation changes.
+        const offerCustom = canPickBand || (host && bandSelected);
+        if (changedRoom || changedAuthority || jamCustomToggle.hidden === offerCustom) {
+            jamCustomToggle.hidden = !offerCustom;
+            showJamEditor(!offerCustom || !!jamNativeInput.value || jamCustomEditor.contains(focused));
+        }
         if (changedRoom || changedAddress || changedAuthority) $('[data-jam-native-status]').textContent = '';
         if (changedRoom) {
             for (const disclosure of panel.querySelectorAll('details')) disclosure.open = false;
@@ -3267,7 +3292,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         ended.hidden = !bandEndedTimer;
         const recovery = canPickBand ? 'Choose Use band server to share it again.'
             : host ? 'You can share another server address.' : 'Ask a room host to share it again.';
-        const endedText = bandEndedTimer ? 'The host left or stopped sharing the band server. ' + recovery : '';
+        const endedText = bandEndedTimer ? 'Band server sharing ended. Disconnect in Jamulus if you joined. ' + recovery : '';
         if (ended.textContent !== endedText) ended.textContent = endedText;
         $('[data-jam-native-wait]').hidden = host || !!address || !!bandEndedTimer;
         form.hidden = !host;
@@ -3275,8 +3300,11 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         placeJamAudioControls();
         if (bandSelected && focused === bandButton) $('[data-jam-native-copy]').focus();
         else if (restoreInput) {
-            jamNativeInput.focus();
-            if (revealInput) revealJamulusInput();
+            if (jamCustomEditor.hidden) bandButton.focus();
+            else {
+                jamNativeInput.focus();
+                if (revealInput) revealJamulusInput();
+            }
         } else if (removedAddress && ready.contains(focused)) $('#jam-native-title').focus();
         return nativeAddressFirst;
     }

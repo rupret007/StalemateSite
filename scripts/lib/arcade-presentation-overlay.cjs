@@ -10,10 +10,21 @@ const gameFiles = Object.freeze([
     'turdomania-art.js',
     'chess-pieces.js'
 ]);
-const assetFiles = Object.freeze([
+const roomTableArt = Object.freeze([
     'turdsuite-table-art.css',
     'table-art/card-back-weave.svg',
-    'table-art/paper-texture.svg',
+    'table-art/paper-texture.svg'
+]);
+
+// The Worker copies these three files to /assets. Both local servers serve
+// those exact aliases without exposing other play files via a room session.
+function roomSourcePath(relative) {
+    return relative.startsWith('/assets/') && roomTableArt.includes(relative.slice('/assets/'.length))
+        ? '/play' + relative : relative;
+}
+
+const assetFiles = Object.freeze([
+    ...roomTableArt,
     'turdanoid-capsules.webp',
     'turdrush-action-tiles.webp',
     'chess/chess-stone.webp',
@@ -36,4 +47,4 @@ function ownsArcadePresentation(assetPath) {
     return presentationPaths.has(assetPath);
 }
 
-module.exports = Object.freeze({ gameFiles, assetFiles, ownsArcadePresentation });
+module.exports = Object.freeze({ gameFiles, assetFiles, ownsArcadePresentation, roomTableArt, roomSourcePath });

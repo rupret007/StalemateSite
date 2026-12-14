@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const http = require('node:http');
+const { roomSourcePath } = require('./lib/arcade-presentation-overlay.cjs');
 const path = require('node:path');
 const { resolveTestPort, parseHangoutRelayPath } = require('./lib/e2e-test-server.cjs');
 
@@ -42,7 +43,8 @@ function stripPrefix(urlPath) {
 
 function safeJoin(urlPath) {
     const decoded = decodeURIComponent(urlPath.split('?')[0]);
-    const relative = stripPrefix(decoded);
+    const pathname = stripPrefix(decoded);
+    const relative = SERVE_PAGES_ARTIFACT ? pathname : roomSourcePath(pathname);
     const withIndex = relative.endsWith('/') ? `${relative}index.html` : relative;
     const resolved = path.resolve(ROOT, `.${withIndex}`);
     const rel = path.relative(ROOT, resolved);

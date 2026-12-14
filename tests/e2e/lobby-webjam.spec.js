@@ -678,6 +678,7 @@ test('when the publishing host disconnects, guests and co-hosts can see why the 
         await expect(guest.getByRole('button', { name: 'Copy server address' })).toBeVisible();
         await host.context().close();
 
+        await expect(guest.locator('[data-jam-band-ended]')).toContainText('Disconnect in Jamulus');
         await expect(guest.locator('[data-jam-band-ended]')).toContainText('Ask a room host to share it again');
         await expect(guest.locator('[data-jam-band-ended]')).toBeVisible();
         await expect(guest.locator('[data-jam-band-use]')).toBeHidden();
@@ -729,6 +730,7 @@ test('a changed Jamulus server prompts phone guests to reconnect even if the old
         });
         await copy.click();
         const replacement = 'practice.example.test:22125';
+        await host.getByRole('button', { name: 'Use another server' }).click();
         await host.locator('[data-jam-native-input]').fill(replacement);
         await host.getByRole('button', { name: 'Share Jamulus address' }).click();
         await expect(address).toHaveValue(replacement);
@@ -843,8 +845,16 @@ for (const [openDemo, bandServer] of [[false, false], [true, false], [false, tru
         await host.locator('[data-start="jam"]').click();
         if (!openDemo) await host.getByText('Jamulus setup', { exact: true }).click();
         await expect(host.locator('[data-jam-native]')).toBeVisible();
+        const customToggle = host.locator('[data-jam-custom-toggle]');
+        if (bandServer) {
+            await expect(customToggle).toHaveAccessibleName('Use another server');
+            await expect(customToggle).toHaveAttribute('aria-expanded', 'false');
+            await expect(host.locator('[data-jam-native-input]')).toBeHidden();
+            expect((await customToggle.boundingBox()).height).toBeGreaterThanOrEqual(44);
+        } else await expect(customToggle).toBeHidden();
         if (openDemo) {
             const initialViewport = host.viewportSize();
+            if (bandServer) await customToggle.click();
             const invite = host.getByRole('button', { name: 'Invite NativeGuest', exact: true });
             const call = host.getByRole('form', { name: 'Join room audio', exact: true });
             const camera = call.getByRole('checkbox', { name: 'Camera', exact: true });
@@ -870,6 +880,10 @@ for (const [openDemo, bandServer] of [[false, false], [true, false], [false, tru
                 await camera.uncheck();
             }
             await host.setViewportSize(initialViewport);
+            if (bandServer) {
+                await expect(customToggle).toHaveAttribute('aria-expanded', 'true');
+                await customToggle.click();
+            }
         }
         await host.evaluate(() => __lobby.cmd('invite', ['NativeGuest']));
         await guest.locator('[data-game-offer]').getByRole('button', { name: 'Join room', exact: true }).click();
@@ -888,6 +902,17 @@ for (const [openDemo, bandServer] of [[false, false], [true, false], [false, tru
                 .toHaveAccessibleDescription('Optional · for talking');
         }
         await expect(music.locator('[data-jam-handoff]')).toBeHidden();
+        if (guestDevice.installer === 'ios') {
+            const store = music.getByRole('link', { name: 'Get Jamulus for iPhone and iPad on the App Store' });
+            await expect(store).toHaveAttribute('href', jamulusInstallUrls.ios);
+            await expect(store).toHaveAttribute('rel', /noreferrer/);
+            await expect(store).toBeInViewport({ ratio: 1 });
+            const waiting = await music.locator('[data-jam-native-wait]').boundingBox();
+            const button = await store.boundingBox();
+            expect(button.y + button.height).toBeLessThanOrEqual(waiting.y);
+            expect(Math.min(button.width, button.height)).toBeGreaterThanOrEqual(44);
+            await expect(music.locator('[data-jam-install-primary]')).toContainText('App Store');
+        }
         const bandChoice = host.getByRole('button', { name: 'Use band server', exact: true });
         const fallback = 'No band server available here.';
         const guidance = host.locator('#jam-native-share-help');
@@ -902,6 +927,9 @@ for (const [openDemo, bandServer] of [[false, false], [true, false], [false, tru
         await expect(guest.getByLabel('Jamulus server address')).toBeHidden();
         if (bandServer) {
             await expect(bandChoice).toHaveAccessibleDescription(/People in other Jam rooms/);
+            await expect(bandChoice).toHaveAccessibleDescription(/private room/);
+            await expect(host.locator('[data-jam-native-input]')).toBeHidden();
+            await expect(guest.locator('[data-jam-custom-toggle]')).toBeHidden();
             await bandChoice.focus();
             await bandChoice.press('Enter');
             await expect(guest.getByLabel('Jamulus server address')).toHaveValue('band.example.test:22124');
@@ -926,6 +954,8 @@ for (const [openDemo, bandServer] of [[false, false], [true, false], [false, tru
                 await expect(guest.getByLabel('Jamulus server address')).toHaveValue('band.example.test:22124');
                 const initialViewport = guest.viewportSize();
                 const copyBand = music.getByRole('button', { name: 'Copy server address', exact: true });
+                await expect(music.locator('#jam-connect-steps')).toContainText('Server Address');
+                await expect(music.locator('#jam-connect-steps')).toContainText('recent servers');
                 for (const viewport of [initialViewport, { width: 320, height: 568 }, { width: 667, height: 375 }]) {
                     await guest.setViewportSize(viewport);
                     await guest.locator('[data-jam]').evaluate(panel => { panel.scrollTop = 0; });
@@ -972,6 +1002,12 @@ for (const [openDemo, bandServer] of [[false, false], [true, false], [false, tru
                 await expect(share).toBeInViewport({ ratio: 1 });
                 expect((await share.boundingBox()).height).toBeGreaterThanOrEqual(44);
             }
+        }
+        if (bandServer) {
+            await customToggle.press('Enter');
+            await expect(hostAddress).toBeVisible();
+        }
+        if (openDemo) {
             await host.getByText('Sound and connection help', { exact: true }).press('Enter');
             await host.getByRole('link', { name: /Jamulus server options/ }).focus();
             for (let step = 0; step < 30; step++) {
@@ -1057,6 +1093,26 @@ for (const [openDemo, bandServer] of [[false, false], [true, false], [false, tru
         await expect(music.getByRole('heading', { name: 'Join with Jamulus' })).toBeFocused();
         await expect(hostAddress).toBeFocused();
         if (openDemo) await expect(hostAddress).toBeInViewport({ ratio: 1 });
+        if (openDemo && bandServer) {
+            // When reading the address on a phone to join from a PC, the public
+            // port must be visible even if it differs from Jamulus's default.
+            const relayAddress = 'summer-night-band-rehearsal.na.example.test:52783';
+            await hostAddress.fill(relayAddress);
+            await host.getByRole('button', { name: 'Share Jamulus address' }).click();
+            await expect(address).toHaveValue(relayAddress);
+            for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
+                await guest.setViewportSize(viewport);
+                await guest.locator('[data-jam]').evaluate(panel => { panel.scrollTop = 0; });
+                await expect(address).toBeInViewport({ ratio: 1 });
+                await expect.poll(() => address.evaluate(field =>
+                    field.scrollWidth <= field.clientWidth && field.scrollHeight <= field.clientHeight + 1
+                )).toBe(true);
+                await expect(copy).toBeInViewport({ ratio: 1 });
+            }
+            await guest.evaluate(() => { window.denyJamClipboard = false; });
+            await copy.click();
+            expect(await guest.evaluate(() => window.copiedJamAddress)).toBe(relayAddress);
+        }
         for (const page of [host, guest]) {
             expect(await page.evaluate(() => window.musicMediaRequests)).toBe(0);
             expect(page.context().pages()).toHaveLength(1);

@@ -46,6 +46,15 @@ afterAll(async () => {
     }
 }, 30000);
 
+it('serves the room table stylesheet and art from the same files as the packaged Worker', async () => {
+    for (const file of ['turdsuite-table-art.css', 'table-art/card-back-weave.svg', 'table-art/paper-texture.svg']) {
+        const response = await fetch(`${origin}/assets/${file}`);
+        expect(response.status).toBe(200);
+        expect(await response.text()).toBe(readFileSync(new URL(`../../play/assets/${file}`, import.meta.url), 'utf8'));
+    }
+    expect((await fetch(`${origin}/assets/spades-trick-marks.webp`)).status).toBe(404);
+});
+
 function getMedia(options) {
     return fetch(`${origin}/play/stalemate/manic.m4a`, options);
 }

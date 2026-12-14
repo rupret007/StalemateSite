@@ -13,7 +13,7 @@
     <meta name="hangout-turnstile" content="">
     <title>#lobby · Hang Out</title>
     <link rel="icon" href="../../../assets/favicon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="lobby.css?v=1191c687e3f2b85d">
+    <link rel="stylesheet" href="lobby.css?v=f122922d5ab5142c">
     <link rel="stylesheet" href="arcade-cards.css?v=0e21977423e49d1f">
     <link rel="stylesheet" href="arcade-realtime-art.css?v=5261c0ad3a9bbb99">
 </head>
@@ -478,27 +478,30 @@
                         <button class="btn btn--small" type="button" data-jam-band-use aria-describedby="jam-band-explain jam-band-audience">Use band server</button>
                         <span id="jam-band-explain" class="small">Shares the address with your room.</span>
                     </div>
-                    <p class="small" id="jam-band-audience" data-jam-band-audience hidden><strong data-jam-band-selected hidden>Band server selected. </strong>People in other Jam rooms on this server can hear you.</p>
+                    <p class="small" id="jam-band-audience" data-jam-band-audience hidden><strong data-jam-band-selected hidden>Band server selected. </strong>People in other Jam rooms on this server can hear you. Even in a private room.</p>
                     <p class="small" data-jam-native-wait role="status">Waiting for the host to share a server address.</p>
                     <p class="small" data-jam-band-ended role="status" hidden></p>
                     <div class="jam-native-ready" data-jam-native-ready hidden>
                         <label class="small" for="jam-native-address">Jamulus server address</label>
                         <div class="jam-native-address-row">
-                            <input id="jam-native-address" data-jam-native-address readonly>
+                            <textarea id="jam-native-address" data-jam-native-address rows="2" wrap="soft" readonly spellcheck="false"></textarea>
                             <button class="btn btn--small" type="button" data-jam-native-copy aria-describedby="jam-connect-steps">Copy server address</button>
                         </div>
                         <p class="small" data-jam-native-copy-status role="status"></p>
-                        <p class="small" id="jam-connect-steps">In Jamulus, open <strong>Connect</strong>, paste the address in <strong>Server Address</strong>, then choose <strong>Connect</strong>.</p>
+                        <p class="small" id="jam-connect-steps"><span>In Jamulus, open <strong>Connect</strong>, paste the address in <strong>Server Address</strong>, then choose <strong>Connect</strong>.</span> Next time, pick it from your recent servers.</p>
                         <p class="small" data-jam-handoff>Mute your room mic before playing. When you finish, disconnect in Jamulus before talking here again.</p>
                     </div>
                     <form class="jam-native-form" data-jam-native-form hidden>
-                        <label class="small" for="jam-native-input">Share a server address</label>
-                        <div class="jam-native-address-row">
-                            <input id="jam-native-input" data-jam-native-input maxlength="259" placeholder="Server name or address" aria-describedby="jam-native-share-help" autocomplete="off" spellcheck="false" required>
-                            <button class="btn btn--small" type="submit">Share Jamulus address</button>
-                            <button class="btn btn--small btn--ghost" type="button" data-jam-native-remove hidden>Remove address</button>
+                        <button class="btn btn--small btn--ghost" type="button" data-jam-custom-toggle aria-controls="jam-custom-editor" aria-expanded="false" hidden>Use another server</button>
+                        <div id="jam-custom-editor">
+                            <label class="small" for="jam-native-input">Share a server address</label>
+                            <div class="jam-native-address-row">
+                                <input id="jam-native-input" data-jam-native-input maxlength="259" placeholder="Server name or address" aria-describedby="jam-native-share-help" autocomplete="off" spellcheck="false" required>
+                                <button class="btn btn--small" type="submit">Share Jamulus address</button>
+                            </div>
+                            <p class="small" id="jam-native-share-help">Using your own server? Everyone in this room can see the address you share.</p>
                         </div>
-                        <p class="small" id="jam-native-share-help">Using your own server? Everyone in this room can see the address you share.</p>
+                        <button class="btn btn--small btn--ghost" type="button" data-jam-native-remove hidden>Remove address</button>
                         <p class="small" data-jam-native-status role="status"></p>
                     </form>
                     <div class="jam-actions" data-jam-install-primary hidden></div>
@@ -518,7 +521,7 @@
                         <div class="jam-native-help-body">
                             <p class="small">Use wired headphones for better timing. Return to Hang Out for chat or camera controls. Your camera may pause while another app is open on your phone.</p>
                             <p class="small">Mute your mic or disconnect in Jamulus before resuming room talk. Once the host resumes it, choose whether to join with your microphone.</p>
-                            <p class="small">Rejoining the same server? Choose its address from your recent servers in Jamulus. If it can’t connect, check the address and port with your host.</p>
+                            <p class="small">If you can’t join, check the address and port with your host. If the sound lags, check Delay in Jamulus before playing together.</p>
                             <p class="small op-only">Use a Jamulus server your group already has, or choose one together. <a href="https://jamulus.app/wiki/Running-a-Server" target="_blank" rel="noopener noreferrer">Jamulus server options ↗</a></p>
                         </div>
                     </details>
@@ -703,6 +706,6 @@
     <script src="lobby-camera.js"></script>
     <script src="lobby-room.js"></script>
     <script src="qr-lite.js"></script>
-    <script type="module" src="lobby.js?v=e8a9b08b83ba028e"></script>
+    <script type="module" src="lobby.js?v=ea5c3c064b2d0097"></script>
 </body>
 </html>
