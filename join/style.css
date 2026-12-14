@@ -36,3 +36,4 @@ summary { cursor: pointer; min-height: 44px; line-height: 1.5; }
   #check-mic { width: 100%; }
   details { margin: 1rem 0; }
 }
+.headphones-tip{margin:.5rem 0}

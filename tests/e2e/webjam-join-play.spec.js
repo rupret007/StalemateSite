@@ -9,8 +9,7 @@ test('the website serves Web Join with its complete module graph and no capture 
     await page.goto('/join/');
     await expect(page.locator('#status')).toContainText('Invalid Web Join invite');
     await expect(page.getByText(/No headphones.*Room call/)).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Join with microphone', exact: true })).toBeDisabled();
-    await page.getByRole('checkbox').check();
+    await expect(page.getByText(/Headphones recommended/)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Join with microphone', exact: true })).toBeDisabled();
     expect(external).toEqual([]);
 });
@@ -203,7 +202,7 @@ test('local microphone check recovers from denial and reuses its live input only
     });
     const capability = Buffer.alloc(32, 23).toString('base64url');
     await page.goto('/join/#k=' + capability + '&s=' + '17'.repeat(32) + '&g=1&e=' + (Math.floor(Date.now() / 1000) + 300));
-    await expect(page.getByRole('button', { name: 'Test microphone' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Test microphone' })).toBeEnabled();
     await page.getByRole('checkbox').check();
     expect(await page.evaluate(() => window.micRequests)).toBe(0);
     await page.getByRole('button', { name: 'Test microphone' }).click();
@@ -249,7 +248,7 @@ test('stopping a pending local microphone check suppresses retry permission and 
     });
     await expect.poll(() => page.evaluate(() => window.lateTrack.readyState)).toBe('ended');
     expect(await count()).toBe(2);
-    await expect(start).toBeDisabled();
+    await expect(start).toBeEnabled();
     await expect(page.locator('#mic-level')).toBeHidden();
 });
 
@@ -325,7 +324,7 @@ async function freshInvite(page, seed) {
     await expect(page.locator('#status')).toContainText('Your host invited you');
     await expect(page.locator('#rejoin')).toBeHidden();
     await expect(page.getByRole('checkbox')).not.toBeChecked();
-    await expect(page.locator('#join')).toBeDisabled();
+    await expect(page.locator('#join')).toBeEnabled();
     await page.getByRole('checkbox').check();
     await expect(page.locator('#join')).toBeEnabled();
     expect(await page.evaluate(() => location.hash)).toBe('');
@@ -513,60 +512,34 @@ async function mockAuthorizedTransport(page) {
     }));
 }
 
-test('unchecking headphones cancels a pending join and stops audio in a connected call', async ({ page }) => {
+test('joining never requires headphones and keeps echo cancellation on unless the player opts out', async ({ page }) => {
     await mockAuthorizedTransport(page);
     await page.addInitScript(() => {
-        window.joinInputs = [];
+        window.joinConstraints = [];
         Object.defineProperty(Object.getPrototypeOf(navigator.mediaDevices), 'getUserMedia', {
-            configurable: true, value: () => {
+            configurable: true, value: (options) => {
+                window.joinConstraints.push(options.audio.echoCancellation);
                 const ctx = new AudioContext();
-                const stream = ctx.createMediaStreamDestination().stream;
-                const track = stream.getAudioTracks()[0], stop = track.stop.bind(track);
-                track.stop = () => { stop(); void ctx.close().catch(() => {}); };
-                return new Promise(resolve => window.joinInputs.push({ track, allow: () => resolve(stream) }));
+                return Promise.resolve(ctx.createMediaStreamDestination().stream);
             }
         });
     });
     const capability = Buffer.alloc(32, 46).toString('base64url');
     await page.goto('/join/#k=' + capability + '&s=' + '94'.repeat(32) + '&g=1&e=' + (Math.floor(Date.now() / 1000) + 300));
-    const headphones = page.getByRole('checkbox');
     const join = page.getByRole('button', { name: 'Join with microphone' });
-    const states = () => page.evaluate(() => window.joinInputs.map(input => input.track.readyState));
-    const status = page.locator('#status');
-    const initialLatency = await page.locator('#latency').textContent();
-    await headphones.check();
-    await join.click();
-    await expect.poll(states).toEqual(['live']);
-    await headphones.uncheck();
-    await expect(status).toContainText('Audio stopped');
-    await expect(page.locator('#leave')).toBeHidden();
-    await expect(join).toBeDisabled();
-
-    // A late permission grant for the cancelled attempt must not replace the fresh call.
-    await headphones.check();
+    await expect(page.getByText(/Headphones recommended/)).toBeVisible();
+    await expect(page.getByRole('checkbox')).not.toBeChecked();
     await expect(join).toBeEnabled();
-    expect(await states()).toEqual(['live']);
     await join.click();
-    await expect.poll(states).toEqual(['live', 'live']);
-    await page.evaluate(() => window.joinInputs[1].allow());
-    await expect(status).toHaveText('Connected');
-    await page.evaluate(() => window.joinInputs[0].allow());
-    await expect.poll(states).toEqual(['ended', 'live']);
-    await expect(status).toHaveText('Connected');
-
-    await headphones.uncheck();
-    await page.evaluate(() => { window.authorizeTrack(); window.reportLatency(99); });
-    expect(await states()).toEqual(['ended', 'ended']);
-    await expect(status).toContainText('Audio stopped');
-    await expect(page.locator('#host-audio')).toHaveJSProperty('srcObject', null);
-    await expect(page.locator('#latency')).toHaveText(initialLatency);
-    await expect(page.locator('#leave')).toBeHidden();
-    await expect(join).toBeDisabled();
-    await headphones.check();
-    await expectRecovery(page);
-    await freshInvite(page, 48);
-    await expect(join).toBeEnabled();
-    expect(await states()).toEqual(['ended', 'ended']);
+    await expect.poll(() => page.evaluate(() => window.joinConstraints)).toEqual([true]);
+    await expect(page.locator('#status')).toHaveText('Connected');
+    await page.locator('#leave').click();
+    await page.getByRole('checkbox').check();
+    await page.evaluate(() => { window.joinConstraints = []; });
+    await freshInvite(page, 49);
+    await page.getByRole('checkbox').check();
+    await join.click();
+    await expect.poll(() => page.evaluate(() => window.joinConstraints)).toEqual([false]);
 });
 
 test('returning to an authorized call restores iOS host audio without requesting the mic again', async ({ page }) => {

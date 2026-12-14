@@ -59,7 +59,7 @@ function acceptInvite() {
       $("status").textContent = "This invite has already been used.";
     } else {
       invite = candidate;
-      $("status").textContent = "Your host invited you. Confirm your headphones, then tap Join with microphone.";
+      $("status").textContent = "Your host invited you. Headphones are recommended to prevent echo. Tap Join with microphone when you are ready.";
     }
   } catch {
     $("status").textContent = "Invalid Web Join invite. The link may have expired.";
@@ -71,8 +71,8 @@ const refresh = () => {
   const available = !!invite && !starting && !session;
   $("mic-check").hidden = !available;
   $("rejoin").hidden = !!invite || !!session;
-  $("check-mic").disabled = !available || !$("headphones").checked;
-  $("join").disabled = !available || !$("headphones").checked || !!(micCheck && !micCheck.capture);
+  $("check-mic").disabled = !available;
+  $("join").disabled = !available || !!(micCheck && !micCheck.capture);
 };
 const inviteHasExpired = () => invite && Date.now() >= invite.expiresAt * 1000;
 function captureFor(isCurrent) {
@@ -81,7 +81,7 @@ function captureFor(isCurrent) {
       if (!isCurrent() || expireUnusedInvite()) throw new DOMException("Stopped", "AbortError");
       return navigator.mediaDevices.getUserMedia(options);
     },
-  });
+  }, { echoCancellation: !$("headphones").checked });
 }
 function stopMicCheck(keepCapture = false) {
   const check = micCheck;
@@ -100,13 +100,13 @@ function stopMicCheck(keepCapture = false) {
   return check;
 }
 $("headphones").addEventListener("change", () => {
-  if ($("headphones").checked) return refresh();
-  if (activeAttempt) leave("Audio stopped. Wear headphones before joining again.");
-  else stopMicCheck();
+  // Optional: applies to the next microphone capture; never blocks joining.
+  if (!activeAttempt) stopMicCheck();
+  else refresh();
 });
 $("check-mic").addEventListener("click", async () => {
   if (micCheck) { stopMicCheck(); return; }
-  if (expireUnusedInvite() || !invite || !$("headphones").checked || starting || session) return;
+  if (expireUnusedInvite() || !invite || starting || session) return;
   const check = micCheck = { controller: new AbortController() };
   const isCurrent = () => micCheck === check;
   const failed = message => {
@@ -174,7 +174,7 @@ function scheduleInviteExpiry() {
   }, Math.max(0, invite.expiresAt * 1000 - Date.now()));
 }
 $("join").addEventListener("click", async () => {
-  if (expireUnusedInvite() || !invite || !$("headphones").checked || starting || session) return;
+  if (expireUnusedInvite() || !invite || starting || session) return;
   if (micCheck && !micCheck.capture) return;
   const reuse = !!micCheck?.capture;
   const checked = stopMicCheck(reuse);
