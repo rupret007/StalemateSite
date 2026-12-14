@@ -10,10 +10,15 @@ let playbackRequest = 0, expiryTimer;
 const usedSeats = new Set();
 const seatKey = value => value.session + "/" + value.generation;
 const hostAudio = $("host-audio");
+const stepList = $("steps");
+let stepsStart = performance.now();
+function resetSteps() { if (stepList) stepList.textContent = ""; stepsStart = performance.now(); }
+function addStep(name) { if (!stepList) return; const item = document.createElement("li"); item.textContent = ((performance.now() - stepsStart) / 1000).toFixed(1) + " s: " + name; stepList.appendChild(item); }
 const resumeAudio = $("resume-audio");
 const micDetails = $("mic-details");
 const initialLatency = $("latency").textContent;
 function resetDiagnostics() {
+  resetSteps();
   $("latency").textContent = initialLatency;
   $("warnings").textContent = "";
   if (micDetails) { micDetails.open = false; micDetails.hidden = true; }
@@ -201,6 +206,7 @@ $("join").addEventListener("click", async () => {
     if (micDetails) micDetails.hidden = !capture.warnings.length;
     session = new WebJoinSession({ origin: RELAY_ORIGIN, invite, stream, audioContext: context,
       onStatus: (message) => { if (isCurrent()) $("status").textContent = message; },
+      onStep: (name) => { if (isCurrent()) addStep(name); },
       onLatency: (milliseconds) => {
         if (!isCurrent()) return;
         $("latency").textContent = milliseconds === null ? "Estimated listening delay: unavailable in this browser." : `Estimated listening delay: ${Math.round(milliseconds)} ms (network + playback; excludes capture and host bridge).`;

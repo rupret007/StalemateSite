@@ -33,7 +33,7 @@
     "app.js": {
       "source": "web/join/app.js",
       "upstreamSha256": "bc58f36801524baa4928242f025e8fea0432d57c5c52b32b1879fb88c4da12f9",
-      "shippedSha256": "161474f3c6f3b655c1948bb15a3cae97ce486de0d11abe06ccbcd66b0076d61e"
+      "shippedSha256": "df5cb56dd0a447b686d53014998c52c1622172262d0e54b8134e495e24a4500a"
     },
     "audio.js": {
       "source": "web/join/audio.js",
@@ -53,7 +53,7 @@
     "index.html": {
       "source": "web/join/index.html",
       "upstreamSha256": "0be444981d7310435cd14d9a12d5788b9e34909fc2930c2ba5488c8081e17b97",
-      "shippedSha256": "1a55dc48f3cb222a99f7e02d7489c0406ebd953c110e12023226c0d9591141b9"
+      "shippedSha256": "9ecd3862dfe9458f8f5dfc215c1d530b605b22575bf113fa1cd37add336b1d30"
     },
     "mailbox.js": {
       "source": "web/join/mailbox.js",
@@ -69,7 +69,7 @@
     "session.js": {
       "source": "web/join/session.js",
       "upstreamSha256": "862e96a9f421c2ca9f9062564e6ff67e33a2cf8dd49d3c19aa685ce85f651972",
-      "shippedSha256": "2e0de703ccd4904ff8f1b088b2c5f583fae28f653bc1813a29a714bb84caca56"
+      "shippedSha256": "25d962665e71f0ab349360e2a85ceb966efaf67e4a64d8b08f043a0d68c0dac3"
     },
     "style.css": {
       "source": "web/join/style.css",

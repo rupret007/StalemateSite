@@ -36,8 +36,8 @@ export async function gatherAnswerSDP(pc, signal, { timeout = 15000, allowReview
 const CONNECTED = "Connected — Web Join, higher delay (about 60–120 ms).";
 
 export class WebJoinSession {
-  constructor({ origin, invite, stream, audioContext, onStatus = () => {}, onTrack = () => {}, onLatency = () => {}, onError = () => {} }) {
-    Object.assign(this, { invite, stream, audioContext, onStatus, onTrack, onLatency, onError });
+  constructor({ origin, invite, stream, audioContext, onStatus = () => {}, onTrack = () => {}, onLatency = () => {}, onError = () => {}, onStep = () => {} }) {
+    Object.assign(this, { invite, stream, audioContext, onStatus, onTrack, onLatency, onError, onStep });
     this.controller = new AbortController();
     this.inviteSpent = false;
     this.mailbox = new Mailbox(origin, invite, { signal: this.controller.signal });
@@ -48,6 +48,7 @@ export class WebJoinSession {
   inputLost() {
     this.fail(new Error("Microphone disconnected. Reconnect it and join again."));
   }
+  _step(name) { this._steps ||= new Set(); if (this._steps.has(name)) return; this._steps.add(name); try { this.onStep(name); } catch {} }
   async join() {
     const signal = this.controller.signal;
     if (signal.aborted) return;
@@ -57,6 +58,7 @@ export class WebJoinSession {
     let envelope;
     try {
       envelope = await this.mailbox.receive("offer");
+      this._step("offer received");
     } catch (error) {
       // The pinned mailbox has no error codes. Retire only terminal offers,
       // not a temporary provider outage before we have sent an answer.
@@ -73,6 +75,7 @@ export class WebJoinSession {
     const certificate = await RTCPeerConnection.generateCertificate({ name: "ECDSA", namedCurve: "P-256" });
     if (signal.aborted) throw new DOMException("Stopped", "AbortError");
     const pc = this.pc = new RTCPeerConnection({ certificates: [certificate], iceServers: credentials.iceServers, iceTransportPolicy: "all", bundlePolicy: "max-bundle" });
+    pc.addEventListener("iceconnectionstatechange", () => { if (pc.iceConnectionState === "connected" || pc.iceConnectionState === "completed") this._step("ICE connected"); });
     // ICE prioritizes direct srflx pairs; already-gathered TURN UDP/TCP/TLS
     // candidates let restrictive networks fall back within the same deadline.
     this.onStatus("Connecting to the music session…");
@@ -80,6 +83,7 @@ export class WebJoinSession {
       if (signal.aborted) return;
       tuneReceiver(event.receiver);
       const stream = event.streams[0] || new MediaStream([event.track]);
+      this._step("audio track received");
       if (this.authorized) this.onTrack(stream); else this.pendingStream = stream;
     });
     pc.addEventListener("connectionstatechange", () => {
@@ -128,7 +132,7 @@ export class WebJoinSession {
           if (signal.aborted) return;
           if (this.input.readyState !== "live") { this.inputLost(); return; }
           if (!sent || message.data !== "authorized" || this.authorized) { reject(new Error("Invalid enrollment response")); this.fail(new Error("Invalid enrollment response")); return; }
-          this.authorized = true; resolve();
+          this.authorized = true; this._step("host authorized"); resolve();
         });
         channel.addEventListener("close", () => { if (!signal.aborted) this.fail(new Error("The music connection closed.")); });
         scheduleProof();
@@ -152,6 +156,7 @@ export class WebJoinSession {
     // Closing a session must not make this invite eligible for another capture.
     this.inviteSpent = true;
     await this.mailbox.send("answer", sealedAnswer);
+    this._step("answer posted");
     if (signal.aborted) return;
     let timer;
     const stopped = new Promise((_, reject) => { signal.addEventListener("abort", () => reject(new DOMException("Stopped", "AbortError")), { once: true }); });
@@ -164,6 +169,7 @@ export class WebJoinSession {
     if (this.pendingStream) this.onTrack(this.pendingStream);
     this.pendingStream = null;
     if (this.disconnectTimer == null) this.onStatus(CONNECTED);
+    this._step("connected, audio live");
     this.statsTimer = setInterval(() => this.updateStats(), 1000);
     // Credentials and their allocation authority are never retained past TTL.
     this.expiryTimer = setTimeout(() => this.fail(new Error("The relay session expired.")), Math.max(0, credentials.expiresAt - Date.now()));
