@@ -96,4 +96,10 @@ export async function ipHash(ip, key, now = Date.now()) {
     return (await hmac(key, `ip:${ip}:${new Date(now).toISOString().slice(0, 10)}`)).slice(0, 22);
 }
 
+// Derived from the daily keyed IP code. No address or stable identifier is added.
+export async function guestMintBucket(iph, offset) {
+    const digest = await crypto.subtle.digest('SHA-256', enc.encode(`guest-mint:${offset}:${iph}`));
+    return bytesToB64url(digest).slice(0, 22);
+}
+
 export async function accountId(email, key) { return `a_${await hmac(key, `account:${email.toLowerCase()}`)}`; }
