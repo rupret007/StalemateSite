@@ -4,11 +4,11 @@
   "sourcePR": "https://github.com/rupret007/webjam/pull/411",
   "license": "MIT",
   "modifications": {
-    "index.html": "Add noindex metadata for the private beta. Include the optional microphone check. Lead with headphone confirmation and keep mic testing optional for room guests.",
-    "app.js": "Check expiry in an open tab, reload replacement invites, and keep microphone requests, diagnostics and connection updates with their original join attempt. Offer a local input meter and retry, guard input loss through handoff and reuse the checked stream when joining. Recover authorized audio across mobile app switches and offer tap-to-resume playback. Stop pending and active calls when headphone confirmation is withdrawn. Remove the capability from browser history once read.",
-    "session.js": "Check microphone availability through enrollment and close the call if the guest loses the input. Discard late authorization and stats after teardown. Backport bounded ICE gathering and offer-specific TURN allocation support for current and legacy hosts.",
+    "index.html": "Add noindex metadata for the private beta. Include the optional microphone check. Lead with headphone confirmation and keep mic testing optional for room guests. Give Jam and direct guests visible instructions for a fresh invite.",
+    "app.js": "Check expiry in an open tab, accept replacement invites with fresh consent, and keep microphone requests, diagnostics and connection updates with their original join attempt. Offer a local input meter and retry, guard input loss through handoff and reuse the checked stream when joining. Recover authorized audio across mobile app switches and offer tap-to-resume playback. Stop pending and active calls when headphone confirmation is withdrawn. Remove the capability from browser history before validation. Retire spent invites and explain microphone permission recovery.",
+    "session.js": "Check microphone availability through enrollment and close the call if the guest loses the input. Discard late authorization and stats after teardown. Backport bounded ICE gathering and offer-specific TURN allocation support for current and legacy hosts. Retire timed-out invitations and invitations used to send an answer and report connection interruptions and recovery.",
     "audio.js": "Keep local microphone settings out of the browser console.",
-    "style.css": "Style the local microphone check and wrap the buttons on small screens. Keep the primary action above the optional test on phones."
+    "style.css": "Style the local microphone check and wrap the buttons on small screens. Keep the primary action above the optional test on phones. Highlight the next step when a new invite is needed."
   },
   "backports": {
     "app.js": [
@@ -33,7 +33,7 @@
     "app.js": {
       "source": "web/join/app.js",
       "upstreamSha256": "bc58f36801524baa4928242f025e8fea0432d57c5c52b32b1879fb88c4da12f9",
-      "shippedSha256": "5c188c0a8dd43a9a69acc003d6bfd1d89fb2ee5b19ab10a321f0f54ef62b3d85"
+      "shippedSha256": "161474f3c6f3b655c1948bb15a3cae97ce486de0d11abe06ccbcd66b0076d61e"
     },
     "audio.js": {
       "source": "web/join/audio.js",
@@ -53,7 +53,7 @@
     "index.html": {
       "source": "web/join/index.html",
       "upstreamSha256": "0be444981d7310435cd14d9a12d5788b9e34909fc2930c2ba5488c8081e17b97",
-      "shippedSha256": "e9d1843067573fcb88263c250dd432c7c1454bdfeed2699453bc530ca0690870"
+      "shippedSha256": "1a55dc48f3cb222a99f7e02d7489c0406ebd953c110e12023226c0d9591141b9"
     },
     "mailbox.js": {
       "source": "web/join/mailbox.js",
@@ -69,12 +69,12 @@
     "session.js": {
       "source": "web/join/session.js",
       "upstreamSha256": "862e96a9f421c2ca9f9062564e6ff67e33a2cf8dd49d3c19aa685ce85f651972",
-      "shippedSha256": "73cceb816120d9bd3aa8f1258b10a010a433a202962ad33484b3a66d27e1b205"
+      "shippedSha256": "2e0de703ccd4904ff8f1b088b2c5f583fae28f653bc1813a29a714bb84caca56"
     },
     "style.css": {
       "source": "web/join/style.css",
       "upstreamSha256": "8876121a107c35d360eb60d98893653f336a5490fc993d0f194aa7f9eb9a1924",
-      "shippedSha256": "85cff02283d586d2068502aaa27aba5f74e4b272bc348049fcdc5f0ef05cd58e"
+      "shippedSha256": "4fcda38791843604bcb7a9585bfd39257cecd15b3d5baefa52c036f2a93cbdb0"
     },
     "_headers": {
       "source": "web/join/_headers",

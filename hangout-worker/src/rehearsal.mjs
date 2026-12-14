@@ -1,6 +1,8 @@
 export const REHEARSAL = '/jam-music';
 export const HOST = '/_rehearsal/host';
 const BROKER = 'rehearsal-v1';
+const ALLOCATION_MS = 30000;
+const MEMBERSHIP_MS = 5000;
 const PUBLIC_KEY = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
 const utf8 = new TextEncoder();
 const decode = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
@@ -52,16 +54,21 @@ export class RehearsalBroker {
         this.seats = new Map();
         this.recent = new Map();
     }
+    activeHost() {
+        return this.state.getWebSockets('host').find(socket => socket.readyState === 1);
+    }
     async membership({ sid, room }) {
         try {
             const lobby = this.env.LOBBY;
+            const deadline = Date.now() + MEMBERSHIP_MS;
             const res = await lobby.get(lobby.idFromName('stalemate')).fetch('https://lobby/internal/jam-music', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sid, room }),
-                signal: AbortSignal.timeout(5000)
+                signal: AbortSignal.timeout(MEMBERSHIP_MS)
             });
             if (!res.ok) return null;
             const { scope } = await res.json();
-            return typeof scope === 'string' && /^[a-f0-9]{64}$/.test(scope) ? scope : null;
+            // A delayed response can arrive before its abort timer runs.
+            return Date.now() < deadline && typeof scope === 'string' && /^[a-f0-9]{64}$/.test(scope) ? scope : null;
         } catch { return null; }
     }
     async fetch(request) {
@@ -81,11 +88,12 @@ export class RehearsalBroker {
             });
         }
         if (request.url !== 'https://bridge/join' || request.method !== 'POST') return response(404);
-        const { sid, room } = await request.json();
-        if (!/^[a-z0-9-]{16,64}$/.test(sid) || !/^#[a-z0-9-]{2,30}$/.test(room)) return response(403);
+        const { sid, room } = await request.json().catch(() => null) || {};
+        if (typeof sid !== 'string' || !/^[a-z0-9-]{16,64}$/.test(sid)
+            || typeof room !== 'string' || !/^#[a-z0-9-]{2,30}$/.test(room)) return response(403);
         const scope = await this.membership({ sid, room });
         if (!scope) return response(403);
-        const host = this.state.getWebSockets('host').find(socket => socket.readyState === 1);
+        const host = this.activeHost();
         if (!host) return response(503);
         const now = Date.now();
         for (const [key, at] of this.recent) if (at <= now - 6000) this.recent.delete(key);
@@ -96,15 +104,16 @@ export class RehearsalBroker {
         this.recent.set(sid, now);
         const id = crypto.randomUUID().replaceAll('-', '');
         return new Promise(resolve => {
-            const seat = { host, id, sid, room, scope, resolve };
-            seat.timer = setTimeout(() => this.stop(seat, 504), 30000);
+            const seat = { host, id, sid, room, scope, resolve, deadline: now + ALLOCATION_MS };
+            seat.timer = setTimeout(() => this.stop(seat, 504), ALLOCATION_MS);
             this.seats.set(id, seat);
             try { host.send(JSON.stringify({ type: 'join', id, room: scope })); }
             catch { this.stop(seat, 503); }
         });
     }
     stop(seat, status, cancel = true) {
-        if (!this.seats.delete(seat.id)) return;
+        if (this.seats.get(seat.id) !== seat) return;
+        this.seats.delete(seat.id);
         clearTimeout(seat.timer);
         seat.resolve?.(response(status));
         if (cancel) {
@@ -115,8 +124,9 @@ export class RehearsalBroker {
     // its control socket. No stored room directory or persistent music grants.
     async renew(seat) {
         const current = await this.membership(seat);
-        if (!this.seats.has(seat.id)) return;
+        if (this.seats.get(seat.id) !== seat) return;
         if (current !== seat.scope) return this.stop(seat, 403);
+        if (this.activeHost() !== seat.host) return this.stop(seat, 503);
         try { seat.host.send(JSON.stringify({ type: 'renew', id: seat.id })); }
         catch { return this.stop(seat, 503); }
         seat.timer = setTimeout(() => this.renew(seat), 20000);
@@ -128,12 +138,19 @@ export class RehearsalBroker {
         const seat = this.seats.get(item?.id);
         if (!seat || seat.host !== socket) return;
         if (item.type === 'ended') return this.stop(seat, 503, false);
-        if (!seat.resolve || seat.checking) return;
-        if (!currentFragment(item.invite)) return this.stop(seat, item.error === 'busy' ? 429 : 503);
+        if (!seat.resolve) return;
+        if (item.error) return this.stop(seat, item.error === 'busy' ? 429 : 503);
+        if (seat.checking) return;
+        if (!currentFragment(item.invite)) return this.stop(seat, 503);
         seat.checking = true;
         const current = await this.membership(seat);
-        if (!this.seats.has(seat.id)) return;
+        // An async membership check can outlive a replacement, a disconnect,
+        // the allocation timeout or the invitation itself. Check at disclosure.
+        if (this.seats.get(seat.id) !== seat) return;
         if (current !== seat.scope) return this.stop(seat, 403);
+        const now = Date.now();
+        if (now >= seat.deadline) return this.stop(seat, 504);
+        if (this.activeHost() !== socket || !currentFragment(item.invite, now)) return this.stop(seat, 503);
         clearTimeout(seat.timer);
         seat.resolve(response(200, { invite: item.invite }));
         seat.resolve = null;

@@ -8,6 +8,7 @@ test('the website serves Web Join with its complete module graph and no capture 
     });
     await page.goto('/join/');
     await expect(page.locator('#status')).toContainText('Invalid Web Join invite');
+    await expect(page.getByText(/No headphones.*Room call/)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Join with microphone', exact: true })).toBeDisabled();
     await page.getByRole('checkbox').check();
     await expect(page.getByRole('button', { name: 'Join with microphone', exact: true })).toBeDisabled();
@@ -100,7 +101,8 @@ test('an invite that expires in an open tab cannot start microphone capture', as
     // A backgrounded tab may not have processed its expiry timer before the click.
     await page.clock.setSystemTime(new Date((expires + 1) * 1000));
     await join.click();
-    await expect(page.locator('#status')).toContainText('The invite expired. Ask the host for a new link.');
+    await expect(page.locator('#status')).toHaveText('The invite expired.');
+    await expectRecovery(page);
     await expect(join).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Leave session', exact: true })).toBeHidden();
     expect(await page.evaluate(() => window.captureCount)).toBe(0);
@@ -116,7 +118,8 @@ test('an invite that expires in an open tab cannot start microphone capture', as
     await expect(join).toBeEnabled();
 
     await page.clock.fastForward(61_000);
-    await expect(page.locator('#status')).toContainText('The invite expired. Ask the host for a new link.');
+    await expect(page.locator('#status')).toHaveText('The invite expired.');
+    await expectRecovery(page);
     await expect(join).toBeDisabled();
     expect(await page.evaluate(() => window.captureCount)).toBe(0);
     expect(external).toEqual([]);
@@ -300,12 +303,207 @@ for (const [action, description] of [
     });
 }
 
+function guestFragment(seed) {
+    return 'k=' + Buffer.alloc(32, seed).toString('base64url') + '&s=' + seed.toString(16).repeat(32)
+        + '&g=1&e=' + (Math.floor(Date.now() / 1000) + 300);
+}
+
+async function expectRecovery(page) {
+    const recovery = page.getByRole('region', { name: 'How to rejoin' });
+    await expect(recovery).toBeVisible();
+    await expect(recovery).toContainText('Close this tab and return to your original Jam tab.');
+    await expect(recovery).toContainText('Tap Return to room if shown, then Join music for a fresh invitation.');
+    await expect(recovery).toContainText('Invited directly? Ask the host for a new link.');
+    await expect(page.locator('#mic-check')).toBeHidden();
+    await expect(page.locator('#join')).toBeDisabled();
+    await expect(page.locator('#leave')).toBeHidden();
+    expect(await page.evaluate(() => location.hash)).toBe('');
+}
+
+async function freshInvite(page, seed) {
+    await page.evaluate(fragment => { location.hash = fragment; }, guestFragment(seed));
+    await expect(page.locator('#status')).toContainText('Your host invited you');
+    await expect(page.locator('#rejoin')).toBeHidden();
+    await expect(page.getByRole('checkbox')).not.toBeChecked();
+    await expect(page.locator('#join')).toBeDisabled();
+    await page.getByRole('checkbox').check();
+    await expect(page.locator('#join')).toBeEnabled();
+    expect(await page.evaluate(() => location.hash)).toBe('');
+}
+
+test('invalid and expired links are scrubbed, and a denied Join can retry an unused invitation', async ({ page }) => {
+    await page.addInitScript(() => {
+        window.captures = 0;
+        Object.defineProperty(Object.getPrototypeOf(navigator.mediaDevices), 'getUserMedia', {
+            configurable: true, async value() {
+                window.captures++;
+                throw new DOMException('Raw denial', 'NotAllowedError');
+            }
+        });
+    });
+    await page.goto('/join/#' + guestFragment(31).replace(/&e=\d+$/, '&e=1'));
+    await expectRecovery(page);
+    await page.evaluate(fragment => { location.hash = fragment; }, guestFragment(32) + '&k=oops');
+    await expect.poll(() => page.evaluate(() => location.hash)).toBe('');
+    await expectRecovery(page);
+    await freshInvite(page, 33);
+    expect(await page.evaluate(() => window.captures)).toBe(0);
+    for (const count of [1, 2]) {
+        await page.locator('#join').click();
+        await expect(page.locator('#status')).toHaveText(/Microphone access was blocked.*tap Join with microphone/);
+        await expect(page.locator('#join')).toBeEnabled();
+        await expect(page.locator('#rejoin')).toBeHidden();
+        expect(await page.evaluate(() => window.captures)).toBe(count);
+    }
+});
+
+test('Web Join recovers an interruption without recapture and retires answered or expired seats', async ({ page, baseURL }) => {
+    const external = [];
+    await page.route('**/*', route => {
+        if (new URL(route.request().url()).origin === baseURL) return route.continue();
+        external.push(route.request().url());
+        return route.abort();
+    });
+    await page.clock.install();
+    const first = guestFragment(71);
+    await page.goto('/join/#' + first);
+    await expect(page.locator('#status')).toContainText('Your host invited you');
+    // Exercise the shipped session, encrypted signaling and consent UI.
+    // Only devices, remote mailbox responses and peer events are synthetic.
+    await page.evaluate(async () => {
+        const { Mailbox } = await import('/join/mailbox.js');
+        const { seal } = await import('/join/crypto.js');
+        const { RELAY_IPS } = await import('/join/policy.js');
+        const sdp = ['v=0', 'a=fingerprint:sha-256 ' + Array(32).fill('ab').join(':'),
+            'm=audio 9 UDP/TLS/RTP/SAVPF 111', 'a=rtpmap:111 opus/48000/2',
+            'a=candidate:1 1 UDP 1 ' + RELAY_IPS[0] + ' 22124 typ relay', ''].join('\r\n');
+        window.inputs = [];
+        Object.defineProperty(Object.getPrototypeOf(navigator.mediaDevices), 'getUserMedia', {
+            configurable: true, async value() {
+                const context = new AudioContext();
+                const stream = context.createMediaStreamDestination().stream;
+                const input = stream.getAudioTracks()[0], stop = input.stop.bind(input);
+                input.stop = () => { stop(); void context.close().catch(() => {}); };
+                window.inputs.push(input);
+                return stream;
+            }
+        });
+        window.RTCPeerConnection = class extends EventTarget {
+            static async generateCertificate() { return {}; }
+            constructor() { super(); window.peer = this; this.iceGatheringState = 'complete'; }
+            async setRemoteDescription() {}
+            addTrack() {}
+            async createAnswer() { return { sdp }; }
+            async setLocalDescription(description) { this.localDescription = description; }
+            async getStats() { return [{ type: 'transport', bytesSent: 1, bytesReceived: 1 }]; }
+            close() {}
+            change(state) { this.connectionState = state; this.dispatchEvent(new Event('connectionstatechange')); }
+        };
+        const receive = Mailbox.prototype.receive;
+        window.offerPolls = 0;
+        Mailbox.prototype.request = async () => {
+            if (window.emptyMailbox) window.offerPolls++;
+            return { status: window.emptyMailbox ? 204 : 410 };
+        };
+        Mailbox.prototype.receive = function (kind) {
+            if (window.expired || window.emptyMailbox) return receive.call(this, kind);
+            const { session, generation, expiresAt } = this.invite;
+            return seal(this.invite, { v: 1, kind, session, generation, expires_at: expiresAt,
+                nonce: 'aa'.repeat(16), host_pin: 'ab'.repeat(32), guest_pin: '', sdp });
+        };
+        Mailbox.prototype.credentials = async () => ({ iceServers: [], expiresAt: Date.now() + 60000, quotaBytes: 65536 });
+        Mailbox.prototype.send = async () => {
+            if (window.lostAnswer) throw new DOMException('Lost response', 'AbortError');
+            window.proofCount = 0;
+            const channel = Object.assign(new EventTarget(), {
+                label: 'webjoin-enrollment', ordered: true, maxRetransmits: null, maxPacketLifeTime: null,
+                readyState: 'open', close() {}, send() {
+                    window.proofCount++;
+                    window.authorize = () => channel.dispatchEvent(new MessageEvent('message', { data: 'authorized' }));
+                }
+            });
+            window.closeMusic = () => channel.dispatchEvent(new Event('close'));
+            window.peer.dispatchEvent(Object.assign(new Event('datachannel'), { channel }));
+            channel.dispatchEvent(new Event('open'));
+            window.enrollmentDuringDispatch = window.proofCount;
+        };
+    });
+    const status = page.locator('#status');
+    const states = () => page.evaluate(() => window.inputs.map(track => track.readyState));
+    await page.getByRole('checkbox').check();
+    await page.locator('#join').click();
+    await expect.poll(() => page.evaluate(() => typeof window.authorize)).toBe('function');
+    await page.evaluate(() => { window.peer.change('disconnected'); window.peer.change('connected'); });
+    await expect(status).toHaveText('Waiting for host authorization…');
+    expect(await page.evaluate(() => window.inputs[0].enabled)).toBe(false);
+    expect(await page.evaluate(() => [window.enrollmentDuringDispatch, window.proofCount])).toEqual([0, 1]);
+    await page.evaluate(() => window.authorize());
+    await expect(status).toHaveText(/^Connected/);
+    await page.evaluate(() => window.peer.change('disconnected'));
+    await expect(status).toContainText('Reconnecting');
+    await page.evaluate(() => window.peer.change('connected'));
+    await page.clock.fastForward(11000);
+    await expect(status).toHaveText(/^Connected/);
+    expect(await states()).toEqual(['live']);
+    await page.evaluate(() => window.peer.change('disconnected'));
+    await page.clock.fastForward(11000);
+    await expect(status).toHaveText('The network connection timed out.');
+    await expectRecovery(page);
+    expect(await states()).toEqual(['ended']);
+    await page.evaluate(fragment => { window.peer.change('connected'); location.hash = fragment; }, first);
+    await expect(status).toHaveText('This invite has already been used.');
+    await expectRecovery(page);
+
+    await freshInvite(page, 72);
+    await page.evaluate(() => { window.lostAnswer = true; });
+    await page.locator('#join').click();
+    await expect(status).toHaveText('Joining was interrupted.');
+    await expectRecovery(page);
+    expect(await states()).toEqual(['ended', 'ended']);
+
+    await freshInvite(page, 73);
+    await page.evaluate(() => { window.expired = true; });
+    await page.locator('#join').click();
+    await expect(status).toHaveText('This invitation expired.');
+    await expectRecovery(page);
+    expect(await states()).toEqual(['ended', 'ended', 'ended']);
+
+    // An unanswered offer times out long before this invite would expire.
+    // Do not put the guest through a second capture and another 90s wait.
+    await freshInvite(page, 74);
+    await page.evaluate(() => { window.expired = false; window.emptyMailbox = true; });
+    await page.locator('#join').click();
+    await expect.poll(() => page.evaluate(() => window.offerPolls)).toBeGreaterThan(0);
+    await page.clock.runFor(91000);
+    await expect(status).toHaveText('The host did not answer in time.');
+    await expectRecovery(page);
+    expect(await states()).toEqual(['ended', 'ended', 'ended', 'ended']);
+
+    // A data channel close does not tell us who ended the connection.
+    await freshInvite(page, 75);
+    await page.evaluate(() => {
+        window.emptyMailbox = window.expired = window.lostAnswer = false;
+        window.authorize = undefined;
+    });
+    await page.locator('#join').click();
+    await expect.poll(() => page.evaluate(() => typeof window.authorize)).toBe('function');
+    expect(await page.evaluate(() => [window.enrollmentDuringDispatch, window.proofCount])).toEqual([0, 1]);
+    await page.evaluate(() => window.authorize());
+    await expect(status).toHaveText(/^Connected/);
+    await page.evaluate(() => window.closeMusic());
+    await expect(status).toHaveText('The music connection closed.');
+    await expectRecovery(page);
+    expect(await states()).toEqual(['ended', 'ended', 'ended', 'ended', 'ended']);
+    expect(external).toEqual([]);
+});
+
 async function mockAuthorizedTransport(page) {
     await page.route('**/join/session.js', route => route.fulfill({
         contentType: 'text/javascript', body: `
             export class WebJoinSession {
                 constructor(options) { Object.assign(this, options); }
                 async join() {
+                    this.inviteSpent = true;
                     window.authorizeTrack = () => this.onTrack(this.stream);
                     window.reportLatency = this.onLatency;
                     this.onStatus('Connected');
@@ -365,6 +563,8 @@ test('unchecking headphones cancels a pending join and stops audio in a connecte
     await expect(page.locator('#leave')).toBeHidden();
     await expect(join).toBeDisabled();
     await headphones.check();
+    await expectRecovery(page);
+    await freshInvite(page, 48);
     await expect(join).toBeEnabled();
     expect(await states()).toEqual(['ended', 'ended']);
 });
@@ -448,13 +648,24 @@ test('returning to an authorized call restores iOS host audio without requesting
     await page.evaluate(() => { window.lateStats = window.reportLatency; window.reportLatency(47); });
     await expect(latency).toContainText('47 ms');
     await expect(warnings).not.toBeEmpty();
+    await expect(warnings).toBeHidden();
+    const settings = page.locator('#mic-details summary');
+    await expect(settings).toBeVisible();
+    expect((await settings.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await settings.click();
+    await expect(warnings).toBeVisible();
     await page.evaluate(() => { window.playPolicy = 'delay'; switchApps(); });
     await expect.poll(() => page.evaluate(() => typeof window.lateReject)).toBe('function');
     await page.getByRole('button', { name: 'Leave session' }).click();
     await expect(resume).toBeHidden();
     await expect(latency).toHaveText(initialLatency);
     await expect(warnings).toBeEmpty();
+    await expect(page.locator('#mic-details')).toBeHidden();
+    await expectRecovery(page);
+    await freshInvite(page, 49);
+    expect(await page.evaluate(() => window.micRequests)).toBe(1);
     await join.click();
+    await expect(page.locator('#status')).toHaveText('Connected');
     await page.evaluate(() => { window.playPolicy = ''; authorizeTrack(); window.lateReject(new Error('Old attempt')); window.lateStats(99); });
     await expect(page.locator('#status')).toHaveText('Connected');
     await expect(latency).toHaveText(initialLatency);
@@ -472,5 +683,6 @@ test('returning to an authorized call restores iOS host audio without requesting
     await expect(page.locator('#status')).toHaveText('You left the session.');
     await expect(latency).toHaveText(initialLatency);
     await expect(warnings).toBeEmpty();
+    await expect(page.locator('#mic-details')).toBeHidden();
     expect(await stats()).toEqual(beforeBack);
 });
