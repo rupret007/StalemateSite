@@ -3194,7 +3194,16 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     function prioritizeJamulusInstaller() {
         if (!musicPlatform) return;
         const primary = $('[data-jam-install-primary]');
-        primary.append($(`[data-jam-platform-install="${musicPlatform}"]`));
+        const installer = $(`[data-jam-platform-install="${musicPlatform}"]`);
+        primary.append(installer);
+        if (musicPlatform === 'ios') {
+            // iOS has no supported server URL. Keep the store link independent of the address.
+            installer.setAttribute('aria-label', 'Get Jamulus for iPhone and iPad on the App Store');
+            installer.textContent = 'App Store ↗';
+            const heading = $('#jam-native-title');
+            heading.after(primary);
+            heading.parentElement.classList.add('jam-native-ios');
+        }
         primary.hidden = false;
         $('[data-jam-native-install] summary').textContent = 'Install on another device';
     }

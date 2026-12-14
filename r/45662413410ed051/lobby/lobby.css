@@ -353,6 +353,20 @@ body:has(> [data-gate]:not([hidden])) .connection-tools [data-connection][data-s
 #jam-call-hint { margin-inline-start: .65rem; color: var(--blue); }
 #jam-native-purpose { color: var(--lime); }
 .jam-native:has(.jam-native-ready:not([hidden])) { border-color: #789453; }
+/* Keep the iOS installer at the top without pushing Copy below the fold on short screens. */
+.jam-native-ios > [data-jam-install-primary] .btn {
+  color: var(--blue); border-color: currentColor; font-weight: 650;
+}
+@media (min-width: 361px) and (min-height: 610px) {
+  .jam-native-ios { grid-template-columns: minmax(0, 1fr) auto; }
+  .jam-native-ios > :not(h4, [data-jam-install-primary]) { grid-column: 1 / -1; }
+  .jam-native-ios #jam-native-title { display: grid; align-content: center; }
+  .jam-native-ios > [data-jam-install-primary] { max-width: 8rem; }
+}
+@media (max-width: 360px), (max-height: 609px) {
+  .jam-native-ios:has(.jam-native-ready:not([hidden]), .jam-native-form:not([hidden]))
+    > :is([data-jam-install-primary], details) { order: 1; }
+}
 /* Soft wrapping keeps the port visible without copying any line breaks. */
 .jam-native textarea[data-jam-native-address] {
   field-sizing: content; min-width: 0; min-height: 44px; max-height: 7em; flex: 1 1 13rem;
