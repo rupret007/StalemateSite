@@ -3191,21 +3191,64 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         if (/Linux/i.test(ua) && !/CrOS/i.test(ua)) return 'linux';
         return '';
     }
+    function drawJamServerHelp() {
+        const help = $('#jam-native-share-help');
+        let guidance = 'Using your own server? Everyone in this room can see the address you share.';
+        if ($('[data-jam-native-ready]').hidden && $('[data-jam-band-choice]').hidden) {
+            guidance = $('[data-jam-native]').classList.contains('jam-app-confirmed')
+                ? 'Everyone here can see what you share. For a private rehearsal, leave this blank. In Jamulus, tap Connect and paste the address there or choose a recent server.'
+                : 'No band server available here. Use room talk or share your own address with everyone in this room.';
+        }
+        if (help.textContent !== guidance) help.textContent = guidance;
+    }
+
     function prioritizeJamulusInstaller() {
         if (!musicPlatform) return;
         const primary = $('[data-jam-install-primary]');
         const installer = $(`[data-jam-platform-install="${musicPlatform}"]`);
         primary.append(installer);
-        if (musicPlatform === 'ios') {
+        if (musicPlatform === 'ios' && $('[data-jam-app-choice]')) {
             // iOS has no supported server URL. Keep the store link independent of the address.
             installer.setAttribute('aria-label', 'Get Jamulus for iPhone and iPad on the App Store');
             installer.textContent = 'App Store ↗';
             const heading = $('#jam-native-title');
             heading.after(primary);
-            heading.parentElement.classList.add('jam-native-ios');
+            const panel = heading.parentElement;
+            panel.classList.add('jam-native-ios');
+            const choice = $('[data-jam-app-choice]');
+            const purpose = $('#jam-native-purpose');
+            const description = purpose.textContent;
+            const platforms = $('[data-jam-install-platforms]');
+            const key = 'hangout-jamulus-ios-confirmed';
+            // This is a user's preference, never a signal from a store visit,
+            // clipboard operation or tab switch. Do not persist a server address.
+            function showChoice(installed) {
+                panel.classList.toggle('jam-app-confirmed', installed);
+                drawJamServerHelp();
+                purpose.textContent = installed ? '✓ App installed' : description;
+                choice.textContent = installed ? 'Change' : 'I have Jamulus';
+                if (installed) choice.setAttribute('aria-label', 'Change Jamulus installation status');
+                else choice.removeAttribute('aria-label');
+                (installed ? platforms : primary).prepend(installer);
+                $('[data-jam-native-install] summary').textContent = installed
+                    ? 'Open or reinstall Jamulus' : 'Install on another device';
+            }
+            choice.hidden = false;
+            purpose.setAttribute('aria-live', 'polite');
+            $('[data-jam-ios-open]').hidden = false;
+            showChoice(readRemembered(key) === '1');
+            choice.addEventListener('click', () => {
+                const installed = !panel.classList.contains('jam-app-confirmed');
+                showChoice(installed);
+                writeRemembered(key, installed ? '1' : '0');
+            });
+            window.addEventListener('storage', event => {
+                if (event.key === key || event.key === null) showChoice(readRemembered(key) === '1');
+            });
+        } else {
+            $('[data-jam-native-install] summary').textContent = 'Install on another device';
         }
         primary.hidden = false;
-        $('[data-jam-native-install] summary').textContent = 'Install on another device';
     }
     prioritizeJamulusInstaller();
 
@@ -3281,11 +3324,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         alternative.hidden = openDemo || !next;
         ready.hidden = !address;
         $('[data-jam-band-choice]').hidden = !canPickBand;
-        const help = $('#jam-native-share-help');
-        const guidance = !address && !canPickBand
-            ? 'No band server available here. Use room talk or share your own address with everyone in this room.'
-            : 'Using your own server? Everyone in this room can see the address you share.';
-        if (help.textContent !== guidance) help.textContent = guidance;
+        drawJamServerHelp();
         $('[data-jam-band-audience]').hidden = !canPickBand && !bandSelected;
         bandMarker.hidden = !bandSelected;
         const ended = $('[data-jam-band-ended]');

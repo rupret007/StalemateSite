@@ -355,13 +355,14 @@ body:has(> [data-gate]:not([hidden])) .connection-tools [data-connection][data-s
 .jam-native:has(.jam-native-ready:not([hidden])) { border-color: #789453; }
 /* Keep the iOS installer at the top without pushing Copy below the fold on short screens. */
 .jam-native-ios > [data-jam-install-primary] .btn {
+  flex: 1 1 0; padding-inline: 6px;
   color: var(--blue); border-color: currentColor; font-weight: 650;
 }
 @media (min-width: 361px) and (min-height: 610px) {
-  .jam-native-ios { grid-template-columns: minmax(0, 1fr) auto; }
-  .jam-native-ios > :not(h4, [data-jam-install-primary]) { grid-column: 1 / -1; }
-  .jam-native-ios #jam-native-title { display: grid; align-content: center; }
-  .jam-native-ios > [data-jam-install-primary] { max-width: 8rem; }
+  .jam-native-ios.jam-app-confirmed { grid-template-columns: minmax(0, 1fr) auto; }
+  .jam-app-confirmed > :not(h4, [data-jam-install-primary]) { grid-column: 1 / -1; }
+  .jam-app-confirmed #jam-native-title { display: grid; align-content: center; }
+  .jam-app-confirmed > [data-jam-install-primary] { max-width: 8rem; }
 }
 @media (max-width: 360px), (max-height: 609px) {
   .jam-native-ios:has(.jam-native-ready:not([hidden]), .jam-native-form:not([hidden]))

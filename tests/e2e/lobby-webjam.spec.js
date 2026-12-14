@@ -912,6 +912,28 @@ for (const [openDemo, bandServer] of [[false, false], [true, false], [false, tru
             expect(button.y + button.height).toBeLessThanOrEqual(waiting.y);
             expect(Math.min(button.width, button.height)).toBeGreaterThanOrEqual(44);
             await expect(music.locator('[data-jam-install-primary]')).toContainText('App Store');
+            const confirm = music.getByRole('button', { name: 'I have Jamulus', exact: true });
+            await expect(confirm).toBeInViewport({ ratio: 1 });
+            expect((await confirm.boundingBox()).height).toBeGreaterThanOrEqual(44);
+            await confirm.click();
+            await expect(music).toHaveAccessibleDescription('✓ App installed');
+            await expect(store).toBeHidden();
+            const change = music.getByRole('button', { name: 'Change Jamulus installation status' });
+            expect((await change.boundingBox()).height).toBeGreaterThanOrEqual(44);
+            const saved = () => guest.evaluate(() => localStorage.getItem('hangout-jamulus-ios-confirmed'));
+            expect(await saved()).toBe('1');
+            const setup = music.locator('[data-jam-native-install] summary');
+            await expect(setup).toHaveText('Open or reinstall Jamulus');
+            await setup.click();
+            await expect(store).toBeVisible();
+            await expect(store).toHaveAttribute('href', jamulusInstallUrls.ios);
+            await setup.click();
+            await change.click();
+            await expect(music).toHaveAccessibleDescription('Music · separate app');
+            await expect(store).toBeVisible();
+            await expect(confirm).toBeVisible();
+            expect(await saved()).toBe('0');
+            expect(await guest.evaluate(() => window.musicMediaRequests)).toBe(0);
         }
         const bandChoice = host.getByRole('button', { name: 'Use band server', exact: true });
         const fallback = 'No band server available here.';
