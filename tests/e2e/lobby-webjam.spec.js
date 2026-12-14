@@ -1080,6 +1080,26 @@ for (const [openDemo, bandServer] of [[false, false], [true, false], [false, tru
         await expect(music.getByRole('heading', { name: 'Join with Jamulus' })).toBeFocused();
         await expect(hostAddress).toBeFocused();
         if (openDemo) await expect(hostAddress).toBeInViewport({ ratio: 1 });
+        if (openDemo && bandServer) {
+            // When reading the address on a phone to join from a PC, the public
+            // port must be visible even if it differs from Jamulus's default.
+            const relayAddress = 'summer-night-band-rehearsal.na.example.test:52783';
+            await hostAddress.fill(relayAddress);
+            await host.getByRole('button', { name: 'Share Jamulus address' }).click();
+            await expect(address).toHaveValue(relayAddress);
+            for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
+                await guest.setViewportSize(viewport);
+                await guest.locator('[data-jam]').evaluate(panel => { panel.scrollTop = 0; });
+                await expect(address).toBeInViewport({ ratio: 1 });
+                await expect.poll(() => address.evaluate(field =>
+                    field.scrollWidth <= field.clientWidth && field.scrollHeight <= field.clientHeight + 1
+                )).toBe(true);
+                await expect(copy).toBeInViewport({ ratio: 1 });
+            }
+            await guest.evaluate(() => { window.denyJamClipboard = false; });
+            await copy.click();
+            expect(await guest.evaluate(() => window.copiedJamAddress)).toBe(relayAddress);
+        }
         for (const page of [host, guest]) {
             expect(await page.evaluate(() => window.musicMediaRequests)).toBe(0);
             expect(page.context().pages()).toHaveLength(1);
