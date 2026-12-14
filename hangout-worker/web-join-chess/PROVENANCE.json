@@ -12,7 +12,7 @@
     "index.html": {
       "source": "web/join/index.html",
       "sourceCommit": "da7e04580d31bd0fa1039e7e1cbf4c940336edea",
-      "sha256": "4f9da5475b149ae815ac4594451ea48231109c8db352cbe4f5ddd7ce8f285e4c",
+      "sha256": "038c6499b82d66e08a49a1f24bf46f448c8053e0386e43d3f84c073665c07ccc",
       "adaptation": "Preserve the optional microphone check and audio recovery controls in the reviewed Web Join page and add the Chess game-offer region. Match the phone-first Join layout. Preserve Jam rejoin guidance and one-use invitation recovery."
     },
     "session.js": {

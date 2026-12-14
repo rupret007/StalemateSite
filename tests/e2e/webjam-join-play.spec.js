@@ -542,6 +542,22 @@ test('joining never requires headphones and keeps echo cancellation on unless th
     await expect.poll(() => page.evaluate(() => window.joinConstraints)).toEqual([false]);
 });
 
+test('the Jamulus app path stays hidden until an address is configured, then shows address, link and copy', async ({ page }) => {
+    await page.goto('/join/');
+    await expect(page.locator('#native-app')).toBeHidden();
+    await page.route('**/join/', async route => {
+        const response = await route.fetch();
+        const body = (await response.text()).replace('id="native-app" data-address=""', 'id="native-app" data-address="jam.example.test:22124"');
+        await route.fulfill({ response, body });
+    });
+    await page.goto('/join/');
+    await expect(page.locator('#native-app')).toBeVisible();
+    await page.locator('#native-app summary').click();
+    await expect(page.locator('#native-address')).toHaveText('jam.example.test:22124');
+    await expect(page.locator('#native-link')).toHaveAttribute('href', 'jamulus://jam.example.test:22124');
+    await page.screenshot({ path: 'test-results/join-native-path.png', fullPage: true });
+});
+
 test('returning to an authorized call restores iOS host audio without requesting the mic again', async ({ page }) => {
     // Only the authenticated transport and OS media interruption are simulated.
     await mockAuthorizedTransport(page);

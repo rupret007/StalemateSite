@@ -16,6 +16,16 @@ function resetSteps() { if (stepList) stepList.textContent = ""; stepsStart = pe
 function addStep(name) { if (!stepList) return; const item = document.createElement("li"); item.textContent = ((performance.now() - stepsStart) / 1000).toFixed(1) + " s: " + name; stepList.appendChild(item); }
 const resumeAudio = $("resume-audio");
 const micDetails = $("mic-details");
+// Optional native Jamulus path: the page only shows it when the deployment fills in a server address.
+(() => {
+  const box = $("native-app");
+  const address = box?.dataset.address?.trim() ?? "";
+  if (!box || !/^[A-Za-z0-9.-]{1,253}:\d{2,5}$/.test(address)) return;
+  $("native-address").textContent = address;
+  $("native-link").href = "jamulus://" + address;
+  $("copy-native-address").addEventListener("click", () => navigator.clipboard?.writeText(address).then(() => { $("copy-native-address").textContent = "Copied"; }, () => {}));
+  box.hidden = false;
+})();
 const initialLatency = $("latency").textContent;
 function resetDiagnostics() {
   resetSteps();
