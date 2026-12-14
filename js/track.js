@@ -7,7 +7,7 @@
   var onceKeys = Object.create(null);
   // Callers sometimes derive a label from a link. Only published categories may leave the page.
   var fixedEvents = new Set([
-    'arcade-open', 'hangout-open', 'hub-open', 'hub-card-all-games', 'hub-card-listen-link',
+    'andrea-sing-along', 'arcade-open', 'hangout-open', 'hub-open', 'hub-card-all-games', 'hub-card-listen-link',
     'hub-card-shot-turdanoid', 'hub-card-shot-turdomania',
     'show-calendar', 'show-directions', 'show-details', 'show-ticket-rockin-october',
     'show-cta-header', 'show-cta-hero', 'show-cta-under-video', 'show-cta-next-fallback',

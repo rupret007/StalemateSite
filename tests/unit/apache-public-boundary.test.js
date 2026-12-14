@@ -36,7 +36,7 @@ async function descendants(relativePath) {
 describe('Apache repository-root public boundary', () => {
     it.each([
         '/README.md', '/package.json', '/package-lock.json',
-        '/scripts/package-pages.cjs', '/tests/e2e/homepage.spec.js',
+        '/scripts/package-pages.cjs', '/tools/karaoke-sync.html', '/tests/e2e/homepage.spec.js',
         '/.git/HEAD', '/.github/workflows/ci.yml', '/.openai/hosting.json',
         '/.env', '/.env.local', '/node_modules/', '/docs/chess-integration.md',
         '/GPT/', '/backup_restore_point/', '/pr-assets/screenshot.png',

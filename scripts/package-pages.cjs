@@ -23,6 +23,9 @@ const FILES = [
     'js/site-track.js',
     'js/music-preference.js',
     'js/site-player.js',
+    'js/karaoke-engine.js',
+    'js/karaoke.js',
+    'assets/karaoke/andrea.json',
     'js/contact-mail.js',
     'js/contact-form.js',
     'styles.css',
@@ -113,9 +116,17 @@ for (const relativePath of [...FILES, ...DIRS]) {
     if (UNPUBLISHED.includes(top)) throw new Error(`Refusing to publish ${relativePath}`);
 }
 
+// An instrumental can be supplied later without adding it to the repository.
+const instrumental = 'assets/karaoke/andrea-instrumental.m4a';
+if (fs.existsSync(path.join(ROOT, instrumental))) FILES.push(instrumental);
+
 emptyDir(DIST);
 for (const relativePath of FILES) {
     copyFile(relativePath);
+}
+if (FILES.includes(instrumental)) {
+    const homepage = path.join(DIST, 'index.html');
+    fs.writeFileSync(homepage, fs.readFileSync(homepage, 'utf8').replace('data-instrumental-present="false"', 'data-instrumental-present="true"'));
 }
 copyHangoutRoomRuntime();
 for (const dir of DIRS) {
