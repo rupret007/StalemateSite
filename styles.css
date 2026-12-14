@@ -2137,3 +2137,49 @@ html:has(body.home-page) {
     text-underline-offset: .2em;
 }
 .daily-pick:hover strong { color: var(--cream); }
+
+/* Chunky offset-shadow buttons: Rad Dad's shape, weight and states in Stalemate's palette.
+   Primary = lime fill with a pink block shadow; everything else = dark fill, cream border, cream shadow. */
+.button {
+    min-height: 48px;
+    padding: .7rem 1.2rem;
+    border: 2px solid var(--cream);
+    border-radius: 0;
+    background: var(--ink);
+    color: var(--cream);
+    font-weight: 800;
+    line-height: 1.15;
+    text-align: center;
+    text-wrap: balance;
+    box-shadow: 4px 4px 0 var(--cream);
+    transform: none;
+    transition: transform 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+.button:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--cream); }
+.button:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--cream); }
+.button:focus-visible { outline: 3px solid var(--lime); outline-offset: 4px; }
+.button--hot,
+.button--listen {
+    background: var(--lime);
+    border-color: var(--lime);
+    color: var(--ink);
+    box-shadow: 4px 4px 0 var(--pink);
+    transform: none;
+}
+.button--hot:hover,
+.button--listen:hover { background: var(--lime); box-shadow: 6px 6px 0 var(--pink); }
+.button--hot:active,
+.button--listen:active { box-shadow: 2px 2px 0 var(--pink); }
+.button--hot::after,
+.button--listen::after { content: none; }
+.button--ghost { background: var(--ink); border-color: var(--cream); color: var(--cream); }
+.button--ghost:hover { border-color: var(--lime); box-shadow: 6px 6px 0 var(--cream); }
+.button--big { min-height: 56px; padding: .85rem 1.5rem; font-size: 1.35rem; letter-spacing: .1em; }
+.button-row,
+.hero-show__cta { gap: 1rem; padding: 0 6px 6px 0; }
+.hero-activity__actions { gap: .85rem; padding: 0 6px 6px 0; }
+.hero-activity__actions .button,
+.hangout-card__actions .button { min-height: 48px; }
+@media (prefers-reduced-motion: reduce) {
+    .button, .button:hover, .button:active { transition: none; transform: none; }
+}
