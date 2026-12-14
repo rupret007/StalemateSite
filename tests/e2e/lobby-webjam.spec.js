@@ -678,6 +678,7 @@ test('when the publishing host disconnects, guests and co-hosts can see why the 
         await expect(guest.getByRole('button', { name: 'Copy server address' })).toBeVisible();
         await host.context().close();
 
+        await expect(guest.locator('[data-jam-band-ended]')).toContainText('Disconnect in Jamulus');
         await expect(guest.locator('[data-jam-band-ended]')).toContainText('Ask a room host to share it again');
         await expect(guest.locator('[data-jam-band-ended]')).toBeVisible();
         await expect(guest.locator('[data-jam-band-use]')).toBeHidden();
@@ -729,6 +730,7 @@ test('a changed Jamulus server prompts phone guests to reconnect even if the old
         });
         await copy.click();
         const replacement = 'practice.example.test:22125';
+        await host.getByRole('button', { name: 'Use another server' }).click();
         await host.locator('[data-jam-native-input]').fill(replacement);
         await host.getByRole('button', { name: 'Share Jamulus address' }).click();
         await expect(address).toHaveValue(replacement);
@@ -843,8 +845,16 @@ for (const [openDemo, bandServer] of [[false, false], [true, false], [false, tru
         await host.locator('[data-start="jam"]').click();
         if (!openDemo) await host.getByText('Jamulus setup', { exact: true }).click();
         await expect(host.locator('[data-jam-native]')).toBeVisible();
+        const customToggle = host.locator('[data-jam-custom-toggle]');
+        if (bandServer) {
+            await expect(customToggle).toHaveAccessibleName('Use another server');
+            await expect(customToggle).toHaveAttribute('aria-expanded', 'false');
+            await expect(host.locator('[data-jam-native-input]')).toBeHidden();
+            expect((await customToggle.boundingBox()).height).toBeGreaterThanOrEqual(44);
+        } else await expect(customToggle).toBeHidden();
         if (openDemo) {
             const initialViewport = host.viewportSize();
+            if (bandServer) await customToggle.click();
             const invite = host.getByRole('button', { name: 'Invite NativeGuest', exact: true });
             const call = host.getByRole('form', { name: 'Join room audio', exact: true });
             const camera = call.getByRole('checkbox', { name: 'Camera', exact: true });
@@ -870,6 +880,10 @@ for (const [openDemo, bandServer] of [[false, false], [true, false], [false, tru
                 await camera.uncheck();
             }
             await host.setViewportSize(initialViewport);
+            if (bandServer) {
+                await expect(customToggle).toHaveAttribute('aria-expanded', 'true');
+                await customToggle.click();
+            }
         }
         await host.evaluate(() => __lobby.cmd('invite', ['NativeGuest']));
         await guest.locator('[data-game-offer]').getByRole('button', { name: 'Join room', exact: true }).click();
@@ -902,6 +916,9 @@ for (const [openDemo, bandServer] of [[false, false], [true, false], [false, tru
         await expect(guest.getByLabel('Jamulus server address')).toBeHidden();
         if (bandServer) {
             await expect(bandChoice).toHaveAccessibleDescription(/People in other Jam rooms/);
+            await expect(bandChoice).toHaveAccessibleDescription(/private room/);
+            await expect(host.locator('[data-jam-native-input]')).toBeHidden();
+            await expect(guest.locator('[data-jam-custom-toggle]')).toBeHidden();
             await bandChoice.focus();
             await bandChoice.press('Enter');
             await expect(guest.getByLabel('Jamulus server address')).toHaveValue('band.example.test:22124');
@@ -972,6 +989,12 @@ for (const [openDemo, bandServer] of [[false, false], [true, false], [false, tru
                 await expect(share).toBeInViewport({ ratio: 1 });
                 expect((await share.boundingBox()).height).toBeGreaterThanOrEqual(44);
             }
+        }
+        if (bandServer) {
+            await customToggle.press('Enter');
+            await expect(hostAddress).toBeVisible();
+        }
+        if (openDemo) {
             await host.getByText('Sound and connection help', { exact: true }).press('Enter');
             await host.getByRole('link', { name: /Jamulus server options/ }).focus();
             for (let step = 0; step < 30; step++) {
