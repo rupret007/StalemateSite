@@ -225,7 +225,9 @@ export function mountArcadeTurdJack(container, onMatch) {
             const enteringRound = wagerRound !== round;
             wagerRound = round;
             // On return, show the confirmed stake until the player makes a new local choice.
-            const selected = enteringRound && own.wager !== null ? String(own.wager) : chips.value;
+            const refilled = chips.length === 1 && own.chips >= match.stakes[0] && own.wager === null;
+            const selected = refilled ? String(match.stakes[0])
+                : enteringRound && own.wager !== null ? String(own.wager) : chips.value;
             const choices = [0, ...match.stakes].filter(value => value <= own.chips);
             const rebuild = choices.length !== chips.length
                 || choices.some((value, index) => String(value) !== chips.options[index].value);
@@ -292,7 +294,9 @@ export function mountArcadeTurdJack(container, onMatch) {
                 label = flexMode && empty ? `Start with ${empty} computer${empty === 1 ? '' : 's'}` : 'Start table';
             }
         } else if (match?.result) {
-            message = 'Session ended.';
+            message = seat && match.self.chips < match.stakes[0]
+                ? 'Game over. You need at least ' + match.stakes[0] + ' chips to play.'
+                : 'Session ended.';
             if (seat) {
                 const votes = model.rematchVotes;
                 const away = model.disconnectedSeats ?? [];
@@ -306,7 +310,9 @@ export function mountArcadeTurdJack(container, onMatch) {
             }
         } else if (match) {
             let prompt;
-            if (allSatOut) {
+            if (match.actions.includes('recharge')) {
+                prompt = 'Below the ' + match.stakes[0] + '-chip minimum. Refill play chips or sit out.';
+            } else if (allSatOut) {
                 prompt = seat ? 'Everyone sat out. Choose a stake to deal.' : 'Everyone sat out. Waiting for a stake.';
             } else if (match.phase === 'wager') {
                 const ready = match.players.filter(position => match.table[position].ready).length;

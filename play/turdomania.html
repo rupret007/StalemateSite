@@ -391,6 +391,7 @@ function announce(msg) {
 }
 
 let state = null;
+let newBest = false;
 let progressRunId = null;
 let progressRunResult = null;
 let progressStartedAt = 0;
@@ -418,6 +419,7 @@ function resetView() {
 }
 
 function start(levelKey, seed) {
+  newBest = false;
   window.Suite?.stopSounds?.();
   progressRunId = window.SuiteProgress?.newRunId('turdomania') || null;
   progressRunResult = null;
@@ -645,7 +647,7 @@ function popAt(c, r) {
   floatText(gained ? `+${gained.toLocaleString()}` : 'Pair', c, r, res.removed.length, res.state.cleared || res.removed.length >= 6);
   sfx(res.removed.length >= 6 ? 'ding' : 'blip');
   state = res.state;
-  if (state.over) Core.recordBest(safeStorage, state.level, state.score);
+  newBest = state.over && Core.recordBest(safeStorage, state.level, state.score);
   const startedGeneration = generation;
   const finish = () => {
     if (startedGeneration !== generation) return;
@@ -664,6 +666,7 @@ function doUndo() {
   const prev = state && Core.undo(state);
   if (!prev) return;
   state = prev;
+  newBest = false;
   // Undo reopens this attempt; its next finish updates the same history entry.
   progressRunResult = null;
   document.getElementById('progressResult').hidden = true;
@@ -678,11 +681,10 @@ function doUndo() {
 
 function showOver() {
   const left = Core.tileCount(state.board);
-  const best = Core.readBest(safeStorage)[state.level];
   els.overTitle.textContent = state.cleared ? 'Squeaky clean! 🧼' : 'Clogged! 🪠';
   els.overText.textContent = state.cleared
-    ? `Board flushed. +${Core.CLEAR_BONUS} bonus. Final ${state.score}.${state.score >= best ? ' New best!' : ''}`
-    : `No more matches. ${left} turd${left === 1 ? '' : 's'} left behind. Final ${state.score}.${state.score >= best && state.score > 0 ? ' New best!' : ''}`;
+    ? `Board flushed. +${Core.CLEAR_BONUS} bonus. Final ${state.score}.${newBest ? ' New best!' : ''}`
+    : `No more matches. ${left} turd${left === 1 ? '' : 's'} left behind. Final ${state.score}.${newBest ? ' New best!' : ''}`;
   overlay.classList.add('show');
   if (progressRunId && state.moves > 0 && !progressRunResult) {
     progressRunResult = {
