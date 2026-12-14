@@ -1,6 +1,6 @@
 # Andrea sing-along
 
-Jeff needs to confirm the words against the recorded version. The lyrics came from his Drive document and are unverified. Timing is a rough placeholder, not an alignment.
+Jeff needs to confirm the words against the recorded version. The lyrics came from his Drive document and are unverified. Timing is a rough placeholder, not an alignment. Typos in the doc ("looked it", "An you said", "And you you held", "your's") were corrected to match the recording with Jeff's OK; the rest of the wording is still unconfirmed.
 
 ## Instrumental needed
 

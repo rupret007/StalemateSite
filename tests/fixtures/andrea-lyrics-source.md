@@ -13,15 +13,15 @@ Then I proceeded to
 
 Walk over you and offer you a brew
 
-From the moment I looked it your eyes
+From the moment I looked in your eyes
 
 I knew that this was right.
 
 Pre Chorus:
 
-And you you held my hand
+And then you held my hand
 
-An you said I was your only man
+And you said I was your only man
 
 And we rolled around in the sand
 
@@ -39,7 +39,7 @@ Andrea don't go away
 
 Verse 2:
 
-We all had our problems, but your's seemed to stay
+We all had our problems, but yours seemed to stay
 
 We'd run around and around but still they'd be there at the end of the day
 
