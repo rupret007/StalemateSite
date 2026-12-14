@@ -53,7 +53,7 @@
     "index.html": {
       "source": "web/join/index.html",
       "upstreamSha256": "0be444981d7310435cd14d9a12d5788b9e34909fc2930c2ba5488c8081e17b97",
-      "shippedSha256": "9ecd3862dfe9458f8f5dfc215c1d530b605b22575bf113fa1cd37add336b1d30"
+      "shippedSha256": "9e501a8eabe3a2cb62849f1c244fe09e49abf1c413c61d6fa4ba3f2518b91d1a"
     },
     "mailbox.js": {
       "source": "web/join/mailbox.js",
