@@ -49,6 +49,10 @@ for (const width of [375, 390]) {
         expect(external).toEqual([]);
         await page.getByRole('checkbox').check();
         const join = page.getByRole('button', { name: 'Join with microphone', exact: true });
+        expect(await page.evaluate(() => location.hash)).toBe('');
+        await expect(join).toBeInViewport({ ratio: 1 });
+        expect((await join.boundingBox()).height).toBeGreaterThanOrEqual(44);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         await expect(join).toBeEnabled();
         expect(await page.evaluate(() => window.captureCount)).toBe(0);
         await join.click();

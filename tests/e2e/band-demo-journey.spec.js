@@ -151,11 +151,20 @@ test('Stalemate entry through jam room to connected browser Web Join with few ba
         await expect(hostCtx.page.locator('[data-jam-web]')).toBeEnabled();
         await expect(mateCtx.page.locator('[data-jam-web]')).toBeEnabled();
 
+        // Check the exact invite on arrival before the page consumes it.
+        // Only retain a boolean so a failed assertion cannot print the link.
+        await mateCtx.context.addInitScript(expected => {
+            if (location.origin === 'https://webjam.example') {
+                window.__qaInviteMatched = location.href === expected;
+            }
+        }, invite.href);
         const joinPopup = mateCtx.page.waitForEvent('popup');
         await mateCtx.page.click('[data-jam-web]');
         const joinPage = await joinPopup;
-        await expect(joinPage).toHaveURL(/webjam\.example\/join\/#/);
-        await expect(joinPage.locator('h1')).toContainText('Join your band');
+        await expect(joinPage.locator('h1')).toHaveText('Join music');
+        expect(await joinPage.evaluate(() => window.__qaInviteMatched)).toBe(true);
+        await expect.poll(() => joinPage.url() === 'https://webjam.example/join/').toBe(true);
+        await expect(joinPage.getByRole('button', { name: 'Join with microphone', exact: true })).toBeDisabled();
         await joinPage.getByRole('checkbox').check();
         await joinPage.getByRole('button', { name: 'Join with microphone', exact: true }).click();
         await expect(joinPage.locator('#status')).toContainText('Connected — Web Join');

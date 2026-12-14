@@ -3140,13 +3140,44 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             if (setupAnchor.nextElementSibling !== alternative) setupAnchor.after(alternative);
         }
         let audioAnchor = title;
-        if (compactNativeJam && openDemo) audioAnchor = form;
+        if (roomMusic && !$('[data-room-music]').hidden) audioAnchor = alternative;
+        else if (compactNativeJam && openDemo) audioAnchor = form;
         else if (compactNativeJam && (shortHostSetup || alternative.hasAttribute('data-address-first'))) audioAnchor = alternative;
         if (audioAnchor.nextElementSibling !== mode) audioAnchor.after(mode);
         if (document.activeElement !== focused && (alternative.contains(focused) || mode.contains(focused))) {
             focused.focus({ preventScroll: true });
         }
     }
+
+    const roomMusic = openDemo && !gameGuest && betaBootstrap.roomMusic === true;
+    const rehearsal = $('[data-rehearse]');
+    rehearsal?.addEventListener('click', event => {
+        if (!roomMusic || !currentJam() || shieldActive) { event.preventDefault(); return; }
+        // Stop our own room talk (including pending captures). Other musicians
+        // keep their call and the public room never receives a private link.
+        arcadeMedia?.setRoom(null);
+        drawRoomCall();
+        const nonce = crypto.randomUUID();
+        const room = app.active;
+        rehearsal.hash = nonce;
+        // A short, one-time tab handoff. Never store a music invite or put
+        // the room in a URL. The Worker separately validates membership.
+        const key = 'hangout-music-start';
+        try {
+            localStorage.setItem(key, JSON.stringify({ nonce, room, at: Date.now() }));
+            setTimeout(() => {
+                try {
+                    if (JSON.parse(localStorage.getItem(key))?.nonce === nonce) localStorage.removeItem(key);
+                } catch { /* Storage may be disabled. */ }
+            }, 60000);
+        } catch {
+            if (typeof BroadcastChannel === 'function') {
+                const channel = new BroadcastChannel(key + nonce);
+                channel.onmessage = () => { channel.postMessage(room); channel.close(); };
+                setTimeout(() => channel.close(), 60000);
+            }
+        }
+    });
 
     const jamNativeInput = $('[data-jam-native-input]');
     const jamCustomToggle = $('[data-jam-custom-toggle]');
@@ -3195,7 +3226,8 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const help = $('#jam-native-share-help');
         let guidance = 'Using your own server? Everyone in this room can see the address you share.';
         if ($('[data-jam-native-ready]').hidden && $('[data-jam-band-choice]').hidden) {
-            guidance = $('[data-jam-native]').classList.contains('jam-app-confirmed')
+            guidance = roomMusic ? 'Only enter a server you want everyone in this room to see.'
+                : $('[data-jam-native]').classList.contains('jam-app-confirmed')
                 ? 'Everyone here can see what you share. For a private rehearsal, leave this blank. In Jamulus, tap Connect and paste the address there or choose a recent server.'
                 : 'No band server available here. Use room talk or share your own address with everyone in this room.';
         }
@@ -3291,6 +3323,14 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         if (changedRoom || changedAuthority) jamNativeInput.value = '';
         // Lead with the ready mixer. Keep a co-host's draft and keyboard focus
         // through roster updates, server changes and orientation changes.
+        const musicPanel = $('[data-room-music]');
+        const showMusic = roomMusic && !!next && !canPickBand && !bandSelected;
+        if (musicPanel) musicPanel.hidden = !showMusic;
+        if (roomMusic) {
+            if (showMusic && panel.parentElement !== alternative) alternative.append(panel);
+            if (!showMusic && panel.parentElement === alternative) alternative.after(panel);
+            summary.textContent = 'Use the Jamulus app instead';
+        }
         const offerCustom = canPickBand || (host && bandSelected);
         if (changedRoom || changedAuthority || jamCustomToggle.hidden === offerCustom) {
             jamCustomToggle.hidden = !offerCustom;
@@ -3321,7 +3361,8 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         }
         nativeJamRoom = next;
         panel.hidden = !next;
-        alternative.hidden = openDemo || !next;
+        alternative.hidden = openDemo && !showMusic || !next;
+        if (showMusic && address && (changedRoom || changedAddress)) alternative.open = true;
         ready.hidden = !address;
         $('[data-jam-band-choice]').hidden = !canPickBand;
         drawJamServerHelp();

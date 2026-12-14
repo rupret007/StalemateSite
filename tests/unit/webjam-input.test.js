@@ -41,7 +41,7 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-function guest({ ended = false, autoAuthorize = false } = {}) {
+function guest({ ended = false, autoAuthorize = false, offerSdp = sdp } = {}) {
     vi.stubGlobal('RTCPeerConnection', TestPeer);
     const getUserMedia = vi.fn(() => { throw new Error('A new capture needs the guest to choose Join again.'); });
     vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } });
@@ -53,7 +53,7 @@ function guest({ ended = false, autoAuthorize = false } = {}) {
         stream: { getAudioTracks: () => [input], getTracks: () => [input] }
     });
     sessions.push(session);
-    session.mailbox.receive = async () => ({ sdp });
+    session.mailbox.receive = async () => ({ sdp: offerSdp });
     session.mailbox.credentials = async () => ({ iceServers: [], expiresAt: Date.now() + 60000, quotaBytes: 65536 });
     let proofSent;
     const awaitingHost = new Promise(resolve => { proofSent = resolve; });
@@ -68,7 +68,8 @@ function guest({ ended = false, autoAuthorize = false } = {}) {
         }
     });
     const fixture = { session, input, onStatus, onError, getUserMedia, awaitingHost, authorize };
-    session.mailbox.send = async () => {
+    session.mailbox.send = async (kind, answer) => {
+        if (kind === 'answer') fixture.answer = answer;
         fixture.peer = session.pc;
         fixture.peer.dispatchEvent(Object.assign(new Event('datachannel'), { channel }));
     };
@@ -137,4 +138,18 @@ it('ordinary leave releases the microphone without an unplug error or another pe
     expect(fixture.peer.close).toHaveBeenCalledTimes(1);
     expect(fixture.onError).not.toHaveBeenCalled();
     expect(fixture.getUserMedia).not.toHaveBeenCalled();
+});
+
+it.each([false, true])('matches relay support in the validated host offer (reviewed allocation: %s)', async supportsAllocation => {
+    const relay = 'a=candidate:2 1 UDP 2 104.30.148.28 42000 typ relay\r\n';
+    const offerSdp = supportsAllocation ? sdp + relay : sdp;
+    const fixture = guest({ autoAuthorize: true, offerSdp });
+    class AllocatedPeer extends TestPeer {
+        async createAnswer() { return { sdp: sdp + relay }; }
+    }
+    vi.stubGlobal('RTCPeerConnection', AllocatedPeer);
+    await fixture.session.join();
+    expect(fixture.answer.sdp).toContain(RELAY_IPS[0]);
+    expect(fixture.answer.sdp.includes(relay)).toBe(supportsAllocation);
+    expect(fixture.session.authorized).toBe(true);
 });

@@ -431,6 +431,56 @@ describe('open demo staff-only moderation access', () => {
         expect(await socket.json()).toMatchObject({ role: 'moderator', admin: true, expiresAt: exp * 1000 });
     });
 
+    it('requires an active Hang Out session and restricts Jam music to the membership broker', async () => {
+        const key = 'B'.repeat(42) + 'A';
+        const config = openConfig({ HANGOUT_REHEARSAL_PUBLIC_KEY: key });
+        const cookie = await enterOpenDemo(config);
+        const token = '';
+        const path = '/jam-music';
+        const start = data => {
+            const req = request(path, { method: 'POST', cookie, token, body: { room: '#jam-one' }, ...data });
+            req.headers.set('X-Join-Rehearsal', '1');
+            return betaFetch(req, config, deps);
+        };
+        const original = config.BETA_SESSIONS.get;
+        const join = vi.fn(async () => Response.json({ invite: 'synthetic' }));
+        config.BETA_SESSIONS.get = name => name === 'rehearsal-v1' ? { fetch: join } : original(name);
+        const bootstrap = await (await betaFetch(request('/beta/bootstrap.js', { cookie }), config, deps)).text();
+        expect(bootstrap).toContain('"roomMusic":true');
+        expect(bootstrap).not.toContain(key);
+        expect(bootstrap).not.toContain('admin@example.test');
+        for (const body of [{}, { room: null }, { room: '#jam-one', sid: 'forged' }, { room: 'bad room' },
+            { room: '#jam-one', scope: 'f'.repeat(64) }, { room: ['#jam-one'] }]) {
+            expect((await start({ body })).status).toBe(403);
+        }
+        for (const identity of ['admin@example.test', 'mod@example.test', 'visitor@example.test']) {
+            expect((await start({ token: await jwt(identity, staffAudience), cookie: '' })).status).toBe(401);
+        }
+        expect((await start({ cookie: '' })).status).toBe(401);
+        expect((await start({ from: 'https://other.example.test' })).status).toBe(403);
+        expect((await start({ body: { address: 'example.test' } })).status).toBe(403);
+        expect((await betaFetch(request(path, { method: 'POST', cookie, token }), config, deps)).status).toBe(403);
+        expect((await betaFetch(request(path + '?room=test', { cookie, token }), config, deps)).status).toBe(403);
+        expect((await betaFetch(request(path, { cookie }), { ...config, LOBBY: null }, deps)).status).toBe(503);
+        for (const changes of [{ HANGOUT_REHEARSAL_PUBLIC_KEY: undefined }, { HANGOUT_OPEN: '0' },
+            { HANGOUT_REHEARSAL_PUBLIC_KEY: 'bad key' }]) {
+            expect((await betaFetch(request(path, { token, cookie }), { ...config, ...changes }, deps)).status).toBe(404);
+        }
+        const page = await betaFetch(request(path, { token, cookie }), config, deps);
+        expect(page.status).toBe(200);
+        expect(page.headers.get('Cache-Control')).toContain('no-store');
+        expect(page.headers.get('Referrer-Policy')).toBe('no-referrer');
+        expect(page.headers.get('Permissions-Policy')).toContain('microphone=()');
+        expect(page.headers.has('Set-Cookie')).toBe(false);
+        expect(await page.text()).toContain('Room music');
+        expect(join).not.toHaveBeenCalled();
+        expect(await (await start()).json()).toEqual({ invite: 'synthetic' });
+        expect(join).toHaveBeenCalledExactlyOnceWith('https://bridge/join', { method: 'POST', body: expect.any(String) });
+        expect(JSON.parse(join.mock.calls[0][1].body)).toEqual({ room: '#jam-one', sid: expect.stringMatching(/^[a-z0-9-]{16,64}$/) });
+        const after = await betaFetch(request('/beta/state', { cookie }), config, deps);
+        expect(await after.json()).toMatchObject({ role: 'fan' });
+    });
+
     it('never promotes a guest or serves admin data without a matching unexpired staff session and assertion', async () => {
         const config = openConfig();
         const valid = await jwt('mod@example.test', staffAudience);

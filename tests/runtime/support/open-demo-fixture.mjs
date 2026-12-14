@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { rolldown } from 'rolldown';
 import { Miniflare, convertV4MiniflareOptions } from '../durable-records/node_modules/miniflare/dist/src/index.js';
 
-export async function openDemoFixture(app, withGameNight = false) {
+export async function openDemoFixture(app, withGameNight = false, { rehearsal } = {}) {
     const manifest = await readFile(join(app, 'hangout-worker/wrangler.demo.toml'), 'utf8');
     const variables = manifest.split(/^\[vars\]\s*$/m)[1]?.split(/^\[/m)[0] ?? '';
     const bindings = Object.fromEntries([...variables.matchAll(/^(HANGOUT_\w+)\s*=\s*"([^"\n]*)"\s*$/gm)]
@@ -21,6 +21,7 @@ export async function openDemoFixture(app, withGameNight = false) {
         for (const [, gameFlag] of gameFlags) bindings[gameFlag] = '1';
         bindings.HANGOUT_OPEN_GAME_NIGHT = '1';
     }
+    if (rehearsal) bindings.HANGOUT_REHEARSAL_PUBLIC_KEY = rehearsal.hostKey;
     const profile = await rolldown({ input: join(app, 'hangout-worker/src/beta-entry.mjs'), platform: 'neutral', external: ['node:crypto'] });
     let workerCode;
     try {

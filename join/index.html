@@ -13,21 +13,24 @@
 <body>
   <main>
     <p class="eyebrow">WebJam</p>
-    <h1>Join your band from the browser</h1>
-    <p><strong>Web Join, higher delay (about 60–120 ms).</strong> Desktop players keep their low-latency app connection. For tight rehearsals use the WebJam app.</p>
-    <p id="status" role="status">Open the invite link from your desktop host.</p>
-    <label class="headphones"><input id="headphones" type="checkbox"> Wear headphones. Echo cancelling is off for music quality.</label>
+    <h1>Join music</h1>
+    <p id="status" role="status">Checking your invitation…</p>
+    <label class="headphones"><input id="headphones" type="checkbox"> I’m wearing headphones to prevent echo.</label>
+    <div class="actions"><button id="join" disabled>Join with microphone</button><button id="resume-audio" hidden>Resume host audio</button><button id="leave" hidden>Leave session</button></div>
     <section id="mic-check" aria-label="Microphone check" hidden>
       <button type="button" id="check-mic">Test microphone</button>
       <meter id="mic-level" aria-label="Microphone input level" min="0" max="100" value="0" hidden></meter>
       <p id="mic-feedback" role="status"></p>
     </section>
-    <div class="actions"><button id="join" disabled>Join with microphone</button><button id="resume-audio" hidden>Resume host audio</button><button id="leave" hidden>Leave session</button></div>
     <p id="latency">Estimated listening delay: available after connecting.</p>
     <p id="warnings" role="status"></p>
-    <details><summary>Browser and iPhone notes</summary><p>Tap Join to start audio. On iPhone and iPad: listen and play along, best effort. Safari may play mono and add playback buffering; WebRTC and WebAudio have a history of stuttering (WebKit 225880). Keep this page visible. Firefox may send a lower audio bitrate.</p></details>
+    <details><summary>Playing in the browser</summary>
+      <p>Allow microphone access when prompted. Keep this tab in front while playing. If you came from Hang Out, leave your Jam tab open too.</p>
+      <p>Expect some delay, especially on phones. Safari may play in mono. Choose a wired connection and headphones when possible.</p>
+      <p>To reconnect, return to Jam and tap Join music. If you were invited directly, ask the host for a fresh link.</p>
+    </details>
     <audio id="host-audio" autoplay playsinline></audio>
-    <p class="privacy">The invite stays in this page’s URL fragment. Signaling is encrypted. No analytics or third-party scripts.</p>
+    <p class="privacy">Only join people you trust. Everyone in the session can hear you once you join. Close this tab to return to your room.</p>
   </main>
 </body>
 </html>

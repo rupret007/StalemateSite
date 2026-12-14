@@ -1,4 +1,5 @@
 // Metadata-only beta revocation registry. No messages, PMs, ICE, media or plaintext room names.
+import { brokerObject, RehearsalBroker } from './rehearsal.mjs';
 import { validRoomId } from './core.mjs';
 import { GAME_NIGHT_LENGTH, nextGameNightIdle, nightIdleExpired } from './game-night-lifetime.mjs';
 import { betaVersion } from './beta-session-client.mjs';
@@ -45,7 +46,17 @@ export class BetaSessions {
         });
         return true;
     }
+    // Only the dedicated rehearsal ID accepts a socket. Registry objects
+    // never participate in music sessions or retain browser capabilities.
+    webSocketMessage(socket, data) { return this.bridge?.receive(socket, data); }
+    webSocketClose(socket) { this.bridge?.disconnect(socket); socket.close(1000); }
+    webSocketError(socket) { this.bridge?.disconnect(socket); }
     async fetch(request) {
+        if (brokerObject(this.state, this.env)) {
+            this.bridge ??= new RehearsalBroker(this.state, this.env);
+            return this.bridge.fetch(request);
+        }
+        if (new URL(request.url).hostname === 'bridge') return reply(404, 'not found');
         // Bound-only, read-only application migration export. Gateways never
         // forward this route. It neither drains writers nor proves rollout.
         if (new URL(request.url).pathname === '/__beta/migration-export') {
