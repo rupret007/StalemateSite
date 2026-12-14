@@ -37,7 +37,13 @@ async function playHostAudio(newTrack = false) {
   }
 }
 resumeAudio.addEventListener("click", () => playHostAudio());
-try { invite = readInvite(location.hash); $("status").textContent = "Your host invited you. Put on headphones, then join."; }
+try {
+  invite = readInvite(location.hash);
+  // The capability is for this browser only. A copied address should not
+  // hand a different visitor this seat. Accept replacement links as before.
+  history.replaceState(null, "", location.pathname + location.search);
+  $("status").textContent = "Your host invited you. Confirm your headphones, then tap Join with microphone.";
+}
 catch (error) { $("status").textContent = error.message; }
 const refresh = () => {
   const available = !!invite && !starting && !session;

@@ -4,11 +4,11 @@
   "sourcePR": "https://github.com/rupret007/webjam/pull/411",
   "license": "MIT",
   "modifications": {
-    "index.html": "Add noindex metadata for the private beta. Include the optional microphone check.",
-    "app.js": "Check expiry in an open tab, reload replacement invites, and keep microphone requests, diagnostics and connection updates with their original join attempt. Offer a local input meter and retry, guard input loss through handoff and reuse the checked stream when joining. Recover authorized audio across mobile app switches and offer tap-to-resume playback. Stop pending and active calls when headphone confirmation is withdrawn.",
+    "index.html": "Add noindex metadata for the private beta. Include the optional microphone check. Lead with headphone confirmation and keep mic testing optional for room guests.",
+    "app.js": "Check expiry in an open tab, reload replacement invites, and keep microphone requests, diagnostics and connection updates with their original join attempt. Offer a local input meter and retry, guard input loss through handoff and reuse the checked stream when joining. Recover authorized audio across mobile app switches and offer tap-to-resume playback. Stop pending and active calls when headphone confirmation is withdrawn. Remove the capability from browser history once read.",
     "session.js": "Check microphone availability through enrollment and close the call if the guest loses the input. Discard late authorization and stats after teardown. Backport bounded ICE gathering and offer-specific TURN allocation support for current and legacy hosts.",
     "audio.js": "Keep local microphone settings out of the browser console.",
-    "style.css": "Style the local microphone check and wrap the buttons on small screens."
+    "style.css": "Style the local microphone check and wrap the buttons on small screens. Keep the primary action above the optional test on phones."
   },
   "backports": {
     "app.js": [
@@ -33,7 +33,7 @@
     "app.js": {
       "source": "web/join/app.js",
       "upstreamSha256": "bc58f36801524baa4928242f025e8fea0432d57c5c52b32b1879fb88c4da12f9",
-      "shippedSha256": "6c6756a2b49416efc590115db8de4178df86583c80b626cf021bde0d97f688ed"
+      "shippedSha256": "5c188c0a8dd43a9a69acc003d6bfd1d89fb2ee5b19ab10a321f0f54ef62b3d85"
     },
     "audio.js": {
       "source": "web/join/audio.js",
@@ -53,7 +53,7 @@
     "index.html": {
       "source": "web/join/index.html",
       "upstreamSha256": "0be444981d7310435cd14d9a12d5788b9e34909fc2930c2ba5488c8081e17b97",
-      "shippedSha256": "7e96cabb32a0e3ed0f8bdcfd23fe2333f010cdbc35582a3136338205d9ec93ff"
+      "shippedSha256": "e9d1843067573fcb88263c250dd432c7c1454bdfeed2699453bc530ca0690870"
     },
     "mailbox.js": {
       "source": "web/join/mailbox.js",
@@ -74,7 +74,7 @@
     "style.css": {
       "source": "web/join/style.css",
       "upstreamSha256": "8876121a107c35d360eb60d98893653f336a5490fc993d0f194aa7f9eb9a1924",
-      "shippedSha256": "1c5670a437a79352dd1620a460adeedf00969af49e51cf8ee52c19b67e9d1063"
+      "shippedSha256": "85cff02283d586d2068502aaa27aba5f74e4b272bc348049fcdc5f0ef05cd58e"
     },
     "_headers": {
       "source": "web/join/_headers",
