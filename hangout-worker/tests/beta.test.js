@@ -431,6 +431,52 @@ describe('open demo staff-only moderation access', () => {
         expect(await socket.json()).toMatchObject({ role: 'moderator', admin: true, expiresAt: exp * 1000 });
     });
 
+    it('isolates private rehearsal from guest admission, moderation, room hosts and disabled deployments', async () => {
+        const key = 'B'.repeat(42) + 'A';
+        const config = openConfig({ HANGOUT_REHEARSAL_PUBLIC_KEY: key });
+        const cookie = await enterOpenDemo(config);
+        const token = await jwt('admin@example.test', staffAudience);
+        const path = '/lobby-admin/rehearsal';
+        const start = data => {
+            const req = request(path, { method: 'POST', cookie, token, ...data });
+            req.headers.set('X-Join-Rehearsal', '1');
+            return betaFetch(req, config, deps);
+        };
+        const original = config.BETA_SESSIONS.get;
+        const join = vi.fn(async () => Response.json({ invite: 'synthetic' }));
+        config.BETA_SESSIONS.get = name => name === 'rehearsal-v1' ? { fetch: join } : original(name);
+        const bootstrap = await (await betaFetch(request('/beta/bootstrap.js', { cookie }), config, deps)).text();
+        expect(bootstrap).toContain('"privateRehearsal":true');
+        expect(bootstrap).not.toContain(key);
+        expect(bootstrap).not.toContain('admin@example.test');
+        for (const bad of ['', 'not.a.signature', await jwt('admin@example.test'),
+            await jwt('admin@example.test', staffAudience, { exp: 1 }), await jwt('mod@example.test', staffAudience),
+            await jwt('visitor@example.test', staffAudience)]) {
+            expect((await start({ token: bad })).status).toBe(403);
+        }
+        expect((await start({ cookie: '' })).status).toBe(401);
+        expect((await start({ from: 'https://other.example.test' })).status).toBe(403);
+        expect((await start({ body: { address: 'example.test' } })).status).toBe(403);
+        expect((await betaFetch(request(path, { method: 'POST', cookie, token }), config, deps)).status).toBe(403);
+        expect((await betaFetch(request(path + '?room=test', { cookie, token }), config, deps)).status).toBe(403);
+        for (const changes of [{ HANGOUT_REHEARSAL_PUBLIC_KEY: undefined }, { HANGOUT_OPEN: '0' },
+            { HANGOUT_OPEN_DEMO_STAFF: '0' }, { HANGOUT_REHEARSAL_PUBLIC_KEY: 'bad key' }]) {
+            expect((await betaFetch(request(path, { token, cookie }), { ...config, ...changes }, deps)).status).toBe(404);
+        }
+        const page = await betaFetch(request(path, { token, cookie }), config, deps);
+        expect(page.status).toBe(200);
+        expect(page.headers.get('Cache-Control')).toContain('no-store');
+        expect(page.headers.get('Referrer-Policy')).toBe('no-referrer');
+        expect(page.headers.get('Permissions-Policy')).toContain('microphone=()');
+        expect(page.headers.has('Set-Cookie')).toBe(false);
+        expect(await page.text()).toContain('Private rehearsal');
+        expect(join).not.toHaveBeenCalled();
+        expect(await (await start()).json()).toEqual({ invite: 'synthetic' });
+        expect(join).toHaveBeenCalledExactlyOnceWith('https://bridge/join', { method: 'POST' });
+        const after = await betaFetch(request('/beta/state', { cookie }), config, deps);
+        expect(await after.json()).toMatchObject({ role: 'fan' });
+    });
+
     it('never promotes a guest or serves admin data without a matching unexpired staff session and assertion', async () => {
         const config = openConfig();
         const valid = await jwt('mod@example.test', staffAudience);

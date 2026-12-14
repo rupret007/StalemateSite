@@ -6,7 +6,7 @@
   "modifications": {
     "index.html": "Add noindex metadata for the private beta. Include the optional microphone check.",
     "app.js": "Check expiry in an open tab, reload replacement invites, and keep microphone requests, diagnostics and connection updates with their original join attempt. Offer a local input meter and retry, guard input loss through handoff and reuse the checked stream when joining. Recover authorized audio across mobile app switches and offer tap-to-resume playback. Stop pending and active calls when headphone confirmation is withdrawn.",
-    "session.js": "Check microphone availability through enrollment and close the call if the guest loses the input. Discard late authorization and stats after teardown.",
+    "session.js": "Check microphone availability through enrollment and close the call if the guest loses the input. Discard late authorization and stats after teardown. Backport bounded ICE gathering and offer-specific TURN allocation support for current and legacy hosts.",
     "audio.js": "Keep local microphone settings out of the browser console.",
     "style.css": "Style the local microphone check and wrap the buttons on small screens."
   },
@@ -19,6 +19,13 @@
       {
         "commit": "4a0d8e0b752ab8eb417b70b8dd885cdeef8d5a40",
         "source": "web/join/app.js"
+      }
+    ],
+    "session.js": [
+      {
+        "commit": "8a04b3e1758b77b9986d61804f66873861037537",
+        "source": "web/join/session.js",
+        "upstreamSha256": "1855ed9acb576cad13230f1a422578c848af35173887a9c797209689d2d3d044"
       }
     ]
   },
@@ -55,13 +62,14 @@
     },
     "policy.js": {
       "source": "web/join/policy.js",
-      "upstreamSha256": "3fff203766179b8b31d4475d3b1354efe3797e145c10a826a308b4cb5e791b75",
-      "shippedSha256": "3fff203766179b8b31d4475d3b1354efe3797e145c10a826a308b4cb5e791b75"
+      "sourceCommit": "8a04b3e1758b77b9986d61804f66873861037537",
+      "upstreamSha256": "3e89bf3cee36d7dccf5c8bb4716093661a3f35f8ddace58dbcef14a12c196658",
+      "shippedSha256": "3e89bf3cee36d7dccf5c8bb4716093661a3f35f8ddace58dbcef14a12c196658"
     },
     "session.js": {
       "source": "web/join/session.js",
       "upstreamSha256": "862e96a9f421c2ca9f9062564e6ff67e33a2cf8dd49d3c19aa685ce85f651972",
-      "shippedSha256": "cef957a882f8515ac766b1a37563092bc9d72aea48b9a3b42bdff76125e376c8"
+      "shippedSha256": "73cceb816120d9bd3aa8f1258b10a010a433a202962ad33484b3a66d27e1b205"
     },
     "style.css": {
       "source": "web/join/style.css",

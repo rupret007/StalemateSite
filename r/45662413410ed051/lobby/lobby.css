@@ -343,6 +343,14 @@ body:has(> [data-gate]:not([hidden])) .connection-tools [data-connection][data-s
 .jam-native-alternative[data-address-first] > .jam-native { margin: 0; }
 .jam-native h4 { margin: 0; color: var(--cream); font: 700 .95rem/1.35 system-ui, sans-serif; }
 .jam-native p { margin: 0; }
+[data-private-rehearsal] {
+  grid-column: 1 / -1; padding-bottom: .75rem; border-bottom: 1px solid var(--line);
+}
+[data-private-rehearsal] a.btn {
+  display: flex; width: 100%; min-height: 46px; align-items: center; justify-content: center;
+  text-align: center; white-space: normal; text-decoration: none;
+}
+[data-private-rehearsal] #rehearsal-hint { margin-top: .45rem; }
 /* Separate the optional browser call from the shared music app. */
 #jam-native-title, [data-jam-band-choice] {
   display: flex; align-items: center; justify-content: space-between;

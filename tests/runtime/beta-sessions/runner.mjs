@@ -12,7 +12,7 @@ const TOOLS = fileURLToPath(new URL('../durable-records/', import.meta.url));
 const APP = fileURLToPath(new URL('../../../', import.meta.url));
 const ENV = ['PATH', 'TMPDIR', 'TEMP', 'TMP', 'SystemRoot', 'SYSTEMROOT', 'WINDIR'];
 const APPLICATION_MODULES = [
-    'beta-sessions.mjs', 'beta-session-state.mjs', 'game-night-lifetime.mjs', 'game-night-pass.mjs',
+    'beta-sessions.mjs', 'rehearsal.mjs', 'beta-session-state.mjs', 'game-night-lifetime.mjs', 'game-night-pass.mjs',
     'core.mjs', 'beta-session-client.mjs', 'beta-ops.mjs', 'beta-auth.mjs', 'ai-eligibility.mjs',
     'auth.mjs', 'moderation-alerts.mjs', 'discord-moderation-delivery.mjs'
 ];

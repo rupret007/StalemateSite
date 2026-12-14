@@ -2,6 +2,7 @@ import { validGameNightPassHash, validGameNightTableId } from './game-night-pass
 // Invitation-only real visitor beta. Never imports the pilot's role selector or synthetic emails.
 import worker, { HangoutLobby, HangoutRoom, HangoutQuota, HangoutTurnBudget } from './index.mjs';
 import { accountId, accessConfigured, hmacKeyOk, ipHash, newDeviceId, openDemoStaffConfigured, signDevice, verifyDevice } from './auth.mjs';
+import { HOST, REHEARSAL, hostRequest, privateJoin, rehearsalConfigured } from './rehearsal.mjs';
 import { adminGate, ownerGate } from './lobby-do.mjs';
 import { previewKeyOk } from './core.mjs';
 import { BETA_TTL, BETA_COOKIE, BETA_IDENTITY_COOKIE, GAME_GUEST_COOKIE, gameGuestCookieName, betaGameGuestAssetSession, BetaSessionUnavailable, equalInvite, isDemoInvite, verifyDemoInvite, signBeta, readBeta, betaCookie, betaSession, readBetaBody } from './beta-auth.mjs';
@@ -48,6 +49,23 @@ const LOBBY_ENTRANCE = `<!doctype html>
 </main>
 </body>
 </html>`;
+const REHEARSAL_ENTRY = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Start a Jam · Hang Out</title><link rel="stylesheet" href="/beta/style.css"></head>
+<body><main><h1>Start a Jam</h1>
+<p>Enter Hang Out, choose Jam, then tap Join private rehearsal.</p>
+<a class="button" href="/">Open Hang Out</a></main></body></html>`;
+const REHEARSAL_PAGE = `<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Private rehearsal · Hang Out</title>
+<link rel="stylesheet" href="/beta/style.css">
+<script defer src="/r/45662413410ed051/lobby/rehearsal.js"></script></head>
+<body><main><p class="eyebrow">BAND ONLY</p><h1>Private rehearsal</h1>
+<p>Plug in headphones. You’ll join the band’s Jamulus server in your browser. Everyone on that server can hear you once you join with your microphone.</p>
+<p id="status" role="status">Your microphone is off.</p>
+<button id="start" type="button">Open rehearsal</button>
+<p class="muted">Close this tab to go back to your Jam room.</p></main></body></html>`;
 const WEB_JOIN_ENTRANCE = openDemo => `<!doctype html>
 <html lang="en">
 <head>
@@ -632,7 +650,9 @@ async function betaRequest(request, env, deps = {}) {
     if (soloBrand && !soloPreviewEnabled) return reply('Solo preview unavailable.', 404);
     const openStaff = openDemo && openDemoStaffConfigured(env);
     const adminAsset = assetPath === ADMIN_PATH || assetPath.startsWith(ADMIN_PATH + '/');
-    const staffRoute = url.pathname === '/lobby-admin' || url.pathname === '/lobby-admin/login';
+    const rehearsal = openStaff && rehearsalConfigured(env);
+    const privatePage = rehearsal && url.pathname === REHEARSAL;
+    const staffRoute = url.pathname === '/lobby-admin' || url.pathname === '/lobby-admin/login' || privatePage;
     if (openDemo && ([ROOT, ROOT + 'index.html'].includes(assetPath)
         || assetPath.startsWith(ADMIN_PATH) && !(openStaff && ADMIN_ASSETS.has(url.pathname))
         || assetPath.startsWith('/lobby-admin') && !(openStaff && staffRoute)
@@ -646,6 +666,8 @@ async function betaRequest(request, env, deps = {}) {
         betaConfigured: !!betaConfigured(env), accessConfigured: emailConfigured, staffAccessConfigured: staffConfigured
     });
     if (!betaConfigured(env)) return reply('Private community beta is not configured.', 503);
+    if (url.pathname === HOST) return rehearsal ? hostRequest(request, env) : reply('Unavailable.', 404);
+    if (url.pathname === REHEARSAL && !privatePage) return reply('Unavailable.', 404);
     if (openStaff && url.pathname === '/lobby-admin/login') {
         return signInWithAccess(request, env, deps, await betaSession(request, env), { openStaff: true });
     }
@@ -777,6 +799,7 @@ async function betaRequest(request, env, deps = {}) {
             && await betaGameGuestAssetSession(request, env);
     const guestNavigation = gameGuestRequested && assetPath === LOBBY_PAGE && ['GET', 'HEAD'].includes(request.method);
     if (!session) {
+        if (privatePage) return reply(REHEARSAL_ENTRY, 401, 'text/html; charset=utf-8');
         if (guestNavigation) {
             const resumePage = GAME_GUEST_ENTRANCE.replace('<main ', '<main data-resume-guest ')
                 .replace('Checking your invitation…', 'Connecting…');
@@ -825,6 +848,22 @@ async function betaRequest(request, env, deps = {}) {
         || ['GET', 'HEAD'].includes(request.method) && (assetPath === LOBBY_PAGE || gameGuestAsset(assetPath)))) {
         return reply('This invitation is for your Game Night room.', 403);
     }
+    if (privatePage) {
+        if (url.search || session.access.scope === 'game-night' || request.headers.has('Upgrade')) return reply('Unavailable.', 403);
+        const gate = await adminGate(request, env, deps);
+        if (!gate.ok || gate.identity.role !== 'owner') return reply('Sign in with a band owner account to join this rehearsal.', 403);
+        if (request.method === 'GET' || request.method === 'HEAD') {
+            return reply(request.method === 'GET' ? REHEARSAL_PAGE : null, 200, 'text/html; charset=utf-8', {
+                'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+                'Permissions-Policy': 'camera=(), microphone=(), geolocation=()'
+            });
+        }
+        if (request.method !== 'POST') return reply('Method not allowed.', 405);
+        // The runtime can expose a body stream on an empty browser POST.
+        if (!sameOrigin(request) || request.headers.get('X-Join-Rehearsal') !== '1'
+            || (request.body && request.headers.get('Content-Length') !== '0')) return reply('Unavailable.', 403);
+        return privateJoin(env);
+    }
     if (soloBrand) {
         if (!['GET', 'HEAD'].includes(request.method)) return reply('Method not allowed.', 405);
         if (env.HANGOUT_OPEN === '0') return reply('The demo is temporarily paused.', 503);
@@ -841,6 +880,7 @@ async function betaRequest(request, env, deps = {}) {
     if (url.pathname === '/beta/state') return json({ kind: session.identity?.kind || 'guest', role: session.identity?.role || 'fan', emailConfigured, staffConfigured });
     if (url.pathname === '/beta/bootstrap.js') {
         const bootstrap = { preview: env.HANGOUT_PREVIEW_KEY, owner: session.identity?.kind === 'owner', ...(openDemo ? { openDemo: true } : {}) };
+        if (rehearsal && !guest) bootstrap.privateRehearsal = true;
         if (!guest && env.FIXTURE_ARCADE_PREVIEW_HOST === url.host && /^[a-f0-9]{64}$/.test(env.HANGOUT_BETA_INVITE_KEY || '')) {
             bootstrap.roomSharePath = '/join/' + env.HANGOUT_BETA_INVITE_KEY;
         }

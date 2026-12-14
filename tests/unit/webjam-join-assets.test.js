@@ -15,11 +15,20 @@ describe('pinned WebJam browser assets', () => {
         expect(provenance.commit).toBe('da7e04580d31bd0fa1039e7e1cbf4c940336edea');
         expect(Object.keys(provenance.modifications).sort()).toEqual(['app.js', 'audio.js', 'index.html', 'session.js', 'style.css']);
         expect(provenance.files['session.js'].upstreamSha256).toBe('862e96a9f421c2ca9f9062564e6ff67e33a2cf8dd49d3c19aa685ce85f651972');
+        const relaySource = '8a04b3e1758b77b9986d61804f66873861037537';
+        expect(provenance.files['policy.js']).toMatchObject({
+            sourceCommit: relaySource,
+            upstreamSha256: '3e89bf3cee36d7dccf5c8bb4716093661a3f35f8ddace58dbcef14a12c196658'
+        });
         expect(provenance.backports).toEqual({
             'app.js': [
                 { commit: 'dcde2c2451192cdb0ac8e13375fe4b61ff251972', source: 'web/join/app.js' },
                 { commit: '4a0d8e0b752ab8eb417b70b8dd885cdeef8d5a40', source: 'web/join/app.js' }
-            ]
+            ],
+            'session.js': [{
+                commit: relaySource, source: 'web/join/session.js',
+                upstreamSha256: '1855ed9acb576cad13230f1a422578c848af35173887a9c797209689d2d3d044'
+            }]
         });
         expect(provenance.files['prejoin.js'].sourceCommit).toBe('8a04b3e1758b77b9986d61804f66873861037537');
         expect(provenance.license).toBe('MIT');
@@ -37,6 +46,17 @@ describe('pinned WebJam browser assets', () => {
                 expect(hash, name).toBe(record.upstreamSha256);
             }
         }
+    });
+
+    it('keeps the Chess client on the same reviewed ICE gathering and offer policy', () => {
+        const chess = '../hangout-worker/web-join-chess/';
+        const overlay = JSON.parse(read(chess + 'PROVENANCE.json'));
+        const session = read(chess + 'session.js');
+        expect(overlay.backports['session.js']).toEqual(provenance.backports['session.js']);
+        expect(createHash('sha256').update(session).digest('hex')).toBe(overlay.files['session.js'].sha256);
+        const gatherer = read('session.js').match(/export async function gatherAnswerSDP[\s\S]+?\n}/)[0];
+        expect(session).toContain(gatherer);
+        expect(session).toContain('await gatherAnswerSDP(pc, signal, { allowReviewedAllocations: offerHasReviewedAllocation(remoteSDP) })');
     });
 
     it('resolves the entire static module and stylesheet graph within the packaged client', () => {

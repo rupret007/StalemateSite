@@ -13,7 +13,7 @@
     <meta name="hangout-turnstile" content="">
     <title>#lobby · Hang Out</title>
     <link rel="icon" href="../../../assets/favicon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="lobby.css?v=f122922d5ab5142c">
+    <link rel="stylesheet" href="lobby.css?v=1862ddd326d46ef3">
     <link rel="stylesheet" href="arcade-cards.css?v=0e21977423e49d1f">
     <link rel="stylesheet" href="arcade-realtime-art.css?v=5261c0ad3a9bbb99">
 </head>
@@ -470,6 +470,10 @@
                     <summary>Jamulus setup</summary>
                 </details>
                 <section class="jam-native" data-jam-native aria-labelledby="jam-native-name" aria-describedby="jam-native-purpose" hidden>
+                    <div data-private-rehearsal hidden>
+                        <a class="btn" href="/lobby-admin/rehearsal" data-rehearse target="_blank" rel="noopener noreferrer" aria-describedby="rehearsal-hint">Join private rehearsal ↗</a>
+                        <p class="small" id="rehearsal-hint">Band sign-in · Opens in your browser. Leaves your room call. No app needed.</p>
+                    </div>
                     <h4 id="jam-native-title" tabindex="-1" aria-labelledby="jam-native-name" aria-describedby="jam-native-purpose">
                         <span id="jam-native-name">Join with Jamulus</span>
                         <span id="jam-native-purpose">Music · separate app</span>
@@ -709,6 +713,6 @@
     <script src="lobby-camera.js"></script>
     <script src="lobby-room.js"></script>
     <script src="qr-lite.js"></script>
-    <script type="module" src="lobby.js?v=ea5c3c064b2d0097"></script>
+    <script type="module" src="lobby.js?v=95f025a41226a37c"></script>
 </body>
 </html>

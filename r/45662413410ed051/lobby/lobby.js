@@ -3148,6 +3148,22 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         }
     }
 
+    const privateRehearsal = openDemo && !gameGuest && betaBootstrap.privateRehearsal === true;
+    const rehearsal = $('[data-rehearse]');
+    rehearsal?.addEventListener('click', event => {
+        if (!privateRehearsal || !currentJam() || shieldActive) { event.preventDefault(); return; }
+        // Stop our own room talk (including pending captures). Other musicians
+        // keep their call and the public room never receives a private link.
+        arcadeMedia?.setRoom(null);
+        drawRoomCall();
+        rehearsal.hash = '';
+        try {
+            const nonce = crypto.randomUUID();
+            localStorage.setItem('hangout-rehearsal-start', nonce + ':' + Date.now());
+            rehearsal.hash = nonce;
+        } catch { /* The owner can start manually after sign-in. */ }
+    });
+
     const jamNativeInput = $('[data-jam-native-input]');
     const jamCustomToggle = $('[data-jam-custom-toggle]');
     const jamCustomEditor = $('#jam-custom-editor');
@@ -3195,7 +3211,8 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const help = $('#jam-native-share-help');
         let guidance = 'Using your own server? Everyone in this room can see the address you share.';
         if ($('[data-jam-native-ready]').hidden && $('[data-jam-band-choice]').hidden) {
-            guidance = $('[data-jam-native]').classList.contains('jam-app-confirmed')
+            guidance = privateRehearsal ? 'Only enter a server you want everyone in this room to see.'
+                : $('[data-jam-native]').classList.contains('jam-app-confirmed')
                 ? 'Everyone here can see what you share. For a private rehearsal, leave this blank. In Jamulus, tap Connect and paste the address there or choose a recent server.'
                 : 'No band server available here. Use room talk or share your own address with everyone in this room.';
         }
@@ -3291,7 +3308,10 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         if (changedRoom || changedAuthority) jamNativeInput.value = '';
         // Lead with the ready mixer. Keep a co-host's draft and keyboard focus
         // through roster updates, server changes and orientation changes.
-        const offerCustom = canPickBand || (host && bandSelected);
+        const privatePanel = $('[data-private-rehearsal]');
+        const showPrivate = privateRehearsal && !!next && !canPickBand && !bandSelected;
+        if (privatePanel) privatePanel.hidden = !showPrivate;
+        const offerCustom = canPickBand || (host && bandSelected) || (host && showPrivate && !address);
         if (changedRoom || changedAuthority || jamCustomToggle.hidden === offerCustom) {
             jamCustomToggle.hidden = !offerCustom;
             showJamEditor(!offerCustom || !!jamNativeInput.value || jamCustomEditor.contains(focused));
