@@ -19,10 +19,47 @@ for (const width of [320, 390, 1280]) test(`sing along at ${width}px`, async ({ 
   await expect(panel.locator('.karaoke__line').nth(4)).toHaveAttribute('aria-current', 'true');
   await expect(panel.locator('.karaoke__ball')).toBeVisible();
   await panel.getByRole('button', { name: 'Words off' }).click();
-  await expect(panel.locator('.karaoke__line').nth(4).locator('.is-blank').first()).toBeVisible();
+  const blankRow = panel.locator('.karaoke__line').nth(4);
+  await expect(blankRow.locator('.is-blank').first()).toBeVisible();
+  await expect(blankRow.locator('.is-blank').first()).toHaveAttribute('aria-hidden', 'true');
+  await expect(blankRow).toHaveAttribute('aria-label', /^Line 5, words hidden$/);
+  const blankName = await blankRow.evaluate(el => el.getAttribute('aria-label'));
+  expect(blankName).not.toContain('We all had our problems');
+  await expect(panel.getByRole('button', { name: 'Line 5, words hidden' })).toBeVisible();
   await panel.locator('.karaoke__line').nth(4).click();
   await expect(panel.locator('.karaoke__line').nth(4).locator('.is-blank')).toHaveCount(0);
+  await expect(panel.locator('.karaoke__line').nth(4)).not.toHaveAttribute('aria-label', /words hidden/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
+});
+test('wake lock requests are released, refreshed and cleared on sentinel release', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.wakeLockState = { requests: 0, releases: 0, sentinels: [] };
+    Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request() {
+      const state = window.wakeLockState; state.requests++;
+      const listeners = {};
+      const sentinel = { addEventListener(type, fn) { listeners[type] = fn; }, release() { state.releases++; return Promise.resolve(); }, fireRelease() { if (listeners.release) listeners.release(); } };
+      state.sentinels.push(sentinel); return Promise.resolve(sentinel);
+    } } });
+  });
+  await page.goto('/#andrea-sing-along');
+  const panel = page.locator('#andrea-sing-along');
+  await panel.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => wakeLockState.requests)).toBe(1);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(() => page.evaluate(() => wakeLockState.requests)).toBe(2);
+  await expect.poll(() => page.evaluate(() => wakeLockState.releases)).toBe(1);
+  await page.evaluate(() => wakeLockState.sentinels[1].fireRelease());
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(() => page.evaluate(() => wakeLockState.requests)).toBe(3);
+  await expect.poll(() => page.evaluate(() => wakeLockState.releases)).toBe(1);
+  await panel.getByRole('button', { name: 'Pause', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => wakeLockState.releases)).toBe(2);
+});
+test('starting karaoke pauses other page media', async ({ page }) => {
+  await page.goto('/#andrea-sing-along');
+  await page.evaluate(() => { const other = document.createElement('audio'); other.id = 'other-playing-audio'; other._playing = true; document.body.appendChild(other); });
+  await page.locator('#andrea-sing-along').getByRole('button', { name: 'Play', exact: true }).click();
+  await expect.poll(() => page.locator('#other-playing-audio').evaluate(el => el.paused)).toBe(true);
 });
 test('reduced motion disables bounce', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' }); await page.goto('/#andrea-sing-along');
