@@ -17,6 +17,57 @@ function env(extra = {}) {
         LOBBY: {}, QUOTA: {}, ROOMS: {}, BETA_SESSIONS: {}, ...extra };
 }
 
+describe('public guest admission on shared networks', () => {
+    function guestRegistry(open) {
+        const config = env(open ? { HANGOUT_OPEN_GUEST_DEMO: '1' } : {});
+        const values = new Map();
+        const storage = {
+            get: async key => structuredClone(values.get(key)),
+            put: async (key, value) => values.set(key, structuredClone(value)),
+            delete: async keys => { for (const key of [keys].flat()) values.delete(key); },
+            list: async ({ prefix, limit }) => new Map([...values].filter(([key]) => key.startsWith(prefix)).slice(0, limit)),
+            setAlarm: async () => {}, deleteAlarm: async () => {}, transaction: callback => callback(storage)
+        };
+        config.BETA_SESSIONS = { idFromName: name => name, get: () => new BetaSessions({ storage, blockConcurrencyWhile: fn => fn() }, config) };
+        const origin = 'https://beta.example';
+        const enter = ({ ip = '192.0.2.44', cookie, via = 'stalemate', body } = {}) => betaFetch(new Request(
+            origin + (open ? '/beta/demo/enter' : '/beta/unlock'), {
+                method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json', 'CF-Connecting-IP': ip,
+                    Referer: origin + '/?via=' + via, ...(cookie ? { Cookie: cookie } : {}) },
+                body: JSON.stringify(body ?? (open ? {} : { key: config.HANGOUT_BETA_INVITE_KEY }))
+            }), config);
+        return { values, enter };
+    }
+
+    it('shares 100 new guest sessions across both entrances and reuses a valid cookie at the cap', async () => {
+        const { values, enter } = guestRegistry(true);
+        const first = await enter();
+        expect(first.status).toBe(200);
+        const cookie = first.headers.get('Set-Cookie').split(';')[0];
+        const firstRate = Object.values(values.get('mint-rates'))[0];
+        for (let i = 2; i <= 100; i++) {
+            expect((await enter({ via: i % 2 ? 'stalemate' : 'rad-dad' })).status, 'guest ' + i).toBe(200);
+        }
+        const before = structuredClone(values);
+        for (const via of ['stalemate', 'rad-dad']) expect((await enter({ via })).status).toBe(429);
+        const reused = await enter({ cookie, via: 'rad-dad' });
+        expect(reused.status).toBe(200);
+        expect(reused.headers.has('Set-Cookie')).toBe(false);
+        expect(values).toEqual(before);
+        expect([...values.keys()].filter(key => key.startsWith('session:'))).toHaveLength(100);
+        expect(JSON.stringify(values.get('mint-rates'))).not.toContain('192.0.2.44');
+        for (const rate of Object.values(values.get('mint-rates'))) expect(rate).toEqual({ count: 20, until: firstRate.until });
+        expect((await enter({ ip: '192.0.2.45' })).status).toBe(200);
+        expect((await enter({ body: { publicGuest: true } })).status).toBe(400);
+    });
+
+    it('keeps the invitation-only beta at 20 sessions per IP', async () => {
+        const { enter } = guestRegistry(false);
+        for (let i = 0; i < 20; i++) expect((await enter()).status).toBe(200);
+        expect((await enter()).status).toBe(429);
+    });
+});
+
 it.each([
     ['?via=rad-dad', '', '?via=rad-dad'],
     ['?via=stalemate&game-night=1', '', '?via=stalemate&game-night=1'],

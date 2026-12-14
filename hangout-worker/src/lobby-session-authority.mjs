@@ -5,7 +5,7 @@ import { accountId, roleForEmail } from './auth.mjs';
 import { validRoomId } from './core.mjs';
 import { GAME_NIGHT_IDLE, GAME_NIGHT_LENGTH, nextGameNightIdle, nightIdleExpired, validNightSession } from './game-night-lifetime.mjs';
 import { BETA_TTL, betaVersion } from './beta-session-client.mjs';
-import { validBetaRecord } from './beta-session-state.mjs';
+import { BETA_MINT_PER_IP_HOUR, takeSessionMint, validBetaRecord } from './beta-session-state.mjs';
 import { createDurableRecordStorage } from './durable-record-storage.mjs';
 import { initializeLobbyEffects, readLobbyState, writeLobbyEffects, pruneLobbyEffectLogs, loadLobbyIncidentEvidence,
     personRoomProjection, validPersonRoomProjection, readPersonRoomProjection } from './lobby-effect-records.mjs';
@@ -145,7 +145,7 @@ async function rates(tx) {
     const value = await tx.get(RATES);
     ensure(value && Object.getPrototypeOf(value) === Object.prototype && Object.keys(value).length <= LIMIT
         && Object.entries(value).every(([key, rate]) => /^[A-Za-z0-9_-]{22}$/.test(key) && exact(rate, ['until', 'count'])
-            && integer(rate.until) && Number.isSafeInteger(rate.count) && rate.count >= 1 && rate.count <= 20)); return value;
+            && integer(rate.until) && Number.isSafeInteger(rate.count) && rate.count >= 1 && rate.count <= BETA_MINT_PER_IP_HOUR)); return value;
 }
 async function initialized(tx) { await marker(tx); await index(tx); await connections(tx); await rates(tx); }
 
@@ -450,9 +450,9 @@ export function createLobbySessionAuthority({ storage, env, now = () => Date.now
                 const profile = body.profile ?? null;
                 if (body.gameNight === true && profile) return { status: 403, reason: 'identity denied' };
                 if (profile && (profile.expiresAt > body.exp || profile.expiresAt <= at || profile.admin && (await currentRoles()).get(profile.account) !== profile.role)) return { status: 403, reason: 'identity denied' };
-                const rows = await prune(tx, at), budgets = await rates(tx), rate = budgets[body.iph] || { until: at + 3600000, count: 0 };
-                if (rows.entries.length >= LIMIT || rate.count >= 20 || !budgets[body.iph] && Object.keys(budgets).length >= LIMIT) return { status: 429, reason: 'beta session allowance reached' };
-                budgets[body.iph] = { ...rate, count: rate.count + 1 }; await tx.put(RATES, budgets);
+                const rows = await prune(tx, at), budgets = await rates(tx);
+                if (rows.entries.length >= LIMIT || !await takeSessionMint(budgets, body, env, at)) return { status: 429, reason: 'beta session allowance reached' };
+                await tx.put(RATES, budgets);
                 const record = { v: 2, sid: body.sid, version: body.version, generation: (await marker(tx)).generation, createdAt: at, exp: body.exp, revoked: false, pending: false, attempt: 0, retryAt: 0, rooms: [], profile: clone(profile), closureRevision: 0,
                     ...(body.gameNight === true ? { idleUntil: Math.min(body.exp, at + GAME_NIGHT_IDLE) } : {}) };
                 await tx.put(SESSION + body.sid, record); rows.entries.push({ sid: body.sid, exp: body.exp }); await tx.put(SESSION_INDEX, rows); await schedule(tx, raw, at);

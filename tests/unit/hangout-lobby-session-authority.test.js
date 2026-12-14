@@ -401,6 +401,34 @@ it('slides Game Night idle on activity without extending or resurrecting the ses
 });
 
 describe('actual SQLite session issuance, binding and lobby effect fence', () => {
+    it('applies the public allowance atomically, across restarts, and only until the original window expires', async () => {
+        const f = await fixture(), iph = 'g'.repeat(22);
+        const attempt = (i, publicGuest = true) => f.registration('guest-' + i, { iph, publicGuest, exp: f.now() + 7200000 });
+        for (let i = 1; i <= 20; i++) expect((await f.authority.register(attempt(i))).status).toBe(200);
+        expect((await f.authority.register(attempt(21))).status).toBe(429); // No public deployment flag.
+        f.env.HANGOUT_OPEN_GUEST_DEMO = '1';
+        expect((await f.authority.register(attempt(21, false))).status).toBe(429);
+        f.advance(2000);
+        for (let i = 21; i <= 99; i++) expect((await f.authority.register(attempt(i))).status, 'guest ' + i).toBe(200);
+        const before = fingerprint(f.driver);
+        f.hooks.after = event => { if (event.name === 'put' && event.key === ALARM) throw Error('post-charge alarm failure'); };
+        await expect(f.authority.register(attempt(100))).rejects.toThrow();
+        delete f.hooks.after;
+        expect(fingerprint(f.driver)).toBe(before);
+        const { authority } = await f.reopen();
+        expect((await authority.register(attempt(100))).status).toBe(200);
+        expect((await authority.register(attempt(101))).status).toBe(429);
+        expect((await authority.health()).used).toBe(100);
+        const saved = await authority.records.transaction(tx => tx.get(RATES));
+        expect(Object.values(saved)).toHaveLength(5);
+        for (const row of Object.values(saved)) expect(row).toEqual({ until: NOW + 3600000, count: 20 });
+        f.advance(3597999);
+        expect((await authority.register(attempt(101))).status).toBe(429);
+        f.advance(1);
+        expect((await authority.register(attempt(101))).status).toBe(200);
+        expect(await authority.records.transaction(tx => tx.get(RATES))).toEqual({ [iph]: { until: f.now() + 3600000, count: 1 } });
+    }, 20000);
+
     it('rolls back mint/session/index/alarm writes on registration alarm failure; retry spends the mint allowance once', async () => {
         const f = await fixture(), request = f.registration('alice'), before = fingerprint(f.driver); let injected = false;
         f.hooks.after = event => { if (!injected && event.name === 'put' && event.key === ALARM) { injected = true; throw Error('synthetic post-alarm registration failure'); } };
