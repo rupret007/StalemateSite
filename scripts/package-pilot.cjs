@@ -2,7 +2,7 @@
 // Build only the protected collaboration assets. The pilot Worker authenticates every asset request.
 const fs = require('node:fs');
 const path = require('node:path');
-const { gameFiles, assetFiles } = require('./lib/arcade-presentation-overlay.cjs');
+const { gameFiles, assetFiles, roomTableArt } = require('./lib/arcade-presentation-overlay.cjs');
 const root = path.resolve(__dirname, '..');
 const target = process.argv[2] || 'pilot';
 if (!['pilot', 'beta'].includes(target)) throw new Error('Choose pilot or beta assets.');
@@ -11,7 +11,6 @@ fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive:
 for (const dir of ['r', 'assets', ...(target === 'beta' ? ['join'] : [])]) fs.cpSync(path.join(root, dir), path.join(out, dir), { recursive: true });
 fs.copyFileSync(path.join(root, 'countdown.js'), path.join(out, 'countdown.js'));
 // The room styles reuse the solo Arcade artwork at the Worker’s static assets path.
-const roomTableArt = ['turdsuite-table-art.css', 'table-art/card-back-weave.svg', 'table-art/paper-texture.svg'];
 fs.mkdirSync(path.join(out, 'assets', 'table-art'), { recursive: true });
 for (const file of roomTableArt) {
     fs.copyFileSync(path.join(root, 'play', 'assets', file), path.join(out, 'assets', file));

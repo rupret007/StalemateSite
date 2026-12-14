@@ -72,6 +72,12 @@ describe('explicit private local preview', () => {
         expect((await fetch(`${preview.origin}/scripts/preview-hangout-server.mjs`)).status).toBe(404);
         const session = await identity('guest', csrf);
         const prefix = session.url.split('/r/')[0];
+        for (const file of ['turdsuite-table-art.css', 'table-art/card-back-weave.svg', 'table-art/paper-texture.svg']) {
+            const asset = await fetch(`${preview.origin}${prefix}/assets/${file}`);
+            expect(asset.status).toBe(200);
+            expect(await asset.text()).toBe(fs.readFileSync(new URL(`../../play/assets/${file}`, import.meta.url), 'utf8'));
+        }
+        expect((await fetch(`${preview.origin}${prefix}/assets/spades-trick-marks.webp`)).status).toBe(404);
         expect((await fetch(`${preview.origin}${prefix}/.git/config`)).status).toBe(404);
         expect((await fetch(`${preview.origin}${prefix}/assets/%2e%2e%2fscripts/preview-hangout-server.mjs`)).status).toBe(400);
     });
