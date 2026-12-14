@@ -477,10 +477,12 @@ export class HangoutLobby {
             const ws = sockets.get(rejected.id);
             if (ws) { this.delivery.forget(ws); ws.close(4401, rejected.reason); }
         }
+        let refreshRetiredMixers;
         if (this.participationMode) await confirmRestore(this.engine.refreshParticipation());
-        else this.engine.restoreJamulusHandoffs(live);
+        else refreshRetiredMixers = this.engine.restoreJamulusHandoffs(live);
         const currentRooms = this.engine.roomSnapshot();
         if (JSON.stringify(currentRooms) !== roomsBeforeResume) await this.persistRequired('rooms', currentRooms);
+        refreshRetiredMixers?.();
         const currentSessions = this.engine.sessionSnapshot();
         if (JSON.stringify(savedSessions) !== JSON.stringify(currentSessions)) await this.persistRequired('sessions', currentSessions);
         if (recovered) {
