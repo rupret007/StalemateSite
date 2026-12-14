@@ -84,7 +84,7 @@ export class BetaSessions {
                     const now = Date.now();
                     if (body.exp <= now || body.exp > now + GAME_NIGHT_LENGTH || operation !== '/revoke' && body.version !== betaVersion(this.env)) return reply(403, 'expired or revoked');
                     if (operation === '/register') {
-                        const registered = await this.state.storage.transaction(tx => registerBetaSession(tx, body, now, this.env));
+                        const registered = await this.state.storage.transaction(tx => registerBetaSession(tx, body, Date.now(), this.env));
                         return reply(registered.status, registered.reason);
                     }
                     const key = `session:${body.sid}`;
