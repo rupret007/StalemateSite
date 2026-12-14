@@ -1,25 +1,24 @@
-// Cloudflare Access may interrupt the trip from Jam. Only continue an
-// intentional, recent tap in this browser. Store no invitation or account data.
+// The new tab requests its own short-lived seat. Never send the capability to chat.
 (() => {
     'use strict';
     const start = document.getElementById('start');
     const status = document.getElementById('status');
-    const path = '/lobby-admin/rehearsal';
+    const path = '/jam-music';
     if (!start || !status || location.pathname !== path || window.top !== window) return;
-    let pending;
+    let pending, room;
     async function connect() {
-        if (pending) return;
+        if (pending || !room) return;
         const request = pending = new AbortController();
         const deadline = setTimeout(() => request.abort(), 35000);
         start.disabled = true;
-        status.textContent = 'Preparing your private audio link…';
+        status.textContent = 'Connecting to this Jam room…';
         try {
             const response = await fetch(path, { method: 'POST', credentials: 'same-origin', redirect: 'error',
-                headers: { 'X-Join-Rehearsal': '1' }, cache: 'no-store', signal: request.signal });
+                headers: { 'X-Join-Rehearsal': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ room }), cache: 'no-store', signal: request.signal });
             if (!response.ok) {
-                status.textContent = response.status === 429 ? 'All rehearsal seats are busy. Try again in a minute.'
-                    : [401, 403].includes(response.status) ? 'Sign in again from your Jam room.'
-                    : 'The rehearsal server isn’t ready. Try again shortly or use room talk.';
+                status.textContent = response.status === 429 ? 'Music is busy. Try again shortly.'
+                    : [401, 403].includes(response.status) ? 'Return to your Jam room, then tap Join music again.'
+                    : 'Music isn’t ready yet. Try again shortly or use room talk.';
                 return;
             }
             const { invite } = await response.json();
@@ -30,7 +29,7 @@
             // The invitation fragment stays out of requests, referrers and storage.
             location.replace('https://stalemate.band/join/' + invite);
         } catch {
-            if (pending === request) status.textContent = 'Couldn’t open rehearsal. Check your connection or sign in again from Jam.';
+            if (pending === request) status.textContent = 'Couldn’t start music. Check your connection and try again.';
         } finally {
             clearTimeout(deadline);
             if (pending === request) { pending = null; start.disabled = false; }
@@ -38,14 +37,29 @@
     }
     start.addEventListener('click', connect);
     window.addEventListener('pagehide', () => { pending?.abort(); pending = null; start.disabled = false; });
+    const key = 'hangout-music-start';
+    const nonce = location.hash.slice(1);
+    history.replaceState(null, '', path);
+    start.disabled = true;
+    status.textContent = 'Return to your Jam room and tap Join music.';
+    function openRoom(value) {
+        if (typeof value !== 'string' || !/^#[a-z0-9-]{2,30}$/.test(value) || room) return;
+        room = value;
+        void connect();
+    }
+    if (!/^[a-f0-9-]{36}$/.test(nonce)) return;
     try {
-        const key = 'hangout-rehearsal-start';
-        const [nonce, time] = (localStorage.getItem(key) || '').split(':');
-        if (nonce && location.hash === '#' + nonce) {
+        const item = JSON.parse(localStorage.getItem(key));
+        if (item?.nonce === nonce) {
             localStorage.removeItem(key);
-            history.replaceState(null, '', path);
-            const age = Date.now() - Number(time);
-            if (age >= 0 && age < 180000) void connect();
+            const age = Date.now() - item.at;
+            if (age >= 0 && age < 60000) openRoom(item.room);
         }
-    } catch { /* A fresh tap also works when the browser blocks storage. */ }
+    } catch { /* Storage may be disabled. */ }
+    if (!room && typeof BroadcastChannel === 'function') {
+        const channel = new BroadcastChannel(key + nonce);
+        channel.onmessage = e => { channel.close(); openRoom(e.data); };
+        channel.postMessage('ready');
+        setTimeout(() => channel.close(), 5000);
+    }
 })();

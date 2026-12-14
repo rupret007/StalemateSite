@@ -1,7 +1,4 @@
-// Private audio uses an outbound, signed WebJam host, never the public room model.
-// Only a short-lived browser capability crosses the bridge. No server address,
-// email, media, room ID or guest credentials go to the coordinator.
-export const REHEARSAL = '/lobby-admin/rehearsal';
+export const REHEARSAL = '/jam-music';
 export const HOST = '/_rehearsal/host';
 const BROKER = 'rehearsal-v1';
 const PUBLIC_KEY = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
@@ -14,7 +11,7 @@ const response = (status, result = {}) => Response.json(result, { status, header
 
 export function rehearsalConfigured(env) {
     return env.HANGOUT_OPEN !== '0' && !!env.BETA_SESSIONS && !env.HANGOUT_PARTICIPATION_AUTHORITY
-        && !!env.HANGOUT_OWNER_EMAIL && PUBLIC_KEY.test(env.HANGOUT_REHEARSAL_PUBLIC_KEY || '');
+        && !!env.LOBBY && !!env.HANGOUT_HMAC_KEY && PUBLIC_KEY.test(env.HANGOUT_REHEARSAL_PUBLIC_KEY || '');
 }
 function broker(env) {
     return env.BETA_SESSIONS.get(env.BETA_SESSIONS.idFromName(BROKER));
@@ -32,8 +29,8 @@ export async function hostRequest(request, env) {
     } catch { return response(403); }
     return broker(env).fetch('https://bridge/host', { headers: { Upgrade: 'websocket', 'X-Bridge-Time': match[1] } });
 }
-export function privateJoin(env) {
-    return broker(env).fetch('https://bridge/join', { method: 'POST' });
+export function roomJoin(env, sid, room) {
+    return broker(env).fetch('https://bridge/join', { method: 'POST', body: JSON.stringify({ sid, room }) });
 }
 export function brokerObject(state, env) {
     return !!env.BETA_SESSIONS && !!state.id && state.id.toString() === env.BETA_SESSIONS.idFromName(BROKER).toString();
@@ -49,7 +46,24 @@ export function currentFragment(value, now = Date.now()) {
 // A dedicated object ID isolates this socket from the session registry. Only
 // the signed timestamp survives eviction. Hibernation preserves idle hosts.
 export class RehearsalBroker {
-    constructor(state) { this.state = state; this.waiting = new Map(); }
+    constructor(state, env) {
+        this.state = state;
+        this.env = env;
+        this.seats = new Map();
+        this.recent = new Map();
+    }
+    async membership({ sid, room }) {
+        try {
+            const lobby = this.env.LOBBY;
+            const res = await lobby.get(lobby.idFromName('stalemate')).fetch('https://lobby/internal/jam-music', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sid, room }),
+                signal: AbortSignal.timeout(5000)
+            });
+            if (!res.ok) return null;
+            const { scope } = await res.json();
+            return typeof scope === 'string' && /^[a-f0-9]{64}$/.test(scope) ? scope : null;
+        } catch { return null; }
+    }
     async fetch(request) {
         if (request.url === 'https://bridge/host' && request.headers.get('Upgrade') === 'websocket') {
             const stamp = Number(request.headers.get('X-Bridge-Time'));
@@ -67,35 +81,65 @@ export class RehearsalBroker {
             });
         }
         if (request.url !== 'https://bridge/join' || request.method !== 'POST') return response(404);
+        const { sid, room } = await request.json();
+        if (!/^[a-z0-9-]{16,64}$/.test(sid) || !/^#[a-z0-9-]{2,30}$/.test(room)) return response(403);
+        const scope = await this.membership({ sid, room });
+        if (!scope) return response(403);
         const host = this.state.getWebSockets('host').find(socket => socket.readyState === 1);
         if (!host) return response(503);
-        if (this.waiting.size >= 3) return response(429);
+        const now = Date.now();
+        for (const [key, at] of this.recent) if (at <= now - 6000) this.recent.delete(key);
+        if (this.recent.has(sid) || this.recent.size >= 16) return response(429);
+        // One live music seat per guest. A deliberate restart releases a lost tab.
+        for (const seat of this.seats.values()) if (seat.sid === sid) this.stop(seat, 409);
+        if (this.seats.size >= 8) return response(429);
+        this.recent.set(sid, now);
         const id = crypto.randomUUID().replaceAll('-', '');
         return new Promise(resolve => {
-            const finish = result => {
-                clearTimeout(timer);
-                this.waiting.delete(id);
-                resolve(result);
-            };
-            const timer = setTimeout(() => {
-                finish(response(504));
-                try { host.send(JSON.stringify({ type: 'cancel', id })); } catch { /* already offline */ }
-            }, 30000);
-            this.waiting.set(id, { host, finish });
-            try { host.send(JSON.stringify({ type: 'join', id })); }
-            catch { finish(response(503)); }
+            const seat = { host, id, sid, room, scope, resolve };
+            seat.timer = setTimeout(() => this.stop(seat, 504), 30000);
+            this.seats.set(id, seat);
+            try { host.send(JSON.stringify({ type: 'join', id, room: scope })); }
+            catch { this.stop(seat, 503); }
         });
     }
-    receive(socket, message) {
+    stop(seat, status, cancel = true) {
+        if (!this.seats.delete(seat.id)) return;
+        clearTimeout(seat.timer);
+        seat.resolve?.(response(status));
+        if (cancel) {
+            try { seat.host.send(JSON.stringify({ type: 'cancel', id: seat.id })); } catch { /* transport closed */ }
+        }
+    }
+    // The host also expires seats locally if this object is evicted or loses
+    // its control socket. No stored room directory or persistent music grants.
+    async renew(seat) {
+        const current = await this.membership(seat);
+        if (!this.seats.has(seat.id)) return;
+        if (current !== seat.scope) return this.stop(seat, 403);
+        try { seat.host.send(JSON.stringify({ type: 'renew', id: seat.id })); }
+        catch { return this.stop(seat, 503); }
+        seat.timer = setTimeout(() => this.renew(seat), 20000);
+    }
+    async receive(socket, message) {
         if (typeof message !== 'string' || message.length > 400) return;
         let item;
         try { item = JSON.parse(message); } catch { return; }
-        const pending = this.waiting.get(item?.id);
-        if (!pending || pending.host !== socket) return;
-        pending.finish(currentFragment(item.invite) ? response(200, { invite: item.invite })
-            : response(item.error === 'busy' ? 429 : 503));
+        const seat = this.seats.get(item?.id);
+        if (!seat || seat.host !== socket) return;
+        if (item.type === 'ended') return this.stop(seat, 503, false);
+        if (!seat.resolve || seat.checking) return;
+        if (!currentFragment(item.invite)) return this.stop(seat, item.error === 'busy' ? 429 : 503);
+        seat.checking = true;
+        const current = await this.membership(seat);
+        if (!this.seats.has(seat.id)) return;
+        if (current !== seat.scope) return this.stop(seat, 403);
+        clearTimeout(seat.timer);
+        seat.resolve(response(200, { invite: item.invite }));
+        seat.resolve = null;
+        seat.timer = setTimeout(() => this.renew(seat), 20000);
     }
     disconnect(socket) {
-        for (const pending of this.waiting.values()) if (pending.host === socket) pending.finish(response(503));
+        for (const seat of this.seats.values()) if (seat.host === socket) this.stop(seat, 503, false);
     }
 }

@@ -8,33 +8,18 @@ import { openDemoFixture } from './support/open-demo-fixture.mjs';
 
 const app = fileURLToPath(new URL('../../', import.meta.url));
 const expect = playwrightExpect.configure({ timeout: 12000 });
-const route = '/lobby-admin/rehearsal';
+const route = '/jam-music';
 const destination = 'https://stalemate.band/join/';
 const browsers = { chromium, webkit };
 const selected = process.argv.find(arg => arg.startsWith('--browser='))?.slice('--browser='.length);
 if (selected !== undefined) assert.ok(Object.hasOwn(browsers, selected), 'Choose chromium or webkit.');
 
-function authorities() {
-    const issuer = generateKeyPairSync('rsa', { modulusLength: 2048 });
-    const host = generateKeyPairSync('ed25519');
-    const kid = randomBytes(16).toString('hex');
-    const rehearsal = {
-        team: 'offline-rehearsal.cloudflareaccess.com', audience: randomBytes(32).toString('hex'),
-        owner: 'musician@example.invalid', member: 'member@example.invalid',
-        jwk: { ...issuer.publicKey.export({ format: 'jwk' }), kid, alg: 'RS256', use: 'sig' },
-        hostKey: host.publicKey.export({ format: 'jwk' }).x
-    };
-    const encode = data => Buffer.from(JSON.stringify(data)).toString('base64url');
-    function token(email) {
-        const claims = { iss: 'https://' + rehearsal.team, aud: [rehearsal.audience],
-            exp: Math.floor(Date.now() / 1000) + 300, email };
-        const body = encode({ alg: 'RS256', kid }) + '.' + encode(claims);
-        return body + '.' + sign('sha256', Buffer.from(body), issuer.privateKey).toString('base64url');
-    }
-    return { rehearsal, owner: token(rehearsal.owner), member: token(rehearsal.member), host };
+function invitation() {
+    return '#k=' + randomBytes(32).toString('base64url') + '&s=' + randomBytes(32).toString('hex')
+        + '&g=1&e=' + (Math.floor(Date.now() / 1000) + 300);
 }
 
-async function attachHost(fixture, origin, key, fragment, requests) {
+async function attachHost(fixture, origin, key, fragments, requests, controls) {
     const stamp = Date.now();
     const proof = sign(null, Buffer.from('webjam-host-v1\n' + origin + '\n' + stamp), key);
     const headers = { Upgrade: 'websocket', Authorization: 'Rehearsal ' + stamp + '.' + proof.toString('base64url') };
@@ -45,8 +30,10 @@ async function attachHost(fixture, origin, key, fragment, requests) {
     const socket = response.webSocket;
     socket.addEventListener('message', event => {
         const item = JSON.parse(event.data);
+        if (item.type !== 'join') { controls.push(item); return; }
+        const invite = fragments[requests.length];
         requests.push(item);
-        if (item.type === 'join') socket.send(JSON.stringify({ id: item.id, invite: fragment }));
+        socket.send(JSON.stringify({ id: item.id, invite }));
     });
     socket.accept();
     return socket;
@@ -65,12 +52,12 @@ async function tapTarget(control) {
 }
 
 async function check(browser, phone) {
-    const { rehearsal, owner, member, host } = authorities();
+    const host = generateKeyPairSync('ed25519');
+    const rehearsal = { hostKey: host.publicKey.export({ format: 'jwk' }).x };
     const fixture = await openDemoFixture(app, false, { rehearsal });
-    const fragment = '#k=' + randomBytes(32).toString('base64url') + '&s=' + randomBytes(32).toString('hex')
-        + '&g=1&e=' + (Math.floor(Date.now() / 1000) + 300);
-    const secrets = [fragment.slice(3, 46), fragment.split('&s=')[1].split('&')[0], owner, member, rehearsal.owner, rehearsal.member];
-    const leaks = [], errors = [], posted = [], destinations = [], issued = [], contexts = [];
+    const fragments = Array.from({ length: 3 }, invitation);
+    const secrets = fragments.flatMap(fragment => [fragment.slice(3, 46), fragment.split('&s=')[1].split('&')[0]]);
+    const leaks = [], errors = [], posted = [], destinations = [], issued = [], controls = [], contexts = [], starts = [];
     const screen = phone ? { ...devices['iPhone 15'], viewport: { width: 390, height: 844 } }
         : { viewport: { width: 1366, height: 860 } };
     let socket;
@@ -80,7 +67,7 @@ async function check(browser, phone) {
         const observe = (where, data) => {
             if (secrets.some(value => String(data).includes(value))) leaks.push(where);
         };
-        async function visit(nick, brand, credential) {
+        async function visit(nick, brand) {
             const context = await browser.newContext({ ...screen, ignoreHTTPSErrors: true, serviceWorkers: 'block' });
             contexts.push(context);
             await context.exposeBinding('captureAttempt', () => errors.push('unexpected media request'));
@@ -101,9 +88,13 @@ async function check(browser, phone) {
                 const request = intercept.request(), url = new URL(request.url());
                 observe('request', [url.origin, url.pathname, url.search, request.postData(), JSON.stringify(request.headers())]);
                 if (url.origin === origin) {
-                    if (url.pathname !== route) return intercept.continue();
-                    // Cloudflare Access injects the JWT only for this protected route.
-                    return intercept.continue({ headers: { ...request.headers(), 'Cf-Access-Jwt-Assertion': credential } });
+                    if (url.pathname === route && url.search) leaks.push('music route query');
+                    if (url.pathname === route && request.method() === 'POST') {
+                        const headers = request.headers();
+                        starts.push({ body: request.postDataJSON(), flag: headers['x-join-rehearsal'],
+                            json: /^application\/json\b/i.test(headers['content-type'] || '') });
+                    }
+                    return intercept.continue();
                 }
                 if (url.origin + url.pathname === destination && !url.search && request.isNavigationRequest()) {
                     const headers = await request.allHeaders();
@@ -126,60 +117,88 @@ async function check(browser, phone) {
             return page;
         }
 
-        const musician = await visit('BandOwner', phone ? 'rad-dad' : 'stalemate', owner);
-        await musician.getByRole('button', { name: 'Jam', exact: true }).click();
-        await expect(musician.locator('[data-chat-context]')).toHaveText(/^#jam-/);
-        const room = await musician.locator('[data-chat-context]').textContent();
-        const link = musician.locator('[data-rehearse]');
-        await expect(link).toHaveAccessibleName(/Join private rehearsal/);
-        await expect(link).toHaveAttribute('href', route);
-        const witness = await visit('BandMember', phone ? 'stalemate' : 'rad-dad', member);
-        await witness.locator('[data-roomlist] button').filter({ hasText: room }).click();
-        await expect(witness.locator('[data-chat-context]')).toHaveText(room);
-        await expect(witness.locator('[data-rehearse]')).toBeVisible();
-
-        const denied = await witness.context().request.get(origin + route, {
-            headers: { 'Cf-Access-Jwt-Assertion': member }, maxRedirects: 0
-        });
-        assert.equal(denied.status(), 403, 'a band member is not automatically a rehearsal owner');
-        const skip = musician.locator('[data-new-room-invite-skip]');
-        if (await skip.isVisible()) await skip.click();
-        await tapTarget(link);
-        const opening = musician.context().waitForEvent('page');
-        if (phone) await link.tap(); else await link.click();
-        const popup = await opening;
-        popup.setDefaultTimeout(12000);
-        await expect.poll(() => posted.slice()).toEqual([503]);
-        await expect(popup.locator('#status')).toContainText('Try again');
-        assert.equal(popup.url(), origin + route, 'the pending start nonce has been consumed');
-        assert.equal(await musician.evaluate(() => localStorage.getItem('hangout-rehearsal-start')), null);
-        const retry = popup.getByRole('button', { name: 'Open rehearsal', exact: true });
-        await tapTarget(retry);
-        socket = await attachHost(fixture, origin, host.privateKey, fragment, issued);
-
-        const joinHeaders = { Origin: origin, 'X-Join-Rehearsal': '1' };
-        for (const headers of [joinHeaders, { ...joinHeaders, 'Cf-Access-Jwt-Assertion': member }]) {
-            const response = await witness.context().request.post(origin + route, { headers, maxRedirects: 0 });
-            assert.equal(response.status(), 403, 'a room participant cannot use private audio');
+        async function startJam(page) {
+            await page.getByRole('button', { name: 'Jam', exact: true }).click();
+            const active = page.locator('[data-chat-context]');
+            await expect(active).toHaveText(/^#jam-/);
+            return active.textContent();
         }
+
+        async function openMusic(page) {
+            const skip = page.locator('[data-new-room-invite-skip]');
+            if (await skip.isVisible()) await skip.click();
+            const link = page.locator('[data-rehearse]');
+            await expect(link).toHaveAccessibleName(/^Join music\b/);
+            await expect(link).toHaveAttribute('href', route);
+            await expect(link).toHaveAttribute('target', '_blank');
+            await tapTarget(link);
+            const opening = page.context().waitForEvent('page');
+            if (phone) await link.tap(); else await link.click();
+            const popup = await opening;
+            popup.setDefaultTimeout(12000);
+            const hash = new URL(await link.evaluate(node => node.href)).hash;
+            assert.match(hash, /^#[a-zA-Z0-9_-]{16,}$/, 'link carries only a random start nonce');
+            assert.ok(!hash.includes('jam-'), 'room name must stay out of the link');
+            return popup;
+        }
+
+        async function connected(popup, index) {
+            await expect(popup.getByRole('heading', { name: 'Offline music client' })).toBeVisible();
+            assert.ok(await popup.evaluate(value => location.href === value && !window.opener && !document.referrer,
+                destination + fragments[index]), 'only the new window receives its own capability in the fragment');
+            assert.equal(issued.length, index + 1);
+            const event = issued[index];
+            assert.deepEqual(Object.keys(event).sort(), ['id', 'room', 'type']);
+            assert.equal(event.type, 'join');
+            assert.match(event.id, /^[0-9a-f]{32}$/);
+            assert.match(event.room, /^[0-9a-f]{64}$/);
+        }
+
+        const musician = await visit('JamStarter', phone ? 'rad-dad' : 'stalemate');
+        const room = await startJam(musician);
+        const popup = await openMusic(musician);
+        await expect.poll(() => posted.slice()).toEqual([503]);
+        await expect(popup.locator('#status')).toContainText(/try again/i);
+        assert.equal(popup.url(), origin + route, 'the pending start nonce has been consumed');
+        const retry = popup.getByRole('button', { name: 'Join music', exact: true });
+        await tapTarget(retry);
+
+        socket = await attachHost(fixture, origin, host.privateKey, fragments, issued, controls);
+        const outsider = await visit('OtherJam', 'stalemate');
+        const separate = await startJam(outsider);
+        assert.notEqual(separate, room);
+        const denied = await outsider.context().request.post(origin + route, {
+            headers: { Origin: origin, 'X-Join-Rehearsal': '1', 'Content-Type': 'application/json' },
+            data: { room }, maxRedirects: 0
+        });
+        assert.equal(denied.status(), 403, 'a session in a different Jam cannot join this mixer');
         assert.equal(issued.length, 0, 'an unauthorized request must never reach the host');
         if (phone) await retry.tap(); else await retry.click();
-        await expect.poll(() => posted.slice()).toEqual([503, 200]);
-        await expect(popup.getByRole('heading', { name: 'Offline music client' })).toBeVisible();
-        assert.ok(await popup.evaluate(value => location.href === value && !window.opener && !document.referrer,
-            destination + fragment), 'only the new window receives the capability in its fragment');
-        assert.deepEqual(destinations, [{ method: 'GET', referrer: false, jwt: false }]);
-        assert.equal(issued.length, 1);
-        assert.deepEqual(Object.keys(issued[0]).sort(), ['id', 'type']);
-        assert.equal(issued[0].type, 'join');
-        assert.match(issued[0].id, /^[0-9a-f]{32}$/);
-        for (const page of [musician, witness]) {
-            await expect(page.locator('[data-chat-context]')).toHaveText(room);
+        await connected(popup, 0);
+
+        const witness = await visit('JamPartner', phone ? 'stalemate' : 'rad-dad');
+        await witness.locator('[data-roomlist] button').filter({ hasText: room }).click();
+        await expect(witness.locator('[data-chat-context]')).toHaveText(room);
+        await connected(await openMusic(witness), 1);
+        assert.equal(issued[0].room, issued[1].room, 'members of one Jam share the same mixer across both brands');
+        await connected(await openMusic(outsider), 2);
+        assert.notEqual(issued[0].room, issued[2].room, 'separate Jams require isolated mixers');
+        assert.equal(new Set(issued.map(item => item.id)).size, 3, 'each guest has an independent invitation');
+        assert.deepEqual(posted, [503, 200, 200, 200]);
+        assert.deepEqual(starts, [room, room, room, separate].map(name => ({ body: { room: name }, flag: '1', json: true })));
+        assert.deepEqual(destinations, fragments.map(() => ({ method: 'GET', referrer: false, jwt: false })));
+        for (const message of controls) {
+            assert.deepEqual(Object.keys(message).sort(), ['id', 'type']);
+            assert.ok(['cancel', 'renew'].includes(message.type));
+            assert.ok(issued.some(item => item.id === message.id));
+        }
+        for (const [page, expected] of [[musician, room], [witness, room], [outsider, separate]]) {
+            await expect(page.locator('[data-chat-context]')).toHaveText(expected);
             await expect(page.locator('[data-connection]')).toHaveText('Connected');
             observe('room and storage', await page.evaluate(() =>
                 document.body.innerHTML + JSON.stringify([localStorage, sessionStorage])));
         }
-        assert.deepEqual(leaks, [], 'no invitation, account or credential sent in a room or request');
+        assert.deepEqual(leaks, [], 'no invitation sent in room traffic, stored in the lobby or submitted to a server');
         assert.deepEqual(errors, []);
     } finally {
         socket?.close(1000);
@@ -193,7 +212,7 @@ for (const name of selected ? [selected] : Object.keys(browsers)) {
     try {
         for (const phone of [true, false]) {
             await check(browser, phone);
-            console.log('PASS private rehearsal with simulated host:', name, browser.version(), phone ? '390x844' : 'desktop');
+            console.log('PASS Jam room isolation with simulated host:', name, browser.version(), phone ? '390x844' : 'desktop');
         }
     } finally { await browser.close(); }
 }

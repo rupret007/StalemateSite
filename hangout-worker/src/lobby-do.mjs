@@ -4,6 +4,7 @@ import { sweepGameNightPasses } from './game-night-pass.mjs';
 import { originAllowed, previewKeyOk } from './core.mjs';
 import { accountId, accessConfigured, hmacKeyOk, ipHash, newDeviceId, openDemoStaffConfigured, roleForEmail, signDevice, verifyAccessJwt, verifyDevice } from './auth.mjs';
 import { createLobby, LOBBY_LIMITS } from './lobby-core.mjs';
+import { JAM_MUSIC_PATH, jamMusicMembership } from './jam-music-membership.mjs';
 import { LOG_TTL } from './community-state.mjs';
 import { createAiModerator } from './ai-moderation.mjs';
 import { createModerationAlerts } from './moderation-alerts.mjs';
@@ -1062,6 +1063,7 @@ export class HangoutLobby {
         const { pathname: path, searchParams } = new URL(request.url);
         if (path.startsWith(LOBBY_AUTHORITY_PATH)) return this.authorityRequest(request, path.slice(LOBBY_AUTHORITY_PATH.length));
         if (this.authorityUnavailable) return new Response('community authority unavailable', { status: 503 });
+        if (path === JAM_MUSIC_PATH) return jamMusicMembership(this, request, socketIdentityInvalid);
         const roomGrant = path.startsWith(GAME_ROOM_GRANT_PATH + '/');
         if ((roomGrant || path.startsWith(GAME_INVITATION_PATH + '/')) && request.method === 'POST') {
             return retirementGate(this, async () => {

@@ -710,6 +710,19 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
     // Device block references remain private session preferences.
     const roomKind = (chan) => gameNight && chan.kind === 'chat' && gameNightRoomName(chan.name) ? 'game' : chan.kind;
     const privateWebJam = chan => chan?.kind === 'jam' && webJamRoomName(chan.name);
+    // Room talk may already be paused for music. Check live membership and
+    // moderation directly, independently of the browser call's current mode.
+    function jamMusicRef({ actor, room, sid }) {
+        const c = conns.get(actor), chan = channels.get(room);
+        if (!c?.nick || c.safetyOnly || c.gameGuest || !sid || c.betaSid !== sid
+            || chan?.kind !== 'jam' || chan.name !== room || !chan.members.has(actor) || !c.channels.has(room)
+            || !/^[a-f0-9]{32}$/.test(chan.keepRef) || roomsBroken || net.shield || net.lock !== 'off'
+            || budgetLevel() !== 'ok' || chan.modes.Q || chan.modes.m && !hosts(c, chan) && !chan.voice.has(c.dev)
+            || banned(net.bans, c) || banned(chan.bans, c)
+            || Math.max(net.kicks[c.dev] || 0, chan.kicks[c.dev] || 0, net.mutes[c.dev] || 0, net.mutes[c.account] || 0) > now()
+            || membersOf(chan).some(peer => c.blocks.has(peer.dev) || peer.blocks.has(c.dev))) return null;
+        return chan.keepRef;
+    }
     function arcadeActor({ actor, room, ref }, allowWebJamChess = false, forMedia = false) {
         const c = conns.get(actor), chan = ch(room);
         const game = chan && roomKind(chan) === 'game';
@@ -3472,7 +3485,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             return controlledRun(message, [id, raw, true, returningPlayer], safetyMessage(raw));
         }, flushPresence,
         transportControlReady, reserveTransportControl: (...args) => execute(reserveTransportControl, args, true),
-        arcadeActor, mediaActor, invitedGameHost: guest => invitedGameRoom(guest)?.host?.id, invitedGameHostAway, arcadeRoomRef: (name, allowWebJamChess = false) => {
+        arcadeActor, mediaActor, jamMusicRef, invitedGameHost: guest => invitedGameRoom(guest)?.host?.id, invitedGameHostAway, arcadeRoomRef: (name, allowWebJamChess = false) => {
             const room = ch(name);
             return room && (roomKind(room) === 'game' || (allowWebJamChess && privateWebJam(room))) ? room.keepRef : null;
         }, approveArcade: id => execute(approveArcade, [id]),

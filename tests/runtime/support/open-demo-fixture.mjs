@@ -21,13 +21,7 @@ export async function openDemoFixture(app, withGameNight = false, { rehearsal } 
         for (const [, gameFlag] of gameFlags) bindings[gameFlag] = '1';
         bindings.HANGOUT_OPEN_GAME_NIGHT = '1';
     }
-    if (rehearsal) {
-        Object.assign(bindings, {
-            HANGOUT_OPEN_DEMO_STAFF: '1', HANGOUT_ACCESS_TEAM: rehearsal.team,
-            HANGOUT_ACCESS_AUD: rehearsal.audience, HANGOUT_OWNER_EMAIL: rehearsal.owner,
-            HANGOUT_BAND_EMAILS: rehearsal.member, HANGOUT_REHEARSAL_PUBLIC_KEY: rehearsal.hostKey
-        });
-    }
+    if (rehearsal) bindings.HANGOUT_REHEARSAL_PUBLIC_KEY = rehearsal.hostKey;
     const profile = await rolldown({ input: join(app, 'hangout-worker/src/beta-entry.mjs'), platform: 'neutral', external: ['node:crypto'] });
     let workerCode;
     try {
@@ -48,12 +42,7 @@ export async function openDemoFixture(app, withGameNight = false, { rehearsal } 
             BETA_SESSIONS: { className: 'BetaSessions', useSQLite: true }
         },
         bindings: { ...bindings, HANGOUT_HMAC_KEY: randomBytes(32).toString('hex'), HANGOUT_PREVIEW_KEY: randomBytes(32).toString('hex') },
-        outboundService: request => {
-            if (rehearsal && request.method === 'GET' && request.url === 'https://' + rehearsal.team + '/cdn-cgi/access/certs') {
-                return Response.json({ keys: [rehearsal.jwk] });
-            }
-            return new Response('External requests disabled for the test.', { status: 503 });
-        },
+        outboundService: () => new Response('External requests disabled for the test.', { status: 503 }),
         telemetry: { enabled: false }, unsafeRegisterWorker: false
     }));
 }

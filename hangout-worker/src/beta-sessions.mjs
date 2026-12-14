@@ -48,12 +48,12 @@ export class BetaSessions {
     }
     // Only the dedicated rehearsal ID accepts a socket. Registry objects
     // never participate in music sessions or retain browser capabilities.
-    webSocketMessage(socket, data) { this.bridge?.receive(socket, data); }
+    webSocketMessage(socket, data) { return this.bridge?.receive(socket, data); }
     webSocketClose(socket) { this.bridge?.disconnect(socket); socket.close(1000); }
     webSocketError(socket) { this.bridge?.disconnect(socket); }
     async fetch(request) {
         if (brokerObject(this.state, this.env)) {
-            this.bridge ??= new RehearsalBroker(this.state);
+            this.bridge ??= new RehearsalBroker(this.state, this.env);
             return this.bridge.fetch(request);
         }
         if (new URL(request.url).hostname === 'bridge') return reply(404, 'not found');
