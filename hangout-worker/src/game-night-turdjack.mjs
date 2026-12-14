@@ -5,13 +5,13 @@ import { createGameNightTable } from './game-night-table.mjs';
 const rules = {
     name: 'turdjack',
     version: TURDJACK_MATCH_VERSION,
-    Match: TurdJackMatch,
-    create: (id, _now, occupied) => new TurdJackMatch(id, occupied),
+    Match: { restore: saved => new RoomJackMatch(saved.id, saved.players, saved) },
+    create: (id, _now, occupied) => new RoomJackMatch(id, occupied),
     sides: JACK_SEATS,
     manualStart: true,
     minSeats: 2,
     finished: match => match.finished,
-    project: (match, seat) => match.view(seat)
+    project: (match, seat, _now, host) => match.view(seat, host)
 };
 
 export const GameNightTurdJack = createGameNightTable(rules);
@@ -31,23 +31,42 @@ function computerMove(view, permanent) {
     return { action: getStrategyAction({ playerHand: hand.cards, dealerUpCard: view.dealer[0] }).action };
 }
 
-class FlexibleJackMatch {
+class RoomJackMatch {
     #match;
     #players;
+    #flexible;
 
-    constructor(id, players, saved) {
-        this.#match = new TurdJackMatch(id, JACK_SEATS, saved);
+    constructor(id, players, saved, flexible = false) {
+        this.#flexible = flexible;
+        this.#match = new TurdJackMatch(id, flexible ? JACK_SEATS : players, saved);
         this.#players = [...players];
-        if (!saved) this.#advance(this.#players);
+        if (saved) this.#finishIfDepleted();
+        else if (flexible) this.#advance(this.#players);
     }
 
-    static restore(saved) { return new FlexibleJackMatch(saved.id, saved.humanSeats, saved); }
     get players() { return [...this.#players]; }
     get finished() { return this.#match.finished; }
-    checkpoint() { return { ...this.#match.checkpoint(), humanSeats: this.players }; }
+    checkpoint() {
+        const saved = this.#match.checkpoint();
+        if (this.#flexible) saved.humanSeats = this.players;
+        return saved;
+    }
+
+    // Funds go down at deal time and can come back on a push, a split hand
+    // or insurance. Only end between hands, counting every reserved human
+    // seat (even an offline player) and ignoring permanent computers.
+    #finishIfDepleted() {
+        if (this.finished) return;
+        const { phase, id, version, revision } = this.#match.view(null);
+        if (phase !== 'settled' && phase !== 'wager') return;
+        if (this.#players.some(seat => this.#match.view(seat).self.chips >= MIN_BET)) return;
+        const result = this.#match.command(JACK_SEATS[0], { id, version, revision, action: 'finish' });
+        if (!result.ok) throw new Error('Crapjack could not finish a depleted table.');
+    }
 
     view(seat, host = false) {
         const view = this.#match.view(seat);
+        if (!this.#flexible) return view;
         const actions = view.actions.filter(action => action !== 'finish');
         if (host && !view.result && (view.phase === 'wager' || view.phase === 'settled')) actions.push('finish');
         return { ...view, actions, computerSeats: JACK_SEATS.filter(position => !this.#players.includes(position)) };
@@ -56,18 +75,32 @@ class FlexibleJackMatch {
     releasePlayer(seat) {
         if (!this.#players.includes(seat)) return false;
         this.#players = this.#players.filter(position => position !== seat);
+        this.#finishIfDepleted();
         return true;
     }
 
     command(seat, frame, _now, host) {
         if (frame.action === 'finish' && !host) return { ok: false, reason: 'unavailable' };
         const result = this.#match.command(frame.action === 'finish' ? JACK_SEATS[0] : seat, frame);
-        if (result.ok) this.#advance(this.#players);
+        if (!result.ok) return result;
+        if (frame.action === 'recharge') {
+            // A stand-in may have sat this player out. Wait for their new
+            // choice rather than dealing the next hand without them.
+            const saved = this.#match.checkpoint();
+            if (saved.seats[seat].wager === 0) {
+                saved.seats[seat].wager = null;
+                this.#match = TurdJackMatch.restore(saved);
+            }
+        }
+        if (this.#flexible) this.#advance(this.#players);
+        this.#finishIfDepleted();
         return result;
     }
 
     advanceAbsent(connectedSeats) {
-        return connectedSeats.length > 0 && this.#advance(connectedSeats);
+        if (!this.#flexible || !connectedSeats.length || !this.#advance(connectedSeats)) return false;
+        this.#finishIfDepleted();
+        return true;
     }
 
     #advance(humans) {
@@ -95,7 +128,7 @@ class FlexibleJackMatch {
 }
 
 export const GameNightTurdJackFlexible = createGameNightTable({
-    ...rules, Match: FlexibleJackMatch, mode: 'flex', minSeats: 1, replaceDepartures: true,
-    create: (id, _now, occupied) => new FlexibleJackMatch(id, occupied),
-    project: (match, seat, _now, host) => match.view(seat, host)
+    ...rules, mode: 'flex', minSeats: 1, replaceDepartures: true,
+    Match: { restore: saved => new RoomJackMatch(saved.id, saved.humanSeats, saved, true) },
+    create: (id, _now, occupied) => new RoomJackMatch(id, occupied, null, true)
 });

@@ -2959,6 +2959,31 @@ body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] .status[da
   body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] .status[data-tone="push"] { outline-color: CanvasText; }
 }
 
+/* Replace the betting controls in place so the last hand stays visible. */
+#jack-table[data-phase="over"] :is(.table-bet-zone, .mobile-felt-chip-rack, .table-pit-rail, .mobile-pit) {
+  display: none !important;
+}
+#jackGameOver:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  padding: 8px;
+  border: 1px solid #d5ae62;
+  border-radius: 12px;
+  background: #12271f;
+  color: #fff6dd;
+  font-size: 14px;
+  line-height: 1.3;
+}
+#jackGameOver strong { display: block; color: #ffdb8c; font-size: 18px; }
+#jackGameOver .btn { min-height: 44px; }
+@media (max-width: 980px) and (orientation: landscape) {
+  html[data-mobile-game="turdjack"] #jackGameOver { grid-column: 2; grid-row: 2; align-self: center; }
+}
+
 /* The phone shell fills the screen. Avoid blurring a second scene behind
    every score, chip and menu when a hand changes or the screen rotates. */
 @media (max-width: 980px) {
@@ -3170,6 +3195,10 @@ body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] .status[da
 
         <div id="coachWhyLine" class="coach-why" hidden></div>
 
+        <div id="jackGameOver" hidden>
+          <div role="status"><strong>Game over</strong><span id="jackFinalBalance"></span></div>
+          <button class="btn hot" type="button" id="jackPlayAgain">Play again</button>
+        </div>
         <div class="table-pit-rail desktop-controls">
           <h3 class="pit-title" data-icon="🃏">Round Actions</h3>
           <div class="pit-toolbar">
@@ -3340,6 +3369,9 @@ body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] .status[da
 
     const ui = {
       bankrollText: document.getElementById('bankrollText'),
+      gameOver: document.getElementById('jackGameOver'),
+      finalBalance: document.getElementById('jackFinalBalance'),
+      playAgain: document.getElementById('jackPlayAgain'),
       betLabel: document.getElementById('betLabel'),
       betText: document.getElementById('betText'),
       handsText: document.getElementById('handsText'),
@@ -4117,9 +4149,8 @@ body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] .status[da
       unlockAudio();
       if (roundActive) return;
 
-      if (bankroll < MIN_BET) {
-        setStatus(`You need at least $${MIN_BET} to start a hand.`);
-        updateHud();
+      if (isGameOver()) {
+        ui.playAgain.focus();
         return;
       }
 
@@ -4502,7 +4533,13 @@ body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] .status[da
       return { action: 'hit', reason: 'Low totals should hit.' };
     }
 
+    function isGameOver() {
+      // An all-in hand can still win or push, including after a reload.
+      return !roundActive && bankroll < MIN_BET;
+    }
+
     function getBasicHint() {
+      if (isGameOver()) return 'Game over. Play again for a fresh bankroll and keep your stats.';
       if (pendingDecision) return 'Hint: Answer the table decision to continue.';
       if (!roundActive || dealerHand.length === 0) {
         if (currentBet >= MIN_BET) return 'Hint: Bet is ready. Deal to start.';
@@ -4514,13 +4551,18 @@ body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] .status[da
     }
 
     function updateHud() {
+      const gameOver = isGameOver();
+      if (gameOver) currentBet = 0;
+      else if (!roundActive && currentBet > bankroll) currentBet = MIN_BET;
+      ui.gameOver.hidden = !gameOver;
+      if (gameOver) ui.finalBalance.textContent = `$${bankroll} left · $${MIN_BET} minimum bet`;
       const tableEl = document.querySelector('.table');
       if (tableEl) {
-        tableEl.dataset.phase = roundActive ? 'playing' : 'betting';
+        tableEl.dataset.phase = gameOver ? 'over' : roundActive ? 'playing' : 'betting';
         tableEl.toggleAttribute('data-dealer-turn', dealerResolving);
       }
       ui.bankrollText.textContent = `$${bankroll}`;
-      ui.betLabel.textContent = roundActive ? 'Live bet' : 'Next bet';
+      ui.betLabel.textContent = gameOver ? 'Bet' : roundActive ? 'Live bet' : 'Next bet';
       ui.betText.textContent = splitRound ? `$${currentBet} + $${splitBet}` : `$${currentBet}`;
       ui.handsText.textContent = String(stats.hands || 0);
       ui.winsText.textContent = String(stats.wins || 0);
@@ -4539,14 +4581,14 @@ body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] .status[da
       const canSplit =
         canSplitActiveHand();
 
-      ui.dealBtn.disabled = roundActive;
+      const lockedBet = roundActive || gameOver;
+      ui.dealBtn.disabled = lockedBet;
       ui.hitBtn.disabled = !roundActive || dealerResolving || !!pendingDecision;
       ui.standBtn.disabled = !roundActive || dealerResolving || !!pendingDecision;
       ui.doubleBtn.disabled = !canDoubleOnActiveHand();
       ui.splitBtn.disabled = !canSplit;
       ui.surrenderBtn.disabled = !roundActive || dealerResolving || !!pendingDecision || !firstDecisionOpen || splitRound || !rules.allowSurrender;
 
-      const lockedBet = roundActive;
       document.querySelectorAll('[data-chip]').forEach((btn) => {
         btn.disabled = lockedBet;
       });
@@ -4613,7 +4655,7 @@ body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] .status[da
       setMobileActionState('max-bet', ui.maxBetBtn.disabled);
       setMobileActionState('rebet', ui.rebetBtn.disabled);
       setMobileActionState('new-shoe', ui.newShoeBtn.disabled);
-      setMobileActionState('smart', dealerResolving || !!pendingDecision);
+      setMobileActionState('smart', isGameOver() || dealerResolving || !!pendingDecision);
     }
 
     function setStatus(text, statusMood = statusBadgeAndTone(text)) {
@@ -4648,7 +4690,7 @@ body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] .status[da
     }
 
     function addBet(amount) {
-      if (roundActive) return;
+      if (roundActive || isGameOver()) return;
       const available = Math.max(0, bankroll - currentBet);
       const addition = Math.min(amount, available);
       if (addition <= 0) return;
@@ -4658,21 +4700,21 @@ body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] .status[da
     }
 
     function clearBet() {
-      if (roundActive) return;
+      if (roundActive || isGameOver()) return;
       if (currentBet > 0) playSfx('chip');
       currentBet = 0;
       updateHud();
     }
 
     function maxBet() {
-      if (roundActive) return;
+      if (roundActive || isGameOver()) return;
       if (currentBet !== bankroll) playSfx('chip');
       currentBet = bankroll;
       updateHud();
     }
 
     function rebetLast() {
-      if (roundActive) return;
+      if (roundActive || isGameOver()) return;
       if (lastBet < MIN_BET) {
         setStatus(`No saved rebet yet. Place at least $${MIN_BET} first.`);
         return;
@@ -4688,8 +4730,8 @@ body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] .status[da
     }
 
     async function startRound() {
+      if (roundActive || isGameOver()) return;
       window.Suite?.stopSounds?.();
-      if (roundActive) return;
       unlockAudio();
       if (currentBet < MIN_BET) {
         setStatus(`Minimum bet is $${MIN_BET}. Don't be cheap with destiny.`);
@@ -5032,7 +5074,7 @@ body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] .status[da
     }
 
     function smartAction() {
-      if (dealerResolving) return;
+      if (dealerResolving || isGameOver()) return;
       if (!roundActive) {
         if (currentBet < MIN_BET && lastBet >= MIN_BET && lastBet <= bankroll) {
           currentBet = lastBet;
@@ -5274,13 +5316,7 @@ body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] .status[da
         acceptLabel: 'Yes — reset',
         declineLabel: 'No — keep stats'
       });
-      if (!ok) return;
-      progressMeta = null;
-      clearCardProgressResult();
-      bankroll = INITIAL_BANKROLL;
-      currentBet = 0;
-      lastBet = MIN_BET;
-      splitBet = 0;
+      if (!ok || roundActive) return;
       stats = {
         hands: 0,
         wins: 0,
@@ -5294,10 +5330,27 @@ body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] .status[da
         correctDecisions: 0,
         bestDecisionStreak: 0
       };
+      roundHistory = [];
+      freshTable(INITIAL_BANKROLL, 'Bankroll and stats reset. Start a fresh stink streak.');
+    }
+
+    function playAgain() {
+      if (!isGameOver()) return;
+      freshTable(suiteDefaultBankroll(), 'Fresh bankroll. Place a bet to play.');
+      document.getElementById('jack-table').focus({ preventScroll: true });
+    }
+
+    function freshTable(amount, message) {
+      progressMeta = null;
+      clearCardProgressResult();
+      bankroll = amount;
+      currentBet = 0;
+      lastBet = MIN_BET;
+      splitBet = 0;
+      roundInsuranceLoss = 0;
       decisionStreak = 0;
       hotStreak = 0;
       coldStreak = 0;
-      roundHistory = [];
       roundActive = false;
       firstDecisionOpen = false;
       splitRound = false;
@@ -5310,7 +5363,7 @@ body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] .status[da
       dealerHoleCountResolved = false;
       createShoe(rules.decks || 4);
       renderCards();
-      setStatus('Bankroll and stats reset. Start a fresh stink streak.');
+      setStatus(message);
       playSfx('shuffle');
       updateHud();
     }
@@ -5407,6 +5460,7 @@ body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] .status[da
 
       ui.newShoeBtn.addEventListener('click', newShoe);
       ui.resetStatsBtn.addEventListener('click', resetBankroll);
+      ui.playAgain.addEventListener('click', playAgain);
       window.addEventListener('resize', onPlayLayoutResize, { passive: true });
 
       document.addEventListener('keydown', (e) => {
@@ -5527,9 +5581,9 @@ body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] .status[da
       const restoredTable = tryRestoreTable();
       if (!restoredTable) {
         updateHud();
-        setStatus('Welcome to Crapjack 21. Use Quick Start to auto-bet and deal fast.');
+        setStatus(isGameOver() ? 'Game over. Play again for a fresh bankroll.' : 'Welcome to Crapjack 21. Use Quick Start to auto-bet and deal fast.');
       }
-      const skipGuide = restoredTable || (window.Suite && Suite.guide && Suite.guide.hasSeen('turdjack.html'));
+      const skipGuide = restoredTable || isGameOver() || (window.Suite && Suite.guide && Suite.guide.hasSeen('turdjack.html'));
       if (!skipGuide) showWelcomeGuide();
       syncKitSoundFlag();
       try {

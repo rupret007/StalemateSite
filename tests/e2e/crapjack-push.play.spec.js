@@ -103,3 +103,80 @@ test.describe('Crapjack card motion', () => {
         await expect(hole).toHaveCSS('animation-name', 'none');
     });
 });
+
+async function seedBankroll(page, chips) {
+    await page.addInitScript(start => {
+        if (localStorage.getItem('turdjackBankroll') === null) localStorage.setItem('turdjackBankroll', String(start));
+    }, chips);
+}
+
+test('a $9 finish survives reload and offers Play again without erasing results', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await seedBankroll(page, 19);
+    await deal(page, 'bust');
+    const over = page.locator('#jackGameOver');
+    const replay = over.getByRole('button', { name: 'Play again' });
+    await expect(over).toBeHidden();
+    await tableButton(page, 'hit').click();
+    await expect(over).toContainText('Game over');
+    await expect(over).toContainText('$9 left · $10 minimum bet');
+    await expect(page.locator('#statusText')).toContainText('busts');
+    await expect(page.locator('#jack-table')).toHaveAttribute('data-phase', 'over');
+    await expect(page.locator('#dealBtn')).toBeDisabled();
+    await expect(page.locator('[data-mobile-action="smart"]')).toBeDisabled();
+    await expect(page.locator('[data-chip]:enabled')).toHaveCount(0);
+    await expect(replay).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('n');
+    await page.keyboard.press('b');
+    await expect(page.locator('#statusText')).toContainText('busts');
+    await expect(page.locator('#bankrollText')).toHaveText('$9');
+    await page.reload();
+    await expect(replay).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('#bankrollText')).toHaveText('$9');
+    await expect(page.locator('#lossesText')).toHaveText('1');
+    await replay.click();
+    await expect(over).toBeHidden();
+    await expect(page.locator('#jack-table')).toHaveAttribute('data-phase', 'betting');
+    await expect(page.locator('#playerCards .playing-card')).toHaveCount(0);
+    await expect(page.locator('#lossesText')).toHaveText('1');
+    expect(await page.evaluate(() => Number(localStorage.getItem('turdjackBankroll')))).toBeGreaterThanOrEqual(10);
+    await page.locator('#mobileFeltChipRack [data-chip="10"]').click();
+    await expect(page.locator('#betText')).toContainText('$10');
+    await expect(tableButton(page, 'deal')).toBeEnabled();
+});
+
+test('an all-in hand can resume at zero and push back to the minimum', async ({ page }) => {
+    await seedBankroll(page, 10);
+    await deal(page, 'push-19');
+    await expect(page.locator('#bankrollText')).toHaveText('$0');
+    await page.reload();
+    await expect(page.locator('#jackGameOver')).toBeHidden();
+    await expect(page.locator('#bankrollText')).toHaveText('$0');
+    await tableButton(page, 'stand').click();
+    await expect(page.locator('#pushesText')).toHaveText('1');
+    await expect(page.locator('#bankrollText')).toHaveText('$10');
+    await expect(page.locator('#jackGameOver')).toBeHidden();
+    await expect(tableButton(page, 'deal')).toBeEnabled();
+});
+
+test('all-in split hands settle together before checking the table minimum', async ({ page }) => {
+    await seedBankroll(page, 20);
+    await deal(page, 'split-push-19');
+    await tableButton(page, 'split').click();
+    await expect(page.locator('#bankrollText')).toHaveText('$0');
+    await tableButton(page, 'stand').click();
+    await expect(page.locator('#jackGameOver')).toBeHidden();
+    await tableButton(page, 'stand').click();
+    await expect(page.locator('#bankrollText')).toHaveText('$10');
+    await expect(tableButton(page, 'deal')).toBeEnabled();
+    await expect(page.locator('#jackGameOver')).toBeHidden();
+});
+
+test('dealer blackjack on the last $10 ends the game immediately at zero', async ({ page }) => {
+    await seedBankroll(page, 10);
+    await deal(page, 'insurance');
+    await expect(page.locator('#jackGameOver')).toContainText('$0 left · $10 minimum bet');
+    await expect(page.locator('#statusText')).toContainText('Dealer blackjack');
+    await expect(page.locator('#jackPlayAgain')).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('#rebetBtn')).toBeDisabled();
+});

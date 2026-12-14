@@ -2224,9 +2224,9 @@ function finishClearTally(){
   const clearedLevel = clearTally.clearedLevel;
   clearTally = null;
   hideOverlay(tClearTally);
-  level++;
-  if(level > 30){ levelTransition = false; gameOver(true); return; }
   levelTransition = false;
+  if(clearedLevel >= 30){ updateHud(); gameOver(true); return; }
+  level = clearedLevel + 1;
   stink = Math.max(0, stink - 0.3);
   // Jeff's rule (like Arkanoid): every timed power-up ends when the round changes.
   activePowers = {};
@@ -2304,6 +2304,7 @@ function quitToMenu(){
 }
 function restartGame(){ hideOverlay(tEnd); beginRun(); }
 function gameOver(won){
+  const levelsCleared = gameMode === 'classic' ? Math.max(0, Math.min(30, won ? level : level - 1)) : 0;
   state = won?'win':'gameover';
   running=false;
   cancelLevelTransition();
@@ -2333,7 +2334,7 @@ function gameOver(won){
       id: progressRunId, game: 'turdanoid', mode: gameMode, difficulty: progressRunDifficulty, kind: 'run',
       outcome: won ? 'win' : 'loss', score, completed: !!won,
       elapsedMs: Math.max(0, Date.now() - runStats.startedAt),
-      levelsCleared: gameMode === 'classic' ? Math.max(0, Math.min(30, level - 1)) : 0,
+      levelsCleared,
       maxCombo: runStats.maxCombo || 0
     };
     try {
@@ -2347,7 +2348,7 @@ function gameOver(won){
   }
   resultShare?.setResult(runStats.startedAt ? progressRunResult || {
     mode: gameMode, outcome: won ? 'win' : 'loss', score, completed: !!won,
-    levelsCleared: gameMode === 'classic' ? Math.max(0, Math.min(30, level - 1)) : 0,
+    levelsCleared,
     maxCombo: runStats.maxCombo || 0
   } : null);
   showOverlay(tEnd);

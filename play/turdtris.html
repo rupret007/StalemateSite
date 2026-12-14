@@ -3316,15 +3316,6 @@ function lockPiece() {
       playSfx('level');
     }
 
-    if (level >= MAX_LEVEL && runMode === 'classic') {
-      level = MAX_LEVEL;
-      statusText = `Level ${MAX_LEVEL} reached. Turdtris conquered.`;
-      setHype('Level 69 claimed. Absolute filth mastery.', 130);
-      triggerSceneShake(6);
-      showGameOver(true);
-      return;
-    }
-
     statusText = tSpin
       ? `T-Spin x${linesClearedThisTurn}! +${turnScore}`
       : `Cleared ${linesClearedThisTurn} line(s) +${turnScore}`;
@@ -3353,9 +3344,16 @@ function lockPiece() {
     }
   }
 
+  // Bank the final clear and any bonuses before the result snapshots the score.
   score = Math.min(Number.MAX_SAFE_INTEGER, score + turnScore);
+  const classicWin = runMode === 'classic' && level >= MAX_LEVEL;
+  if (classicWin) {
+    statusText = `Level ${MAX_LEVEL} reached. Turdtris conquered.`;
+    setHype('Level 69 claimed. Absolute filth mastery.', 130);
+    triggerSceneShake(6);
+  }
   updateScore();
-  if (runMode === 'sprint' && linesCleared >= 40) { showGameOver(true); return; }
+  if (classicWin || (runMode === 'sprint' && linesCleared >= 40)) { showGameOver(true); return; }
   spawnNextPiece();
 }
 
