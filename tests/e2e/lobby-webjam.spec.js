@@ -902,6 +902,17 @@ for (const [openDemo, bandServer] of [[false, false], [true, false], [false, tru
                 .toHaveAccessibleDescription('Optional · for talking');
         }
         await expect(music.locator('[data-jam-handoff]')).toBeHidden();
+        if (guestDevice.installer === 'ios') {
+            const store = music.getByRole('link', { name: 'Get Jamulus for iPhone and iPad on the App Store' });
+            await expect(store).toHaveAttribute('href', jamulusInstallUrls.ios);
+            await expect(store).toHaveAttribute('rel', /noreferrer/);
+            await expect(store).toBeInViewport({ ratio: 1 });
+            const waiting = await music.locator('[data-jam-native-wait]').boundingBox();
+            const button = await store.boundingBox();
+            expect(button.y + button.height).toBeLessThanOrEqual(waiting.y);
+            expect(Math.min(button.width, button.height)).toBeGreaterThanOrEqual(44);
+            await expect(music.locator('[data-jam-install-primary]')).toContainText('App Store');
+        }
         const bandChoice = host.getByRole('button', { name: 'Use band server', exact: true });
         const fallback = 'No band server available here.';
         const guidance = host.locator('#jam-native-share-help');
@@ -943,6 +954,8 @@ for (const [openDemo, bandServer] of [[false, false], [true, false], [false, tru
                 await expect(guest.getByLabel('Jamulus server address')).toHaveValue('band.example.test:22124');
                 const initialViewport = guest.viewportSize();
                 const copyBand = music.getByRole('button', { name: 'Copy server address', exact: true });
+                await expect(music.locator('#jam-connect-steps')).toContainText('Server Address');
+                await expect(music.locator('#jam-connect-steps')).toContainText('recent servers');
                 for (const viewport of [initialViewport, { width: 320, height: 568 }, { width: 667, height: 375 }]) {
                     await guest.setViewportSize(viewport);
                     await guest.locator('[data-jam]').evaluate(panel => { panel.scrollTop = 0; });
