@@ -1,0 +1,353 @@
+{
+  "id": "andrea",
+  "title": "Andrea",
+  "lyricsStatus": "from-jeff-drive-doc-unverified",
+  "timingStatus": "auto-aligned",
+  "audio": {
+    "instrumental": "assets/karaoke/andrea-instrumental.m4a",
+    "fullMix": "play/stalemate/andrea.m4a"
+  },
+  "durationHint": 176.78,
+  "sections": [
+    {
+      "label": "Verse 1",
+      "lines": [
+        {
+          "text": "I saw you that one night",
+          "start": 0.2,
+          "end": 1.54
+        },
+        {
+          "text": "When you held that other guy tight",
+          "start": 1.54,
+          "end": 4.7
+        },
+        {
+          "text": "When you looked at me, my heart stopped!",
+          "start": 4.7,
+          "end": 9.1
+        },
+        {
+          "text": "Then I proceeded to",
+          "start": 9.1,
+          "end": 11.7
+        },
+        {
+          "text": "Walk over you and offer you a brew",
+          "start": 11.7,
+          "end": 13.94
+        },
+        {
+          "text": "From the moment I looked it your eyes",
+          "start": 13.94,
+          "end": 16.34
+        },
+        {
+          "text": "I knew that this was right.",
+          "start": 16.34,
+          "end": 19.24
+        }
+      ]
+    },
+    {
+      "label": "Pre Chorus",
+      "lines": [
+        {
+          "text": "And you you held my hand",
+          "start": 19.24,
+          "end": 22.74
+        },
+        {
+          "text": "An you said I was your only man",
+          "start": 22.74,
+          "end": 27.34
+        },
+        {
+          "text": "And we rolled around in the sand",
+          "start": 27.34,
+          "end": 31.46
+        },
+        {
+          "text": "And then I came to find out and…",
+          "start": 31.46,
+          "end": 38.7
+        }
+      ]
+    },
+    {
+      "label": "Chorus",
+      "lines": [
+        {
+          "text": "Andrea don't go away",
+          "start": 38.7,
+          "end": 41.3
+        },
+        {
+          "text": "(Andrea don't go away)",
+          "backing": true,
+          "start": 41.3,
+          "end": 43.8
+        },
+        {
+          "text": "Andrea don't go away",
+          "start": 43.8,
+          "end": 48.1
+        },
+        {
+          "text": "(Andrea don't go away)",
+          "backing": true,
+          "start": 48.1,
+          "end": 53.0
+        }
+      ]
+    },
+    {
+      "label": "Verse 2",
+      "lines": [
+        {
+          "text": "We all had our problems, but your's seemed to stay",
+          "start": 50.58,
+          "end": 55.01,
+          "inRecording": false
+        },
+        {
+          "text": "We'd run around and around but still they'd be there at the end of the day",
+          "start": 55.01,
+          "end": 62.11,
+          "inRecording": false
+        },
+        {
+          "text": "You said everything's alright, you won't get with him tonight",
+          "start": 62.11,
+          "end": 66.55,
+          "inRecording": false
+        },
+        {
+          "text": "But you'd crawl right back to him, because without him, you won't sleep tight",
+          "start": 66.55,
+          "end": 72.75,
+          "inRecording": false
+        }
+      ]
+    },
+    {
+      "label": "Pre Chorus",
+      "lines": [
+        {
+          "text": "And then you held my hand",
+          "start": 72.75,
+          "end": 75.42,
+          "inRecording": false
+        },
+        {
+          "text": "And you said I was your only man",
+          "start": 75.42,
+          "end": 78.96,
+          "inRecording": false
+        },
+        {
+          "text": "And we rolled around in the sand",
+          "start": 78.96,
+          "end": 82.07,
+          "inRecording": false
+        },
+        {
+          "text": "And then I came to find out",
+          "start": 82.07,
+          "end": 85.17,
+          "inRecording": false
+        }
+      ]
+    },
+    {
+      "label": "Chorus",
+      "lines": [
+        {
+          "text": "Andrea don't go away",
+          "start": 85.17,
+          "end": 87.39,
+          "inRecording": false
+        },
+        {
+          "text": "(Andrea don't go away)",
+          "backing": true,
+          "start": 87.39,
+          "end": 89.61,
+          "inRecording": false
+        },
+        {
+          "text": "Andrea don't go away",
+          "start": 89.61,
+          "end": 91.83,
+          "inRecording": false
+        },
+        {
+          "text": "(I know I'll be with you one day)",
+          "backing": true,
+          "start": 91.83,
+          "end": 96.26,
+          "inRecording": false
+        }
+      ]
+    },
+    {
+      "label": "Verse 3",
+      "lines": [
+        {
+          "text": "But all your problems got the better of you",
+          "start": 56.5,
+          "end": 60.3
+        },
+        {
+          "text": "We'd sit around and joke about it, but now it has come true",
+          "start": 60.3,
+          "end": 65.5
+        },
+        {
+          "text": "Take a hit, your final sip",
+          "start": 65.5,
+          "end": 67.8
+        },
+        {
+          "text": "The habits you abused",
+          "start": 67.8,
+          "end": 70.1
+        },
+        {
+          "text": "They came around and finally they took the life from you",
+          "start": 70.1,
+          "end": 75.1
+        }
+      ]
+    },
+    {
+      "label": "Pre Chorus",
+      "lines": [
+        {
+          "text": "But he took you away",
+          "start": 75.1,
+          "end": 78.7
+        },
+        {
+          "text": "And I don't think there will be a day",
+          "start": 78.7,
+          "end": 83.5
+        },
+        {
+          "text": "When I don't think about you, or picture you in my arms",
+          "start": 83.5,
+          "end": 88.6
+        },
+        {
+          "text": "Or blame him for all his wrongs",
+          "start": 88.6,
+          "end": 94.9
+        }
+      ]
+    },
+    {
+      "label": "Chorus",
+      "lines": [
+        {
+          "text": "Andrea don't go away",
+          "start": 94.9,
+          "end": 104.3
+        },
+        {
+          "text": "(Andrea don't go away)",
+          "backing": true,
+          "start": 94.9,
+          "end": 104.3
+        },
+        {
+          "text": "Andrea don't go away",
+          "start": 104.3,
+          "end": 109.5
+        },
+        {
+          "text": "(I know I'll be with you one day)",
+          "backing": true,
+          "start": 104.3,
+          "end": 109.5
+        }
+      ]
+    },
+    {
+      "label": "Bridge",
+      "lines": [
+        {
+          "text": "I know I'll be with you one day",
+          "start": 109.5,
+          "end": 122.3
+        }
+      ]
+    },
+    {
+      "label": "Outro",
+      "lines": [
+        {
+          "text": "Andrea don't go away",
+          "start": 131.4,
+          "end": 137.2
+        },
+        {
+          "text": "(Then you held my hand",
+          "backing": true,
+          "start": 137.2,
+          "end": 138.7
+        },
+        {
+          "text": "and said I was your only man)",
+          "backing": true,
+          "start": 138.7,
+          "end": 141.8
+        },
+        {
+          "text": "Andrea don't go away",
+          "start": 141.8,
+          "end": 146.3
+        },
+        {
+          "text": "(We rolled around in the sand",
+          "backing": true,
+          "start": 146.3,
+          "end": 148.0
+        },
+        {
+          "text": "and then I came to find out and",
+          "backing": true,
+          "start": 148.0,
+          "end": 149.2
+        },
+        {
+          "text": "Andrea, Andrea go away!)",
+          "backing": true,
+          "start": 149.2,
+          "end": 151.0
+        },
+        {
+          "text": "Andrea don't go away",
+          "start": 151.0,
+          "end": 156.5
+        },
+        {
+          "text": "(Blamed him for all his wrong)",
+          "backing": true,
+          "start": 156.5,
+          "end": 161.0
+        },
+        {
+          "text": "Andrea don't go away",
+          "start": 161.0,
+          "end": 164.9
+        },
+        {
+          "text": "Don't go away",
+          "start": 164.9,
+          "end": 167.1
+        }
+      ]
+    }
+  ],
+  "recordingNote": "not heard in released mix; Jeff to confirm"
+}

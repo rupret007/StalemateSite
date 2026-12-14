@@ -55,6 +55,8 @@ describe('GitHub Pages package', () => {
         expect(readFileSync(join(repoRoot, 'dist/.nojekyll'), 'utf8')).toBeDefined();
         expect(existsSync(join(repoRoot, 'dist/epk'))).toBe(false);
         expect(existsSync(join(repoRoot, 'dist/docs'))).toBe(false);
+        expect(existsSync(join(repoRoot, 'dist/tools/karaoke-sync.html'))).toBe(false);
+        expect(existsSync(join(repoRoot, 'dist/assets/karaoke/andrea.json'))).toBe(true);
         expect(existsSync(join(repoRoot, 'dist/hangout-internal'))).toBe(false);
         expect(existsSync(join(repoRoot, 'hangout-internal/HANGOUT_ACCEPTANCE_REQUIREMENTS.md'))).toBe(true);
         expect(readFileSync(join(repoRoot, 'dist/qr/index.html'), 'utf8')).toContain('play/stalemate/manic.m4a');
