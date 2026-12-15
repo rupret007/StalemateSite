@@ -2211,10 +2211,7 @@ html:has(body.home-page) {
 .karaoke__word.is-sung { color: var(--lime); }
 .karaoke__word.is-blank { color: transparent; border-bottom: 2px solid currentColor; border-color: var(--lime); }
 .karaoke__ball { position: absolute; left: 50%; top: -.5em; width: .42em; height: .42em; border-radius: 50%; background: var(--pink); transform: translate(-50%, 0); pointer-events: none; }
-.karaoke__ball.hop { animation: karaoke-hop .32s ease-out; }
-@keyframes karaoke-hop { 50% { transform: translate(-50%, -.6em); } }
 .karaoke button:focus-visible, .karaoke select:focus-visible, .karaoke__lyrics:focus-visible { outline: 3px solid var(--lime); outline-offset: 3px; }
-@media (prefers-reduced-motion: reduce) { .karaoke__ball.hop { animation: none; } }
 /* Compact sing-along controls remain reachable beneath the measured site header. */
 .karaoke__head { align-items: center; gap: .25rem; }
 .karaoke__close { min-width: 44px; min-height: 44px; padding: 0; border: 0; color: inherit; background: transparent; font-size: 1.8rem; cursor: pointer; }

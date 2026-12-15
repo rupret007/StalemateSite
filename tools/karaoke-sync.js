@@ -6,12 +6,12 @@
         var list = document.getElementById('line-choices'); list.textContent = '';
         KaraokeEngine.lines(data).forEach(function (entry) {
             var row = document.createElement('div'), label = document.createElement('span'), button = document.createElement('button');
-            function update() { var skipped = entry.line.inRecording === false; row.className = skipped ? 'skipped' : ''; label.textContent = entry.line.text + (skipped ? ' — not in recording (tap Include to add)' : ''); button.textContent = skipped ? 'Include' : 'Skip'; button.setAttribute('aria-label', button.textContent + ': ' + entry.line.text); }
+            function update() { var skipped = entry.line.inRecording === false; row.className = skipped ? 'skipped' : ''; label.textContent = (entry.line.sungText || entry.line.text) + (skipped ? ' — not in recording (tap Include to add)' : ''); button.textContent = skipped ? 'Include' : 'Skip'; button.setAttribute('aria-label', button.textContent + ': ' + (entry.line.sungText || entry.line.text)); }
             button.onclick = function () { entry.line.inRecording = entry.line.inRecording === false; update(); makeQueue(); };
             row.append(label, button); list.appendChild(row); update();
         });
     }
-    function show() { var item = queue[taps.length]; document.getElementById('next').textContent = item ? (taps.length + 1) + ' / ' + queue.length + ': ' + (item.word || item.line.text) : 'All taps captured. Show or download JSON.'; }
+    function show() { var item = queue[taps.length]; document.getElementById('next').textContent = item ? (taps.length + 1) + ' / ' + queue.length + ': ' + (item.word || item.line.sungText || item.line.text) : 'All taps captured. Show or download JSON.'; }
     function tap() { if (taps.length < queue.length) { taps.push(audio.currentTime); show(); } }
     function result() {
         if (taps.length !== queue.length) { output.value = 'Finish all taps before exporting.'; return ''; }

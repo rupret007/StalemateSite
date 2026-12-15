@@ -7,15 +7,28 @@
     function recordedLines(data) { return lines(data).filter(function (entry) { return entry.line.inRecording !== false; }); }
     function words(line) {
         if (line.words && line.words.length) return line.words;
-        var parts = line.text.trim().split(/\s+/), weight = parts.reduce(function (n, w) { return n + w.length; }, 0), elapsed = 0;
+        var parts = (line.sungText || line.text).trim().split(/\s+/), weight = parts.reduce(function (n, w) { return n + w.length; }, 0), elapsed = 0;
         return parts.map(function (w) { var t = line.start + (line.end - line.start) * elapsed / weight; elapsed += w.length; return { w: w, t: t }; });
     }
-    function position(data, time) {
-        var all = recordedLines(data), li = 0;
+    function cueAt(all, time) {
+        var li = 0;
         for (var i = 0; i < all.length; i++) { if (all[i].line.start <= time) li = i; else break; }
         var ws = words(all[li].line), wi = 0;
         for (var j = 0; j < ws.length; j++) { if (ws[j].t <= time) wi = j; else break; }
-        return { line: li, word: wi };
+        var end = all[li].line.end;
+        var next = ws[wi + 1];
+        // A sustained vowel stays put. Launch only toward the next vocal onset.
+        var remaining = next ? next.t - time : Infinity;
+        var travel = next ? Math.min(.30, next.t - ws[wi].t) : 0;
+        return {
+            line: li, word: wi,
+            sounding: time >= ws[wi].t && time < end,
+            hop: travel > 0 ? Math.max(0, 1 - remaining / travel) : 0
+        };
+    }
+    function position(data, time) {
+        var cue = cueAt(recordedLines(data), time);
+        return { line: cue.line, word: cue.word };
     }
     function mask(word) { return word.replace(/\S/g, '\u00a0'); }
     function validate(data) {
@@ -30,5 +43,5 @@
         });
         return errors;
     }
-    return { lines: lines, recordedLines: recordedLines, words: words, position: position, mask: mask, validate: validate };
+    return { lines: lines, recordedLines: recordedLines, words: words, position: position, cueAt: cueAt, mask: mask, validate: validate };
 }));

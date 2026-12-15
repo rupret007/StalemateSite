@@ -56,3 +56,25 @@ for (const [width, height] of [[390,844], [375,667]]) test(`first lyric visible 
   const box = await row.boundingBox(); const header = await page.locator('.site-header').boundingBox();
   expect(box.y).toBeLessThan(height); expect(box.y + box.height).toBeGreaterThan(header.height);
 });
+
+test('ball tracks the audio clock through a hop, a rest, and a reverse seek', async ({page}) => {
+  await page.goto('/#andrea-sing-along');
+  const ball = page.locator('.karaoke__ball');
+  await expect(ball).toBeAttached();
+  const sample = t => ball.evaluate((el, time) => {
+    const audio = document.querySelector('audio[playsinline]:not(#stalemate-site-player)');
+    Object.defineProperty(audio, 'currentTime', {configurable:true, value:time});
+    audio.dispatchEvent(new Event('seeked'));
+    const center = node => { const r = node.getBoundingClientRect(); return r.x + r.width/2; };
+    return {x:center(el), target:center(el.parentElement), hidden:el.hidden};
+  }, t);
+  await page.emulateMedia({ reducedMotion:'no-preference' });
+  const first = await sample(0), mid = await sample(.11), next = await sample(.22);
+  expect(Math.abs(first.x-first.target)).toBeLessThan(1);
+  expect(next.x).toBeGreaterThan(first.x);
+  expect(Math.abs(mid.x-(first.x+next.x)/2)).toBeLessThan(1.5);
+  expect((await sample(1.8)).hidden).toBe(true);
+  expect((await sample(0)).x).toBeCloseTo(first.x, 0);
+  await page.emulateMedia({ reducedMotion:'reduce' });
+  expect((await sample(.11)).x).toBeCloseTo(first.x, 0);
+});
