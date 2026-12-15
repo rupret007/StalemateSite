@@ -37,7 +37,7 @@ describe('GitHub Pages package', () => {
         expect(script).not.toContain('node_modules');
         expect(script).not.toContain('tests/');
         expect(script).not.toContain('worker/');
-        expect(script).toContain("const UNPUBLISHED = ['docs', 'hangout-internal', 'tests', 'hangout-worker', ['node', 'modules'].join('_')]");
+        expect(script).toContain("const UNPUBLISHED = ['docs', 'hangout-internal', 'tests', 'hangout-worker', 'tools', ['node', 'modules'].join('_')]");
         expect(script).toContain('Refusing to publish');
         expect(script).not.toContain(SLUG);
     });
@@ -56,6 +56,7 @@ describe('GitHub Pages package', () => {
         expect(existsSync(join(repoRoot, 'dist/epk'))).toBe(false);
         expect(existsSync(join(repoRoot, 'dist/docs'))).toBe(false);
         expect(existsSync(join(repoRoot, 'dist/tools/karaoke-sync.html'))).toBe(false);
+        expect(existsSync(join(repoRoot, 'dist/tools'))).toBe(false);
         expect(existsSync(join(repoRoot, 'dist/assets/karaoke/andrea.json'))).toBe(true);
         expect(existsSync(join(repoRoot, 'dist/hangout-internal'))).toBe(false);
         expect(existsSync(join(repoRoot, 'hangout-internal/HANGOUT_ACCEPTANCE_REQUIREMENTS.md'))).toBe(true);
