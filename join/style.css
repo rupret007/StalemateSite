@@ -5,6 +5,10 @@ h1 { font-size: clamp(2rem, 6vw, 3rem); line-height: 1.1; letter-spacing: -.04em
 p { line-height: 1.65; }
 .eyebrow { color: #bbe48b; letter-spacing: .14em; text-transform: uppercase; }
 #status { padding: 16px; border-left: 3px solid #bbe48b; background: #1b2625; }
+#rejoin { margin-block: .8rem; padding: .8rem 1rem; border: 1px solid #50655a; border-radius: 8px; }
+#rejoin p { margin: 0; }
+#rejoin strong { color: #bbe48b; }
+#rejoin p + p { margin-top: .4rem; color: #c5d2cc; }
 .headphones { display: flex; align-items: flex-start; gap: 12px; padding: 18px 0; line-height: 1.5; }
 input { width: 20px; height: 20px; flex-shrink: 0; }
 button { font: inherit; font-weight: 650; padding: 14px 22px; border: 0; border-radius: 8px; cursor: pointer; background: #bbe48b; color: #15210c; }
@@ -32,3 +36,4 @@ summary { cursor: pointer; min-height: 44px; line-height: 1.5; }
   #check-mic { width: 100%; }
   details { margin: 1rem 0; }
 }
+.headphones-tip{margin:.5rem 0}

@@ -133,7 +133,7 @@
         <input id="game-share-value" data-game-share-value readonly>
         <p role="status" data-game-share-status></p>
         <div class="sheet-buttons">
-            <button class="btn" type="button" data-game-share-copy>Copy Hang Out link</button>
+            <button class="btn" type="button" data-game-share-copy>Copy room address</button>
             <button class="btn btn--ghost" type="button" data-game-share-email>Invite by email</button>
             <button class="btn btn--ghost" type="button" data-game-share-close>Done</button>
         </div>
@@ -250,7 +250,7 @@
                 <h2 id="activity-games-title">Games</h2>
                 <div class="activity-game-options">
                     <button class="tile" type="button" data-arcade-solo aria-labelledby="mode-solo" aria-describedby="mode-solo-description" aria-controls="solo-arcade" aria-expanded="false" hidden>
-                        <b aria-hidden="true">🎮</b><strong id="mode-solo">Single player</strong>
+                        <b aria-hidden="true">🎮</b><strong id="mode-solo">Single-player</strong>
                         <span id="mode-solo-description">Play on your own.</span>
                     </button>
                     <button class="tile" type="button" data-start="game" aria-labelledby="mode-game" aria-describedby="mode-game-description" hidden>
@@ -468,7 +468,7 @@
                 <button class="btn btn--ghost jam-room-invite" type="button" data-jam-invite-room aria-haspopup="dialog" hidden>Invite bandmate to room</button>
                 <div data-room-music hidden>
                     <a class="btn" href="/jam-music" data-rehearse target="_blank" rel="noopener noreferrer" aria-describedby="rehearsal-hint">Join music ↗</a>
-                    <p class="small" id="rehearsal-hint">Play with this room in your browser. Use headphones. Joining leaves your room call.</p>
+                    <p class="small" id="rehearsal-hint">On speaker? Choose Room call to talk. With headphones, Join music connects you to this room’s Jamulus mix in your browser and leaves the call.</p>
                 </div>
                 <details class="jam-native-alternative" data-jam-native-alternative hidden>
                     <summary>Jamulus setup</summary>
@@ -482,7 +482,7 @@
                         <button class="btn btn--small" type="button" data-jam-band-use aria-describedby="jam-band-explain jam-band-audience">Use band server</button>
                         <span id="jam-band-explain" class="small">Shares the address with your room.</span>
                     </div>
-                    <p class="small" id="jam-band-audience" data-jam-band-audience hidden><strong data-jam-band-selected hidden>Band server selected. </strong>People in other Jam rooms on this server can hear you. Even in a private room.</p>
+                    <p class="small" id="jam-band-audience" data-jam-band-audience hidden><strong data-jam-band-selected hidden>Band server selected. </strong>People in other Jam rooms on this server can hear you, even in a private room.</p>
                     <p class="small" data-jam-native-wait role="status">Waiting for the host to share a server address.</p>
                     <p class="small" data-jam-band-ended role="status" hidden></p>
                     <div class="jam-native-ready" data-jam-native-ready hidden>

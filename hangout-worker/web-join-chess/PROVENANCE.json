@@ -12,14 +12,14 @@
     "index.html": {
       "source": "web/join/index.html",
       "sourceCommit": "da7e04580d31bd0fa1039e7e1cbf4c940336edea",
-      "sha256": "9df96c5ad292e914c8146e060f3c6872df51d8c6f4fa2dc5b6f9c9dfc8f567e6",
-      "adaptation": "Preserve the optional microphone check and audio recovery controls in the reviewed Web Join page and add the Chess game-offer region. Match the phone-first Join layout."
+      "sha256": "038c6499b82d66e08a49a1f24bf46f448c8053e0386e43d3f84c073665c07ccc",
+      "adaptation": "Preserve the optional microphone check and audio recovery controls in the reviewed Web Join page and add the Chess game-offer region. Match the phone-first Join layout. Preserve Jam rejoin guidance and one-use invitation recovery."
     },
     "session.js": {
       "source": "web/join/session.js",
       "sourceCommit": "da7e04580d31bd0fa1039e7e1cbf4c940336edea",
-      "sha256": "61414edb2baf43494f12d24ed6118b0b8276e4711624f46849368495109fd40f",
-      "adaptation": "Chess game-offer channel handling from the recorded source PR applied to the reviewed Web Join client, with the same microphone-loss and late-event safeguards. Includes the same bounded ICE gathering and offer-specific relay policy as the base client."
+      "sha256": "bcfee4df55942bd962c7aff80b2cf1a57a6251ba4b58373058292c3b1c2ef15c",
+      "adaptation": "Chess game-offer channel handling from the recorded source PR applied to the reviewed Web Join client, with the same microphone-loss and late-event safeguards. Includes the same bounded ICE gathering and offer-specific relay policy as the base client. Preserve Jam rejoin guidance and one-use invitation recovery."
     }
   },
   "backports": {

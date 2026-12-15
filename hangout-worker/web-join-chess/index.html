@@ -15,7 +15,13 @@
     <p class="eyebrow">WebJam</p>
     <h1>Join music</h1>
     <p id="status" role="status">Checking your invitation…</p>
-    <label class="headphones"><input id="headphones" type="checkbox"> I’m wearing headphones to prevent echo.</label>
+    <section id="rejoin" aria-label="How to rejoin" hidden>
+      <p>From Hang Out? Close this tab and return to your original Jam tab. Tap <strong>Return to room</strong> if shown, then <strong>Join music</strong> for a fresh invitation.</p>
+      <p>Invited directly? Ask the host for a new link.</p>
+    </section>
+    <p class="privacy">In a Jam room? WebJam uses Jamulus for music. No headphones? You can still join. Or close this tab and use <strong>Room call</strong> to talk on speaker.</p>
+    <p class="headphones-tip"><strong>Headphones recommended</strong> to prevent echo. Echo cancellation is on unless you tick the box below.</p>
+    <label class="headphones"><input id="headphones" type="checkbox"> Optional: I’m using headphones, so turn echo cancellation off for fuller sound.</label>
     <div class="actions"><button id="join" disabled>Join with microphone</button><button id="resume-audio" hidden>Resume host audio</button><button id="leave" hidden>Leave session</button></div>
     <section id="mic-check" aria-label="Microphone check" hidden>
       <button type="button" id="check-mic">Test microphone</button>
@@ -24,11 +30,25 @@
     </section>
     <section id="game-offer" hidden aria-live="polite" aria-label="Game offer"></section>
     <p id="latency">Estimated listening delay: available after connecting.</p>
-    <p id="warnings" role="status"></p>
+    <details id="mic-details" hidden>
+      <summary>Microphone settings</summary>
+      <p class="privacy">Some browsers don’t report every setting. You can still connect.</p>
+      <p id="warnings"></p>
+    </details>
+    <details id="native-app" data-address="" hidden>
+      <summary>Prefer the Jamulus app?</summary>
+      <p>Connect the Jamulus desktop app to the band server instead of playing in the browser.</p>
+      <p>Server address: <code id="native-address"></code> <button type="button" id="copy-native-address">Copy address</button></p>
+      <p><a id="native-link" href="#">Open in Jamulus</a> if the app is installed. Otherwise open Jamulus, choose <strong>Connect</strong>, then <strong>Custom server address</strong>, and paste the address above.</p>
+    </details>
     <details><summary>Playing in the browser</summary>
       <p>Allow microphone access when prompted. Keep this tab in front while playing. If you came from Hang Out, leave your Jam tab open too.</p>
-      <p>Expect some delay, especially on phones. Safari may play in mono. Choose a wired connection and headphones when possible.</p>
+      <p>Expect some delay, especially on phones. Safari may play in mono. Wired headphones help. Ethernet or steady Wi-Fi is best on a computer; a phone on cellular works but may add delay.</p>
       <p>To reconnect, return to Jam and tap Join music. If you were invited directly, ask the host for a fresh link.</p>
+    </details>
+    <details><summary>Connection steps</summary>
+      <p class="privacy">Seconds since you tapped Join. Share this list if the connection is slow.</p>
+      <ol id="steps"></ol>
     </details>
     <audio id="host-audio" autoplay playsinline></audio>
     <p class="privacy">Only join people you trust. Everyone in the session can hear you once you join. Close this tab to return to your room.</p>

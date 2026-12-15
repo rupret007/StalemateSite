@@ -6,22 +6,28 @@ export const MUSIC_CONSTRAINTS = Object.freeze({
   sampleRate: 48000,
 });
 
-export function constraintWarnings(settings) {
-  return Object.entries(MUSIC_CONSTRAINTS).filter(([key, expected]) => settings[key] !== expected).map(([key, expected]) => {
+export function musicConstraints({ echoCancellation = true } = {}) {
+  // Echo cancellation stays on unless the player says they are on headphones.
+  return { ...MUSIC_CONSTRAINTS, echoCancellation };
+}
+
+export function constraintWarnings(settings, constraints = MUSIC_CONSTRAINTS) {
+  return Object.entries(constraints).filter(([key, expected]) => settings[key] !== expected).map(([key, expected]) => {
     const actual = settings[key] === undefined ? "not reported" : String(settings[key]);
     return `${key}: requested ${expected}, actual ${actual}`;
   });
 }
 
-export async function acquireMusicStream(mediaDevices) {
+export async function acquireMusicStream(mediaDevices, options = {}) {
+  const constraints = musicConstraints(options);
   let stream;
   let fallback = false;
   try {
-    stream = await mediaDevices.getUserMedia({ video: false, audio: { ...MUSIC_CONSTRAINTS } });
+    stream = await mediaDevices.getUserMedia({ video: false, audio: { ...constraints } });
   } catch (error) {
     if (!["OverconstrainedError", "NotSupportedError"].includes(error.name)) throw error;
     fallback = true;
-    stream = await mediaDevices.getUserMedia({ video: false, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    stream = await mediaDevices.getUserMedia({ video: false, audio: { echoCancellation: constraints.echoCancellation, noiseSuppression: false, autoGainControl: false } });
   }
   const tracks = stream.getAudioTracks();
   if (tracks.length !== 1) {
@@ -29,7 +35,7 @@ export async function acquireMusicStream(mediaDevices) {
     throw new Error("A single audio input is required");
   }
   const settings = tracks[0].getSettings();
-  return { stream, warnings: [...(fallback ? ["Your browser needed simpler microphone constraints."] : []), ...constraintWarnings(settings)] };
+  return { stream, warnings: [...(fallback ? ["Your browser needed simpler microphone constraints."] : []), ...constraintWarnings(settings, constraints)] };
 }
 
 export function musicSdp(sdp, ptime = 20) {

@@ -67,9 +67,30 @@ async function check(browser, phone) {
         const observe = (where, data) => {
             if (secrets.some(value => String(data).includes(value))) leaks.push(where);
         };
+        const transfers = [], parsed = [], completed = new Set(), broken = [];
         async function visit(nick, brand) {
             const context = await browser.newContext({ ...screen, ignoreHTTPSErrors: true, serviceWorkers: 'block' });
             contexts.push(context);
+            context.on('requestfinished', r => completed.add(r));
+            context.on('requestfailed', r => broken.push([r.resourceType(), r.failure()?.errorText === 'net::ERR_ABORTED' ? 'cancel' : 'failed']));
+            context.on('response', response => {
+                if (response.request().method() === 'POST' && response.url() === origin + route) {
+                    transfers.push([response.status(), response.request()]);
+                }
+            });
+            await context.exposeBinding('parsedMusic', (_, size) => parsed.push(size));
+            await context.addInitScript(path => {
+                const json = Response.prototype.json;
+                Response.prototype.json = async function (...args) {
+                    const result = await json.apply(this, args);
+                    if (this.url === location.origin + path && this.status === 200) {
+                        // Only a count crosses the binding. A parsed invitation proves that
+                        // the guest consumed the response before replacing its document.
+                        await window.parsedMusic(new TextEncoder().encode(JSON.stringify(result)).length);
+                    }
+                    return result;
+                };
+            }, route);
             await context.exposeBinding('captureAttempt', () => errors.push('unexpected media request'));
             await context.addInitScript(() => {
                 if (navigator.mediaDevices) Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
@@ -124,12 +145,17 @@ async function check(browser, phone) {
             return active.textContent();
         }
 
-        async function openMusic(page) {
+        async function openMusic(page, rejoining = false) {
             const skip = page.locator('[data-new-room-invite-skip]');
             if (await skip.isVisible()) await skip.click();
             const link = page.locator('[data-rehearse]');
             await expect(link).toHaveAccessibleName(/^Join music\b/);
-            await expect(link).toHaveAttribute('href', route);
+            // Setting HTMLAnchorElement.hash may serialize an absolute href.
+            const previous = new URL(await link.getAttribute('href'), origin);
+            if (rejoining) {
+                assert.equal(previous.origin + previous.pathname + previous.search, origin + route);
+                assert.match(previous.hash, /^#[a-f0-9-]{36}$/);
+            } else await expect(link).toHaveAttribute('href', route);
             await expect(link).toHaveAttribute('target', '_blank');
             await tapTarget(link);
             const opening = page.context().waitForEvent('page');
@@ -139,6 +165,7 @@ async function check(browser, phone) {
             const hash = new URL(await link.evaluate(node => node.href)).hash;
             assert.match(hash, /^#[a-zA-Z0-9_-]{16,}$/, 'link carries only a random start nonce');
             assert.ok(!hash.includes('jam-'), 'room name must stay out of the link');
+            assert.notEqual(hash, previous.hash, 'each room tap must issue a fresh start nonce');
             return popup;
         }
 
@@ -198,7 +225,44 @@ async function check(browser, phone) {
             observe('room and storage', await page.evaluate(() =>
                 document.body.innerHTML + JSON.stringify([localStorage, sessionStorage])));
         }
+        // Only the response status is synthetic. Exercise the actual handoff
+        // from the same Jam tab, without allocating or cancelling another seat.
+        await popup.close();
+        const failures = [429, 401, 403, 409];
+        const retries = [];
+        await musician.context().route(origin + route, intercept => {
+            const request = intercept.request();
+            if (request.method() !== 'POST') return intercept.fallback();
+            retries.push(request.postDataJSON());
+            return intercept.fulfill({ status: failures.shift() || 500, json: {} });
+        });
+        for (const code of [401, 403, 409]) {
+            const tab = await openMusic(musician, true);
+            const status = tab.locator('#status');
+            const join = tab.getByRole('button', { name: 'Join music', exact: true });
+            if (code === 401) {
+                await expect(status).toContainText('Wait a few seconds, then tap Join music here.');
+                await expect(join).toBeEnabled();
+                if (phone) await join.tap(); else await join.click();
+            }
+            await expect(status).toContainText('Tap Return to room if shown, then Join music.');
+            if (code === 409) await expect(status).toContainText('Use your newer music tab.');
+            else await expect(status).toContainText('Close this tab and return to Hang Out.');
+            await expect(join).toBeDisabled();
+            await tab.close();
+            await expect(musician.locator('[data-chat-context]')).toHaveText(room);
+        }
+        assert.deepEqual(failures, [], 'all simulated recovery cases were reached');
+        assert.deepEqual(retries, Array.from({ length: 4 }, () => ({ room })));
+        assert.equal(issued.length, 3, 'no new seat was issued by failure fixtures');
         assert.deepEqual(leaks, [], 'no invitation sent in room traffic, stored in the lobby or submitted to a server');
+        // Non-success bodies are intentionally unread. No response bodies or
+        // request URLs are retained in diagnostics across tab destruction.
+        assert.deepEqual(transfers.map(([status]) => status), [503, 200, 200, 200, 429, 401, 403, 409]);
+        const received = transfers.filter(([status]) => status === 200);
+        console.log('Music POST consumed JSON sizes', parsed, 'requestfinished', received.map(([, r]) => completed.has(r)), 'requestfailed', broken);
+        assert.deepEqual(parsed, fragments.map(invite => Buffer.byteLength(JSON.stringify({ invite }))));
+        assert.deepEqual(broken, []);
         assert.deepEqual(errors, []);
     } finally {
         socket?.close(1000);
