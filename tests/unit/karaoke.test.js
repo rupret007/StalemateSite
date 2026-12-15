@@ -31,3 +31,28 @@ describe('karaoke data and engine', () => {
     expect(engine.validate({sections:[{lines:[{text:'bad', start:NaN, end:2}]}]}).length).toBeGreaterThan(0);
   });
 });
+
+describe('Andrea vocal cues', () => {
+  const entries = engine.recordedLines(data);
+  it('lands on every sung word, including repeated sections, in either seek direction', () => {
+    expect(entries.flatMap(({line}) => line.words)).toHaveLength(240);
+    entries.forEach(({line}, i) => {
+      expect(line.words.map(w => w.w).join(' ')).toBe(line.sungText || line.text);
+      expect(line.words[0].t).toBe(line.start);
+      if (i) expect(line.start).toBeGreaterThanOrEqual(entries[i-1].line.end);
+      for (let j = line.words.length - 1; j >= 0; --j) {
+        const t = line.words[j].t;
+        expect(t).toBeLessThan(line.end);
+        expect(engine.cueAt(entries, t)).toMatchObject({line:i, word:j, sounding:true});
+        expect(engine.cueAt(entries, t).hop).toBeCloseTo(0);
+        if (j) expect(engine.cueAt(entries, t - .001).word).toBe(j - 1);
+      }
+    });
+  });
+  it('holds long notes and hides the ball in rests and after the outro', () => {
+    const sample = [{line:{start:1,end:4,words:[{w:'one',t:1},{w:'two',t:3}]}}];
+    expect(engine.cueAt(sample, 2.6).hop).toBe(0);
+    expect(engine.cueAt(sample, 2.85).hop).toBeCloseTo(.5);
+    for (const t of [1.8, 37, 131, 172]) expect(engine.cueAt(entries,t).sounding).toBe(false);
+  });
+});
