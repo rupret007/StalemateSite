@@ -14,6 +14,7 @@
     const recipient = 'stalemate.punk@gmail.com';
     const subject = 'Stalemate booking or contact';
 
+    let revision = 0;
     function draftBody() {
         name.setCustomValidity(name.value.trim() ? '' : 'Enter your name.');
         message.setCustomValidity(message.value.trim() ? '' : 'Enter a message.');
@@ -23,6 +24,7 @@
 
     form.addEventListener('input', function (event) {
         if (event.target !== name && event.target !== email && event.target !== message) return;
+        revision++;
         event.target.setCustomValidity('');
         fallback.hidden = true;
         copyText.value = '';
@@ -31,6 +33,7 @@
 
     form.addEventListener('submit', function (event) {
         event.preventDefault();
+        revision++;
         const body = draftBody();
         if (body === null) return;
         const fields = new URLSearchParams({ subject, body });
@@ -43,15 +46,23 @@
     copy.addEventListener('click', async function () {
         const body = draftBody();
         if (body === null) return;
+        const attempt = ++revision;
+        const focus = document.activeElement;
         const draft = 'To: ' + recipient + '\nSubject: ' + subject + '\n\n' + body;
         try {
             await navigator.clipboard.writeText(draft);
+            if (attempt !== revision) return;
+            fallback.hidden = true;
+            copyText.value = '';
             status.textContent = 'Draft copied. Paste it into your email app.';
         } catch {
+            if (attempt !== revision) return;
             copyText.value = draft;
             fallback.hidden = false;
-            copyText.focus();
-            copyText.select();
+            if (document.activeElement === focus) {
+                copyText.focus();
+                copyText.select();
+            }
             status.textContent = 'Copy the selected draft and paste it into your email app.';
         }
     });
