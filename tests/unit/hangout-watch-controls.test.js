@@ -283,6 +283,7 @@ describe('host YouTube control intent and initialization echoes', () => {
         const status = f.w.document.querySelector('[data-act-video-status]');
         const link = f.w.document.querySelector('[data-act-watch-link]');
         const anchor = f.state.room.video;
+        f.w.document.querySelector('[data-follow-room]').focus();
         expect(f.player.getPlayerState()).toBe(1);
         f.buffer();
         f.setTime(10999);
@@ -294,6 +295,7 @@ describe('host YouTube control intent and initialization echoes', () => {
         expect(retry.textContent).toBe('Retry video');
         expect(status.classList.contains('sr-only')).toBe(false);
         expect(status.textContent).toContain('still buffering');
+        expect(f.w.document.activeElement).toBe(retry);
         expect(f.selections()).toBe(1);
         expect(f.state.room.video).toBe(anchor);
         expect(f.sent).toEqual([]);
@@ -662,5 +664,89 @@ describe('host YouTube control intent and initialization echoes', () => {
         for (const tick of f.intervals) tick();
         expect(f.sent.map(frame => frame.source.id)).toEqual([replacement, 'BtnyqIHTDMM']);
         expect(f.sent.at(-1)).toMatchObject({ playing: false, pos: 42 });
+    });
+});
+
+describe('shared playback recovery and lesson controls', () => {
+    it.each(['watch', 'bobross'])('%s does not wind everyone back after a second stall on a corrective seek', async kind => {
+        const f = await fixture({ kind });
+        f.flush();
+        f.buffer();
+        f.setTime(5000);
+        f.play();
+        expect(f.player.getCurrentTime()).toBe(4);
+        f.buffer();
+        f.setTime(8000);
+        f.play();
+        f.advance(8100);
+        expect(f.sent).toEqual([]);
+        f.player.seekTo(6);
+        f.setTime(10000);
+        for (const fn of f.intervals) fn();
+        expect(f.player.getCurrentTime()).toBe(9);
+        expect(f.sent).toEqual([]);
+    });
+    it('rewinds a paused lesson for everyone, clamps at zero and waits for confirmation', async () => {
+        const f = await fixture({ kind: 'bobross', sharedPlaying: false });
+        const doc = f.w.document;
+        const back = doc.querySelector('[data-lesson-back]');
+        const toggle = doc.querySelector('[data-lesson-toggle]');
+        expect(toggle.textContent).toBe('Resume all');
+        back.click();
+        toggle.click();
+        expect(f.sent).toHaveLength(1);
+        expect(f.sent[0]).toMatchObject({ kind: 'video', playing: false, pos: 0 });
+        f.room.onAct({ ch: f.app.active, kind: 'video', by: f.app.me,
+            video: { source: f.sent[0].source, playing: false, pos: 0, t: 1001 }, ts: 1001 });
+        toggle.click();
+        expect(f.sent[1]).toMatchObject({ playing: true, pos: 0 });
+    });
+    it.each(['watch', 'bobross'])('%s guests resync locally and never send a playback command', async kind => {
+        const f = await fixture({ kind, host: false });
+        const doc = f.w.document;
+        f.setTime(18000);
+        expect(doc.querySelector('[data-lesson-toggle]').hidden).toBe(true);
+        const sync = doc.querySelector('[data-follow-room]');
+        expect(sync.hidden).toBe(false);
+        sync.click();
+        expect(f.player.getCurrentTime()).toBe(17);
+        doc.querySelector('[data-lesson-back]').click();
+        doc.querySelector('[data-lesson-toggle]').click();
+        expect(f.sent).toEqual([]);
+    });
+    it('discards queued step controls after another host changes lessons', async () => {
+        const f = await fixture({ kind: 'bobross' });
+        const id = f.state.room.video.source.id;
+        const back = f.w.document.querySelector('[data-lesson-back]');
+        for (let i = 0; i < 8; i++) {
+            back.click();
+            f.acknowledge(id);
+        }
+        expect(f.sent).toHaveLength(8);
+        back.click();
+        expect(back.getAttribute('aria-disabled')).toBe('true');
+        f.room.onAct({ ch: f.app.active, kind: 'video', by: 'Other', ts: 1020,
+            video: { source: { kind: 'yt', id: 'sS-hNYgDUak' }, playing: true, pos: 0, t: 1020 } });
+        f.advance(1500);
+        expect(f.sent).toHaveLength(8);
+    });
+    it('moves focus to the local control when the host becomes a viewer', async () => {
+        const f = await fixture({ kind: 'bobross' });
+        const doc = f.w.document;
+        doc.querySelector('[data-lesson-toggle]').focus();
+        f.app.chans.get(f.app.active).names[0].prefix = '';
+        for (const tick of f.intervals) tick();
+        expect(doc.activeElement).toBe(doc.querySelector('[data-follow-room]'));
+        doc.querySelector('[data-lesson-back]').click();
+        expect(f.sent).toEqual([]);
+    });
+    it('checks the room time when a guest returns from another tab', async () => {
+        const f = await fixture({ kind: 'bobross', host: false });
+        const doc = f.w.document;
+        f.setTime(33000);
+        Object.defineProperty(doc, 'hidden', { value: false });
+        doc.dispatchEvent(new f.w.Event('visibilitychange'));
+        expect(f.player.getCurrentTime()).toBe(32);
+        expect(f.sent).toEqual([]);
     });
 });

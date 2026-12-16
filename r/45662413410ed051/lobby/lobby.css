@@ -1210,9 +1210,36 @@ button.mania-tile { cursor: pointer; transition: transform 110ms ease-out; }
 .act-video-actions .btn { min-height: 44px; }
 .am-op [data-act-waiting] { display: none; }
 [data-act-watch-link] { display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; }
+.lesson-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.lesson-now { flex: 1 1 112px; min-width: 0; padding-inline-start: 9px; border-inline-start: 3px solid var(--lime); }
+.lesson-now span { display: block; color: var(--lime); font: 700 11px/1.4 var(--mono); letter-spacing: .04em; text-transform: uppercase; }
+.lesson-now strong { display: block; overflow-wrap: anywhere; font-size: 14px; line-height: 1.3; }
+.lesson-bar[data-paused] .lesson-now { border-color: var(--amber); }
+.lesson-bar[data-paused] .lesson-now span { color: var(--amber); }
+.lesson-bar .btn { min-height: 44px; padding-inline: 10px; }
+.lesson-bar [aria-disabled="true"] { opacity: .7; cursor: wait; }
+.lesson-bar [data-follow-room] { color: var(--lime); }
 .bob-picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
 .bob-picks button { min-height: 44px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
-.bob-picks button[aria-pressed="true"] { border-color: var(--lime); color: var(--lime); }
+.bob-picks button[aria-pressed="true"] {
+  border-color: var(--lime);
+  color: var(--lime);
+  box-shadow: inset 3px 0 var(--lime);
+  background: rgb(200 255 110 / .08);
+}
+.act-video .act-source summary, .act-video .paint-start summary { min-height: 44px; padding-block: 11px; }
+.act-video .act-load :is(input, .btn) { min-height: 44px; }
+@media (max-width: 900px) {
+  #chat-pane:has(.lesson-bar:not([hidden])) .roombar .btn { min-height: 44px; }
+  .act-video .act-load input { font-size: 16px; }
+}
 .act-source:not([hidden]):has(summary:not([hidden])) { margin-top: 8px; }
 .act-source summary { cursor: pointer; font-size: 13px; }
 .paint-lessons { min-width: 0; }

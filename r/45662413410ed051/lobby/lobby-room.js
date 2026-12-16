@@ -33,6 +33,12 @@
             load: $('[data-act-load]'),
             url: $('[data-act-url]'),
             submit: $('[data-act-submit]'),
+            lessonBar: $('[data-lesson-bar]'),
+            lessonName: $('[data-lesson-name]'),
+            lessonState: $('[data-lesson-state]'),
+            lessonBack: $('[data-lesson-back]'),
+            lessonToggle: $('[data-lesson-toggle]'),
+            follow: $('[data-follow-room]'),
             lessonPicker: $('[data-paint-lessons]'),
             bobPicks: $('[data-bob-picks]'),
             paintStart: $('[data-paint-start]'),
@@ -256,6 +262,7 @@
             ui.stage.hidden = true;
             if (ui.paint) ui.paint.hidden = true;
             ui.video.hidden = true;
+            ui.lessonBar.hidden = true;
             ui.url.value = '';
             ui.url.setCustomValidity('');
             ui.jump.hidden = true;
@@ -402,6 +409,7 @@
                     if (jumpConfirmed) jump.video = state.room.video;
                     else if (jump && (jump.video || jump.sourceId !== m.video.source.id)) pendingVideoJump = null;
                     syncToState(m.by !== app.me || jumpConfirmed, false, previous);
+                    drawLessonBar();
                 }
             }
             if (m.kind === 'rtc' && m.from) onRtc(m.from, m);
@@ -526,6 +534,7 @@
                 b.type = 'button';
                 b.className = 'btn btn--small btn--ghost';
                 b.dataset.lesson = ep.id;
+                b.title = ep.blurb;
                 b.setAttribute('aria-pressed', 'false');
                 b.textContent = `${BOB.label(ep)} · ${ep.title}`;
                 b.addEventListener('click', () => chooseVideo(ep.id));
@@ -579,6 +588,15 @@
             ui.roomPlayback.hidden = true;
             ui.tap.before(ui.roomPlayback);
             ui.roomPlayback.addEventListener('click', toggleRoomPlayback);
+            ui.lessonBack.addEventListener('click', () => changeLesson(true));
+            ui.lessonToggle.addEventListener('click', () => changeLesson(false));
+            ui.follow.addEventListener('click', () => {
+                if (!canFollowRoom()) return;
+                void syncToState(true);
+            });
+            document.addEventListener('visibilitychange', () => {
+                if (!document.hidden && canFollowRoom()) void syncToState(false);
+            });
             ui.watchLink.addEventListener('click', refreshWatchDestination);
             ui.watchLink.addEventListener('auxclick', event => {
                 if (event.button === 1) refreshWatchDestination(event);
@@ -635,7 +653,62 @@
                 (pendingPlayback?.video === video && performance.now() - pendingPlayback.at < VIDEO_SELECTION_MS);
         }
 
+        function currentPlayer() {
+            const video = state.room.video;
+            return state.ch && state.ch === app.active && video?.source.kind === 'yt' &&
+                player.readyKey === 'yt:' + video.source.id && player.yt && !player.failedKey;
+        }
+
+        function canFollowRoom() {
+            return currentPlayer() && !isOp() && !player.autoplayBlocked && !player.bufferingRetry;
+        }
+
+        function drawLessonBar() {
+            const paint = state.kind === 'bobross';
+            const host = isOp();
+            const visible = host ? paint && currentPlayer() : canFollowRoom();
+            const focused = document.activeElement;
+            if (!visible) {
+                if (ui.lessonBar.contains(focused)) {
+                    (ui.tap.hidden ? ui.video : ui.tap).focus({ preventScroll: true });
+                }
+                ui.lessonBar.hidden = true;
+                return;
+            }
+            ui.lessonBar.hidden = false;
+            const video = state.room.video;
+            const episode = paint && BOB.findEpisode(video.source.id);
+            const title = episode?.title || (paint ? 'Paint Along' : 'Watch Together');
+            const status = video.playing ? 'Room playing' : 'Room paused';
+            if (ui.lessonName.textContent !== title) ui.lessonName.textContent = title;
+            if (ui.lessonState.textContent !== status) ui.lessonState.textContent = status;
+            ui.lessonBar.toggleAttribute('data-paused', !video.playing);
+            ui.lessonBack.hidden = ui.lessonToggle.hidden = !host;
+            ui.follow.hidden = !!host;
+            if (ui.lessonBar.contains(focused) && focused.hidden) {
+                (host ? ui.lessonToggle : ui.follow).focus({ preventScroll: true });
+            }
+            if (!host) return;
+            const label = video.playing ? 'Pause all' : 'Resume all';
+            if (ui.lessonToggle.textContent !== label) ui.lessonToggle.textContent = label;
+            const pending = awaitingVideoUpdate(video) ? 'true' : 'false';
+            for (const button of [ui.lessonBack, ui.lessonToggle]) {
+                if (button.getAttribute('aria-disabled') !== pending) button.setAttribute('aria-disabled', pending);
+            }
+        }
+
+        function changeLesson(back) {
+            const video = state.room.video;
+            if (state.kind !== 'bobross' || !currentPlayer() || !isOp() || awaitingVideoUpdate(video)) return;
+            const duration = player.yt.getDuration?.();
+            const now = Math.min(sharedPosition(video), duration > 0 ? duration : 86400, 86400);
+            if (!back) return sendRoomPlayback(video, now);
+            requestVideoJump(video.source, video.playing, Math.max(0, now - 10));
+            drawLessonBar();
+        }
+
         function drawRoomPlayback() {
+            drawLessonBar();
             const button = ui.roomPlayback;
             if (!button) return;
             const video = state.room.video;
@@ -651,8 +724,11 @@
             if (!canControlFailedVideo(video) || awaitingVideoUpdate(video)) return;
             // The local iframe is gone. Control only the shared timeline and wait
             // for the relay echo. Re-selecting the source would also retry it here.
+            sendRoomPlayback(video, Math.min(86400, sharedPosition(video)));
+        }
+
+        function sendRoomPlayback(video, pos) {
             clearTimeout(videoPublishTimer);
-            const pos = Math.min(86400, sharedPosition(video));
             if (actSend({ kind: 'video', source: video.source, playing: !video.playing, pos }, null, video)) {
                 pendingPlayback = { video, at: performance.now() };
                 drawRoomPlayback();
@@ -712,7 +788,7 @@
 
         function videoFailure(key, error, hadFocus = false) {
             if (!state.ch || player.key !== key) return;
-            const restoreFocus = hadFocus || ui.jump.contains(document.activeElement);
+            const restoreFocus = hadFocus || ui.jump.contains(document.activeElement) || ui.lessonBar.contains(document.activeElement);
             ui.jump.hidden = true;
             clearBufferingRetry();
             player.yt = null; player.readyKey = ''; player.failedKey = key; player.autoplayBlocked = false;
@@ -743,7 +819,7 @@
             if (state.kind === 'watch') ui.submit.textContent = 'Switch video';
             const focused = document.activeElement;
             setVideoStatus('Loading YouTube…');
-            if ([ui.yt, ui.tap, ui.sound, ui.roomPlayback, ui.watchLink].includes(focused) || ui.jump.contains(focused)) {
+            if ([ui.yt, ui.tap, ui.sound, ui.roomPlayback, ui.watchLink].includes(focused) || ui.jump.contains(focused) || ui.lessonBar.contains(focused)) {
                 ui.videoStatus.focus({ preventScroll: true });
             }
             ui.jump.hidden = true;
@@ -774,6 +850,7 @@
                     if (explicitlyMutedVideo()) instance.mute?.();
                     player.yt = instance; player.readyKey = key;
                     ui.jump.hidden = false;
+                    drawLessonBar();
                     const loadingFocused = document.activeElement === ui.videoStatus;
                     setVideoStatus('');
                     drawVideoSound();
@@ -867,6 +944,7 @@
             if (needsSeek && (force || settled)) {
                 player.seekAt = now;
                 player.seekPending = true;
+                player.seekTarget = want;
                 seekTo(want);
             }
         }
@@ -913,7 +991,7 @@
             videoSelectionTimer = setTimeout(clearVideoSelections, VIDEO_SELECTION_MS);
         }
 
-        function hostVideo(source, playing, pos) {
+        function hostVideo(source, playing, pos, expectedVideo) {
             if (!isOp()) return false;
             // The relay echoes every accepted video update. Room playback
             // timestamps must come from that echo: even a small positive
@@ -924,13 +1002,13 @@
                 if (shared?.id === source.id && player.failedKey === `${source.kind}:${source.id}`) {
                     syncToState(true, true);
                 }
-            });
+            }, expectedVideo);
         }
 
         function requestVideoJump(source, playing, pos) {
             const previousJump = pendingVideoJump;
             pendingVideoJump = { sourceId: source.id, playing, pos, requestedAt: performance.now(), video: null };
-            if (!hostVideo(source, playing, pos)) pendingVideoJump = previousJump;
+            if (!hostVideo(source, playing, pos, state.room.video)) pendingVideoJump = previousJump;
         }
 
         function clearBufferingRetry() {
@@ -977,11 +1055,12 @@
             player.playPending = null;
             player.autoplayBlocked = true;
             showVideoPrompt(explicitlyMutedVideo() ? 'Play muted' : 'Play with sound');
+            drawLessonBar();
         }
         function publishVideoPosition(v, fromEvent = false) {
             // Until the relay echoes the choice, the old player can still
             // report positions. Sending them would restore the previous video.
-            if (pendingVideoSelections.length) return;
+            if (pendingVideoSelections.length || (pendingPlayback?.video === v && awaitingVideoUpdate(v))) return;
             const phase = localState();
             if (phase !== YT.PLAYING && phase !== YT.PAUSED && phase !== YT.ENDED) return;
             const playing = phase === YT.PLAYING, pos = localTime();
@@ -1031,6 +1110,14 @@
                 // A seek can buffer again. Let playback settle after it
                 // resumes before another automatic correction.
                 if (player.seekPending) {
+                    // A local catch-up seek can itself buffer. If playback resumes
+                    // on its old target, keep following the room instead of
+                    // publishing a rewind. A deliberate scrub lands elsewhere.
+                    if (host && video?.playing && !pendingVideoJump &&
+                        !H.needsCorrection(localTime(), player.seekTarget) &&
+                        H.needsCorrection(localTime(), H.expectedPosition(video, state.clock.relayNow()))) {
+                        pendingVideoJump = { video };
+                    }
                     player.seekPending = false;
                     player.seekAt = performance.now();
                 }
@@ -1038,6 +1125,7 @@
                 hideVideoPrompt();
             } else drawVideoSound();
             updateBufferingRetry(video, ev.data);
+            drawLessonBar();
             // A newly mounted host player can also be joining an in-progress
             // lesson. Follow the room before publishing any provider position.
             if (firstPlay && video?.playing) {
@@ -1070,6 +1158,7 @@
             }, 100);
         }
         setInterval(() => {
+            drawLessonBar();
             drawVideoSound(); // YouTube does not publish a local volume-change event.
             const v = state.room.video;
             if (v && player.failedKey === 'yt:' + v.source.id) showWatchLink(v);
