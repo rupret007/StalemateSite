@@ -4475,6 +4475,7 @@ body.arcade[data-arcade-game="crapjack"] .table[data-phase="betting"] .status[da
       }
 
       if (soft) {
+        if (total === 12) return { action: 'hit', reason: 'Two aces cannot bust on the next card when splitting is unavailable.' };
         if (total >= 19) return { action: 'stand', reason: 'Soft 19+ is strong enough to stand.' };
         if (total === 18) {
           if (canDouble && ((up >= 3 && up <= 6) || (dealerHitsSoft17 && up === 2))) {

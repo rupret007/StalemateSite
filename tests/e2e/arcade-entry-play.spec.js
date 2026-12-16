@@ -196,3 +196,22 @@ test.describe('Arcade navigation with JavaScript disabled', () => {
         }
     });
 });
+
+test('Crappy Eights keeps the Arcade exit full size through the welcome animation', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/play/crapeights.html');
+    const back = page.getByRole('link', { name: 'Back to Arcade', exact: true });
+    await expect(back).toBeVisible();
+    const heights = await back.evaluate(link => {
+        const animations = link.closest('.overlay-card').getAnimations();
+        return [0, 0.25, 0.5, 1].map(fraction => {
+            for (const animation of animations) {
+                animation.pause();
+                animation.currentTime = Number(animation.effect.getTiming().duration) * fraction;
+            }
+            return link.getBoundingClientRect().height;
+        });
+    });
+    expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
+});

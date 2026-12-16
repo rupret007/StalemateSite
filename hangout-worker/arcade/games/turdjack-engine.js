@@ -65,7 +65,7 @@ export function getStrategyAction({
     }
   }
 
-  if (canSurrender) {
+  if (canSurrender && !soft) {
     if (total === 16 && (up === 9 || up === 10 || up === 11)) {
       return { action: 'surrender', reason: 'Late surrender trims a very bad EV spot.' };
     }
@@ -75,6 +75,7 @@ export function getStrategyAction({
   }
 
   if (soft) {
+    if (total === 12) return { action: 'hit', reason: 'Two aces cannot bust on the next card when splitting is unavailable.' };
     if (total >= 19) {return { action: 'stand', reason: 'Soft 19+ is strong enough to stand.' };}
     if (total === 18) {
       if (canDouble && ((up >= 3 && up <= 6) || (dealerHitsSoft17 && up === 2))) {

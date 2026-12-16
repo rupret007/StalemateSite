@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { GameNightTurdJack, GameNightTurdJackFlexible } from '../../hangout-worker/src/game-night-turdjack.mjs';
-import { INITIAL_BANKROLL, MIN_BET } from '../../hangout-worker/arcade/games/turdjack-engine.js';
+import { getStrategyAction, INITIAL_BANKROLL, MIN_BET } from '../../hangout-worker/arcade/games/turdjack-engine.js';
 
 it('refills a permanent Crapjack computer without refilling an absent human', () => {
     const id = 'crapjack-bankroll', now = Date.now();
@@ -95,4 +95,9 @@ it('honors restored low balances and keeps a funded disconnected seat until it i
     expect(table.yieldSeat('guest')).toBe(true);
     expect(view().result).toEqual({ reason: 'table-ended' });
     expect(bankrollTable(GameNightTurdJack, [5, 0]).view().actions).toEqual([]);
+});
+
+it('a substitute without split permission hits soft 12 against a six', () => {
+    const cards = [{ rank: 'A', suit: 'H' }, { rank: 'A', suit: 'S' }];
+    expect(getStrategyAction({ playerHand: cards, dealerUpCard: { rank: '6', suit: 'D' } }).action).toBe('hit');
 });

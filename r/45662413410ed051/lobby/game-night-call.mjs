@@ -65,14 +65,16 @@ export function mountGameNightCall(container, toggle, { quickMic, jamTalk, jamPl
     const micOnlyNote = $('[data-mic-only-note]');
 
     const callWasInterrupted = () => !!scope && interruptedCall?.room === scope.room && interruptedCall?.ref === scope.ref;
+    const resumeMicOnly = () => callWasInterrupted() && interruptedCall.micOnly && scope.jamTalk && !scope.listenOnly;
     function markInterrupted() {
-        if (joined && scope) interruptedCall = { room: scope.room, ref: scope.ref };
+        if (joined && scope) interruptedCall = { room: scope.room, ref: scope.ref, micOnly };
     }
     const blockedAudio = () => [...peers.values()].filter(peer => !peer.audio.muted && peer.needsPlayback);
     function draw() {
         const connectionFailed = joined && [...peers.values()].some(peer => peer.connectionFailed);
         const waitingForDevices = joined && entry && !entry.ready;
         const listening = scope?.listenOnly;
+        const resumeLabel = resumeMicOnly() ? 'Rejoin mic only' : '';
         const busy = !!request || !!socket;
         toggle.hidden = !scope || (listening && !busy && !joined && container.hidden);
         if (micOnlyNote) micOnlyNote.hidden = !micOnly;
@@ -86,10 +88,10 @@ export function mountGameNightCall(container, toggle, { quickMic, jamTalk, jamPl
             jamTalk.hidden = !scope?.jamTalk || !supported;
             jamTalk.disabled = busy && !joined;
             jamTalk.textContent = joined ? (listening ? 'Stop hearing talk' : 'Talk controls')
-                : busy ? 'Joining talk…' : listening ? 'Hear room talk' : 'Join talk muted';
+                : busy ? 'Joining talk…' : listening ? 'Hear room talk' : resumeLabel || 'Join talk muted';
         }
         toggle.textContent = blockedAudio().length ? 'Play audio' : connectionFailed ? 'Call issue'
-            : joined ? (listening ? 'Talk controls' : micOnly ? 'Mic only' : 'Call joined') : entry ? 'Joining audio…' : callWasInterrupted() ? 'Rejoin call' : 'Room call';
+            : joined ? (listening ? 'Talk controls' : micOnly ? 'Mic only' : 'Call joined') : entry ? 'Joining audio…' : resumeLabel || (callWasInterrupted() ? 'Rejoin call' : 'Room call');
         toggle.setAttribute('aria-expanded', String(!container.hidden));
         status.textContent = connectionFailed ? 'A call connection failed. Leave and rejoin the call to try again.'
             : notice || (waitingForDevices ? 'Starting selected devices…' : joined ? (listening ? 'Listening only. Your mic stays with music.' : 'You’re in the call.') : 'Your mic and camera start off.');
@@ -99,6 +101,7 @@ export function mountGameNightCall(container, toggle, { quickMic, jamTalk, jamPl
             selfPresentation?.reset();
             selfVideo.srcObject = selfTrack ? new MediaStream([selfTrack]) : null;
         }
+        join.textContent = resumeLabel || 'Join call';
         join.hidden = joined;
         join.disabled = !!request || !!socket || !supported;
         leave.hidden = !joined && !request && !socket;
@@ -311,6 +314,7 @@ export function mountGameNightCall(container, toggle, { quickMic, jamTalk, jamPl
             video: kind === 'video' ? on : tracks.has('video') || (adult.checked && pending?.kind === 'video' && pending.sent === true)
         };
         if (!send('tracks', { ...next, adult18: next.video && (adult.checked || !!tracks.get('video')) })) {
+            markInterrupted();
             stop('Call disconnected. Join again when you’re ready.');
             return false;
         }
@@ -730,6 +734,9 @@ export function mountGameNightCall(container, toggle, { quickMic, jamTalk, jamPl
 
     async function connect() {
         if (!scope || socket || request || !supported) return;
+        // Reconnecting a companion must never turn its speakers on. Leaving
+        // explicitly clears the role so the next call can be joined normally.
+        if (resumeMicOnly()) micOnly = true;
         const attempt = new AbortController();
         request = attempt;
         notice = 'Joining the call…';
@@ -819,6 +826,10 @@ export function mountGameNightCall(container, toggle, { quickMic, jamTalk, jamPl
         const paused = blockedAudio();
         if (paused.length && !container.hidden) {
             for (const peer of paused) playRemoteAudio(peer, true);
+            return;
+        }
+        if (!joined && !socket && !request && resumeMicOnly()) {
+            chooseTalk(true);
             return;
         }
         if (!joined && !socket && !request && supported && reopenMediaJoin()) {
