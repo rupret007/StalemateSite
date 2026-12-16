@@ -135,6 +135,8 @@ test('Paint Along repeats a step for everyone while a phone can privately catch 
         }
         await host.getByRole('button', { name: 'Pause all', exact: true }).click();
         await expectLesson(guest, DEFAULT_LESSON.id, false);
+        // The guest can receive the pause before the host gets its own echo.
+        await expectLesson(host, DEFAULT_LESSON.id, false);
         await host.evaluate(() => window.__ytLog.at(-1).seekTo(45, true));
         const position = page => page.evaluate(() => window.__ytLog.at(-1).getCurrentTime());
         await expect.poll(() => position(guest)).toBe(45);
@@ -149,6 +151,53 @@ test('Paint Along repeats a step for everyone while a phone can privately catch 
         await host.getByRole('button', { name: 'Resume all', exact: true }).click();
         await expectLesson(guest, DEFAULT_LESSON.id);
         await expect(guest.locator('[data-lesson-state]')).toHaveText('Room playing');
+    } finally {
+        await guest?.context().close();
+        await host.context().close();
+    }
+});
+
+test('Watch Together starts at the chosen moment, admits a late guest and keeps guest sync local', async ({ browser, baseURL }) => {
+    const relay = hangoutRelayWsBase(baseURL, 'watch-step-' + randomUUID());
+    const host = await enter(browser, baseURL, relay, 'WatchHost', { ...devices['iPhone 13'], viewport: { width: 390, height: 844 } });
+    let guest;
+    try {
+        await showActivities(host);
+        await host.locator('[data-start="watch"]').click();
+        const field = host.locator('[data-act-url]');
+        const start = host.locator('[data-watch-start]');
+        await expect(host.locator('[data-watch-guide]')).toBeVisible();
+        const url = new URL('/oh5p5f5_-7A?t=1m15s', 'https://youtu.be');
+        await field.fill(url.href);
+        await expect(start).toHaveText('Start everyone at 1:15');
+        expect((await start.boundingBox()).height).toBeGreaterThanOrEqual(44);
+        await host.locator('[data-act-submit]').tap();
+        await expectLesson(host, 'oh5p5f5_-7A');
+        await expect(start).toBeHidden();
+        const position = page => page.evaluate(() => window.__ytLog.at(-1).getCurrentTime());
+        await expect.poll(() => position(host)).toBeGreaterThanOrEqual(74);
+        await host.getByRole('button', { name: 'Pause all', exact: true }).tap();
+        await expectLesson(host, 'oh5p5f5_-7A', false);
+        const paused = await position(host);
+        guest = await enter(browser, baseURL, relay, 'WatchGuest');
+        await joinRoom(guest, await host.evaluate(() => window.__lobby.active));
+        await expect(guest.locator('[data-lesson-state]')).toHaveText('Room paused');
+        await expect(guest.locator('[data-act-url]')).toBeHidden();
+        await expect(guest.locator('[data-lesson-toggle]')).toBeHidden();
+        await host.locator('[data-lesson-back]').tap();
+        await expect.poll(() => position(guest)).toBeCloseTo(paused - 10, 0);
+        await guest.evaluate(() => window.__ytLog.at(-1).seekTo(2, true));
+        await guest.locator('[data-follow-room]').click();
+        await expect.poll(() => position(guest)).toBeCloseTo(paused - 10, 0);
+        expect(await position(host)).toBeCloseTo(paused - 10, 0);
+        await field.fill(new URL('/uj5FE70BcB0?t=90', url).href);
+        await start.tap();
+        await host.locator('[data-act-submit]').tap();
+        await expectLesson(guest, 'uj5FE70BcB0');
+        expect(await position(guest)).toBeLessThan(10);
+        for (const page of [host, guest]) {
+            expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        }
     } finally {
         await guest?.context().close();
         await host.context().close();

@@ -1203,6 +1203,12 @@ button.mania-tile { cursor: pointer; transition: transform 110ms ease-out; }
 .act-video .yt-wrap { position: relative; width: min(100%, 64dvh); aspect-ratio: 16 / 9; margin-inline: auto; background: #050605; }
 .yt-wrap > div, .yt-wrap iframe { width: 100%; height: 100%; }
 .act-video:has([data-act-video-status]:not(:empty)):not(:has([data-act-watch-link][data-buffering]:not([hidden]))) .yt-wrap iframe { visibility: hidden; }
+[data-watch-guide] { margin: 4px 0; color: var(--cream); font-size: 14px; }
+.watch-start:not([hidden]) {
+  display: flex; align-items: center; gap: 10px; min-height: 44px;
+  width: fit-content; cursor: pointer; color: var(--lime); font-size: 14px;
+}
+.watch-start input { width: 20px; height: 20px; accent-color: var(--lime); }
 .act-load { display: flex; gap: 6px; margin-top: 9px; }
 .act-load input { min-height: 36px; font-size: 12px; }
 .act-video-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
@@ -1237,7 +1243,9 @@ button.mania-tile { cursor: pointer; transition: transform 110ms ease-out; }
 .act-video .act-source summary, .act-video .paint-start summary { min-height: 44px; padding-block: 11px; }
 .act-video .act-load :is(input, .btn) { min-height: 44px; }
 @media (max-width: 900px) {
-  #chat-pane:has(.lesson-bar:not([hidden])) .roombar .btn { min-height: 44px; }
+  /* Keep room for the transcript when the camera strip and chat share a phone. */
+  #chat-pane:has(.act-video:not([hidden])):has(.act-camera-strip:not([hidden])) .roombar { padding-block: 3px; row-gap: 3px; }
+  #chat-pane:has(.act-video:not([hidden])) .roombar .btn { min-height: 44px; }
   .act-video .act-load input { font-size: 16px; }
 }
 .act-source:not([hidden]):has(summary:not([hidden])) { margin-top: 8px; }
