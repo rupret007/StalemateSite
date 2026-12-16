@@ -3794,7 +3794,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const c = store(app.active);
         return arcadeMediaSupported && !pageLeaving && !shieldActive && !app.sharingStopped && !app.localMediaPaused
             && connectionState === 'connected' && c && ['chat', 'watch', 'bobross', 'game', 'jam'].includes(c.kind)
-            && (!gameGuest || c.kind === 'game') && inRoomMusic?.room !== c
+            && (!gameGuest || c.kind === 'game')
             && c.jam?.audioMode !== 'music' && roomNonce(c.keepRef)
             && c.names?.some(member => member.id === app.selfId) ? c : null;
     }
@@ -3892,6 +3892,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     });
     function reopenMediaJoin() {
         const c = currentRoomCall();
+        if (inRoomMusic) return false;
         const embedded = mediaJoin.parentElement.matches('[data-jam], [data-act-video]');
         if (embedded && c?.openAdmission && mediaOffer?.room === c && !mediaJoin.hidden) {
             entryMic.focus();
@@ -3942,8 +3943,11 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     });
     function drawRoomCall() {
         const c = currentRoomCall();
+        const listening = !!c && inRoomMusic?.room === c;
+        if (listening) dismissMediaJoin();
         drawMediaJoin(c);
         const scope = c ? { actor: app.selfId, room: c.name, ref: c.keepRef,
+            jamTalk: roomMusic && c.kind === 'jam', listenOnly: listening,
             audioOnly: !callOwnsCamera(c), hangOut: c.kind === 'chat' } : null;
         if (arcadeMedia) {
             if (c) {
@@ -3959,6 +3963,8 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         import('./game-night-call.mjs').then(module => {
             arcadeMedia = module.mountGameNightCall($('#game-night-call'), $('[data-call-toggle]'), {
                 quickMic: $('[data-call-quick-mic]'),
+                jamTalk: $('[data-jam-talk]'),
+                dismissMediaJoin,
                 entryNotice: toast,
                 reopenMediaJoin,
                 personActions(peer) {

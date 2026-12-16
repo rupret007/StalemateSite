@@ -41,3 +41,4 @@ body:not(.in-room) .in-room-help { display: none; }
 body.in-room main { padding: .65rem; }
 body.in-room h1 { font-size: 1.1rem; margin-block: 0 .3rem; }
 body.in-room .headphones { min-height: 44px; }
+body.in-room #rejoin-room { scroll-margin-block: 8px; }

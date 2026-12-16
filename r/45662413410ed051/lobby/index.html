@@ -469,10 +469,17 @@
                 <div data-room-music hidden>
                     <div class="jam-music-actions">
                         <button class="btn" type="button" data-music-in-room aria-expanded="false" aria-controls="jam-music-panel">Join music</button>
+                        <button class="btn btn--ghost" type="button" data-jam-talk hidden>Join talk muted</button>
                         <button class="btn btn--ghost" type="button" data-music-close hidden>Close music panel</button>
                         <a class="btn btn--ghost" href="/jam-music" data-rehearse target="_blank" rel="noopener noreferrer"><span class="sr-only">Join music in a </span>Separate tab ↗</a>
                     </div>
-                    <p class="small" id="rehearsal-hint">Music beta · Use headphones. Music replaces Room call. Rejoin after 10 minutes if needed.</p>
+                    <p class="small" id="rehearsal-hint">Music beta · Use wired headphones. Music takes over this device’s mic. Rejoin after 10 minutes if needed.</p>
+                    <details class="jam-setup">
+                        <summary>Playing together or using a phone?</summary>
+                        <p><strong>One device</strong> · Send instruments and a vocal mic through one mixer. Keep the sound from your headphones out of the mix you send.</p>
+                        <p><strong>Phone for talk</strong> · Open the room invite on your phone. Choose Join talk muted, then unmute between songs. Each device uses a room seat.</p>
+                        <p><strong>Sharing a room</strong> · Use one talk mic for everyone. Keep nearby speakers off. Listen on the phone or choose Hear room talk while playing on the computer. Hearing yourself? In Talk controls, choose Mute for me beside your phone’s name.</p>
+                    </details>
                     <div id="jam-music-panel" hidden>
                         <p class="small" data-music-status role="status"></p>
                         <button type="button" class="btn" data-music-retry hidden>Try music again</button>
