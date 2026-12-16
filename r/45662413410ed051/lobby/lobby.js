@@ -3888,6 +3888,9 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         dismissNewRoomInvite();
         dismissMediaJoin();
         if (stage) stage.scrollTop = 0;
+        // At high text zoom the lesson can sit below the folded call form.
+        const player = stage?.querySelector('[data-act-player]');
+        if (player?.getClientRects().length) player.scrollIntoView({ block: 'nearest', behavior: 'instant' });
         $('[data-call-toggle]').focus({ preventScroll: true });
     });
     function reopenMediaJoin() {
