@@ -175,7 +175,7 @@
             button.type = 'button';
             button.className = 'save-song';
             const note = document.createElement('span');
-            note.setAttribute('role', 'status');
+            note.setAttribute('aria-live', 'polite');
             note.className = 'save-note';
             function sync() {
                 note.textContent = '';
