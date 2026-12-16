@@ -17,7 +17,7 @@ for (const width of [320, 390, 1280]) test(`sing along at ${width}px`, async ({ 
   await expect(panel.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
   await panel.locator('.karaoke__line').nth(4).click();
   await expect(panel.locator('.karaoke__line').nth(4)).toHaveAttribute('aria-current', 'true');
-  await expect(panel.locator('.karaoke__ball')).toBeVisible();
+  await expect(panel.locator('.karaoke__ball--lead')).toBeVisible();
   await panel.getByRole('button', { name: 'Words off' }).click();
   const blankRow = panel.locator('.karaoke__line').nth(4);
   await expect(blankRow.locator('.is-blank').first()).toBeVisible();
@@ -63,8 +63,8 @@ test('starting karaoke pauses other page media', async ({ page }) => {
 });
 test('reduced motion disables bounce', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' }); await page.goto('/#andrea-sing-along');
-  await expect(page.locator('.karaoke__ball')).toBeAttached();
-  expect(await page.locator('.karaoke__ball').evaluate(el => getComputedStyle(el).animationName)).toBe('none');
+  await expect(page.locator('.karaoke__ball--lead')).toBeAttached();
+  expect(await page.locator('.karaoke__ball--lead').evaluate(el => getComputedStyle(el).animationName)).toBe('none');
 });
 test('manual mode follows a tapped line when audio fails', async ({ page }) => {
   await page.goto('/#andrea-sing-along');
@@ -96,8 +96,30 @@ for (const [width, height] of [[390,844], [375,667]]) test(`first lyric visible 
 
 test('ball tracks the audio clock through a hop, a rest, and a reverse seek', async ({page}) => {
   await page.goto('/#andrea-sing-along');
-  const ball = page.locator('.karaoke__ball');
+  const ball = page.locator('.karaoke__ball--lead');
   await expect(ball).toBeAttached();
+  const marks = await page.evaluate(async () => {
+    const data = await (await fetch('/assets/karaoke/andrea.json')).json();
+    const entries = KaraokeEngine.recordedLines(data);
+    const lead = t => KaraokeEngine.cuesAt(entries, t).find(cue => cue.voice === 'lead');
+    let start = null, mid = null, next = null, rest = null;
+    entries.forEach((entry, index) => {
+      if (start != null || KaraokeEngine.voiceOf(entry.line) !== 'lead') return;
+      const units = KaraokeEngine.units(entry.line);
+      if (units.length < 2 || units[1].t - units[0].t < .12 || units[1].t - units[0].t > .5) return;
+      for (let t = units[0].t; t < units[1].t; t += .01) {
+        const cue = lead(t);
+        if (cue && cue.line === index && cue.sounding && cue.hop > .45 && cue.hop < .55) {
+          start = units[0].t; mid = t; next = units[1].t;
+          return;
+        }
+      }
+    });
+    for (let t = 0; t < data.durationHint && rest == null; t += .05) if (lead(t) && !lead(t).sounding) rest = t;
+    return { start, mid, next, rest };
+  });
+  expect(marks.start).not.toBeNull();
+  expect(marks.rest).not.toBeNull();
   const sample = t => ball.evaluate((el, time) => {
     const audio = document.querySelector('audio[playsinline]:not(#stalemate-site-player)');
     Object.defineProperty(audio, 'currentTime', {configurable:true, value:time});
@@ -106,12 +128,12 @@ test('ball tracks the audio clock through a hop, a rest, and a reverse seek', as
     return {x:center(el), target:center(el.parentElement), hidden:el.hidden};
   }, t);
   await page.emulateMedia({ reducedMotion:'no-preference' });
-  const first = await sample(0), mid = await sample(.11), next = await sample(.22);
+  const first = await sample(marks.start), mid = await sample(marks.mid), next = await sample(marks.next);
   expect(Math.abs(first.x-first.target)).toBeLessThan(1);
   expect(next.x).toBeGreaterThan(first.x);
   expect(Math.abs(mid.x-(first.x+next.x)/2)).toBeLessThan(1.5);
-  expect((await sample(1.8)).hidden).toBe(true);
-  expect((await sample(0)).x).toBeCloseTo(first.x, 0);
+  expect((await sample(marks.rest)).hidden).toBe(true);
+  expect((await sample(marks.start)).x).toBeCloseTo(first.x, 0);
   await page.emulateMedia({ reducedMotion:'reduce' });
-  expect((await sample(.11)).x).toBeCloseTo(first.x, 0);
+  expect((await sample(marks.mid)).x).toBeCloseTo(first.x, 0);
 });

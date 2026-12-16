@@ -1,7 +1,16 @@
 (function () {
     'use strict';
     var data, queue = [], taps = [], audio = document.querySelector('audio'), mode = document.getElementById('mode'), output = document.getElementById('output');
-    function makeQueue() { queue = []; KaraokeEngine.recordedLines(data).forEach(function (entry) { if (mode.value === 'line') queue.push({ line: entry.line }); else KaraokeEngine.words(entry.line).forEach(function (word, i) { queue.push({ line: entry.line, word: word.w, index: i }); }); }); taps = []; show(); }
+    function chrono(entries, wordMode) {
+        var items = [];
+        entries.forEach(function (entry) {
+            if (!wordMode) { items.push({ line: entry.line, t: entry.line.start }); return; }
+            KaraokeEngine.words(entry.line).forEach(function (word, i) { items.push({ line: entry.line, word: word.w, index: i, t: word.t }); });
+        });
+        items.sort(function (a, b) { return a.t - b.t; });
+        return items;
+    }
+    function makeQueue() { queue = chrono(KaraokeEngine.recordedLines(data), mode.value !== 'line'); taps = []; show(); }
     function renderChoices() {
         var list = document.getElementById('line-choices'); list.textContent = '';
         KaraokeEngine.lines(data).forEach(function (entry) {
@@ -15,10 +24,27 @@
     function tap() { if (taps.length < queue.length) { taps.push(audio.currentTime); show(); } }
     function result() {
         if (taps.length !== queue.length) { output.value = 'Finish all taps before exporting.'; return ''; }
-        var copy = JSON.parse(JSON.stringify(data)), lines = KaraokeEngine.recordedLines(copy), n = 0;
-        if (mode.value === 'line') lines.forEach(function (entry, i) { entry.line.start = taps[i]; entry.line.end = taps[i + 1] || copy.durationHint; delete entry.line.words; });
-        else lines.forEach(function (entry) { var ws = KaraokeEngine.words(entry.line); entry.line.words = ws.map(function (w) { return { w: w.w, t: taps[n++] }; }); entry.line.start = entry.line.words[0].t; });
-        if (mode.value === 'word') lines.forEach(function (entry, i) { entry.line.end = i + 1 < lines.length ? lines[i + 1].line.start : copy.durationHint; });
+        var copy = JSON.parse(JSON.stringify(data)), lines = KaraokeEngine.recordedLines(copy);
+        var items = chrono(lines, mode.value !== 'line');
+        if (mode.value === 'line') {
+            items.forEach(function (item, i) { item.line.start = taps[i]; });
+            lines.forEach(function (entry) {
+                var voice = KaraokeEngine.voiceOf(entry.line), next = null;
+                lines.forEach(function (other) { var start = other.line.start; if (KaraokeEngine.voiceOf(other.line) === voice && start > entry.line.start && (next == null || start < next)) next = start; });
+                entry.line.end = next || copy.durationHint; delete entry.line.words;
+            });
+        } else items.forEach(function (item, i) {
+            var word = item.line.words[item.index], shift = taps[i] - word.t;
+            word.t = taps[i];
+            if (typeof word.end === 'number') word.end = Math.max(word.t, word.end + shift);
+            if (word.syllables) word.syllables.forEach(function (part) { part.t += shift; if (typeof part.end === 'number') part.end += shift; });
+        });
+        if (mode.value === 'word') lines.forEach(function (entry) {
+            var last = entry.line.words[entry.line.words.length - 1];
+            entry.line.start = entry.line.words[0].t;
+            entry.line.end = typeof last.end === 'number' ? Math.max(last.end, last.t) : entry.line.end;
+            if (entry.line.end <= entry.line.start) entry.line.end = entry.line.start + .2;
+        });
         copy.timingStatus = 'synced'; var errors = KaraokeEngine.validate(copy); if (errors.length) { output.value = 'Taps must increase and fit within the track. Please retry.'; return ''; }
         output.value = JSON.stringify(copy, null, 2); return output.value;
     }
