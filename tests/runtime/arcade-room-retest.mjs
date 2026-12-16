@@ -129,13 +129,13 @@ async function invite(host, target, { button = target === '#stalemate' ? 'Invite
 async function joinCall(page) {
     const skip = mediaPrompt(page).getByRole('button', { name: 'Skip for now' });
     if (await skip.isVisible()) await skip.click();
-    await page.getByRole('button', { name: 'Call', exact: true }).click();
+    await page.getByRole('button', { name: 'Room call', exact: true }).click();
     await expect(mediaPrompt(page).getByLabel('Microphone')).toBeFocused();
     await useMediaPrompt(page);
     await openCallControls(page);
     await expect(page.getByRole('button', { name: 'Unmute mic' })).toBeVisible();
 }
-const mediaPrompt = page => page.getByRole('form', { name: /^Join room (audio|call)$/ });
+const mediaPrompt = page => page.getByRole('form', { name: /^(Join room (audio|call)|Room call [(]optional[)])$/ });
 async function useMediaPrompt(page, { mic = false, camera = false } = {}) {
     const prompt = mediaPrompt(page);
     await expect(prompt.getByLabel('Microphone')).not.toBeChecked();
@@ -167,6 +167,7 @@ async function checkMobileChat(page, stageSelector, returnLabel) {
     await expect(composer).toBeHidden();
     await showChat.click();
     await expect(stage).toBeHidden();
+    if (returnLabel === 'Back to video') await expect(page.locator('[data-game-offer-join]')).toBeVisible();
     await expect(composer).toBeInViewport();
     await composer.fill('A draft for this room');
     const navigation = page.getByRole('navigation', { name: 'Sections' });
@@ -490,8 +491,8 @@ if (scenario === 'phone-recovery') try {
     const watchSetup = mediaPrompt(safari);
     await watchSetup.getByLabel('Camera', { exact: true }).check();
     await watchSetup.getByRole('button', { name: 'Skip for now' }).click();
-    await expect(safari.getByRole('button', { name: 'Call', exact: true })).toBeFocused();
-    await safari.getByRole('button', { name: 'Call', exact: true }).click();
+    await expect(safari.getByRole('button', { name: 'Room call', exact: true })).toBeFocused();
+    await safari.getByRole('button', { name: 'Room call', exact: true }).click();
     await expect(watchSetup.getByLabel('Microphone')).toBeFocused();
     await expect(watchSetup.getByLabel('Camera', { exact: true })).not.toBeChecked();
     await expect(watchSetup.getByRole('button', { name: 'Join muted', exact: true })).toBeInViewport({ ratio: 1 });
@@ -508,6 +509,8 @@ if (scenario === 'phone-recovery') try {
     await safari.setViewportSize({ width: 320, height: 568 });
     await expect(watchCamera).toBeInViewport({ ratio: 1 });
     await checkExpandedCamera(safari, watchCamera);
+    await expect(safari.locator('[data-game-offer][data-passive-return]')).toHaveCount(1);
+    await expect(safari.locator('[data-game-offer]')).toBeHidden();
     await expect(safari.locator('[data-act-player]')).toBeInViewport({ ratio: 1 });
     await checkMobileChat(safari, '[data-activity]', 'Back to video');
     await expect(watchCamera).toBeInViewport({ ratio: 1 });
@@ -532,6 +535,8 @@ if (scenario === 'phone-recovery') try {
     await checkMobileChat(safari, '[data-game-night]', 'Back to game');
     await expect(table).toBeVisible();
     await safari.getByRole('button', { name: 'Show room chat', exact: true }).click();
+    await expect(chooser).toBeHidden();
+    await safari.getByRole('button', { name: 'Back to game', exact: true }).click();
     await chooser.selectOption('chess');
     await expect(table).toBeVisible();
     await host.getByRole('combobox', { name: 'Switch game' }).selectOption('chess');
@@ -547,7 +552,7 @@ if (scenario === 'phone-recovery') try {
     await host.locator('[data-square="e2"]').click();
     await host.locator('[data-square="e4"]').click();
     await expect(host.getByRole('button', { name: 'e4, White pawn' })).toBeVisible();
-    await safari.getByRole('button', { name: 'Call', exact: true }).click();
+    await safari.getByRole('button', { name: 'Room call', exact: true }).click();
     await safari.evaluate(() => {
         const play = HTMLMediaElement.prototype.play;
         let clicked = false;
@@ -647,7 +652,7 @@ if (scenario === 'phone-recovery') try {
     expect(errors).toEqual([]);
     await safari.getByRole('button', { name: 'Leave call', exact: true }).click();
     await expect(safari.locator('#game-night-call')).toBeHidden();
-    const callAgain = safari.getByRole('button', { name: 'Call', exact: true });
+    const callAgain = safari.getByRole('button', { name: 'Room call', exact: true });
     await expect(callAgain).toBeFocused();
     await callAgain.click();
     const chatSetup = mediaPrompt(safari);
@@ -677,7 +682,7 @@ if (scenario === 'phone-recovery') try {
     await host.getByRole('button', { name: 'Turn camera on', exact: true }).click();
     await expectFullCameraFrame(ownCamera, 'portrait');
     await ownCamera.evaluate(video => { window.hangOutCameraTrack = video.srcObject.getVideoTracks()[0]; });
-    await host.getByRole('tab', { name: '#stalemate', exact: true }).click();
+    await host.getByRole('tab', { name: '#lobby', exact: true }).click();
     await expect(host.locator('#game-night-call')).toBeHidden();
     await expect.poll(() => host.evaluate(() => [window.hangOutCameraTrack.readyState, window.hangOutMicTrack.readyState]))
         .toEqual(['ended', 'ended']);
