@@ -100,6 +100,9 @@ In **Watch Together**, share a YouTube link to start the player. In **Paint
 Along**, choose a lesson and paint with your own supplies. Use **Room call** to
 choose whether to join with a microphone or camera. On a short phone, you can
 start the video first and open the call choices when you need them.
+A Paint Along host can pause, resume or repeat the last ten seconds for everyone.
+Guests in either mode can use **Sync to room** to catch up on their own device.
+See the [shared playback guide](docs/paint-along.md).
 
 In a Jam room, use the room call to talk and Jamulus to play music. The host
 shares a Jamulus server address and pauses room talk when everyone is ready.

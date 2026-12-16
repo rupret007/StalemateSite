@@ -621,6 +621,15 @@
                         </div>
                         <p class="small sr-only" data-act-video-status role="status" tabindex="-1"></p>
                         <div class="yt-wrap" data-act-player><div data-act-yt id="lobby-yt-player"></div></div>
+                        <div class="lesson-bar" data-lesson-bar hidden>
+                            <div class="lesson-now" role="status" aria-atomic="true">
+                                <span data-lesson-state></span>
+                                <strong data-lesson-name></strong>
+                            </div>
+                            <button type="button" class="btn btn--small btn--ghost" data-lesson-back hidden aria-label="Back 10 seconds for everyone">Back 10s</button>
+                            <button type="button" class="btn btn--small" data-lesson-toggle hidden>Pause all</button>
+                            <button type="button" class="btn btn--small btn--ghost" data-follow-room hidden>Sync to room</button>
+                        </div>
                         <details class="act-source op-only" data-act-jump hidden>
                             <summary>Jump to time</summary>
                             <form class="act-load" data-act-jump-form>

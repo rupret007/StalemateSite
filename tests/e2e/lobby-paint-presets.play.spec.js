@@ -108,3 +108,49 @@ test('every Paint Along preset changes the shared lesson for a desktop host and 
         await Promise.all(visitors.map(page => page.context().close()));
     }
 });
+
+test('Paint Along repeats a step for everyone while a phone can privately catch up', async ({ browser, baseURL }) => {
+    const relay = hangoutRelayWsBase(baseURL, 'paint-step-' + randomUUID());
+    const host = await enter(browser, baseURL, relay, 'LessonHost');
+    let guest;
+    try {
+        await showActivities(host);
+        await host.locator('[data-start="bobross"]').click();
+        await expectLesson(host, DEFAULT_LESSON.id);
+        const channel = await host.evaluate(() => window.__lobby.active);
+        guest = await enter(browser, baseURL, relay, 'LessonGuest', devices['iPhone 13']);
+        await joinRoom(guest, channel);
+        await expectLesson(guest, DEFAULT_LESSON.id);
+        const back = host.getByRole('button', { name: 'Back 10 seconds for everyone' });
+        const follow = guest.getByRole('button', { name: 'Sync to room' });
+        await expect(guest.locator('[data-lesson-back]')).toBeHidden();
+        await expect(host.locator('[data-follow-room]')).toBeHidden();
+        for (const page of [host, guest]) {
+            await expect(page.locator('[data-lesson-name]')).toHaveText(DEFAULT_LESSON.title);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        }
+        for (const control of [back, follow, host.locator('[data-lesson-toggle]')]) {
+            await expect(control).toBeVisible();
+            expect((await control.boundingBox()).height).toBeGreaterThanOrEqual(44);
+        }
+        await host.getByRole('button', { name: 'Pause all', exact: true }).click();
+        await expectLesson(guest, DEFAULT_LESSON.id, false);
+        await host.evaluate(() => window.__ytLog.at(-1).seekTo(45, true));
+        const position = page => page.evaluate(() => window.__ytLog.at(-1).getCurrentTime());
+        await expect.poll(() => position(guest)).toBe(45);
+        await back.click();
+        await expect.poll(() => position(guest)).toBe(35);
+        await expect(guest.locator('[data-lesson-state]')).toHaveText('Room paused');
+        await guest.evaluate(() => window.__ytLog.at(-1).seekTo(4, true));
+        await follow.tap();
+        await expect.poll(() => position(guest)).toBe(35);
+        expect(await position(host)).toBe(35);
+        await expectLesson(guest, DEFAULT_LESSON.id, false);
+        await host.getByRole('button', { name: 'Resume all', exact: true }).click();
+        await expectLesson(guest, DEFAULT_LESSON.id);
+        await expect(guest.locator('[data-lesson-state]')).toHaveText('Room playing');
+    } finally {
+        await guest?.context().close();
+        await host.context().close();
+    }
+});
