@@ -198,3 +198,24 @@ describe('durable TURN accounting', () => {
         expect((await issue()).status).toBe(503);
     });
 });
+
+it('isolates Jam camera allowances while retaining the global and device caps', async () => {
+    const config = { ...env };
+    const target = new HangoutTurnBudget(state, config);
+    const camera = (device = newDeviceId(), room = ROOM) => target.fetch(new Request('https://turn/issue-jam-camera', {
+        method: 'POST', body: JSON.stringify({ room, device })
+    }));
+    expect((await camera()).status).toBe(503);
+    expect(upstream).not.toHaveBeenCalled();
+    config.HANGOUT_JAM_CAMERA_TURN = '1';
+    const device = newDeviceId();
+    expect((await camera(device)).status).toBe(200);
+    expect((await camera(device)).status).toBe(200);
+    expect((await camera(device)).status).toBe(429);
+    for (let n = 2; n < 16; n++) expect((await camera()).status).toBe(200);
+    expect((await camera()).status).toBe(429);
+    for (let n = 0; n < 16; n++) expect((await camera(newDeviceId(), 'b'.repeat(64))).status).toBe(200);
+    expect((await camera(newDeviceId(), 'c'.repeat(64))).status).toBe(429);
+    expect((await issue()).status).toBe(200);
+    expect(store.get('ledger').rates.global.count).toBe(33);
+});

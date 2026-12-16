@@ -5,13 +5,31 @@ import { WebJoinSession } from "./session.js";
 import { RELAY_ORIGIN } from "./config.js";
 const $ = (id) => document.getElementById(id);
 let invite, session, context, starting = false, activeAttempt, micCheck;
-let playbackRequest = 0;
+let playbackRequest = 0, expiryTimer;
+// Remember only the seat and generation in this tab, never the capability.
+const usedSeats = new Set();
+const seatKey = value => value.session + "/" + value.generation;
 const hostAudio = $("host-audio");
+const stepList = $("steps");
+let stepsStart = performance.now();
+function resetSteps() {
+  if (stepList) stepList.textContent = "";
+  stepsStart = performance.now();
+}
+function addStep(name) {
+  if (!stepList) return;
+  const item = document.createElement("li");
+  const seconds = ((performance.now() - stepsStart) / 1000).toFixed(1);
+  item.textContent = seconds + " s: " + name;
+  stepList.appendChild(item);
+}
 const resumeAudio = $("resume-audio");
+const micDetails = $("mic-details");
 const initialLatency = $("latency").textContent;
 function resetDiagnostics() {
   $("latency").textContent = initialLatency;
   $("warnings").textContent = "";
+  if (micDetails) { micDetails.open = false; micDetails.hidden = true; }
 }
 
 async function playHostAudio(newTrack = false) {
@@ -37,18 +55,32 @@ async function playHostAudio(newTrack = false) {
   }
 }
 resumeAudio.addEventListener("click", () => playHostAudio());
-try {
-  invite = readInvite(location.hash);
-  // The capability is for this browser only. A copied address should not
-  // hand a different visitor this seat. Accept replacement links as before.
-  history.replaceState(null, "", location.pathname + location.search);
-  $("status").textContent = "Your host invited you. Confirm your headphones, then tap Join with microphone.";
+function acceptInvite() {
+  invite = undefined;
+  $("headphones").checked = false;
+  $("headphones").disabled = false;
+  try {
+    // Remove even unusable capabilities before parsing or showing a failure.
+    const fragment = location.hash;
+    history.replaceState(null, "", location.pathname + location.search);
+    const candidate = readInvite(fragment);
+    if (usedSeats.has(seatKey(candidate))) {
+      $("status").textContent = "This invite has already been used.";
+    } else {
+      invite = candidate;
+      $("status").textContent = "Your host invited you. Confirm your headphones, then tap Join with microphone.";
+    }
+  } catch {
+    $("status").textContent = "Invalid Web Join invite. The link may have expired.";
+  }
+  refresh();
+  scheduleInviteExpiry();
 }
-catch (error) { $("status").textContent = error.message; }
 const refresh = () => {
   const available = !!invite && !starting && !session;
   $("mic-check").hidden = !available;
-  $("check-mic").disabled = !$("headphones").checked;
+  $("rejoin").hidden = !!invite || !!session;
+  $("check-mic").disabled = !available || !$("headphones").checked;
   $("join").disabled = !available || !$("headphones").checked || !!(micCheck && !micCheck.capture);
 };
 const inviteHasExpired = () => invite && Date.now() >= invite.expiresAt * 1000;
@@ -78,7 +110,7 @@ function stopMicCheck(keepCapture = false) {
 }
 $("headphones").addEventListener("change", () => {
   if ($("headphones").checked) return refresh();
-  if (activeAttempt) leave("Audio stopped. Join again when you're wearing headphones.");
+  if (activeAttempt) leave("Audio stopped. Wear headphones before joining again.");
   else stopMicCheck();
 });
 $("check-mic").addEventListener("click", async () => {
@@ -121,6 +153,10 @@ $("check-mic").addEventListener("click", async () => {
 function leave(message = "You left the session.") {
   stopMicCheck();
   activeAttempt?.abort(); activeAttempt = null;
+  if (invite && session?.inviteSpent) {
+    usedSeats.add(seatKey(invite));
+    invite = undefined;
+  }
   session?.close(); session = null; starting = false;
   ++playbackRequest;
   resumeAudio.hidden = true;
@@ -129,9 +165,10 @@ function leave(message = "You left the session.") {
   context?.close().catch(() => {}); context = null;
   if (inviteHasExpired()) {
     invite = undefined;
-    message = "The invite expired. Ask the host for a new link.";
+    message = "The invite expired.";
   }
   $("leave").hidden = true; $("status").textContent = message; refresh();
+  scheduleInviteExpiry();
 }
 function expireUnusedInvite() {
   if (session || !inviteHasExpired()) return false;
@@ -139,8 +176,9 @@ function expireUnusedInvite() {
   return true;
 }
 function scheduleInviteExpiry() {
+  clearTimeout(expiryTimer);
   if (!invite || session) return;
-  setTimeout(() => {
+  expiryTimer = setTimeout(() => {
     if (!expireUnusedInvite()) scheduleInviteExpiry();
   }, Math.max(0, invite.expiresAt * 1000 - Date.now()));
 }
@@ -149,6 +187,7 @@ $("join").addEventListener("click", async () => {
   if (micCheck && !micCheck.capture) return;
   const reuse = !!micCheck?.capture;
   const checked = stopMicCheck(reuse);
+  resetSteps();
   resetDiagnostics();
   starting = true; refresh(); $("leave").hidden = false;
   const attempt = activeAttempt = new AbortController();
@@ -173,9 +212,12 @@ $("join").addEventListener("click", async () => {
     const capture = reuse ? checked.capture : await captureFor(isCurrent);
     stream = capture.stream;
     if (!isCurrent() || expireUnusedInvite()) { stream.getTracks().forEach((track) => track.stop()); return; }
+    addStep("microphone ready");
     $("warnings").textContent = capture.warnings.join("\n");
+    if (micDetails) micDetails.hidden = !capture.warnings.length;
     session = new WebJoinSession({ origin: RELAY_ORIGIN, invite, stream, audioContext: context,
       onStatus: (message) => { if (isCurrent()) $("status").textContent = message; },
+      onStep: (name) => { if (isCurrent()) addStep(name); },
       onLatency: (milliseconds) => {
         if (!isCurrent()) return;
         $("latency").textContent = milliseconds === null ? "Estimated listening delay: unavailable in this browser." : `Estimated listening delay: ${Math.round(milliseconds)} ms (network + playback; excludes capture and host bridge).`;
@@ -194,18 +236,32 @@ $("join").addEventListener("click", async () => {
     if (!isCurrent()) return;
     starting = false; refresh();
   } catch (error) {
-    if (isCurrent()) leave(error.name === "AbortError"
-      ? "Joining timed out or was interrupted. Check your connection and microphone, then try Join again."
-      : error.message);
+    if (!isCurrent()) return;
+    if (!session && error.name === "NotAllowedError") {
+      leave("Microphone access was blocked. Allow the microphone for this site in your browser settings, then tap Join with microphone.");
+    } else if (!session && ["NotReadableError", "NotFoundError"].includes(error.name)) {
+      leave("Microphone unavailable. Connect a microphone or close other apps using it, then tap Join with microphone.");
+    } else if (error.name === "AbortError") {
+      leave(session?.inviteSpent ? "Joining was interrupted." : "Joining timed out or was interrupted. Check your connection and microphone, then try Join again.");
+    } else {
+      leave(error.message);
+    }
   } finally { $("leave").removeEventListener("click", cancel); }
 });
 $("leave").addEventListener("click", () => leave());
-window.addEventListener("hashchange", () => location.reload());
+window.addEventListener("hashchange", () => {
+  leave();
+  resetSteps();
+  acceptInvite();
+});
+if (window.top !== window && location.search === "?in-room=1") {
+  document.body.classList.add("in-room");
+  document.querySelectorAll("[data-music-tab-help]").forEach(element => { element.hidden = true; });
+}
 window.addEventListener("pagehide", () => leave());
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { if (micCheck) stopMicCheck(); return; }
   if (expireUnusedInvite()) return;
   void playHostAudio();
 });
-refresh();
-scheduleInviteExpiry();
+acceptInvite();

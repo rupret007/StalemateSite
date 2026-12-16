@@ -18,6 +18,7 @@ import { mediaEnabled, mediaPath } from './game-night-media.mjs';
 import { GAME_GUEST_PATH, GAME_INVITATION_PATH, GAME_INVITE_UNAVAILABLE, gameGuestEnabled, gameNightEnabled, gameGuestScope, gameGuestSessionRef } from './game-night-invitations.mjs';
 import { GAME_ROOM_GRANT_PATH, gameRoomGrantsEnabled } from './game-night-room-grant-routes.mjs';
 import { validRoomGrantValue } from './game-night-room-grants.mjs';
+import { issueJamCameraTurn, TURN_TTL } from './turn.mjs';
 import { hangoutTurnServiceEnabled } from './turn-config.mjs';
 import { SOLO_PREVIEW_MOUNTS, serveDemoSoloPreview, soloPreviewBrand, soloPreviewDocument } from './demo-solo-preview.mjs';
 export { BetaSessions } from './beta-sessions.mjs';
@@ -280,8 +281,10 @@ async function enter() {
         if (response.ok) {
             // Confirm the guest cookie before navigating to any protected entry destination.
             const session = await fetch('/beta/state', { signal: deadline });
+            // Navigating on headers alone can cancel the state body in WebKit.
+            const identity = session.ok ? await session.json() : null;
             if (deadline.aborted) throw deadline.reason;
-            if (session.ok) {
+            if (session.ok && ['guest', 'owner', 'staff'].includes(identity?.kind)) {
                 if (soloPreviewEntry) return location.reload();
                 if (soloPreview) return location.replace(soloPreview);
                 const lobby = new URL('${LOBBY_PAGE}', location.origin);
@@ -652,6 +655,11 @@ async function betaRequest(request, env, deps = {}) {
     const adminAsset = assetPath === ADMIN_PATH || assetPath.startsWith(ADMIN_PATH + '/');
     const rehearsal = openDemo && rehearsalConfigured(env);
     const musicPage = rehearsal && url.pathname === REHEARSAL;
+    // The optional Jam-only path verifies live membership. Generic open-demo
+    // TURN and static relay credentials stay unavailable.
+    const jamCameraTurn = rehearsal && !env.HANGOUT_SESSION_AUTHORITY && !lobbyParticipationMode(env)
+        && env.HANGOUT_JAM_CAMERA_TURN === '1' && env.HANGOUT_TURN_ENABLED === '1' && !!env.TURN_BUDGET;
+    if (url.pathname === '/jam-camera-turn' && !jamCameraTurn) return reply('Unavailable.', 404);
     const staffRoute = url.pathname === '/lobby-admin' || url.pathname === '/lobby-admin/login';
     if (openDemo && ([ROOT, ROOT + 'index.html'].includes(assetPath)
         || assetPath.startsWith(ADMIN_PATH) && !(openStaff && ADMIN_ASSETS.has(url.pathname))
@@ -848,6 +856,37 @@ async function betaRequest(request, env, deps = {}) {
         || ['GET', 'HEAD'].includes(request.method) && (assetPath === LOBBY_PAGE || gameGuestAsset(assetPath)))) {
         return reply('This invitation is for your Game Night room.', 403);
     }
+    if (url.pathname === '/jam-camera-turn') {
+        if (!jamCameraTurn || guest || request.method !== 'POST' || url.search || request.headers.has('Upgrade')
+            || !sameOrigin(request) || request.headers.get('Content-Type')?.split(';')[0] !== 'application/json') return json({}, 403);
+        const body = await readBetaBody(request);
+        if (!body || Object.keys(body).length !== 3 || typeof body.room !== 'string' || !/^#jam(?:-[a-z0-9-]{1,26})?$/.test(body.room)
+            || typeof body.device !== 'string' || typeof body.preview !== 'string' || !previewKeyOk(body.preview, env.HANGOUT_PREVIEW_KEY)) return json({}, 403);
+        const device = await verifyDevice(body.device, env.HANGOUT_HMAC_KEY);
+        if (!device) return json({}, 403);
+        // Never trust the browser's room claim or forward request headers.
+        const scopeForMember = async () => {
+            const result = await env.LOBBY.get(env.LOBBY.idFromName('stalemate')).fetch('https://lobby/internal/jam-music', {
+                method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Jam-Camera-Device': device },
+                body: JSON.stringify({ sid: session.access.sid, room: body.room }), signal: AbortSignal.timeout(5000)
+            });
+            if (!result.ok) return null;
+            const { scope } = await result.json();
+            return typeof scope === 'string' && /^[a-f0-9]{64}$/.test(scope) ? scope : null;
+        };
+        try {
+            const scope = await scopeForMember();
+            if (!scope) return json({}, 403);
+            const grant = await issueJamCameraTurn(env, scope, device);
+            if (grant.ok && await scopeForMember() !== scope) return json({}, 403);
+            if (grant.status === 429) return json({ retryAfter: 600 }, 429, { 'Retry-After': '600' });
+            if (!grant.ok) return json({}, 503);
+            const { iceServers, ttl, expiresAt } = await grant.json();
+            if (!Array.isArray(iceServers) || !iceServers.length || ttl !== TURN_TTL ||
+                !Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()) return json({}, 503);
+            return json({ iceServers, ttl, expiresAt });
+        } catch { return json({}, 503); }
+    }
     if (musicPage) {
         if (url.search || session.access.scope === 'game-night' || request.headers.has('Upgrade')) return reply('Unavailable.', 403);
         if (request.method === 'GET' || request.method === 'HEAD') {
@@ -881,6 +920,7 @@ async function betaRequest(request, env, deps = {}) {
     if (url.pathname === '/beta/bootstrap.js') {
         const bootstrap = { preview: env.HANGOUT_PREVIEW_KEY, owner: session.identity?.kind === 'owner', ...(openDemo ? { openDemo: true } : {}) };
         if (rehearsal && !guest) bootstrap.roomMusic = true;
+        if (jamCameraTurn && !guest) bootstrap.jamCameraTurn = true;
         if (!guest && env.FIXTURE_ARCADE_PREVIEW_HOST === url.host && /^[a-f0-9]{64}$/.test(env.HANGOUT_BETA_INVITE_KEY || '')) {
             bootstrap.roomSharePath = '/join/' + env.HANGOUT_BETA_INVITE_KEY;
         }
@@ -978,7 +1018,10 @@ async function betaRequest(request, env, deps = {}) {
         // and omit the chat bootstrap; invitation admission above still applies.
         const result = new Response(asset.body, asset);
         for (const [key, value] of Object.entries(headers)) result.headers.set(key, value);
-        result.headers.set('Content-Security-Policy', WEB_JOIN_CSP);
+        const inRoom = rehearsal && (assetPath === '/join' || assetPath === '/join/' || assetPath === '/join/index.html')
+            && url.search === '?in-room=1';
+        result.headers.set('Content-Security-Policy', inRoom
+            ? WEB_JOIN_CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self'") : WEB_JOIN_CSP);
         result.headers.set('Permissions-Policy', 'camera=(), geolocation=(), microphone=(self)');
         return result;
     }
@@ -990,7 +1033,7 @@ async function betaRequest(request, env, deps = {}) {
         ? `<a data-contact href="mailto:${contact}">${contact}</a>`
         : '<b data-contact>Moderation contact is not configured yet. Use the in-chat Report action to contact community moderators.</b>';
     const page = (await asset.text()).replace(/(<meta name="hangout-relay" content=")[^"]*(")/g, `$1${url.origin.replace(/^http/, 'ws')}$2`)
-        .replace(/(<meta name="hangout-turn" content=")[^"]*(")/g, `$1${hangoutTurnServiceEnabled(env) ? `${url.origin}/turn` : ''}$2`)
+        .replace(/(<meta name="hangout-turn" content=")[^"]*(")/g, `$1${!openDemo && hangoutTurnServiceEnabled(env) ? `${url.origin}/turn` : ''}$2`)
         .replace(/(<meta name="hangout-turnstile" content=")[^"]*(")/g, `$1${String(env.HANGOUT_TURNSTILE_SITEKEY || '').replace(/[^A-Za-z0-9_-]/g, '')}$2`)
         .replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/gi, '').replace(/<script[^>]*goatcounter[^>]*><\/script>/gi, '')
         .replace(/<b data-contact>[\s\S]*?<\/b>/, contactHtml)
@@ -1001,7 +1044,9 @@ async function betaRequest(request, env, deps = {}) {
         .replace('<main class="gate" data-game-guest-connecting hidden>', '<main class="gate" data-game-guest-connecting>')
         .replace('<h1 data-game-guest-title>Game Night</h1>', `<h1 data-game-guest-title>${gameNightLabels[guest.game]}</h1>`)
         : webJamReturn ? page.replace('<body>', '<body data-webjam-return>') : page;
-    return reply(content, asset.status, 'text/html; charset=utf-8');
+    const musicFrame = rehearsal && !guest && (assetPath === LOBBY_PAGE || assetPath === LOBBY_PAGE + 'index.html');
+    return reply(content, asset.status, 'text/html; charset=utf-8', musicFrame
+        ? { 'Content-Security-Policy': CSP.replace('frame-src ', "frame-src 'self' ") } : {});
 }
 export async function betaFetch(request, env, deps = {}) {
     try { return await betaRequest(request, env, deps); }

@@ -153,3 +153,16 @@ it('refuses non-internal, malformed, disabled and non-Jam requests', async () =>
     engine._debug.channels.get(room).kind = 'chat';
     expect((await check('host')).status).toBe(403);
 });
+
+it('ties Jam camera eligibility to the current device and camera mode', async () => {
+    const { lobby, engine } = await setup();
+    const device = 'a'.repeat(22);
+    const channel = engine._debug.channels.get(room);
+    const check = () => lobby.fetch(request({ sid: sid('host'), room }, { 'X-Jam-Camera-Device': device }));
+    expect((await check()).status).toBe(403);
+    engine._debug.conns.get('host').dev = device;
+    expect((await check()).status).toBe(200);
+    channel.modes.C = false;
+    expect((await check()).status).toBe(403);
+    expect((await lobby.fetch(request({ sid: sid('host'), room }))).status).toBe(200);
+});
