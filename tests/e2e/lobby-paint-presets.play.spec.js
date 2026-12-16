@@ -135,6 +135,8 @@ test('Paint Along repeats a step for everyone while a phone can privately catch 
         }
         await host.getByRole('button', { name: 'Pause all', exact: true }).click();
         await expectLesson(guest, DEFAULT_LESSON.id, false);
+        // The guest can receive the pause before the host gets its own echo.
+        await expectLesson(host, DEFAULT_LESSON.id, false);
         await host.evaluate(() => window.__ytLog.at(-1).seekTo(45, true));
         const position = page => page.evaluate(() => window.__ytLog.at(-1).getCurrentTime());
         await expect.poll(() => position(guest)).toBe(45);

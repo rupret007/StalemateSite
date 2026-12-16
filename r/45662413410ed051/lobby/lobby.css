@@ -1243,6 +1243,8 @@ button.mania-tile { cursor: pointer; transition: transform 110ms ease-out; }
 .act-video .act-source summary, .act-video .paint-start summary { min-height: 44px; padding-block: 11px; }
 .act-video .act-load :is(input, .btn) { min-height: 44px; }
 @media (max-width: 900px) {
+  /* Keep room for the transcript when the camera strip and chat share a phone. */
+  #chat-pane:has(.act-video:not([hidden])):has(.act-camera-strip:not([hidden])) .roombar { padding-block: 3px; row-gap: 3px; }
   #chat-pane:has(.act-video:not([hidden])) .roombar .btn { min-height: 44px; }
   .act-video .act-load input { font-size: 16px; }
 }
