@@ -2337,7 +2337,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         return ['watch', 'bobross', 'game'].includes(room.kind) || jamSetup || room.openAdmission ? room.kind : '';
     }
     const roomChatContent = '[data-buffer], [data-new-messages], [data-pmreqs], [data-quick], [data-message-recovery], [data-say]';
-    let roomChatOpen = false;
+    let roomChatOpen = null;
 
     function drawRoomChatUnread(count) {
         roomChatToggle.toggleAttribute('data-unread', count > 0);
@@ -2358,10 +2358,12 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const chat = $('#chat-pane');
         const focused = document.activeElement;
         if (cameraLayout && focused?.closest(roomChatContent)) roomChatOpen = true;
-        const cameraFocus = cameraLayout && !roomChatOpen;
+        // Only an explicit choice should survive a switch between desktop and phone.
+        const showChat = roomChatOpen ?? (desktopJam && !roomMusic);
+        const cameraFocus = cameraLayout && !showChat;
         chat.toggleAttribute('data-camera-focus', cameraFocus);
         chat.toggleAttribute('data-desktop-jam', desktopJam);
-        if (activityKind) chat.dataset.activityView = roomChatOpen ? 'chat' : videoLayout ? 'video' : 'stage';
+        if (activityKind) chat.dataset.activityView = showChat ? 'chat' : videoLayout ? 'video' : 'stage';
         else delete chat.dataset.activityView;
         const jamCallInStage = activityKind === 'jam' && cameraFocus && (current.openAdmission || !openDemo);
         const videoCallInStage = videoLayout && cameraFocus && shortActivityScreen?.matches
@@ -2455,9 +2457,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             if (focusActivityRoom) document.activeElement.blur();
             drafts.set(prev, $('[data-text]').value);
             $('[data-text]').value = drafts.get(key) || '';
-            // Traditional Jam uses chat to coordinate invitations. Keep it open
-            // until the visitor chooses to hide it. Hosted music gets the stage.
-            roomChatOpen = !activityFocusScreen?.matches && store(key)?.kind === 'jam' && !roomMusic;
+            roomChatOpen = null;
         }
         app.active = key;
         const c = store(key);
