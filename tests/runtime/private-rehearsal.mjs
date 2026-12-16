@@ -1,5 +1,6 @@
 // Build with npm run package:beta. Requires the locked tests/runtime/durable-records install.
 // node tests/runtime/private-rehearsal.mjs [--browser=chromium|webkit]
+// Use --browser=chromium --webkit-phone for a WebKit talk mic and Chromium listeners.
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -51,7 +52,32 @@ async function tapTarget(control) {
     }), 'control and page fit viewport');
 }
 
-async function check(browser, phone) {
+// The test mic generates a 440 Hz tone. A live track and a moving media
+// clock alone can both be present while the incoming audio is silent.
+async function hear(audio) {
+    await expect.poll(() => audio.evaluate(element => {
+        const track = element.srcObject?.getAudioTracks()[0];
+        if (!track || track.muted || element.muted || element.paused || !element.currentTime) return {
+            track: track?.readyState, muted: track?.muted, quiet: element.muted, paused: element.paused, time: element.currentTime
+        };
+        if (!element.monitor) {
+            const context = new AudioContext({ sampleRate: 48000 });
+            const source = context.createMediaStreamSource(element.srcObject);
+            const analyser = context.createAnalyser();
+            source.connect(analyser);
+            element.monitor = { context, source, analyser };
+            void context.resume();
+        }
+        const { context, analyser } = element.monitor;
+        const bins = new Float32Array(analyser.frequencyBinCount);
+        analyser.getFloatFrequencyData(bins);
+        const peak = bins.indexOf(Math.max(...bins));
+        const hz = peak * context.sampleRate / analyser.fftSize;
+        return hz > 400 && hz < 480 || { hz, mode: context.state, peak: Math.max(...bins) };
+    })).toBe(true);
+}
+
+async function check(browser, phone, talkBrowser) {
     const host = generateKeyPairSync('ed25519');
     const rehearsal = { hostKey: host.publicKey.export({ format: 'jwk' }).x };
     const fixture = await openDemoFixture(app, false, { rehearsal });
@@ -68,8 +94,8 @@ async function check(browser, phone) {
             if (secrets.some(value => String(data).includes(value))) leaks.push(where);
         };
         const transfers = [], parsed = [], completed = new Set(), broken = [];
-        async function visit(nick, brand, allowCamera = false) {
-            const context = await browser.newContext({ ...screen, ignoreHTTPSErrors: true, serviceWorkers: 'block' });
+        async function visit(nick, brand, allowCamera = false, device = browser) {
+            const context = await device.newContext({ ...screen, ignoreHTTPSErrors: true, serviceWorkers: 'block' });
             contexts.push(context);
             context.on('requestfinished', r => completed.add(r));
             context.on('requestfailed', request => {
@@ -118,7 +144,7 @@ async function check(browser, phone) {
                             return stream;
                         }
                         if (window.testTalk && audio && !video && window === top) {
-                            const ctx = new AudioContext();
+                            const ctx = new AudioContext({ sampleRate: 48000 });
                             const tone = ctx.createOscillator();
                             const output = ctx.createMediaStreamDestination();
                             tone.connect(output);
@@ -402,18 +428,28 @@ async function check(browser, phone) {
         await tapTarget(talk);
         await talk.click();
         await expect(talk).toHaveText('Stop hearing talk');
-        const phoneTalk = await visit('TalkOnly', phone ? 'stalemate' : 'rad-dad');
+        const phoneTalk = await visit('TalkOnly', phone ? 'stalemate' : 'rad-dad', false, talkBrowser);
         await phoneTalk.locator('[data-roomlist] button').filter({ hasText: inlineRoom }).click();
         const muted = phoneTalk.locator('[data-jam-talk]');
         await expect(muted).toHaveText('Join talk muted');
         await tapTarget(muted);
-        await muted.click();
+        await phoneTalk.locator('.jam-setup summary').filter({ hasText: 'Using two devices' }).click();
+        const micOnly = phoneTalk.locator('[data-jam-send-only]');
+        await tapTarget(micOnly);
+        await micOnly.click();
+        await expect(phoneTalk.locator('[data-mic-only-note]')).toBeVisible();
+        await tapTarget(phoneTalk.locator('[data-call-mic]'));
+        await tapTarget(phoneTalk.locator('[data-call-leave]'));
         await expect(phoneTalk.locator('[data-call-mic]')).toHaveText('Unmute mic');
         await expect(phoneTalk.locator('[data-call-peers]')).toContainText('Mic off');
         await expect(inline.locator('[data-call-peers]')).toContainText('TalkOnly');
         await expect(inline.locator('[data-call-mic]')).toBeHidden();
         await expect(inline.locator('[data-call-quick-mic]')).toBeHidden();
         await expect(client.locator('#headphones')).toBeChecked();
+        const bandmate = await visit('Bandmate', 'stalemate');
+        await bandmate.locator('[data-roomlist] button').filter({ hasText: inlineRoom }).click();
+        await bandmate.locator('[data-jam-talk]').click();
+        await expect(bandmate.locator('[data-call-peers] li')).toHaveCount(2);
         await phoneTalk.evaluate(() => { window.testTalk = true; });
         await phoneTalk.locator('[data-call-mic]').click();
         const peerRow = inline.locator('[data-call-peers] li').filter({ hasText: 'TalkOnly' });
@@ -421,10 +457,33 @@ async function check(browser, phone) {
         const talkAudio = peerRow.locator('audio');
         await expect.poll(() => talkAudio.evaluate(a => a.srcObject?.getAudioTracks()[0]?.readyState)).toBe('live');
         await expect(talkAudio).toHaveJSProperty('muted', false);
+        const otherAudio = bandmate.locator('[data-call-peers] li').filter({ hasText: 'TalkOnly' }).locator('audio');
+        await hear(talkAudio);
+        await hear(otherAudio);
         await inline.locator('[data-call-toggle]').click();
         const quiet = peerRow.getByRole('button', { name: /^Mute for me .*TalkOnly/ });
         await quiet.click();
         await expect(talkAudio).toHaveJSProperty('muted', true);
+        await hear(otherAudio);
+        await phoneTalk.locator('[data-call-mic]').click();
+        await expect(peerRow).toContainText('Mic off');
+        await phoneTalk.evaluate(() => window.talkSource.close());
+        await phoneTalk.locator('[data-call-mic]').click();
+        await expect(peerRow).toContainText('Mic on');
+        await expect(talkAudio).toHaveJSProperty('muted', true);
+        await hear(otherAudio);
+        await peerRow.getByRole('button', { name: /^Unmute for me .*TalkOnly/ }).click();
+        await hear(talkAudio);
+        await bandmate.evaluate(() => { window.testTalk = true; });
+        await bandmate.locator('[data-call-mic]').click();
+        const returnRow = phoneTalk.locator('[data-call-peers] li').filter({ hasText: 'Bandmate' });
+        await expect(returnRow).toContainText('Mic on');
+        await expect.poll(() => returnRow.locator('audio').evaluate(a => a.srcObject?.getAudioTracks()[0]?.muted)).toBe(false);
+        await expect(returnRow.locator('audio')).toHaveJSProperty('muted', true);
+        await otherAudio.evaluate(a => a.monitor.context.close());
+        await talkAudio.evaluate(a => a.monitor.context.close());
+        await bandmate.locator('[data-call-leave]').click();
+        await bandmate.close();
         await expect(phoneTalk.locator('[data-call-mic]')).toHaveText('Mute mic');
         await phoneTalk.locator('[data-call-mic]').click();
         await expect(peerRow).toContainText('Mic off');
@@ -433,6 +492,11 @@ async function check(browser, phone) {
         await client.locator('#headphones').uncheck();
         await expect(talk).toBeHidden();
         await expect(phoneTalk.locator('[data-call-peers] li')).toHaveCount(0);
+        await phoneTalk.locator('[data-call-leave]').click();
+        await expect(phoneTalk.locator('[data-mic-only-note]')).toBeHidden();
+        await muted.click();
+        await expect(phoneTalk.locator('[data-call-mic]')).toHaveText('Unmute mic');
+        await expect(phoneTalk.locator('[data-mic-only-note]')).toBeHidden();
         await phoneTalk.locator('[data-call-leave]').click();
         await phoneTalk.close();
         assert.equal(await inline.evaluate(() => window.testCamera.readyState), 'live');
@@ -530,11 +594,16 @@ async function check(browser, phone) {
 }
 
 for (const name of selected ? [selected] : Object.keys(browsers)) {
-    const browser = await browsers[name].launch();
+    // The isolated WSL lab cannot resolve WebKit's mDNS-only host names.
+    // Keep actual ICE, RTP and decoding, with a Chromium peer on the same host.
+    const local = { args: process.platform === 'linux' ? ['--disable-features=WebRtcHideLocalIpsWithMdns'] : [] };
+    const browser = await browsers[name].launch(name === 'chromium' ? local : {});
+    const talkBrowser = name === 'webkit' ? await chromium.launch(local)
+        : process.argv.includes('--webkit-phone') ? await webkit.launch() : browser;
     try {
         for (const phone of [true, false]) {
-            await check(browser, phone);
-            console.log('PASS Jam room isolation with simulated host:', name, browser.version(), phone ? '390x844' : 'desktop');
+            await check(browser, phone, talkBrowser);
+            console.log('PASS Jam isolation and talk tone from', talkBrowser.browserType().name(), 'to', name, browser.version(), phone ? '390x844' : 'desktop');
         }
-    } finally { await browser.close(); }
+    } finally { if (talkBrowser !== browser) await talkBrowser.close(); await browser.close(); }
 }

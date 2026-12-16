@@ -3991,6 +3991,8 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             arcadeMedia = module.mountGameNightCall($('#game-night-call'), $('[data-call-toggle]'), {
                 quickMic: $('[data-call-quick-mic]'),
                 jamTalk: $('[data-jam-talk]'),
+                jamPlay: $('[data-jam-play-talk]'),
+                jamSendOnly: $('[data-jam-send-only]'),
                 dismissMediaJoin,
                 entryNotice: toast,
                 reopenMediaJoin,

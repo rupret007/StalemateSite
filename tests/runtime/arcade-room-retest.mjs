@@ -574,7 +574,7 @@ if (scenario === 'phone-recovery') try {
         audio.autoplay = false;
         audio.pause();
     });
-    const retryAudio = safari.getByRole('button', { name: 'Play call audio', exact: true });
+    const retryAudio = safari.getByRole('button', { name: 'Play call audio from ' + names[0], exact: true });
     await expect(retryAudio).toBeVisible();
     const pausedAt = await gameAudio.evaluate(audio => audio.currentTime);
     await retryAudio.focus();
@@ -589,7 +589,7 @@ if (scenario === 'phone-recovery') try {
     await expect.poll(() => gameCamera.evaluate(video => video.videoWidth > 0 && video.currentTime > 0)).toBe(true);
     await checkExpandedCamera(safari, gameCamera);
     await gameCamera.evaluate(video => video.pause());
-    const retryCamera = safari.locator('[data-call-peers]').getByRole('button', { name: 'Play camera', exact: true });
+    const retryCamera = safari.locator('[data-call-peers]').getByRole('button', { name: 'Play camera from ' + names[0], exact: true });
     await expect(retryCamera).toBeVisible();
     await retryCamera.focus();
     await retryCamera.press('Enter');

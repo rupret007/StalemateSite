@@ -44,7 +44,9 @@ function call({ hangOut = true } = {}) {
     const entryNotice = vi.fn();
     const toggle = document.querySelector('[data-call-toggle]');
     const quickMic = document.querySelector('[data-call-quick-mic]');
-    const mount = mountGameNightCall(document.querySelector('#game-night-call'), toggle, { entryNotice, quickMic, jamTalk: document.querySelector('[data-jam-talk]'), dismissMediaJoin: vi.fn() });
+    const mount = mountGameNightCall(document.querySelector('#game-night-call'), toggle, { entryNotice, quickMic, jamTalk: document.querySelector('[data-jam-talk]'),
+        jamPlay: document.querySelector('[data-jam-play-talk]'),
+        jamSendOnly: document.querySelector('[data-jam-send-only]'), dismissMediaJoin: vi.fn() });
     mount.setRoom({ room: '#room-fixture', ref: 'b'.repeat(32), actor: 'synthetic-peer', hangOut });
     const deliver = frame => connection.dispatchEvent(new window.MessageEvent('message', { data: JSON.stringify(frame) }));
     const roster = (tracks = {}, peers = []) =>
@@ -314,6 +316,54 @@ it('switches from a pending talk mic to listen-only and never restores capture i
     expect(find('jam-talk').textContent).toBe('Join talk muted');
     f.mount.setRoom(null);
     expect(find('jam-talk').hidden).toBe(true);
+});
+
+it('remembers a locally muted peer during a rejoin but never carries it to the next call', async () => {
+    const f = call();
+    const find = key => f.dom.window.document.querySelector('[data-' + key + ']');
+    const member = { id: 'same-peer', nick: 'Phone', audio: true };
+    f.mount.joinWithDevices(Promise.resolve([]));
+    await vi.waitFor(() => expect(f.opened()).toBe(true));
+    f.roster({}, [member]);
+    const audio = () => find('call-peers').querySelector('audio');
+    find('call-peers').querySelector('[aria-label="Mute for me · Phone"]').click();
+    expect(audio().muted).toBe(true);
+    f.roster({}, []);
+    f.roster({}, [{ ...member, nick: 'NewName' }]);
+    expect(audio().muted).toBe(true);
+    expect(find('call-peers').querySelector('[aria-label="Unmute for me · NewName"]')).not.toBeNull();
+    f.mount.setRoom({ room: '#another', ref: 'c'.repeat(32), actor: 'synthetic-peer', hangOut: true });
+    f.mount.joinWithDevices(Promise.resolve([]));
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => {
+        f.roster({}, [member]);
+        expect(audio()?.muted).toBe(false);
+    });
+});
+
+it('keeps Stop hearing talk available when autoplay stays blocked after retry', async () => {
+    const f = call({ hangOut: false });
+    const find = key => f.dom.window.document.querySelector('[data-' + key + ']');
+    vi.stubGlobal('HTMLMediaElement', f.dom.window.HTMLMediaElement);
+    vi.stubGlobal('MediaStream', class {});
+    f.mount.setRoom({ room: '#jam-fixture', actor: 'synthetic-peer', ref: 'a'.repeat(32),
+        audioOnly: true, jamTalk: true, listenOnly: true });
+    const talk = find('jam-talk'), retry = find('jam-play-talk');
+    talk.click();
+    await vi.waitFor(() => expect(f.opened()).toBe(true));
+    f.roster({}, [{ id: 'fixture-peer', nick: 'Musician', audio: true }]);
+    const player = find('call-peers').querySelector('audio');
+    player.play = vi.fn().mockRejectedValue(new Error('NotAllowedError'));
+    f.peer().ontrack({ track: f.track('audio') });
+    await vi.waitFor(() => expect(retry.hidden).toBe(false));
+    retry.click();
+    expect(player.play).toHaveBeenCalledTimes(2);
+    expect(talk.textContent).toBe('Stop hearing talk');
+    talk.click();
+    expect(player.srcObject).toBeNull();
+    expect(retry.hidden).toBe(true);
+    expect(talk.textContent).toBe('Hear room talk');
+    expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
 });
 
 describe('remote camera attachment', () => {
