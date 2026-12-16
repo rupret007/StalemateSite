@@ -420,6 +420,7 @@
                             <button class="btn btn--small btn--ghost" type="button" data-call-hide>Hide call controls</button>
                         </div>
                         <p class="small game-note" data-call-status role="status"></p>
+                        <p class="small game-note" data-mic-only-note hidden>Mic only · Listen on your other device. Leave and join normally to hear talk here.</p>
                         <figure class="game-call-self" data-call-self hidden>
                             <video muted autoplay playsinline aria-label="Your muted call camera preview"></video>
                             <figcaption>You</figcaption>
@@ -470,16 +471,18 @@
                     <div class="jam-music-actions">
                         <button class="btn" type="button" data-music-in-room aria-expanded="false" aria-controls="jam-music-panel">Join music</button>
                         <button class="btn btn--ghost" type="button" data-restore-talk hidden>Music tab closed · Restore talk</button>
+                        <button class="btn btn--ghost" type="button" data-jam-play-talk hidden>Play talk audio</button>
                         <button class="btn btn--ghost" type="button" data-jam-talk hidden>Join talk muted</button>
                         <button class="btn btn--ghost" type="button" data-music-close hidden>Close music panel</button>
                         <a class="btn btn--ghost" href="/jam-music" data-rehearse target="_blank" rel="noopener noreferrer"><span class="sr-only">Join music in a </span>Separate tab ↗</a>
                     </div>
                     <p class="small" id="rehearsal-hint">Music beta · Use wired headphones. Music replaces this room’s mic. Confirm headphones to hear room talk here. Rejoin after 10 minutes if needed.</p>
                     <details class="jam-setup">
-                        <summary>Playing together or using a phone?</summary>
-                        <p><strong>One device</strong> · Send instruments and a vocal mic through one mixer. Keep the sound from your headphones out of the mix you send.</p>
-                        <p><strong>Phone for talk</strong> · Open the room invite on your phone. Choose Join talk muted, then unmute between songs. Each device uses a room seat.</p>
-                        <p><strong>Sharing a room</strong> · Use one talk mic for everyone. Keep nearby speakers off. Listen on the phone or choose Hear room talk while playing on the computer. Hearing yourself? In Talk controls, choose Mute for me beside your phone’s name.</p>
+                        <summary>Using two devices or sharing a room?</summary>
+                        <p><strong>Computer</strong> · Join music with wired headphones, then choose Hear room talk. To avoid hearing yourself, open Talk controls and choose Mute for me beside your phone’s name.</p>
+                        <p id="jam-phone-help"><strong>Phone</strong> · Open the same room invite. Choose mic only on this device if you hear the band elsewhere. Room talk won’t play here and the mic starts muted. Unmute between songs. Each device uses one room seat.</p>
+                        <button class="btn btn--ghost" type="button" data-jam-send-only aria-describedby="jam-phone-help" hidden>Join as mic only</button>
+                        <p><strong>Sharing a room</strong> · One talk mic can cover everyone. Or send vocals and instruments through one mixer. Keep the band’s return audio out of your mix.</p>
                     </details>
                     <div id="jam-music-panel" hidden>
                         <p class="small" data-music-status role="status"></p>

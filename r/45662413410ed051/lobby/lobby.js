@@ -2969,6 +2969,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             : returning ? (offer.game ? 'Back to my seat' : 'Return to room')
             : gameLabel ? `Play ${gameLabel}` : jam || offer?.kind && offer.kind !== 'game' ? 'Join room' : 'Join Game Night';
         const busy = !!joiningGameRoom || start && (!!gameOpenPending || !!gameEntry.webJamGrant && !webJamChessSupported);
+        panel.toggleAttribute('data-passive-return', returningToActivity && !canSwitchOffer && !busy);
         button.setAttribute('aria-disabled', String(busy));
         $('[data-game-offer-dismiss]').disabled = busy;
         if (gameOfferAlternate) {
@@ -3991,6 +3992,8 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             arcadeMedia = module.mountGameNightCall($('#game-night-call'), $('[data-call-toggle]'), {
                 quickMic: $('[data-call-quick-mic]'),
                 jamTalk: $('[data-jam-talk]'),
+                jamPlay: $('[data-jam-play-talk]'),
+                jamSendOnly: $('[data-jam-send-only]'),
                 dismissMediaJoin,
                 entryNotice: toast,
                 reopenMediaJoin,

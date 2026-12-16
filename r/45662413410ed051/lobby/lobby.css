@@ -346,6 +346,7 @@ body:has(> [data-gate]:not([hidden])) .connection-tools [data-connection][data-s
 [data-room-music] {
   grid-column: 1 / -1; padding-bottom: .75rem; border-bottom: 1px solid var(--line);
 }
+.jam-setup [data-jam-send-only] { min-height: 44px; margin-bottom: .75rem; }
 .jam-setup { margin-top: .25rem; font-size: .9rem; }
 .jam-setup summary { cursor: pointer; min-height: 44px; padding-block: .7rem; color: var(--accent); }
 .jam-setup p { margin: 0 0 .65rem; line-height: 1.45; max-width: 65ch; }
@@ -506,6 +507,10 @@ body:has(> [data-gate]:not([hidden])) .connection-tools [data-connection][data-s
 .game-offer { display: flex; flex: none; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 6px 12px; border-block-end: 1px solid var(--line); background: var(--raised); }
 .game-offer p { flex: 1 1 180px; margin: 0; overflow-wrap: anywhere; color: var(--cream); font-size: 13px; }
 .game-offer .btn { flex: none; }
+/* Leave recovery in chat and the lobby while another activity needs the phone screen.
+   Keep incoming invitations, active joins and focused controls available. */
+.irc:has(> #chat-pane:is([data-activity-view="video"], [data-activity-view="stage"]))
+  > .irc-notices > [data-game-offer][data-passive-return]:not(:focus-within) { display: none; }
 .game-offer :is([data-game-offer-join], [data-room-link-try], [data-room-link-browse], [data-room-link-dismiss]) { min-height: 44px; }
 /* A pending offer stays until answered. Let the transcript give up height so
    the composer and Send remain visible above it on a phone. */
@@ -1118,7 +1123,7 @@ button.mania-tile { cursor: pointer; transition: transform 110ms ease-out; }
 .game-night-call h4, .game-night-call p { margin: 0 0 5px; }
 .game-call-heading { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #171e15; }
 .game-call-heading h4 { margin: 0; }
-.game-call-heading .btn { min-height: 44px; }
+.game-call-heading .btn, .game-night-call .jam-actions .btn { min-height: 44px; }
 .game-night-call .jam-actions { margin-bottom: 4px; }
 .game-camera-age input { width: auto; vertical-align: middle; }
 .game-call-peers { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
@@ -1165,7 +1170,13 @@ button.mania-tile { cursor: pointer; transition: transform 110ms ease-out; }
   .game-night-call:has(.game-call-peers video:not([hidden])) .game-call-heading { order: -2; }
   .game-call-peers:has(video:not([hidden])) { order: -1; margin: 4px 0 8px; }
   .game-call-peers li:has(video:not([hidden])) { grid-template-columns: minmax(0, auto) minmax(0, 1fr); gap: 3px 8px; }
-  .game-call-peers video:not([hidden]) { grid-column: 1; grid-row: 1 / span 3; width: clamp(96px, 35vw, 150px); border-radius: 6px; }
+  .game-call-peers li:has(video:not([hidden])) > :is(.camera-picture, video) {
+    grid-column: 1;
+    grid-row: 1 / span 4;
+    max-width: clamp(96px, 35vw, 150px);
+  }
+  .game-call-peer-actions, .game-call-peer-actions .btn { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .game-call-peers video:not([hidden]) { border-radius: 6px; }
 }
 .jam-paste .small { flex-basis: 100%; margin: 0; }
 [data-jam-share-status]:empty { display: none; }

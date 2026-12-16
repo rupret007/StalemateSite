@@ -21,7 +21,7 @@ const reportMarkup = `
         </div>
     </form>`;
 
-export function mountGameNightCall(container, toggle, { quickMic, jamTalk, dismissMediaJoin, personActions, entryNotice, reopenMediaJoin }) {
+export function mountGameNightCall(container, toggle, { quickMic, jamTalk, jamPlay, jamSendOnly, dismissMediaJoin, personActions, entryNotice, reopenMediaJoin }) {
     const document = container.ownerDocument;
     const $ = selector => container.querySelector(selector);
     const join = $('[data-call-join]'), leave = $('[data-call-leave]');
@@ -58,6 +58,11 @@ export function mountGameNightCall(container, toggle, { quickMic, jamTalk, dismi
     const supported = !!(navigator.mediaDevices?.getUserMedia && window.RTCPeerConnection);
     let notice = '', entry = null, interruptedCall = null;
     let previousView = null;
+    // The phone can send speech while the musician listens on another device.
+    // This is a local playback choice, never a change to anyone else's mix.
+    let micOnly = false;
+    const quietPeers = new Set();
+    const micOnlyNote = $('[data-mic-only-note]');
 
     const callWasInterrupted = () => !!scope && interruptedCall?.room === scope.room && interruptedCall?.ref === scope.ref;
     function markInterrupted() {
@@ -70,14 +75,21 @@ export function mountGameNightCall(container, toggle, { quickMic, jamTalk, dismi
         const listening = scope?.listenOnly;
         const busy = !!request || !!socket;
         toggle.hidden = !scope || (listening && !busy && !joined && container.hidden);
+        if (micOnlyNote) micOnlyNote.hidden = !micOnly;
+        if (jamSendOnly) jamSendOnly.hidden = !scope?.jamTalk || !supported || listening || joined || busy;
+        if (jamPlay) {
+            const retryFocused = container.ownerDocument.activeElement === jamPlay;
+            jamPlay.hidden = !listening || !blockedAudio().length;
+            if (retryFocused && jamPlay.hidden && listening && joined) jamTalk.focus({ preventScroll: true });
+        }
         if (jamTalk) {
             jamTalk.hidden = !scope?.jamTalk || !supported;
             jamTalk.disabled = busy && !joined;
-            jamTalk.textContent = listening && blockedAudio().length ? 'Play talk audio' : joined ? (listening ? 'Stop hearing talk' : 'Talk controls')
+            jamTalk.textContent = joined ? (listening ? 'Stop hearing talk' : 'Talk controls')
                 : busy ? 'Joining talk…' : listening ? 'Hear room talk' : 'Join talk muted';
         }
         toggle.textContent = blockedAudio().length ? 'Play audio' : connectionFailed ? 'Call issue'
-            : joined ? (listening ? 'Talk controls' : 'Call joined') : entry ? 'Joining audio…' : callWasInterrupted() ? 'Rejoin call' : 'Room call';
+            : joined ? (listening ? 'Talk controls' : micOnly ? 'Mic only' : 'Call joined') : entry ? 'Joining audio…' : callWasInterrupted() ? 'Rejoin call' : 'Room call';
         toggle.setAttribute('aria-expanded', String(!container.hidden));
         status.textContent = connectionFailed ? 'A call connection failed. Leave and rejoin the call to try again.'
             : notice || (waitingForDevices ? 'Starting selected devices…' : joined ? (listening ? 'Listening only. Your mic stays with music.' : 'You’re in the call.') : 'Your mic and camera start off.');
@@ -172,6 +184,7 @@ export function mountGameNightCall(container, toggle, { quickMic, jamTalk, dismi
         allowed = off();
         awaitingMute.clear();
         adult.checked = false;
+        micOnly = false;
         canUseCamera = canManageCamera = joined = false;
         reportsAvailable = false;
         drawRecentReports([]);
@@ -440,12 +453,13 @@ export function mountGameNightCall(container, toggle, { quickMic, jamTalk, dismi
         const quiet = document.createElement('button');
         quiet.type = 'button';
         quiet.className = name.className;
-        quiet.setAttribute('aria-pressed', 'false');
-        quiet.textContent = 'Mute for me';
+        const updateQuiet = () => {
+            quiet.textContent = quietPeers.has(id) ? 'Unmute for me' : 'Mute for me';
+        };
+        updateQuiet();
         quiet.addEventListener('click', () => {
-            peer.quiet = !peer.quiet;
-            quiet.setAttribute('aria-pressed', String(peer.quiet));
-            quiet.textContent = peer.quiet ? 'Unmute for me' : 'Mute for me';
+            if (!quietPeers.delete(id)) quietPeers.add(id);
+            updateQuiet();
             syncPeerAudio(peer);
             draw();
         });
@@ -484,7 +498,7 @@ export function mountGameNightCall(container, toggle, { quickMic, jamTalk, dismi
             row.append(video, playCamera);
         }
         peersHost.append(row);
-        const peer = { row, audio, video, name, flag, devices, play, playCamera, quietButton: quiet, videoTimer: null,
+        const peer = { id, row, audio, video, name, flag, devices, play, playCamera, quietButton: quiet, videoTimer: null,
             presentation: scope.audioOnly ? null : window.LobbyCamera?.attach(video),
             videoRetried: false, needsPlayback: false, connectionFailed: false, link: null };
         function recoverVisibleVideo() {
@@ -605,12 +619,15 @@ export function mountGameNightCall(container, toggle, { quickMic, jamTalk, dismi
         });
     }
 
-    // Per receiver only. Keep the choice through roster updates and mic toggles.
+    // Per receiver only. Keep the choice through mic toggles and same-member rejoins in this room.
     function syncPeerAudio(peer) {
-        const audible = peer.sendingAudio && !peer.quiet;
+        const audible = !micOnly && peer.sendingAudio && !quietPeers.has(peer.id);
+        peer.quietButton.hidden = micOnly;
         const start = audible && peer.audio.muted;
         peer.audio.muted = !audible;
         peer.quietButton.setAttribute('aria-label', peer.quietButton.textContent + ' · ' + peer.name.textContent);
+        peer.play.setAttribute('aria-label', 'Play call audio from ' + peer.name.textContent);
+        peer.playCamera.setAttribute('aria-label', 'Play camera from ' + peer.name.textContent);
         syncAudioRetry(peer);
         if (start) playRemoteAudio(peer);
     }
@@ -631,7 +648,7 @@ export function mountGameNightCall(container, toggle, { quickMic, jamTalk, dismi
     function playRemoteAudio(peer, retry = false) {
         const { audio } = peer;
         const stream = audio.srcObject;
-        if (!stream) return;
+        if (!stream || audio.muted) return;
         if (retry && audio.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
             // A live remote track can leave WebKit stuck without metadata.
             // Reattach it before the playback gesture ends.
@@ -827,13 +844,13 @@ export function mountGameNightCall(container, toggle, { quickMic, jamTalk, dismi
         event.preventDefault();
         hideControls();
     });
-    jamTalk?.addEventListener('click', () => {
-        if (!scope?.jamTalk || !supported) return;
+    jamPlay?.addEventListener('click', () => {
+        if (!scope?.listenOnly || !joined) return;
+        for (const peer of blockedAudio()) playRemoteAudio(peer, true);
+    });
+    function chooseTalk(asMicOnly) {
+        if (!scope?.jamTalk || !supported || (asMicOnly && (scope.listenOnly || joined))) return;
         dismissMediaJoin();
-        if (scope.listenOnly && blockedAudio().length) {
-            for (const peer of blockedAudio()) playRemoteAudio(peer, true);
-            return;
-        }
         if (joined && scope.listenOnly) {
             leave.click();
             jamTalk.focus();
@@ -841,16 +858,19 @@ export function mountGameNightCall(container, toggle, { quickMic, jamTalk, dismi
         }
         if (!joined) {
             if (request || socket) return;
+            micOnly = asMicOnly;
             void connect();
         }
-        if (!scope.listenOnly || blockedAudio().length) {
+        if (!scope.listenOnly) {
             container.hidden = false;
             for (const peer of blockedAudio()) playRemoteAudio(peer, true);
             draw();
             container.scrollIntoView({ block: 'nearest' });
             (joined ? buttons.audio : leave).focus({ preventScroll: true });
         }
-    });
+    }
+    jamSendOnly?.addEventListener('click', () => chooseTalk(true));
+    jamTalk?.addEventListener('click', () => chooseTalk(false));
     join.addEventListener('click', connect);
     leave.addEventListener('click', () => {
         send('leave');
@@ -881,6 +901,7 @@ export function mountGameNightCall(container, toggle, { quickMic, jamTalk, dismi
     quickMic?.addEventListener('click', () => switchTrack('audio'));
     cameraPolicy.addEventListener('click', () => send('camera-policy', { on: !canUseCamera }));
     window.addEventListener('pagehide', () => {
+        quietPeers.clear();
         interruptedCall = null;
         stop();
     });
@@ -919,6 +940,7 @@ export function mountGameNightCall(container, toggle, { quickMic, jamTalk, dismi
         },
         setRoom(next) {
             if (scope?.room === next?.room && scope?.ref === next?.ref && scope?.actor === next?.actor && scope?.listenOnly === next?.listenOnly) return;
+            if (!next || scope?.room !== next.room || scope?.ref !== next.ref || scope?.actor !== next.actor) quietPeers.clear();
             scope = next;
             if (scope && !callWasInterrupted()) interruptedCall = null;
             previousView = null;
