@@ -11,7 +11,7 @@ Both bands open the same Hang Out application. From Activities, choose Paint alo
 
 ## Maintenance and verification
 
-The active lobby under `r/45662413410ed051/lobby/` owns the controls. No new service, storage or credential is required. Build and deploy its Worker asset bundle together. Refresh previously open tabs. An update to either band's static homepage alone does not update these controls.
+The shared Hang Out lobby owns the controls. No new service, storage or credential is required. Build and deploy its Worker asset bundle together. Refresh previously open tabs. An update to either band's static homepage alone does not update these controls.
 
 Wait for relay acknowledgement before changing the shared display. A queued jump or pause must not restore another host's previous selection. After a corrective seek stalls a second time, the host should catch up locally. Distinguish an intentional scrub from a player resuming close to its earlier seek target.
 
