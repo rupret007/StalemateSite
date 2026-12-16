@@ -2234,6 +2234,18 @@ html:has(body.home-page) {
 .karaoke__head { flex-wrap: nowrap; }
 .karaoke__head h4 { min-width: 0; font-size: clamp(1rem, 5vw, 1.4rem); }
 .karaoke__close { flex: 0 0 44px; }
+.karaoke__syl { position: relative; display: inline-block; }
+.karaoke__line--harmony { padding-left: 1.15rem; box-shadow: inset 3px 0 0 var(--lime); }
+.karaoke__voice { display: block; margin-bottom: .15rem; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; opacity: .8; }
+.karaoke__line.is-next { outline: 2px dashed currentColor; outline-offset: -2px; }
+.karaoke__leadin { display: inline-flex; gap: .28rem; margin-right: .45rem; vertical-align: middle; }
+.karaoke__leadin[hidden] { display: none; }
+.karaoke__leadin i { width: .42rem; height: .42rem; border: 2px solid var(--pink); border-radius: 50%; background: transparent; }
+.karaoke__leadin i.is-lit { background: var(--pink); }
+.karaoke__preview { margin: .2rem 0 .35rem; font-size: .95rem; line-height: 1.35; overflow-wrap: anywhere; }
+.karaoke__preview-kicker { margin-right: .35rem; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; }
+.karaoke__ball--harmony { background: #fff; box-shadow: 0 0 0 2px var(--pink); }
+.karaoke__word.is-blank, .karaoke__word.is-blank .karaoke__syl.is-sung { color: transparent; }
 
 /* Keep band actions prominent and group social shortcuts into one strip. */
 .hero .hero-activity {

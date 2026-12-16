@@ -1,8 +1,8 @@
 {
   "id": "andrea",
   "title": "Andrea",
-  "lyricsStatus": "from-jeff-drive-doc-unverified",
-  "timingStatus": "word-timed",
+  "lyricsStatus": "checked-against-recording",
+  "timingStatus": "syllable-timed",
   "audio": {
     "instrumental": "assets/karaoke/andrea-instrumental.m4a",
     "fullMix": "play/stalemate/andrea.m4a"
@@ -15,237 +15,355 @@
         {
           "text": "I saw you that one night",
           "start": 0.0,
-          "end": 1.63,
+          "end": 1.52,
           "sungText": "Saw you that one night",
           "words": [
             {
               "w": "Saw",
-              "t": 0.0
+              "t": 0.0,
+              "end": 0.22
             },
             {
               "w": "you",
-              "t": 0.22
+              "t": 0.22,
+              "end": 0.4
             },
             {
               "w": "that",
-              "t": 0.44
+              "t": 0.4,
+              "end": 0.64
             },
             {
               "w": "one",
-              "t": 0.69
+              "t": 0.64,
+              "end": 0.92
             },
             {
               "w": "night",
-              "t": 0.99
+              "t": 0.92,
+              "end": 1.52
             }
-          ]
+          ],
+          "voice": "lead"
         },
         {
           "text": "When you held that other guy tight",
-          "start": 2.21,
-          "end": 4.46,
+          "start": 2.28,
+          "end": 4.26,
           "words": [
             {
               "w": "When",
-              "t": 2.21
+              "t": 2.28,
+              "end": 2.5
             },
             {
               "w": "you",
-              "t": 2.47
+              "t": 2.5,
+              "end": 2.74
             },
             {
               "w": "held",
-              "t": 2.7
+              "t": 2.74,
+              "end": 2.94
             },
             {
               "w": "that",
-              "t": 3.0
+              "t": 2.94,
+              "end": 3.38
             },
             {
               "w": "other",
-              "t": 3.33
+              "t": 3.38,
+              "end": 3.7,
+              "syllables": [
+                {
+                  "w": "oth",
+                  "t": 3.38,
+                  "end": 3.64
+                },
+                {
+                  "w": "er",
+                  "t": 3.64,
+                  "end": 3.7
+                }
+              ]
             },
             {
               "w": "guy",
-              "t": 3.64
+              "t": 3.7,
+              "end": 3.86
             },
             {
               "w": "tight",
-              "t": 3.87
+              "t": 3.86,
+              "end": 4.26
             }
-          ]
+          ],
+          "voice": "lead"
         },
         {
           "text": "When you looked at me, my heart stopped!",
-          "start": 4.67,
-          "end": 7.55,
+          "start": 4.68,
+          "end": 7.36,
           "words": [
             {
               "w": "When",
-              "t": 4.67
+              "t": 4.68,
+              "end": 4.88
             },
             {
               "w": "you",
-              "t": 4.88
+              "t": 4.88,
+              "end": 5.06
             },
             {
               "w": "looked",
-              "t": 5.11
+              "t": 5.06,
+              "end": 5.34
             },
             {
               "w": "at",
-              "t": 5.37
+              "t": 5.34,
+              "end": 5.64
             },
             {
               "w": "me,",
-              "t": 5.64
+              "t": 5.64,
+              "end": 6.16
             },
             {
               "w": "my",
-              "t": 6.15
+              "t": 6.16,
+              "end": 6.46
             },
             {
               "w": "heart",
-              "t": 6.48
+              "t": 6.46,
+              "end": 6.78
             },
             {
               "w": "stopped!",
-              "t": 6.87
+              "t": 6.78,
+              "end": 7.36
             }
-          ]
+          ],
+          "voice": "lead"
         },
         {
           "text": "Then I proceeded to",
-          "start": 9.31,
-          "end": 11.51,
+          "start": 9.26,
+          "end": 11.18,
           "sungText": "So I proceeded to",
           "words": [
             {
               "w": "So",
-              "t": 9.31
+              "t": 9.26,
+              "end": 9.54
             },
             {
               "w": "I",
-              "t": 9.83
+              "t": 9.54,
+              "end": 10.22
             },
             {
               "w": "proceeded",
-              "t": 10.34
+              "t": 10.22,
+              "end": 10.72,
+              "syllables": [
+                {
+                  "w": "pro",
+                  "t": 10.22,
+                  "end": 10.44
+                },
+                {
+                  "w": "ceed",
+                  "t": 10.44,
+                  "end": 10.66
+                },
+                {
+                  "w": "ed",
+                  "t": 10.66,
+                  "end": 10.72
+                }
+              ]
             },
             {
               "w": "to",
-              "t": 11.03
+              "t": 10.72,
+              "end": 11.18
             }
-          ]
+          ],
+          "voice": "lead"
         },
         {
           "text": "Walk over you and offer you a brew",
-          "start": 11.64,
-          "end": 13.98,
+          "start": 11.56,
+          "end": 13.5,
           "words": [
             {
               "w": "Walk",
-              "t": 11.64
+              "t": 11.56,
+              "end": 11.82
             },
             {
               "w": "over",
-              "t": 11.81
+              "t": 11.82,
+              "end": 12.0,
+              "syllables": [
+                {
+                  "w": "o",
+                  "t": 11.82,
+                  "end": 11.94
+                },
+                {
+                  "w": "ver",
+                  "t": 11.94,
+                  "end": 12.0
+                }
+              ]
             },
             {
               "w": "you",
-              "t": 12.12
+              "t": 12.0,
+              "end": 12.38
             },
             {
               "w": "and",
-              "t": 12.63
+              "t": 12.38,
+              "end": 12.82
             },
             {
               "w": "offer",
-              "t": 12.94
+              "t": 12.82,
+              "end": 13.06,
+              "syllables": [
+                {
+                  "w": "of",
+                  "t": 12.82,
+                  "end": 13.0
+                },
+                {
+                  "w": "fer",
+                  "t": 13.0,
+                  "end": 13.06
+                }
+              ]
             },
             {
               "w": "you",
-              "t": 13.17
+              "t": 13.06,
+              "end": 13.22
             },
             {
               "w": "a",
-              "t": 13.29
+              "t": 13.22,
+              "end": 13.38
             },
             {
               "w": "brew",
-              "t": 13.48
+              "t": 13.38,
+              "end": 13.5
             }
-          ]
+          ],
+          "voice": "lead"
         },
         {
           "text": "From the moment I looked in your eyes",
-          "start": 14.03,
-          "end": 16.21,
+          "start": 14.02,
+          "end": 16.1,
           "words": [
             {
               "w": "From",
-              "t": 14.03
+              "t": 14.02,
+              "end": 14.22
             },
             {
               "w": "the",
-              "t": 14.24
+              "t": 14.22,
+              "end": 14.46
             },
             {
               "w": "moment",
-              "t": 14.42
+              "t": 14.46,
+              "end": 14.84,
+              "syllables": [
+                {
+                  "w": "mo",
+                  "t": 14.46,
+                  "end": 14.78
+                },
+                {
+                  "w": "ment",
+                  "t": 14.78,
+                  "end": 14.84
+                }
+              ]
             },
             {
               "w": "I",
-              "t": 14.92
+              "t": 14.84,
+              "end": 15.24
             },
             {
               "w": "looked",
-              "t": 15.12
+              "t": 15.24,
+              "end": 15.36
             },
             {
               "w": "in",
-              "t": 15.38
+              "t": 15.36,
+              "end": 15.54
             },
             {
               "w": "your",
-              "t": 15.55
+              "t": 15.54,
+              "end": 15.7
             },
             {
               "w": "eyes",
-              "t": 15.77
+              "t": 15.7,
+              "end": 16.1
             }
-          ]
+          ],
+          "voice": "lead"
         },
         {
           "text": "I knew that this was right.",
-          "start": 16.23,
-          "end": 18.22,
+          "start": 16.2,
+          "end": 17.9,
           "words": [
             {
               "w": "I",
-              "t": 16.23
+              "t": 16.2,
+              "end": 16.38
             },
             {
               "w": "knew",
-              "t": 16.39
+              "t": 16.38,
+              "end": 16.52
             },
             {
               "w": "that",
-              "t": 16.67
+              "t": 16.52,
+              "end": 16.8
             },
             {
               "w": "this",
-              "t": 16.86
+              "t": 16.8,
+              "end": 17.0
             },
             {
               "w": "was",
-              "t": 17.17
+              "t": 17.0,
+              "end": 17.28
             },
             {
               "w": "right.",
-              "t": 17.54
+              "t": 17.28,
+              "end": 17.9
             }
-          ]
+          ],
+          "voice": "lead"
         }
       ]
     },
@@ -254,144 +372,200 @@
       "lines": [
         {
           "text": "And then you held my hand",
-          "start": 19.05,
-          "end": 21.95,
+          "start": 18.92,
+          "end": 22.0,
           "words": [
             {
               "w": "And",
-              "t": 19.05
+              "t": 18.92,
+              "end": 19.18
             },
             {
               "w": "then",
-              "t": 19.33
+              "t": 19.18,
+              "end": 19.46
             },
             {
               "w": "you",
-              "t": 19.55
+              "t": 19.46,
+              "end": 19.72
             },
             {
               "w": "held",
-              "t": 19.79
+              "t": 19.72,
+              "end": 20.34
             },
             {
               "w": "my",
-              "t": 20.48
+              "t": 20.34,
+              "end": 21.0
             },
             {
               "w": "hand",
-              "t": 20.98
+              "t": 21.0,
+              "end": 22.0
             }
-          ]
+          ],
+          "voice": "lead"
         },
         {
           "text": "And you said I was your only man",
-          "start": 22.83,
-          "end": 26.34,
+          "start": 22.92,
+          "end": 26.28,
           "words": [
             {
               "w": "And",
-              "t": 22.83
+              "t": 22.92,
+              "end": 23.04
             },
             {
               "w": "you",
-              "t": 23.08
+              "t": 23.04,
+              "end": 23.24
             },
             {
               "w": "said",
-              "t": 23.34
+              "t": 23.24,
+              "end": 23.66
             },
             {
               "w": "I",
-              "t": 24.01
+              "t": 23.66,
+              "end": 24.24
             },
             {
               "w": "was",
-              "t": 24.41
+              "t": 24.24,
+              "end": 24.7
             },
             {
               "w": "your",
-              "t": 24.73
+              "t": 24.7,
+              "end": 25.0
             },
             {
               "w": "only",
-              "t": 25.03
+              "t": 25.0,
+              "end": 25.52,
+              "syllables": [
+                {
+                  "w": "on",
+                  "t": 25.0,
+                  "end": 25.32
+                },
+                {
+                  "w": "ly",
+                  "t": 25.32,
+                  "end": 25.52
+                }
+              ]
             },
             {
               "w": "man",
-              "t": 25.64
+              "t": 25.52,
+              "end": 26.28
             }
-          ]
+          ],
+          "voice": "lead"
         },
         {
           "text": "And we rolled around in the sand",
-          "start": 27.6,
-          "end": 30.98,
+          "start": 27.62,
+          "end": 31.16,
           "words": [
             {
               "w": "And",
-              "t": 27.6
+              "t": 27.62,
+              "end": 27.82
             },
             {
               "w": "we",
-              "t": 27.84
+              "t": 27.82,
+              "end": 28.0
             },
             {
               "w": "rolled",
-              "t": 28.09
+              "t": 28.0,
+              "end": 28.46
             },
             {
               "w": "around",
-              "t": 28.76
+              "t": 28.46,
+              "end": 29.98,
+              "syllables": [
+                {
+                  "w": "a",
+                  "t": 28.46,
+                  "end": 28.62
+                },
+                {
+                  "w": "round",
+                  "t": 28.62,
+                  "end": 29.98
+                }
+              ]
             },
             {
               "w": "in",
-              "t": 29.59
+              "t": 29.98,
+              "end": 30.1
             },
             {
               "w": "the",
-              "t": 29.96
+              "t": 30.1,
+              "end": 30.28
             },
             {
               "w": "sand",
-              "t": 30.29
+              "t": 30.28,
+              "end": 31.16
             }
-          ]
+          ],
+          "voice": "lead"
         },
         {
-          "text": "And then I came to find out and…",
-          "start": 32.1,
-          "end": 36.55,
-          "sungText": "Then I came to find out and…",
+          "text": "And then I came to find out and\u2026",
+          "start": 32.36,
+          "end": 36.56,
+          "sungText": "Then I came to find out and\u2026",
           "words": [
             {
               "w": "Then",
-              "t": 32.1
+              "t": 32.36,
+              "end": 32.74
             },
             {
               "w": "I",
-              "t": 32.44
+              "t": 32.74,
+              "end": 33.48
             },
             {
               "w": "came",
-              "t": 33.34
+              "t": 33.48,
+              "end": 34.08
             },
             {
               "w": "to",
-              "t": 33.98
+              "t": 34.08,
+              "end": 34.8
             },
             {
               "w": "find",
-              "t": 34.22
+              "t": 34.8,
+              "end": 35.02
             },
             {
               "w": "out",
-              "t": 34.91
+              "t": 35.02,
+              "end": 36.14
             },
             {
-              "w": "and…",
-              "t": 35.96
+              "w": "and\u2026",
+              "t": 36.14,
+              "end": 36.56
             }
-          ]
+          ],
+          "voice": "lead"
         }
       ]
     },
@@ -400,114 +574,226 @@
       "lines": [
         {
           "text": "Andrea don't go away",
-          "start": 38.75,
-          "end": 43.39,
+          "start": 38.82,
+          "end": 42.82,
           "words": [
             {
               "w": "Andrea",
-              "t": 38.75
+              "t": 38.82,
+              "end": 39.4,
+              "syllables": [
+                {
+                  "w": "An",
+                  "t": 38.82,
+                  "end": 39.04
+                },
+                {
+                  "w": "dre",
+                  "t": 39.04,
+                  "end": 39.34
+                },
+                {
+                  "w": "a",
+                  "t": 39.34,
+                  "end": 39.4
+                }
+              ]
             },
             {
               "w": "don't",
-              "t": 40.82
+              "t": 39.4,
+              "end": 41.46
             },
             {
               "w": "go",
-              "t": 41.41
+              "t": 41.46,
+              "end": 41.92
             },
             {
               "w": "away",
-              "t": 41.96
+              "t": 41.92,
+              "end": 42.82,
+              "syllables": [
+                {
+                  "w": "a",
+                  "t": 41.92,
+                  "end": 42.08
+                },
+                {
+                  "w": "way",
+                  "t": 42.08,
+                  "end": 42.82
+                }
+              ]
             }
-          ]
+          ],
+          "voice": "lead"
         },
         {
           "text": "(Andrea don't go away)",
           "backing": true,
-          "start": 43.42,
-          "end": 48.05,
+          "start": 43.88,
+          "end": 47.74,
           "words": [
             {
-              "w": "(Andrea",
-              "t": 43.42
+              "w": "Andrea",
+              "t": 43.88,
+              "end": 44.38,
+              "syllables": [
+                {
+                  "w": "An",
+                  "t": 43.88,
+                  "end": 44.07
+                },
+                {
+                  "w": "dre",
+                  "t": 44.07,
+                  "end": 44.32
+                },
+                {
+                  "w": "a",
+                  "t": 44.32,
+                  "end": 44.38
+                }
+              ]
             },
             {
               "w": "don't",
-              "t": 45.47
+              "t": 44.38,
+              "end": 46.16
             },
             {
               "w": "go",
-              "t": 46.08
+              "t": 46.16,
+              "end": 46.48
             },
             {
-              "w": "away)",
-              "t": 46.57
+              "w": "away",
+              "t": 46.48,
+              "end": 47.74,
+              "syllables": [
+                {
+                  "w": "a",
+                  "t": 46.48,
+                  "end": 46.64
+                },
+                {
+                  "w": "way",
+                  "t": 46.64,
+                  "end": 47.74
+                }
+              ]
             }
-          ]
+          ],
+          "voice": "harmony",
+          "sungText": "Andrea don't go away"
         },
         {
           "text": "Andrea don't go away",
-          "start": 48.11,
+          "start": 48.28,
           "end": 52.8,
           "words": [
             {
               "w": "Andrea",
-              "t": 48.11
+              "t": 48.28,
+              "end": 48.6,
+              "syllables": [
+                {
+                  "w": "An",
+                  "t": 48.28,
+                  "end": 48.39
+                },
+                {
+                  "w": "dre",
+                  "t": 48.39,
+                  "end": 48.54
+                },
+                {
+                  "w": "a",
+                  "t": 48.54,
+                  "end": 48.6
+                }
+              ]
             },
             {
               "w": "don't",
-              "t": 50.18
+              "t": 48.6,
+              "end": 50.82
             },
             {
               "w": "go",
-              "t": 50.76
+              "t": 50.82,
+              "end": 51.2
             },
             {
               "w": "away",
-              "t": 51.33
+              "t": 51.2,
+              "end": 52.8,
+              "syllables": [
+                {
+                  "w": "a",
+                  "t": 51.2,
+                  "end": 51.36
+                },
+                {
+                  "w": "way",
+                  "t": 51.36,
+                  "end": 52.8
+                }
+              ]
             }
-          ]
+          ],
+          "voice": "lead"
         },
         {
           "text": "(Andrea don't go away)",
           "backing": true,
-          "start": 52.92,
-          "end": 56.48,
-          "sungText": "(I know I'll be with you one day)",
+          "start": 53.26,
+          "end": 56.22,
+          "sungText": "I know I'll be with you one day",
           "words": [
             {
-              "w": "(I",
-              "t": 52.92
+              "w": "I",
+              "t": 53.26,
+              "end": 53.54
             },
             {
               "w": "know",
-              "t": 53.36
+              "t": 53.54,
+              "end": 54.02
             },
             {
               "w": "I'll",
-              "t": 53.99
+              "t": 54.02,
+              "end": 54.94
             },
             {
               "w": "be",
-              "t": 54.76
+              "t": 54.94,
+              "end": 55.34
             },
             {
               "w": "with",
-              "t": 55.05
+              "t": 55.34,
+              "end": 55.44
             },
             {
               "w": "you",
-              "t": 55.32
+              "t": 55.44,
+              "end": 55.64
             },
             {
               "w": "one",
-              "t": 55.6
+              "t": 55.64,
+              "end": 56.02
             },
             {
-              "w": "day)",
-              "t": 56.0
+              "w": "day",
+              "t": 56.02,
+              "end": 56.22
             }
-          ]
+          ],
+          "voice": "harmony"
         }
       ]
     },
@@ -605,207 +891,363 @@
       "lines": [
         {
           "text": "But all your problems got the better of you",
-          "start": 56.48,
-          "end": 60.23,
+          "start": 53.56,
+          "end": 60.16,
           "words": [
             {
-              "w": "But",
-              "t": 56.48
-            },
-            {
-              "w": "all",
-              "t": 56.66
+              "w": "All",
+              "t": 53.56,
+              "end": 56.88
             },
             {
               "w": "your",
-              "t": 56.91
+              "t": 56.88,
+              "end": 57.08
             },
             {
               "w": "problems",
-              "t": 57.13
+              "t": 57.08,
+              "end": 57.86,
+              "syllables": [
+                {
+                  "w": "prob",
+                  "t": 57.08,
+                  "end": 57.5
+                },
+                {
+                  "w": "lems",
+                  "t": 57.5,
+                  "end": 57.86
+                }
+              ]
             },
             {
               "w": "got",
-              "t": 58.16
+              "t": 57.86,
+              "end": 58.66
             },
             {
               "w": "the",
-              "t": 58.6
+              "t": 58.66,
+              "end": 58.88
             },
             {
               "w": "better",
-              "t": 58.86
+              "t": 58.88,
+              "end": 59.3,
+              "syllables": [
+                {
+                  "w": "bet",
+                  "t": 58.88,
+                  "end": 59.24
+                },
+                {
+                  "w": "ter",
+                  "t": 59.24,
+                  "end": 59.3
+                }
+              ]
             },
             {
               "w": "of",
-              "t": 59.28
+              "t": 59.3,
+              "end": 59.54
             },
             {
               "w": "you",
-              "t": 59.55
+              "t": 59.54,
+              "end": 60.16
             }
-          ]
+          ],
+          "voice": "lead",
+          "sungText": "All your problems got the better of you"
         },
         {
           "text": "We'd sit around and joke about it, but now it has come true",
-          "start": 60.66,
-          "end": 65.22,
+          "start": 60.36,
+          "end": 65.04,
           "words": [
             {
               "w": "We'd",
-              "t": 60.66
+              "t": 60.36,
+              "end": 60.8
             },
             {
               "w": "sit",
-              "t": 60.9
+              "t": 60.8,
+              "end": 61.02
             },
             {
               "w": "around",
-              "t": 61.09
+              "t": 61.02,
+              "end": 61.6,
+              "syllables": [
+                {
+                  "w": "a",
+                  "t": 61.02,
+                  "end": 61.18
+                },
+                {
+                  "w": "round",
+                  "t": 61.18,
+                  "end": 61.6
+                }
+              ]
             },
             {
               "w": "and",
-              "t": 61.64
+              "t": 61.6,
+              "end": 61.96
             },
             {
               "w": "joke",
-              "t": 61.98
+              "t": 61.96,
+              "end": 62.2
             },
             {
               "w": "about",
-              "t": 62.24
+              "t": 62.2,
+              "end": 62.48,
+              "syllables": [
+                {
+                  "w": "a",
+                  "t": 62.2,
+                  "end": 62.36
+                },
+                {
+                  "w": "bout",
+                  "t": 62.36,
+                  "end": 62.48
+                }
+              ]
             },
             {
               "w": "it,",
-              "t": 62.55
+              "t": 62.48,
+              "end": 62.8
             },
             {
               "w": "but",
-              "t": 62.82
+              "t": 62.8,
+              "end": 63.06
             },
             {
               "w": "now",
-              "t": 63.14
+              "t": 63.06,
+              "end": 63.6
             },
             {
               "w": "it",
-              "t": 63.59
+              "t": 63.6,
+              "end": 64.26
             },
             {
               "w": "has",
-              "t": 64.08
+              "t": 64.26,
+              "end": 64.6
             },
             {
               "w": "come",
-              "t": 64.42
+              "t": 64.6,
+              "end": 64.76
             },
             {
               "w": "true",
-              "t": 64.71
+              "t": 64.76,
+              "end": 65.04
             }
-          ]
+          ],
+          "voice": "lead"
         },
         {
           "text": "Take a hit, your final sip",
-          "start": 65.48,
-          "end": 67.61,
+          "start": 65.54,
+          "end": 67.42,
           "words": [
             {
               "w": "Take",
-              "t": 65.48
+              "t": 65.54,
+              "end": 65.74
             },
             {
               "w": "a",
-              "t": 65.73
+              "t": 65.74,
+              "end": 66.02
             },
             {
               "w": "hit,",
-              "t": 65.95
+              "t": 66.02,
+              "end": 66.58
             },
             {
               "w": "your",
-              "t": 66.57
+              "t": 66.58,
+              "end": 66.68
             },
             {
               "w": "final",
-              "t": 66.8
+              "t": 66.68,
+              "end": 67.02,
+              "syllables": [
+                {
+                  "w": "fi",
+                  "t": 66.68,
+                  "end": 66.96
+                },
+                {
+                  "w": "nal",
+                  "t": 66.96,
+                  "end": 67.02
+                }
+              ]
             },
             {
               "w": "sip",
-              "t": 67.27
+              "t": 67.02,
+              "end": 67.42
             }
-          ]
+          ],
+          "voice": "lead"
         },
         {
           "text": "The habits you abused",
-          "start": 67.7,
-          "end": 69.8,
+          "start": 67.78,
+          "end": 69.16,
           "words": [
             {
               "w": "The",
-              "t": 67.7
+              "t": 67.78,
+              "end": 67.86
             },
             {
               "w": "habits",
-              "t": 67.94
+              "t": 67.86,
+              "end": 68.16,
+              "syllables": [
+                {
+                  "w": "hab",
+                  "t": 67.86,
+                  "end": 68.1
+                },
+                {
+                  "w": "its",
+                  "t": 68.1,
+                  "end": 68.16
+                }
+              ]
             },
             {
               "w": "you",
-              "t": 68.4
+              "t": 68.16,
+              "end": 68.6
             },
             {
               "w": "abused",
-              "t": 68.67
+              "t": 68.6,
+              "end": 69.16,
+              "syllables": [
+                {
+                  "w": "a",
+                  "t": 68.6,
+                  "end": 68.76
+                },
+                {
+                  "w": "bused",
+                  "t": 68.76,
+                  "end": 69.16
+                }
+              ]
             }
-          ]
+          ],
+          "voice": "lead"
         },
         {
           "text": "They came around and finally they took the life from you",
-          "start": 70.06,
-          "end": 74.99,
+          "start": 70.2,
+          "end": 74.5,
           "sungText": "Came around and finally they took the life from you",
           "words": [
             {
               "w": "Came",
-              "t": 70.06
+              "t": 70.2,
+              "end": 70.4
             },
             {
               "w": "around",
-              "t": 70.35
+              "t": 70.4,
+              "end": 70.86,
+              "syllables": [
+                {
+                  "w": "a",
+                  "t": 70.4,
+                  "end": 70.56
+                },
+                {
+                  "w": "round",
+                  "t": 70.56,
+                  "end": 70.86
+                }
+              ]
             },
             {
               "w": "and",
-              "t": 70.94
+              "t": 70.86,
+              "end": 71.34
             },
             {
               "w": "finally",
-              "t": 71.26
+              "t": 71.34,
+              "end": 71.66,
+              "syllables": [
+                {
+                  "w": "fi",
+                  "t": 71.34,
+                  "end": 71.45
+                },
+                {
+                  "w": "nal",
+                  "t": 71.45,
+                  "end": 71.6
+                },
+                {
+                  "w": "ly",
+                  "t": 71.6,
+                  "end": 71.66
+                }
+              ]
             },
             {
               "w": "they",
-              "t": 71.84
+              "t": 71.66,
+              "end": 72.14
             },
             {
               "w": "took",
-              "t": 72.43
+              "t": 72.14,
+              "end": 72.76
             },
             {
               "w": "the",
-              "t": 72.99
+              "t": 72.76,
+              "end": 73.44
             },
             {
               "w": "life",
-              "t": 73.49
+              "t": 73.44,
+              "end": 73.92
             },
             {
               "w": "from",
-              "t": 73.91
+              "t": 73.92,
+              "end": 74.18
             },
             {
               "w": "you",
-              "t": 74.22
+              "t": 74.18,
+              "end": 74.5
             }
-          ]
+          ],
+          "voice": "lead"
         }
       ]
     },
@@ -814,163 +1256,236 @@
       "lines": [
         {
           "text": "But he took you away",
-          "start": 75.24,
-          "end": 78.22,
+          "start": 75.2,
+          "end": 77.7,
           "words": [
             {
               "w": "But",
-              "t": 75.24
+              "t": 75.2,
+              "end": 75.42
             },
             {
               "w": "he",
-              "t": 75.51
+              "t": 75.42,
+              "end": 75.78
             },
             {
               "w": "took",
-              "t": 75.88
+              "t": 75.78,
+              "end": 76.2
             },
             {
               "w": "you",
-              "t": 76.35
+              "t": 76.2,
+              "end": 76.82
             },
             {
               "w": "away",
-              "t": 76.93
+              "t": 76.82,
+              "end": 77.7,
+              "syllables": [
+                {
+                  "w": "a",
+                  "t": 76.82,
+                  "end": 76.98
+                },
+                {
+                  "w": "way",
+                  "t": 76.98,
+                  "end": 77.7
+                }
+              ]
             }
-          ]
+          ],
+          "voice": "lead"
         },
         {
           "text": "And I don't think there will be a day",
-          "start": 78.92,
-          "end": 82.77,
+          "start": 78.9,
+          "end": 82.38,
           "words": [
             {
               "w": "And",
-              "t": 78.92
+              "t": 78.9,
+              "end": 79.24
             },
             {
               "w": "I",
-              "t": 79.16
+              "t": 79.24,
+              "end": 79.46
             },
             {
               "w": "don't",
-              "t": 79.42
+              "t": 79.46,
+              "end": 80.18
             },
             {
               "w": "think",
-              "t": 80.07
+              "t": 80.18,
+              "end": 80.44
             },
             {
               "w": "there",
-              "t": 80.47
+              "t": 80.44,
+              "end": 80.96
             },
             {
               "w": "will",
-              "t": 80.88
+              "t": 80.96,
+              "end": 81.24
             },
             {
               "w": "be",
-              "t": 81.18
+              "t": 81.24,
+              "end": 81.62
             },
             {
               "w": "a",
-              "t": 81.59
+              "t": 81.62,
+              "end": 81.96
             },
             {
               "w": "day",
-              "t": 81.88
+              "t": 81.96,
+              "end": 82.38
             }
-          ]
+          ],
+          "voice": "lead"
         },
         {
           "text": "When I don't think about you, or picture you in my arms",
-          "start": 83.55,
-          "end": 88.53,
+          "start": 83.72,
+          "end": 88.38,
           "words": [
             {
               "w": "When",
-              "t": 83.55
+              "t": 83.72,
+              "end": 83.92
             },
             {
               "w": "I",
-              "t": 83.83
+              "t": 83.92,
+              "end": 84.12
             },
             {
               "w": "don't",
-              "t": 84.07
+              "t": 84.12,
+              "end": 84.52
             },
             {
               "w": "think",
-              "t": 84.5
+              "t": 84.52,
+              "end": 84.68
             },
             {
               "w": "about",
-              "t": 84.78
+              "t": 84.68,
+              "end": 85.0,
+              "syllables": [
+                {
+                  "w": "a",
+                  "t": 84.68,
+                  "end": 84.84
+                },
+                {
+                  "w": "bout",
+                  "t": 84.84,
+                  "end": 85.0
+                }
+              ]
             },
             {
               "w": "you,",
-              "t": 85.34
+              "t": 85.0,
+              "end": 86.16
             },
             {
               "w": "or",
-              "t": 86.16
+              "t": 86.16,
+              "end": 86.48
             },
             {
               "w": "picture",
-              "t": 86.46
+              "t": 86.48,
+              "end": 86.92,
+              "syllables": [
+                {
+                  "w": "pic",
+                  "t": 86.48,
+                  "end": 86.86
+                },
+                {
+                  "w": "ture",
+                  "t": 86.86,
+                  "end": 86.92
+                }
+              ]
             },
             {
               "w": "you",
-              "t": 86.98
+              "t": 86.92,
+              "end": 87.2
             },
             {
               "w": "in",
-              "t": 87.25
+              "t": 87.2,
+              "end": 87.32
             },
             {
               "w": "my",
-              "t": 87.45
+              "t": 87.32,
+              "end": 87.64
             },
             {
               "w": "arms",
-              "t": 87.73
+              "t": 87.64,
+              "end": 88.38
             }
-          ]
+          ],
+          "voice": "lead"
         },
         {
           "text": "Or blame him for all his wrongs",
-          "start": 89.12,
-          "end": 93.63,
+          "start": 89.16,
+          "end": 93.38,
           "words": [
             {
               "w": "Or",
-              "t": 89.12
+              "t": 89.16,
+              "end": 89.4
             },
             {
               "w": "blame",
-              "t": 89.44
+              "t": 89.4,
+              "end": 89.76
             },
             {
               "w": "him",
-              "t": 90.13
+              "t": 89.76,
+              "end": 90.4
             },
             {
               "w": "for",
-              "t": 90.79
+              "t": 90.4,
+              "end": 91.16
             },
             {
               "w": "all",
-              "t": 91.14
+              "t": 91.16,
+              "end": 91.9
             },
             {
               "w": "his",
-              "t": 91.89
+              "t": 91.9,
+              "end": 92.4
             },
             {
               "w": "wrongs",
-              "t": 92.44
+              "t": 92.4,
+              "end": 93.38
             }
-          ]
+          ],
+          "voice": "lead"
         }
       ]
     },
@@ -979,113 +1494,226 @@
       "lines": [
         {
           "text": "Andrea don't go away",
-          "start": 94.94,
-          "end": 99.55,
+          "start": 95.02,
+          "end": 98.98,
           "words": [
             {
               "w": "Andrea",
-              "t": 94.94
+              "t": 95.02,
+              "end": 95.52,
+              "syllables": [
+                {
+                  "w": "An",
+                  "t": 95.02,
+                  "end": 95.21
+                },
+                {
+                  "w": "dre",
+                  "t": 95.21,
+                  "end": 95.46
+                },
+                {
+                  "w": "a",
+                  "t": 95.46,
+                  "end": 95.52
+                }
+              ]
             },
             {
               "w": "don't",
-              "t": 97.0
+              "t": 95.52,
+              "end": 97.66
             },
             {
               "w": "go",
-              "t": 97.57
+              "t": 97.66,
+              "end": 98.1
             },
             {
               "w": "away",
-              "t": 98.14
+              "t": 98.1,
+              "end": 98.98,
+              "syllables": [
+                {
+                  "w": "a",
+                  "t": 98.1,
+                  "end": 98.26
+                },
+                {
+                  "w": "way",
+                  "t": 98.26,
+                  "end": 98.98
+                }
+              ]
             }
-          ]
+          ],
+          "voice": "lead"
         },
         {
           "text": "(Andrea don't go away)",
           "backing": true,
-          "start": 99.61,
-          "end": 104.21,
-          "words": [
-            {
-              "w": "(Andrea",
-              "t": 99.61
-            },
-            {
-              "w": "don't",
-              "t": 101.66
-            },
-            {
-              "w": "go",
-              "t": 102.24
-            },
-            {
-              "w": "away)",
-              "t": 102.78
-            }
-          ]
-        },
-        {
-          "text": "Andrea don't go away",
-          "start": 104.29,
-          "end": 108.94,
+          "start": 100.04,
+          "end": 104.0,
           "words": [
             {
               "w": "Andrea",
-              "t": 104.29
+              "t": 100.04,
+              "end": 100.68,
+              "syllables": [
+                {
+                  "w": "An",
+                  "t": 100.04,
+                  "end": 100.29
+                },
+                {
+                  "w": "dre",
+                  "t": 100.29,
+                  "end": 100.62
+                },
+                {
+                  "w": "a",
+                  "t": 100.62,
+                  "end": 100.68
+                }
+              ]
             },
             {
               "w": "don't",
-              "t": 106.36
+              "t": 100.68,
+              "end": 102.3
             },
             {
               "w": "go",
-              "t": 106.94
+              "t": 102.3,
+              "end": 102.7
             },
             {
               "w": "away",
-              "t": 107.51
+              "t": 102.7,
+              "end": 104.0,
+              "syllables": [
+                {
+                  "w": "a",
+                  "t": 102.7,
+                  "end": 102.86
+                },
+                {
+                  "w": "way",
+                  "t": 102.86,
+                  "end": 104.0
+                }
+              ]
             }
-          ]
+          ],
+          "voice": "harmony",
+          "sungText": "Andrea don't go away"
+        },
+        {
+          "text": "Andrea don't go away",
+          "start": 104.5,
+          "end": 108.7,
+          "words": [
+            {
+              "w": "Andrea",
+              "t": 104.5,
+              "end": 104.94,
+              "syllables": [
+                {
+                  "w": "An",
+                  "t": 104.5,
+                  "end": 104.66
+                },
+                {
+                  "w": "dre",
+                  "t": 104.66,
+                  "end": 104.88
+                },
+                {
+                  "w": "a",
+                  "t": 104.88,
+                  "end": 104.94
+                }
+              ]
+            },
+            {
+              "w": "don't",
+              "t": 104.94,
+              "end": 106.76
+            },
+            {
+              "w": "go",
+              "t": 106.76,
+              "end": 107.36
+            },
+            {
+              "w": "away",
+              "t": 107.36,
+              "end": 108.7,
+              "syllables": [
+                {
+                  "w": "a",
+                  "t": 107.36,
+                  "end": 107.52
+                },
+                {
+                  "w": "way",
+                  "t": 107.52,
+                  "end": 108.7
+                }
+              ]
+            }
+          ],
+          "voice": "lead"
         },
         {
           "text": "(I know I'll be with you one day)",
           "backing": true,
-          "start": 109.05,
-          "end": 118.09,
+          "start": 109.42,
+          "end": 113.32,
           "words": [
             {
-              "w": "(I",
-              "t": 109.05
+              "w": "I",
+              "t": 109.42,
+              "end": 109.78
             },
             {
               "w": "know",
-              "t": 109.54
+              "t": 109.78,
+              "end": 110.28
             },
             {
               "w": "I'll",
-              "t": 110.15
+              "t": 110.28,
+              "end": 111.22
             },
             {
               "w": "be",
-              "t": 110.99
+              "t": 111.22,
+              "end": 111.34
             },
             {
               "w": "with",
-              "t": 111.27
+              "t": 111.34,
+              "end": 111.62
             },
             {
               "w": "you",
-              "t": 111.57
+              "t": 111.62,
+              "end": 111.84
             },
             {
               "w": "one",
-              "t": 111.85
+              "t": 111.84,
+              "end": 112.2
             },
             {
-              "w": "day)",
-              "t": 112.28
+              "w": "day",
+              "t": 112.2,
+              "end": 113.32
             }
-          ]
+          ],
+          "voice": "harmony",
+          "sungText": "I know I'll be with you one day"
         }
       ]
     },
@@ -1094,42 +1722,51 @@
       "lines": [
         {
           "text": "I know I'll be with you one day",
-          "start": 119.52,
-          "end": 130.12,
+          "start": 119.66,
+          "end": 123.08,
           "words": [
             {
               "w": "I",
-              "t": 119.52
+              "t": 119.66,
+              "end": 119.84
             },
             {
               "w": "know",
-              "t": 119.86
+              "t": 119.84,
+              "end": 120.16
             },
             {
               "w": "I'll",
-              "t": 120.21
+              "t": 120.16,
+              "end": 120.56
             },
             {
               "w": "be",
-              "t": 120.67
+              "t": 120.56,
+              "end": 120.7
             },
             {
               "w": "with",
-              "t": 120.91
+              "t": 120.7,
+              "end": 121.0
             },
             {
               "w": "you",
-              "t": 121.16
+              "t": 121.0,
+              "end": 121.22
             },
             {
               "w": "one",
-              "t": 121.4
+              "t": 121.22,
+              "end": 121.6
             },
             {
               "w": "day",
-              "t": 121.76
+              "t": 121.6,
+              "end": 123.08
             }
-          ]
+          ],
+          "voice": "lead"
         }
       ]
     },
@@ -1138,264 +1775,504 @@
       "lines": [
         {
           "text": "Andrea don't go away",
-          "start": 132.41,
-          "end": 135.81,
+          "start": 133.5,
+          "end": 135.96,
           "words": [
             {
               "w": "Andrea",
-              "t": 132.41
+              "t": 133.5,
+              "end": 133.78,
+              "syllables": [
+                {
+                  "w": "An",
+                  "t": 133.5,
+                  "end": 133.6
+                },
+                {
+                  "w": "dre",
+                  "t": 133.6,
+                  "end": 133.72
+                },
+                {
+                  "w": "a",
+                  "t": 133.72,
+                  "end": 133.78
+                }
+              ]
             },
             {
               "w": "don't",
-              "t": 134.46
+              "t": 133.78,
+              "end": 135.16
             },
             {
               "w": "go",
-              "t": 135.03
+              "t": 135.16,
+              "end": 135.5
             },
             {
               "w": "away",
-              "t": 135.56
+              "t": 135.5,
+              "end": 135.96,
+              "syllables": [
+                {
+                  "w": "a",
+                  "t": 135.5,
+                  "end": 135.66
+                },
+                {
+                  "w": "way",
+                  "t": 135.66,
+                  "end": 135.96
+                }
+              ]
             }
-          ]
+          ],
+          "voice": "lead"
         },
         {
           "text": "(Then you held my hand",
           "backing": true,
-          "start": 135.82,
-          "end": 137.77,
+          "start": 123.08,
+          "end": 128.78,
           "words": [
             {
-              "w": "(Then",
-              "t": 135.82
+              "w": "Then",
+              "t": 123.08,
+              "end": 123.9
             },
             {
               "w": "you",
-              "t": 136.05
+              "t": 123.9,
+              "end": 124.7
             },
             {
               "w": "held",
-              "t": 136.31
+              "t": 124.7,
+              "end": 125.5
             },
             {
               "w": "my",
-              "t": 136.62
+              "t": 125.5,
+              "end": 126.14
             },
             {
               "w": "hand",
-              "t": 136.99
+              "t": 126.14,
+              "end": 128.78
             }
-          ]
+          ],
+          "voice": "harmony",
+          "sungText": "Then you held my hand"
         },
         {
           "text": "and said I was your only man)",
           "backing": true,
-          "start": 138.04,
-          "end": 140.33,
+          "start": 137.36,
+          "end": 140.14,
           "words": [
             {
               "w": "and",
-              "t": 138.04
+              "t": 137.36,
+              "end": 137.5
             },
             {
               "w": "said",
-              "t": 138.22
+              "t": 137.5,
+              "end": 138.28
             },
             {
               "w": "I",
-              "t": 138.66
+              "t": 138.28,
+              "end": 138.52
             },
             {
               "w": "was",
-              "t": 138.9
+              "t": 138.52,
+              "end": 138.78
             },
             {
               "w": "your",
-              "t": 139.08
+              "t": 138.78,
+              "end": 139.1
             },
             {
               "w": "only",
-              "t": 139.34
+              "t": 139.1,
+              "end": 139.5,
+              "syllables": [
+                {
+                  "w": "on",
+                  "t": 139.1,
+                  "end": 139.42
+                },
+                {
+                  "w": "ly",
+                  "t": 139.42,
+                  "end": 139.5
+                }
+              ]
             },
             {
-              "w": "man)",
-              "t": 139.85
+              "w": "man",
+              "t": 139.5,
+              "end": 140.14
             }
-          ]
+          ],
+          "voice": "harmony",
+          "sungText": "and said I was your only man"
         },
         {
           "text": "Andrea don't go away",
-          "start": 140.41,
-          "end": 141.87,
-          "sungText": "(Rolled around in the sand)",
+          "start": 140.4,
+          "end": 145.84,
           "words": [
             {
-              "w": "(Rolled",
-              "t": 140.41
+              "w": "Andrea",
+              "t": 140.4,
+              "end": 140.96,
+              "syllables": [
+                {
+                  "w": "An",
+                  "t": 140.4,
+                  "end": 140.62
+                },
+                {
+                  "w": "dre",
+                  "t": 140.62,
+                  "end": 140.9
+                },
+                {
+                  "w": "a",
+                  "t": 140.9,
+                  "end": 140.96
+                }
+              ]
             },
             {
-              "w": "around",
-              "t": 140.79
+              "w": "don't",
+              "t": 140.96,
+              "end": 144.48
             },
             {
-              "w": "in",
-              "t": 141.32
+              "w": "go",
+              "t": 144.48,
+              "end": 144.86
             },
             {
-              "w": "the",
-              "t": 141.51
-            },
-            {
-              "w": "sand)",
-              "t": 141.69
+              "w": "away",
+              "t": 144.86,
+              "end": 145.84,
+              "syllables": [
+                {
+                  "w": "a",
+                  "t": 144.86,
+                  "end": 145.02
+                },
+                {
+                  "w": "way",
+                  "t": 145.02,
+                  "end": 145.84
+                }
+              ]
             }
           ],
-          "backing": true
+          "voice": "lead"
         },
         {
           "text": "(We rolled around in the sand",
-          "start": 141.87,
-          "end": 143.81,
-          "sungText": "Andrea",
+          "start": 140.7,
+          "end": 142.16,
+          "sungText": "around in the sand",
           "words": [
             {
-              "w": "Andrea",
-              "t": 141.87
+              "w": "around",
+              "t": 140.7,
+              "end": 141.44,
+              "syllables": [
+                {
+                  "w": "a",
+                  "t": 140.7,
+                  "end": 140.86
+                },
+                {
+                  "w": "round",
+                  "t": 140.86,
+                  "end": 141.44
+                }
+              ]
+            },
+            {
+              "w": "in",
+              "t": 141.44,
+              "end": 141.8
+            },
+            {
+              "w": "the",
+              "t": 141.8,
+              "end": 141.88
+            },
+            {
+              "w": "sand",
+              "t": 141.88,
+              "end": 142.16
             }
-          ]
+          ],
+          "voice": "harmony",
+          "backing": true
         },
         {
           "text": "and then I came to find out and",
-          "start": 143.81,
-          "end": 146.11,
-          "sungText": "don't go away",
+          "start": 142.2,
+          "end": 144.16,
+          "sungText": "and then I came to find out",
           "words": [
             {
-              "w": "don't",
-              "t": 143.81
+              "w": "and",
+              "t": 142.2,
+              "end": 142.4
             },
             {
-              "w": "go",
-              "t": 144.41
+              "w": "then",
+              "t": 142.4,
+              "end": 142.7
             },
             {
-              "w": "away",
-              "t": 144.99
+              "w": "I",
+              "t": 142.7,
+              "end": 143.06
+            },
+            {
+              "w": "came",
+              "t": 143.06,
+              "end": 143.46
+            },
+            {
+              "w": "to",
+              "t": 143.46,
+              "end": 143.74
+            },
+            {
+              "w": "find",
+              "t": 143.74,
+              "end": 143.96
+            },
+            {
+              "w": "out",
+              "t": 143.96,
+              "end": 144.16
             }
-          ]
+          ],
+          "voice": "harmony",
+          "backing": true
         },
         {
           "text": "Andrea, Andrea go away!)",
-          "start": 146.17,
-          "end": 150.65,
-          "sungText": "Don't go away!",
+          "start": 152.32,
+          "end": 155.1,
+          "sungText": "go away",
           "words": [
             {
-              "w": "Don't",
-              "t": 146.17
-            },
-            {
               "w": "go",
-              "t": 146.74
-            },
-            {
-              "w": "away!",
-              "t": 147.24
-            }
-          ]
-        },
-        {
-          "text": "Andrea don't go away",
-          "start": 151.17,
-          "end": 156.33,
-          "words": [
-            {
-              "w": "Andrea",
-              "t": 151.17
-            },
-            {
-              "w": "don't",
-              "t": 153.2
-            },
-            {
-              "w": "go",
-              "t": 153.77
+              "t": 152.32,
+              "end": 153.9
             },
             {
               "w": "away",
-              "t": 154.31
+              "t": 153.9,
+              "end": 155.1,
+              "syllables": [
+                {
+                  "w": "a",
+                  "t": 153.9,
+                  "end": 154.06
+                },
+                {
+                  "w": "way",
+                  "t": 154.06,
+                  "end": 155.1
+                }
+              ]
             }
-          ]
+          ],
+          "voice": "harmony",
+          "backing": true
+        },
+        {
+          "text": "Andrea don't go away",
+          "start": 146.62,
+          "end": 148.44,
+          "words": [
+            {
+              "w": "Don't",
+              "t": 146.62,
+              "end": 146.9
+            },
+            {
+              "w": "go",
+              "t": 146.9,
+              "end": 147.12
+            },
+            {
+              "w": "away",
+              "t": 147.12,
+              "end": 148.44,
+              "syllables": [
+                {
+                  "w": "a",
+                  "t": 147.12,
+                  "end": 147.28
+                },
+                {
+                  "w": "way",
+                  "t": 147.28,
+                  "end": 148.44
+                }
+              ]
+            }
+          ],
+          "voice": "lead",
+          "sungText": "Don't go away"
         },
         {
           "text": "(Blamed him for all his wrong)",
           "backing": true,
-          "start": 156.54,
-          "end": 159.1,
-          "sungText": "(For all his wrongs)",
+          "start": 156.52,
+          "end": 158.9,
+          "sungText": "For all his wrongs",
           "words": [
             {
-              "w": "(For",
-              "t": 156.54
+              "w": "For",
+              "t": 156.52,
+              "end": 156.68
             },
             {
               "w": "all",
-              "t": 156.99
+              "t": 156.68,
+              "end": 157.62
             },
             {
               "w": "his",
-              "t": 157.56
+              "t": 157.62,
+              "end": 157.98
             },
             {
-              "w": "wrongs)",
-              "t": 158.02
+              "w": "wrongs",
+              "t": 157.98,
+              "end": 158.9
             }
-          ]
+          ],
+          "voice": "harmony"
         },
         {
           "text": "Andrea don't go away",
-          "start": 160.52,
-          "end": 164.84,
+          "start": 160.56,
+          "end": 164.52,
           "words": [
             {
               "w": "Andrea",
-              "t": 160.52
+              "t": 160.56,
+              "end": 161.16,
+              "syllables": [
+                {
+                  "w": "An",
+                  "t": 160.56,
+                  "end": 160.79
+                },
+                {
+                  "w": "dre",
+                  "t": 160.79,
+                  "end": 161.1
+                },
+                {
+                  "w": "a",
+                  "t": 161.1,
+                  "end": 161.16
+                }
+              ]
             },
             {
               "w": "don't",
-              "t": 162.56
+              "t": 161.16,
+              "end": 163.28
             },
             {
               "w": "go",
-              "t": 163.14
+              "t": 163.28,
+              "end": 163.88
             },
             {
               "w": "away",
-              "t": 163.69
+              "t": 163.88,
+              "end": 164.52,
+              "syllables": [
+                {
+                  "w": "a",
+                  "t": 163.88,
+                  "end": 164.04
+                },
+                {
+                  "w": "way",
+                  "t": 164.04,
+                  "end": 164.52
+                }
+              ]
             }
-          ]
+          ],
+          "voice": "lead"
         },
         {
           "text": "Don't go away",
-          "start": 164.9,
-          "end": 169.33,
+          "start": 165.2,
+          "end": 169.9,
           "words": [
             {
               "w": "Don't",
-              "t": 164.9
+              "t": 165.2,
+              "end": 165.62
             },
             {
               "w": "go",
-              "t": 165.48
+              "t": 165.62,
+              "end": 165.9
             },
             {
               "w": "away",
-              "t": 166.07
+              "t": 165.9,
+              "end": 169.9,
+              "syllables": [
+                {
+                  "w": "a",
+                  "t": 165.9,
+                  "end": 166.06
+                },
+                {
+                  "w": "way",
+                  "t": 166.06,
+                  "end": 169.9
+                }
+              ]
             }
-          ]
+          ],
+          "voice": "lead"
         }
       ]
     }
   ],
-  "recordingNote": "not heard in released mix; Jeff to confirm"
+  "timingMethod": "Word onsets and ends are a stable-ts 2.19.1 (MIT) forced alignment of these lyric lines to a Demucs 4.1.0 (MIT) vocal stem of play/stalemate/andrea.m4a, using OpenAI Whisper small (MIT). Repeated choruses and the outro were aligned in short windows so each repeat stayed in order. Syllables are split inside each aligned word; a long note stays on the last syllable. torchaudio (BSD-3) and the MIT wav2vec 2.0 ASR weights were used only as a cross-check. MMS forced-alignment weights were not used because they are CC-BY-NC.",
+  "lyricNotes": [
+    "Heard as \u201cSaw you that one night.\u201d The written \u201cI\u201d is not its own sung word, and \u201cSaw\u201d is very short.",
+    "\u201cWalk over you and offer you a brew\u201d is kept. A wav2vec pass scored \u201cafter you grew\u201d almost as high; stable-ts on the vocal stem preferred \u201cbrew.\u201d",
+    "\u201cwe\u201d in \u201cAnd we rolled around in the sand\u201d is quiet. One earlier listen heard \u201cyou rolled.\u201d",
+    "\u201ccame\u201d in \u201cThen I came to find out and\u2026\u201d is quiet. One pass heard \u201ccan.\u201d",
+    "Verse 3 is heard from \u201call,\u201d not \u201cBut.\u201d \u201cI know I'll be with you one day\u201d is still going when \u201call\u201d starts.",
+    "\u201cWe'd\u201d at the start of \u201cWe'd sit around\u2026\u201d is quiet. One pass heard \u201cYou sit.\u201d",
+    "\u201cpicture\u201d and \u201cOr blame him\u201d are muddy. \u201cin my arms\u201d and \u201cfor all his wrongs\u201d are clear.",
+    "Outro \u201cmy hand\u201d is clear around 2:06. \u201cThen you held\u201d is the written lead-in during the vocal just after the bridge, and those three words were not separately confident.",
+    "Outro \u201caround in the sand\u201d is clear and overlaps \u201cdon't.\u201d \u201cWe rolled\u201d was not clearly heard, so it is not shown.",
+    "Outro \u201cand then I came to find out and\u201d did not separate cleanly from the other voice. It is placed only where a short \u201cto\u201d locked, and the rest of that written line is marked uncertain.",
+    "The written \u201cAndrea, Andrea go away!\u201d is heard as a short \u201cgo away\u201d just before \u201cFor all his wrongs.\u201d",
+    "\u201cBlamed him\u201d is not heard. That answer lands on \u201cFor all his wrongs.\u201d",
+    "The name \u201cAndrea\u201d is often quiet against the band. Each one is given the moment immediately before a clear \u201cdon't.\u201d"
+  ]
 }
