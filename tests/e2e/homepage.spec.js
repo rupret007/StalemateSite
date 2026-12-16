@@ -600,3 +600,18 @@ test('daily music stays on Chicago time through the evening and rolls at midnigh
         await expect(page.locator(next)).toBeInViewport();
     }
 });
+
+test('after a show the first phone screen offers Manic audio and more music beside the video', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.clock.setFixedTime(new Date('2026-12-16T01:00:00Z'));
+    await page.goto('/');
+    await page.evaluate(() => document.fonts.ready);
+    const frame = await page.locator('.hero-video__player').boundingBox();
+    for (const link of [page.locator('[data-site-play="manic"]'), page.locator('.hero-video a[href="#listen"]')]) {
+        await expect(link).toBeInViewport({ ratio: 1 });
+        const box = await link.boundingBox();
+        expect(box.y).toBeGreaterThanOrEqual(frame.y + frame.height - 1);
+        expect(box.height).toBeGreaterThanOrEqual(44);
+    }
+    await expect(page.locator('.hero-video__player')).toHaveJSProperty('paused', true);
+});
