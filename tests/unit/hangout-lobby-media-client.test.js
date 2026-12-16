@@ -16,7 +16,7 @@ const windows = [];
 afterEach(() => { for (const dom of windows.splice(0)) dom.window.close(); });
 const deferred = () => { let resolve, reject; return { promise: new Promise((done, fail) => { resolve = done; reject = fail; }), resolve: value => resolve(value), reject: error => reject(error) }; };
 
-async function fixture({ inboundBeforeCapture = false, holdCapture = false, receiveOnly = false, clock = null, onSend = null, onCreate = null, holdFirstCaptureOnly = false, captureUnavailable = null, holdIce = false, onCameraFailure = null } = {}) {
+async function fixture({ jamViewer = false, inboundBeforeCapture = false, holdCapture = false, receiveOnly = false, clock = null, onSend = null, onCreate = null, holdFirstCaptureOnly = false, captureUnavailable = null, holdIce = false, onCameraFailure = null } = {}) {
     const dom = new JSDOM(mountCanvasInHtml(html), { url: 'http://127.0.0.1:4320/', runScripts: 'outside-only' }); windows.push(dom);
     const { window } = dom, peers = [], sent = [];
     const timers = new Map(); let timerId = 0;
@@ -33,7 +33,7 @@ async function fixture({ inboundBeforeCapture = false, holdCapture = false, rece
     window.HangoutYouTube.create = () => ({ cancel() {}, select: selectVideo });
     window.eval(lessons);
     window.MediaStream = class {
-        tracks = [];
+        constructor(tracks = []) { this.tracks = [...tracks]; }
         addTrack(track) { this.tracks.push(track); }
         getTracks() { return [...this.tracks]; }
         getVideoTracks() { return this.tracks.filter(track => track.kind === 'video'); }
@@ -50,7 +50,7 @@ async function fixture({ inboundBeforeCapture = false, holdCapture = false, rece
     const capture = vi.fn(async () => { captureAttempts++; if ((inboundBeforeCapture || holdCapture) && (!holdFirstCaptureOnly || captureAttempts === 1)) await heldCapture.promise; return stream; });
     Object.defineProperty(window.navigator, 'mediaDevices', { value: captureUnavailable === 'devices' ? undefined : captureUnavailable === 'method' ? {} : { getUserMedia: capture } });
     const turnGet = vi.fn(async () => { if (++iceAttempts === 1) await heldIce.promise; return []; });
-    if (holdIce) {
+    if (holdIce || jamViewer) {
         Object.defineProperty(window, 'crypto', { configurable: true, value: globalThis.crypto }); window.TextEncoder = TextEncoder;
         window.HangoutTurn = { createTurnClient: () => ({ get: turnGet, stop: vi.fn() }) };
     }
@@ -81,7 +81,20 @@ async function fixture({ inboundBeforeCapture = false, holdCapture = false, rece
         { id: 'self', nick: 'Alpha', prefix: '@', cam: true }, { id: 'peer', nick: 'Bravo', cam: !receiveOnly }, { id: 'third', nick: 'Witness', cam: true }
     ] };
     const app = { me: 'Alpha', active: channel.name, band: false, chans: new Map([[channel.name, channel]]) };
-    const room = window.LobbyRoom.attach({ app, send: frame => { sent.push(structuredClone(frame)); return onSend?.(frame) !== false; }, $: selector => window.document.querySelector(selector), turnUrl: holdIce ? '/synthetic-turn-fixture' : '', ...(onCameraFailure ? { onCameraFailure } : {}) });
+    const room = window.LobbyRoom.attach({ app, send: frame => { sent.push(structuredClone(frame)); return onSend?.(frame) !== false; }, $: selector => window.document.querySelector(selector), jamCameraTurn: jamViewer, turnUrl: holdIce ? '/synthetic-turn-fixture' : '', ...(onCameraFailure ? { onCameraFailure } : {}) });
+    if (jamViewer) {
+        Object.assign(channel, { name: '#jam-fixture', kind: 'jam', jam: { cameras: true }, modes: { C: true }, myCam: false });
+        channel.names[0].cam = false;
+        channel.names.pop();
+        app.active = channel.name;
+        app.chans = new Map([[channel.name, channel]]);
+        const stop = vi.fn();
+        const create = window.HangoutTurn.createTurnClient = vi.fn(() => ({ get: async () => [], stop }));
+        room.onJoin(channel, {});
+        room.onAct({ ch: channel.name, kind: 'rtc', from: 'peer', sdp: { type: 'offer', sdp: 'viewer-offer' } });
+        await vi.waitFor(() => expect(create).toHaveBeenCalledOnce());
+        return { room, channel, stop, create, expire: id => timers.get(id).fn(), state: window.__lobbyRoom.state, stream, localTrack };
+    }
     room.onJoin(channel, { strokes: [] }); room.onCam(channel.name, true);
     if (inboundBeforeCapture) {
         await vi.waitFor(() => expect(capture).toHaveBeenCalledOnce());
@@ -560,6 +573,33 @@ describe('public-room Block retires only the affected pair', () => {
         f.incoming({ sdp: { type: 'offer', sdp: 'newer-peer-offer' } }); f.advance(125);
         expect(f.sent).toHaveLength(8); held.resolve(); await new Promise(done => setTimeout(done, 0));
     });
+    it.each(['accept', 'cancel', 'timeout'])('reuses the Jam relay while camera confirmation is pending (%s)', async action => {
+        const clock = { at: 0 };
+        const { room, channel, stop, create, expire, state, stream, localTrack } = await fixture({ jamViewer: true, clock });
+        expect(create).toHaveBeenCalledOnce();
+        const capture = room.prepareCam(channel.name);
+        await capture.ready;
+        channel.names.pop();
+        room.onChan(channel);
+        expect(state.pcs.size).toBe(0);
+        expect(stop).not.toHaveBeenCalled();
+        if (action === 'accept') {
+            room.onCam(channel.name, true);
+            await vi.waitFor(() => expect(state.stream).toBe(stream));
+            expect(stop).not.toHaveBeenCalled();
+            room.onCam(channel.name, false);
+        } else {
+            if (action === 'cancel') room.cancelPendingCam();
+            else expire(capture.timer);
+            expect(stop).toHaveBeenCalledOnce();
+            room.onCam(channel.name, true);
+            expect(state.camOn).toBe(false);
+        }
+        expect(create).toHaveBeenCalledOnce();
+        expect(stop).toHaveBeenCalledOnce();
+        expect(localTrack.stop).toHaveBeenCalledOnce();
+    });
+
     it('attaches opted-in capture to a current receive-only peer created while the browser camera was pending', async () => {
         const f = await fixture({ inboundBeforeCapture: true });
         expect(f.state.pcs.get('peer').pc.addTransceiver).not.toHaveBeenCalled();
@@ -1021,4 +1061,172 @@ describe('current camera failure retires locally without retrying stale capture'
         expect(callback).not.toHaveBeenCalled(); expect(cameraOffFrames(f)).toEqual([]); expect(status.textContent).toBe('New capture remains current');
         expect(f.capture).toHaveBeenCalledTimes(2);
     });
+});
+
+it('restarts a stalled camera without recapturing and ignores retries after the peer is blocked', async () => {
+    const f = await fixture({ clock: { at: 1800000000000 } });
+    const peer = f.state.pcs.get('peer');
+    const pc = peer.pc;
+    pc.restartIce = vi.fn();
+    pc.iceConnectionState = 'failed';
+    const failed = pc.oniceconnectionstatechange;
+    failed();
+    failed();
+    // A single designated side tries automatically. Either may retry by hand.
+    expect(pc.restartIce).toHaveBeenCalledTimes(peer.polite ? 0 : 1);
+    expect(peer.reconnect()).toBe(peer.polite);
+    expect(peer.reconnect()).toBe(false);
+    f.advance(8001);
+    expect(peer.reconnect()).toBe(true);
+    expect(pc.restartIce).toHaveBeenCalledTimes(2);
+    expect(f.capture).toHaveBeenCalledOnce();
+    f.policy(['peer']);
+    f.advance(8001);
+    failed();
+    expect(peer.reconnect()).toBe(false);
+    expect(pc.restartIce).toHaveBeenCalledTimes(2);
+    expect(f.localTrack.stop).not.toHaveBeenCalled();
+});
+
+it('offers manual recovery only for sustained visible decoder stalls and stops observing a blocked peer', async () => {
+    const f = await fixture();
+    const { window } = f;
+    const { document } = window;
+    const pc = f.state.pcs.get('peer').pc;
+    let frames = 10, hidden = false;
+    Object.defineProperty(document, 'hidden', { get: () => hidden });
+    const interval = vi.spyOn(window, 'setInterval').mockReturnValue(515);
+    const cancel = vi.spyOn(window, 'clearInterval');
+    pc.restartIce = vi.fn();
+    pc.getStats = vi.fn(async () => [{ type: 'inbound-rtp', kind: 'video', framesDecoded: frames }]);
+    pc.ontrack({ track: { kind: 'video', stop: vi.fn() } });
+    const tile = document.querySelector('[data-camera-key="peer"]');
+    const video = tile.querySelector('video');
+    Object.defineProperties(video, { paused: { value: false }, videoWidth: { value: 320 } });
+    video.getClientRects = () => [{}];
+    const tick = interval.mock.calls.find(([, ms]) => ms === 2000)[0];
+    const retry = tile.querySelector('button');
+    for (let i = 0; i < 3; i++) await tick();
+    expect(retry.hidden).toBe(true);
+    hidden = true;
+    document.dispatchEvent(new window.Event('visibilitychange'));
+    await tick();
+    expect(pc.getStats).toHaveBeenCalledTimes(3);
+    hidden = false;
+    for (let i = 0; i < 3; i++) await tick();
+    expect(retry.hidden).toBe(true);
+    await tick();
+    expect(retry.hidden).toBe(false);
+    expect(retry.textContent).toBe('Reconnect camera');
+    expect(pc.restartIce).not.toHaveBeenCalled();
+    frames++;
+    await tick();
+    expect(retry.hidden).toBe(true);
+    pc.getStats.mockRejectedValue(new Error('stats unavailable'));
+    await tick();
+    expect(retry.hidden).toBe(true);
+    f.policy(['peer']);
+    expect(cancel).toHaveBeenCalledWith(515);
+    const reads = pc.getStats.mock.calls.length;
+    await tick();
+    expect(pc.getStats).toHaveBeenCalledTimes(reads);
+    expect(f.capture).toHaveBeenCalledOnce();
+});
+
+it.each(['recover', 'denied', 'blocked', 'hidden', 'repeat failure'])('handles camera source rejection safely: %s', async mode => {
+    const f = await fixture();
+    const { window } = f;
+    const { document } = window;
+    Object.defineProperty(document, 'hidden', { value: mode === 'hidden' });
+    const track = { kind: 'video', readyState: 'live', muted: false, stop: vi.fn() };
+    const pc = f.state.pcs.get('peer').pc;
+    pc.restartIce = vi.fn();
+    pc.ontrack({ track });
+    const tile = document.querySelector('[data-camera-key="peer"]');
+    const video = tile.querySelector('video');
+    const original = video.srcObject;
+    video.scrollIntoView = vi.fn();
+    Object.defineProperty(video, 'videoWidth', { value: 320 });
+    const failure = new window.DOMException('synthetic rejection', mode === 'denied' ? 'NotAllowedError' : 'NotSupportedError');
+    video.play = vi.fn().mockRejectedValueOnce(failure);
+    if (mode === 'repeat failure') video.play.mockRejectedValue(failure);
+    else video.play.mockResolvedValue(undefined);
+    video.dispatchEvent(new window.Event('pause'));
+    const play = tile.querySelector('button');
+    expect(play.hidden).toBe(false);
+    play.click();
+    if (mode === 'blocked') f.policy(['peer']);
+    await nextCameraTick();
+    if (mode === 'recover' || mode === 'repeat failure') {
+        expect(video.play).toHaveBeenCalledTimes(2);
+        expect(video.scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: 'center', inline: 'nearest', behavior: 'instant' });
+        expect(video.srcObject).not.toBe(original);
+        expect(video.srcObject.getTracks()).toEqual([track]);
+        expect(video.muted).toBe(true);
+        if (mode === 'repeat failure') expect(play.hidden).toBe(false);
+    } else {
+        expect(video.play).toHaveBeenCalledOnce();
+        expect(video.scrollIntoView).not.toHaveBeenCalled();
+        if (mode === 'blocked') expect(video.srcObject).toBeNull();
+        else expect(video.srcObject).toBe(original);
+    }
+    expect(pc.restartIce).not.toHaveBeenCalled();
+    expect(f.capture).toHaveBeenCalledOnce();
+});
+
+it.each([false, true])('repairs an unready remote player once without recapture or ICE restart (scroll clipping: %s)', async clipped => {
+    const f = await fixture();
+    const { window } = f;
+    const pc = f.state.pcs.get('peer').pc;
+    const interval = vi.spyOn(window, 'setInterval').mockReturnValue(900);
+    const track = { kind: 'video', readyState: 'live', muted: false, enabled: true, stop: vi.fn() };
+    let frames = 1, hidden = false, paused = false;
+    Object.defineProperty(window.document, 'hidden', { get: () => hidden });
+    pc.getStats = async () => [{ type: 'inbound-rtp', kind: 'video', framesDecoded: frames }];
+    pc.getReceivers = () => [{ track }];
+    pc.restartIce = vi.fn();
+    let report;
+    const disconnect = vi.fn();
+    if (clipped) window.IntersectionObserver = class {
+        constructor(callback) { report = callback; }
+        observe() {}
+        disconnect = disconnect;
+    };
+    pc.ontrack({ track });
+    const video = window.document.querySelector('[data-camera-key="peer"] video');
+    Object.defineProperty(video, 'paused', { get: () => paused });
+    video.getClientRects = () => [{}];
+    const original = video.srcObject;
+    const tick = interval.mock.calls.find(([, ms]) => ms === 2000)[0];
+    if (clipped) {
+        report([{ intersectionRatio: 0 }]);
+        for (let i = 0; i < 4; i++) { frames++; await tick(); }
+        expect(video.srcObject).toBe(original);
+        report([{ intersectionRatio: 1 }]);
+    }
+    await tick();
+    await tick();
+    hidden = true;
+    frames++;
+    await tick();
+    hidden = false;
+    paused = true;
+    await tick();
+    paused = false;
+    await tick();
+    expect(video.srcObject).toBe(original);
+    frames++;
+    await tick();
+    const repaired = video.srcObject;
+    expect(repaired).not.toBe(original);
+    expect(repaired.getVideoTracks()).toEqual([track]);
+    for (let i = 0; i < 4; i++) { frames++; await tick(); }
+    expect(video.srcObject).toBe(repaired);
+    expect(pc.restartIce).not.toHaveBeenCalled();
+    expect(f.capture).toHaveBeenCalledOnce();
+    expect(track.stop).not.toHaveBeenCalled();
+    f.policy(['peer']);
+    if (clipped) expect(disconnect).toHaveBeenCalledOnce();
+    await tick();
+    expect(video.srcObject).toBeNull();
 });

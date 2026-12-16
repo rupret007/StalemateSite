@@ -165,3 +165,19 @@ test.describe('contact without JavaScript', () => {
         await expect(page.locator('#contact').getByRole('link', { name: 'Facebook' })).toBeVisible();
     });
 });
+
+test('a delayed clipboard denial cannot restore a private draft after an edit', async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText: () => new Promise((_, reject) => { window.denyCopy = reject; }) }
+    }));
+    await page.goto('/#contact');
+    await fillDraft(page);
+    await page.locator('[data-contact-copy]').click();
+    const message = page.locator('#contact-message');
+    await message.fill('Corrected booking details');
+    await page.evaluate(() => window.denyCopy(new Error('denied')));
+    await expect(message).toBeFocused();
+    await expect(page.locator('[data-contact-copy-fallback]')).toBeHidden();
+    await expect(page.locator('#contact-copy-text')).toHaveValue('');
+    await expect(page.locator('[data-contact-status]')).toHaveText('');
+});

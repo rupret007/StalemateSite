@@ -15,6 +15,11 @@ function budgetRequest(env, path, room, device) {
     return stub.fetch(`https://turn/${path}`, { method: 'POST', body: JSON.stringify({ room, device }) });
 }
 
+export async function issueJamCameraTurn(env, scope, device) {
+    if (!env.TURN_BUDGET || env.HANGOUT_TURN_ENABLED !== '1' || env.HANGOUT_JAM_CAMERA_TURN !== '1') return reply(503, 'disabled');
+    return budgetRequest(env, 'issue-jam-camera', scope, device);
+}
+
 export async function issueGameNightTurn(env, ref, device) {
     if (!env.TURN_BUDGET || env.HANGOUT_ARCADE_TURN !== '1') return null;
     // Pad the unique 32-hex room instance to the ledger's 64-hex room-key format.
@@ -112,7 +117,9 @@ export class HangoutTurnBudget {
         const env = this.env;
         const budget = Number(env.HANGOUT_TURN_MONTHLY_GB);
         const path = new URL(request.url).pathname;
-        const enabled = path === '/issue-game-night' ? env.HANGOUT_ARCADE_TURN === '1'
+        const jamCamera = path === '/issue-jam-camera';
+        const enabled = jamCamera ? env.HANGOUT_JAM_CAMERA_TURN === '1' && env.HANGOUT_TURN_ENABLED === '1'
+            : path === '/issue-game-night' ? env.HANGOUT_ARCADE_TURN === '1'
             : path === '/issue' && env.HANGOUT_TURN_ENABLED === '1';
         if (!enabled || request.method !== 'POST' || !env.HANGOUT_TURN_KEY_ID || !env.HANGOUT_TURN_API_TOKEN ||
             !env.HANGOUT_TURN_ANALYTICS_TOKEN || !/^[a-f0-9]{32}$/.test(env.HANGOUT_CF_ACCOUNT_ID || '') ||
@@ -131,7 +138,9 @@ export class HangoutTurnBudget {
             if (!value || typeof value !== 'object' || !Number.isFinite(value.until) || !Number.isInteger(value.count) || value.count < 0) throw new Error('ledger');
             if (value.until <= now) delete ledger.rates[key];
         }
-        const limits = [[`r:${room}`, 16], [`d:${device}`, 2], ['global', 60]];
+        const limits = [[jamCamera ? `jam-camera:${room}` : `r:${room}`, 16], [`d:${device}`, 2], ['global', 60]];
+        // Keep the shared device and global limits, reserve capacity for other modes.
+        if (jamCamera) limits.push(['jam-camera', 32]);
         if (limits.some(([key, cap]) => (ledger.rates[key]?.count || 0) >= cap)) return reply(429, 'rate limited', { retryAfter: 600 });
         for (const [key] of limits) {
             const rate = ledger.rates[key] || { until: now + WINDOW, count: 0 };

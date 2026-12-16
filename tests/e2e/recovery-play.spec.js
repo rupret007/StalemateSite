@@ -97,3 +97,26 @@ test('a failed lyric video offers a focused retry and the audio alternative', as
     await expect(retry).toBeHidden();
     await expect(video).toBeFocused();
 });
+
+test('a stalled lyric video can retry and late failures cannot replace playback', async ({ page }) => {
+    await page.clock.install();
+    await page.goto('/#manic-video');
+    const video = page.locator('#manic-video video');
+    await video.evaluate(el => {
+        el.load = () => {};
+        el.play = () => new Promise((_, reject) => { window.rejectFirst ??= reject; });
+        el.dispatchEvent(new Event('error'));
+    });
+    const retry = page.locator('[data-lyric-video-retry]');
+    await retry.click();
+    await expect(retry).toHaveAttribute('aria-disabled', 'true');
+    await page.clock.fastForward(10001);
+    await expect(retry).toBeEnabled();
+    await retry.click();
+    await video.evaluate(el => {
+        el.dispatchEvent(new Event('playing'));
+        window.rejectFirst(new Error('late rejection'));
+    });
+    await expect(retry).toBeHidden();
+    await expect(page.locator('[data-lyric-video-status]')).toBeHidden();
+});

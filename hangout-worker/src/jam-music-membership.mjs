@@ -34,6 +34,8 @@ export async function jamMusicMembership(lobby, request, socketIdentityInvalid) 
         || typeof body.room !== 'string' || !/^#jam(?:-[a-z0-9-]{1,26})?$/.test(body.room)
         || Object.keys(body).length !== 2) return reply(400);
     const { sid, room } = body;
+    const cameraDevice = request.headers.get('X-Jam-Camera-Device') ?? undefined;
+    if (cameraDevice !== undefined && !/^[A-Za-z0-9_-]{22}$/.test(cameraDevice)) return reply(403);
     try {
         for (const socket of lobby.lobbySockets()) {
             const attached = socket.deserializeAttachment();
@@ -45,7 +47,7 @@ export async function jamMusicMembership(lobby, request, socketIdentityInvalid) 
                     || lobby.pendingClosed.has(actor) || lobby.byId(actor) !== socket
                     || a?.id !== actor || a.betaSid !== sid || a.gameGuest || socketIdentityInvalid(a, env)
                     || lobby.authorityMode && !lobby.bindingLive(a)) return null;
-                return lobby.engine.jamMusicRef({ actor, room, sid });
+                return lobby.engine.jamMusicRef({ actor, room, sid, cameraDevice });
             };
             const ref = currentRef();
             if (!ref) continue;

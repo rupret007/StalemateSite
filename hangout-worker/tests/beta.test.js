@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { betaFetch, betaAccessConfigured } from '../src/beta-entry.mjs';
 import { BETA_COOKIE, BETA_IDENTITY_COOKIE, BETA_TTL, betaSession, makeDemoInvite, readBeta, signBeta } from '../src/beta-auth.mjs';
-import { accountId } from '../src/auth.mjs';
+import { accountId, signDevice } from '../src/auth.mjs';
 import { BetaSessions } from '../src/beta-sessions.mjs';
 import { previewDirectEntry } from '../../tests/runtime/lobby-session-authority/preview-direct-entry.mjs';
 import { createEntrySiteRegistry, entrySourceFromParams, openRoomFragment, openRoomTarget, gameNightEntry, requestsGameNight } from '../../r/45662413410ed051/entry-sites.mjs';
@@ -82,7 +82,7 @@ describe('isolated open guest demo', () => {
             URL, URLSearchParams, AbortSignal, createEntrySiteRegistry, entrySourceFromParams, openRoomFragment,
             openRoomTarget, gameNightEntry, requestsGameNight,
             location: { origin, search: '?via=rad-dad&table=turdjack', hash: '', replace },
-            fetch: vi.fn(async () => ({ ok: true })),
+            fetch: vi.fn(async url => Response.json(url === '/beta/state' ? { kind: 'guest' } : { ok: true })),
             document: { querySelector: selector => ({
                 '[data-multiplayer-entry]': {}, '#status': {}, '#retry': { hidden: true, addEventListener() {} }
             })[selector] ?? null }
@@ -129,7 +129,7 @@ describe('isolated open guest demo', () => {
             const response = await betaFetch(request('/beta/demo.js'), { ...config, HANGOUT_OPEN_DEMO_SOLO_PREVIEW: enabled }, deps);
             const client = (await response.text()).replace(/^import .*\n/, '');
             const replace = vi.fn(target => String(target));
-            const fetch = vi.fn(async () => ({ ok: true }));
+            const fetch = vi.fn(async url => Response.json(url === '/beta/state' ? { kind: 'guest' } : { ok: true }));
             await runInNewContext(client, {
                 URL, URLSearchParams, AbortSignal, createEntrySiteRegistry, entrySourceFromParams, openRoomFragment, openRoomTarget, gameNightEntry, requestsGameNight,
                 location: { origin, search, hash: '', replace }, fetch,
@@ -954,4 +954,59 @@ describe('verified beta logout removes browser identity data', () => {
         expect(retried.status).toBe(200); expectBothCookieDeletions(retried); jar.apply(retried);
         expect(jar.names()).toEqual([]);
     });
+});
+
+it('limits camera grants to active Jam members and drops a late grant after a room change', async () => {
+    const config = { ...env(), HANGOUT_OPEN_GUEST_DEMO: '1', HANGOUT_OPEN: '1', HANGOUT_TURN_ENABLED: '1',
+        HANGOUT_REHEARSAL_PUBLIC_KEY: 'B'.repeat(42) + 'A' };
+    const device = 'd'.repeat(22);
+    const body = { preview, device: await signDevice(device, secret), room: '#jam-fixture' };
+    const entered = await betaFetch(request('/beta/demo/enter', { method: 'POST', body: {} }), config, deps);
+    expect(entered.status).toBe(200);
+    const cookie = cookieOf(entered);
+    const path = '/jam-camera-turn';
+    const call = (opts = {}, url = path) => betaFetch(request(url, { method: 'POST', body, cookie, ...opts }), config, deps);
+    let scope = '1'.repeat(64);
+    const member = vi.fn(async (_url, options) => {
+        expect(options.headers['X-Jam-Camera-Device']).toBe(device);
+        expect(JSON.parse(options.body).room).toBe(body.room);
+        return Response.json({ scope });
+    });
+    const expectedGrant = { iceServers: [{ urls: 'turn:fixture.invalid' }], ttl: 600, expiresAt: Date.now() + 600000 };
+    const grant = vi.fn(async () => Response.json({ ...expectedGrant, diagnostics: 'internal' }));
+    config.LOBBY.get = () => ({ fetch: member });
+    config.TURN_BUDGET = { idFromName: id => id, get: () => ({ fetch: grant }) };
+    expect((await call()).status).toBe(404);
+    config.HANGOUT_JAM_CAMERA_TURN = '1';
+    expect((await call({}, '/turn')).status).toBe(404);
+    expect((await call({ cookie: '' })).status).toBe(401);
+    expect((await call({ from: 'https://outside.example' })).status).toBe(403);
+    expect((await call({ body: { ...body, room: '#lobby' } })).status).toBe(403);
+    expect((await call({ body: { ...body, device: 'invalid' } })).status).toBe(403);
+    expect((await call({ body: { ...body, preview: 'invalid' } })).status).toBe(403);
+    expect(member).not.toHaveBeenCalled();
+    member.mockResolvedValueOnce(new Response(null, { status: 403 }));
+    expect((await call()).status).toBe(403);
+    expect(grant).not.toHaveBeenCalled();
+    const allowed = await call();
+    expect(allowed.status).toBe(200);
+    expect(allowed.headers.get('Cache-Control')).toBe('no-store');
+    expect(await allowed.json()).toEqual(expectedGrant);
+    expect(grant.mock.calls[0][0]).toBe('https://turn/issue-jam-camera');
+    expect(JSON.parse(grant.mock.calls[0][1].body)).toEqual({ room: scope, device });
+    grant.mockResolvedValueOnce(Response.json({ reason: 'rate limited' }, { status: 429 }));
+    const busy = await call();
+    expect(busy.status).toBe(429);
+    expect(busy.headers.get('Retry-After')).toBe('600');
+    grant.mockResolvedValueOnce(Response.json({ diagnostics: 'internal' }));
+    const invalid = await call();
+    expect(invalid.status).toBe(503);
+    expect(await invalid.json()).toEqual({});
+    grant.mockImplementationOnce(async () => {
+        scope = '2'.repeat(64);
+        return Response.json({ ttl: 600 });
+    });
+    const late = await call();
+    expect(late.status).toBe(403);
+    expect(await late.json()).toEqual({});
 });

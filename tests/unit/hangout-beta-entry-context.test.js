@@ -83,7 +83,7 @@ it.each([
     const retry = { hidden: true, addEventListener: vi.fn() };
     const elements = { '#status': {}, '#retry': retry };
     const document = { querySelector: selector => elements[selector] ?? null };
-    const fetch = vi.fn(async () => new Response(null, { status: 200 }));
+    const fetch = vi.fn(async () => Response.json({ kind: 'guest' }));
     const imports = ['createEntrySiteRegistry', 'entrySourceFromParams', 'openRoomFragment', 'openRoomTarget', 'requestsGameNight'];
     const bootstrap = new Function('location', 'fetch', 'document', ...imports, script);
     bootstrap(location, fetch, document, ...imports.map(name => entrySites[name]));
@@ -152,7 +152,7 @@ it.each([
     const cancel = vi.fn();
     let stalledOnce = false;
     const fetch = vi.fn(async (url, { signal } = {}) => {
-        if (url !== stalled || stalledOnce) return new Response(null, { status: 200 });
+        if (url !== stalled || stalledOnce) return Response.json({ kind: 'guest' });
         stalledOnce = true;
         return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
     });
@@ -196,7 +196,7 @@ it('keeps keyboard focus on public retry and starts at most one admission at a t
         const fetch = vi.fn()
             .mockResolvedValueOnce(Response.json({ error: 'Network busy' }, { status: 503 }))
             .mockImplementationOnce(() => new Promise(resolve => { finishRetry = resolve; }))
-            .mockResolvedValue(new Response(null, { status: 200 }));
+            .mockResolvedValue(Response.json({ kind: 'guest' }));
         const imports = ['createEntrySiteRegistry', 'entrySourceFromParams', 'openRoomFragment', 'openRoomTarget', 'requestsGameNight'];
         const bootstrap = new Function('location', 'fetch', 'document', ...imports, script);
         bootstrap(location, fetch, document, ...imports.map(name => entrySites[name]));
@@ -1020,4 +1020,33 @@ describe('explicit recovery and lifecycle fencing in the served invitation porta
             h.dom.window.close();
         }
     });
+});
+
+it.each(['valid', 'invalid', 'timeout'])('waits for the guest state body before navigation (%s)', async mode => {
+    const origin = 'https://beta.example';
+    const config = env({ HANGOUT_OPEN_GUEST_DEMO: '1', HANGOUT_BETA_INVITE_KEY: undefined });
+    const reply = await betaFetch(new Request(origin + '/beta/demo.js'), config);
+    const script = (await reply.text()).replace(/^import [^\n]+\n/, '');
+    const location = { origin, search: '?via=rad-dad', hash: '', replace: vi.fn() };
+    const retry = { hidden: true, addEventListener: vi.fn(), setAttribute: vi.fn(), removeAttribute: vi.fn() };
+    const status = {};
+    const document = { querySelector: selector => ({ '#status': status, '#retry': retry })[selector] ?? null };
+    const deadline = new AbortController();
+    let finish;
+    const json = vi.fn(() => new Promise(resolve => { finish = resolve; }));
+    const fetch = vi.fn(async url => url === '/beta/state' ? { ok: true, json } : Response.json({ ok: true }));
+    const imports = ['createEntrySiteRegistry', 'entrySourceFromParams', 'openRoomFragment', 'openRoomTarget', 'requestsGameNight'];
+    const bootstrap = new Function('location', 'fetch', 'document', 'AbortSignal', ...imports, script);
+    bootstrap(location, fetch, document, { timeout: () => deadline.signal }, ...imports.map(name => entrySites[name]));
+    await vi.waitFor(() => expect(json).toHaveBeenCalledOnce());
+    expect(location.replace).not.toHaveBeenCalled();
+    if (mode === 'timeout') deadline.abort();
+    finish(mode === 'invalid' ? {} : { kind: 'guest' });
+    if (mode === 'valid') {
+        await vi.waitFor(() => expect(location.replace).toHaveBeenCalledExactlyOnceWith(new URL(root + 'lobby/?via=rad-dad', origin)));
+    } else {
+        await vi.waitFor(() => expect(retry.hidden).toBe(false));
+        expect(location.replace).not.toHaveBeenCalled();
+        if (mode === 'timeout') expect(status.textContent).toBe('The connection timed out.');
+    }
 });

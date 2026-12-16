@@ -33,6 +33,13 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         : null;
     let gameFullscreen = '', fullscreenPending = false;
     let expandedVideo = null;
+    let inRoomMusic = null;
+    // Ephemeral room reference only. Never retain the iframe or its invitation.
+    let interruptedMusic = null, requestedMusicReturn = null;
+    function canReturnToMusic(offer) {
+        return !!interruptedMusic && offer === gameReturnOffer && offer?.ref === interruptedMusic.ref
+            && offer.room === interruptedMusic.room && !shieldActive && roomMusic;
+    }
     function currentVideoRoom() {
         if (document.body.dataset.show !== 'chat' || videoActivity.hidden || !videoActivity.open
             || videoPlayer.hidden || $('#chat-pane').dataset.activityView === 'chat') return null;
@@ -209,6 +216,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     }
     const gameGuest = betaBootstrap?.gameGuest;
     const watchingGuest = gameGuest?.watch === true;
+    const roomMusic = openDemo && !gameGuest && betaBootstrap.roomMusic === true;
     const gameGuestQuery = gameGuest ? '?game-guest=1' + (gameGuest.tableId ? '&table=' + gameGuest.tableId : '') : '';
     const guestInvitationChanged = gameGuest && history.state?.gameSessionRef && history.state.gameSessionRef !== gameGuest.sessionRef;
     let gameGuestExit = gameGuest && ['left', 'canceled', 'closed', 'removed'].includes(history.state?.gameExit) ? history.state.gameExit : '';
@@ -888,7 +896,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     function room() {
         if (pageLeaving || app.sharingStopped || app.localMediaPaused) return null;
         if (!roomApi && window.LobbyRoom) {
-            roomApi = window.LobbyRoom.attach({ app, send, $, previewKey, turnUrl, isLocal, params, onCameraFailure: stopLocalCamera });
+            roomApi = window.LobbyRoom.attach({ app, send, $, previewKey, turnUrl, jamCameraTurn: betaBootstrap?.jamCameraTurn === true, isLocal, params, onCameraFailure: stopLocalCamera });
         }
         return roomApi;
     }
@@ -1236,6 +1244,9 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             }
             const interruptedRetry = !opened && (retryMode === 'automatic' || retryFromNetworkPause) && app.me && e.code === 1006
                 && !timedOut && !app.kicked && !savedMessages.size;
+            if (networkDrop && inRoomMusic && !pageLeaving && !shieldActive) {
+                interruptedMusic = { room: inRoomMusic.room.name, ref: inRoomMusic.ref };
+            } else if (!networkDrop && !interruptedRetry) interruptedMusic = null;
             if (networkDrop) arcadeMedia?.markInterrupted?.();
             // An empty retry socket never established a new session or
             // changed room capabilities. Keep one outage announcement and
@@ -1786,6 +1797,8 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
                 webJamChessSupported && c.kind === 'jam' && invite.arcade.game === 'chess') ? invite.arcade : null;
             const returningToGame = gameReturnOffer?.room === c.name && gameReturnOffer.ref === c.keepRef;
             const returningGame = returningToGame && gameReturnOffer.game;
+            const reopenMusic = returningToGame && gameOfferAccepted && invite === requestedMusicReturn
+                && canReturnToMusic(invite) && c.kind === 'jam';
             const joiningLinkedGame = gameEntry?.target?.room === c.name;
             if (joiningLinkedGame || (gameOfferAccepted && c.kind === 'game' && !gameEntry?.target && !gameEntry?.webJamGrant)) {
                 gameEntry = null;
@@ -1815,6 +1828,8 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             // Classic IRC: joining begins a fresh buffer; never render pre-join backlog.
             if (activityRoom(c)) c.actSnap = activitySnapshot(m.act);
             switchTo(m.ch.name, { freshJoin: true, promptInvite: m.created === true, activityTimestamp: m.ts });
+            if (returningToGame || c.kind === 'jam') interruptedMusic = null;
+            if (reopenMusic && currentJam() === c) musicOpen.click();
             if (c.name === '#stalemate' && openingArcadeRoom) startSelectedArcadeGame();
             if (c.name === '#stalemate' && opensActivityPicker()) {
                 gameEntry = null;
@@ -2322,7 +2337,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         return ['watch', 'bobross', 'game'].includes(room.kind) || jamSetup || room.openAdmission ? room.kind : '';
     }
     const roomChatContent = '[data-buffer], [data-new-messages], [data-pmreqs], [data-quick], [data-message-recovery], [data-say]';
-    let roomChatOpen = false;
+    let roomChatOpen = null;
 
     function drawRoomChatUnread(count) {
         roomChatToggle.toggleAttribute('data-unread', count > 0);
@@ -2337,13 +2352,18 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const activityKind = app.localMediaPaused || app.sharingStopped || $('[data-roombar]').hidden ? '' : mobileActivityKind(current);
         const videoLayout = !!activityKind && !activityPanel.hidden;
         if (videoLayout && !activityPanel.open) activityPanel.open = true;
-        const cameraLayout = !!activityKind || !!cameraFocusScreen?.matches && !activityPanel.hidden && activityPanel.open && !roomCameras.hidden;
+        const desktopJam = !activityFocusScreen?.matches && current?.kind === 'jam'
+            && !app.localMediaPaused && !app.sharingStopped && !$('[data-roombar]').hidden && !$('[data-jam]').hidden;
+        const cameraLayout = desktopJam || !!activityKind || !!cameraFocusScreen?.matches && !activityPanel.hidden && activityPanel.open && !roomCameras.hidden;
         const chat = $('#chat-pane');
         const focused = document.activeElement;
         if (cameraLayout && focused?.closest(roomChatContent)) roomChatOpen = true;
-        const cameraFocus = cameraLayout && !roomChatOpen;
+        // Only an explicit choice should survive a switch between desktop and phone.
+        const showChat = roomChatOpen ?? (desktopJam && !roomMusic);
+        const cameraFocus = cameraLayout && !showChat;
         chat.toggleAttribute('data-camera-focus', cameraFocus);
-        if (activityKind) chat.dataset.activityView = roomChatOpen ? 'chat' : videoLayout ? 'video' : 'stage';
+        chat.toggleAttribute('data-desktop-jam', desktopJam);
+        if (activityKind) chat.dataset.activityView = showChat ? 'chat' : videoLayout ? 'video' : 'stage';
         else delete chat.dataset.activityView;
         const jamCallInStage = activityKind === 'jam' && cameraFocus && (current.openAdmission || !openDemo);
         const videoCallInStage = videoLayout && cameraFocus && shortActivityScreen?.matches
@@ -2357,7 +2377,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         roomChatToggle.hidden = !cameraLayout;
         roomChatToggle.setAttribute('aria-expanded', String(!cameraFocus));
         const chatAction = cameraFocus ? 'Show room chat' : activityReturnLabel[activityKind] || 'Hide room chat';
-        roomChatToggle.textContent = cameraFocus ? 'Room chat' : chatAction;
+        roomChatToggle.textContent = cameraFocus && !desktopJam ? 'Room chat' : chatAction;
         roomChatToggle.setAttribute('aria-label', chatAction);
         if (!cameraFocus && current?.unread) {
             current.unread = 0;
@@ -2365,7 +2385,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             drawTabs();
         }
         drawRoomChatUnread(cameraFocus ? current?.unread : 0);
-        roomVideoJump.hidden = videoLayout || !cameraFocus;
+        roomVideoJump.hidden = current?.kind === 'jam' || videoLayout || !cameraFocus;
         reflectFullscreen();
         if ((!cameraLayout && focused === roomChatToggle) || (!cameraFocus && focused === roomVideoJump)) {
             (activityPanel.hidden ? chat.querySelector('[data-tabs] [aria-selected="true"]') : activityPanel.querySelector('summary'))?.focus({ preventScroll: true });
@@ -2431,19 +2451,19 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             closeSoloPicker();
             closeCameraGate();
         }
-        const focusActivityRoom = prev !== key && mobileActivityKind(store(key))
+        const focusActivityRoom = prev !== key && (mobileActivityKind(store(key)) || store(key)?.kind === 'jam')
             && document.activeElement?.closest(roomChatContent);
         if (prev !== key) {
             if (focusActivityRoom) document.activeElement.blur();
             drafts.set(prev, $('[data-text]').value);
             $('[data-text]').value = drafts.get(key) || '';
-            roomChatOpen = false;
+            roomChatOpen = null;
         }
         app.active = key;
         const c = store(key);
         if (freshJoin || prev !== key) {
-            newRoomInvite = promptInvite ? c : null;
-            mediaOffer = freshJoin ? { room: c, automatic: true } : null;
+            newRoomInvite = promptInvite && !(c?.kind === 'jam' && roomMusic) ? c : null;
+            mediaOffer = freshJoin && !(c?.kind === 'jam' && roomMusic) ? { room: c, automatic: true } : null;
             mediaJoin.reset();
         }
         rememberGameReturn(c);
@@ -2763,6 +2783,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         return true;
     }
     function clearSavedGameReturn() {
+        interruptedMusic = null;
         gameReturn = null;
         clearPendingArcadeResume();
         removeTab(gameReturnKey);
@@ -2807,6 +2828,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         drawGameOffer();
     }
     function clearPendingGameJoin() {
+        requestedMusicReturn = null;
         clearTimeout(gameJoinTimer);
         joiningGameRoom = '';
         joiningGameOffer = null;
@@ -2932,7 +2954,8 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             : 'Start a private Game Night or wait for your host’s invitation.');
         else if (joiningGameRoom === offer.room) message = `Joining ${roomLabel}…`;
         else if (returning) {
-            message = returningToActivity ? `You were disconnected from ${offer.room}. Chat starts fresh.`
+            message = canReturnToMusic(offer) ? 'Jam disconnected. Your camera and mic are off. Return to get a fresh music invitation.'
+                : returningToActivity ? `You were disconnected from ${offer.room}. Chat starts fresh.`
                 : offer.game ? 'You disconnected. Return to your game to check your seat.'
                     : 'Game Night disconnected. Return to the room to check your match.';
             if (canSwitchOffer) message += ' You also have a room invitation.';
@@ -2941,6 +2964,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             : 'Your link points to a private Game Night. The host’s invitation is required.';
         if (status.textContent !== message) status.textContent = message;
         button.textContent = start ? (gameEntry.webJamGrant ? 'Go to WebJam rooms' : 'Start Game Night')
+            : canReturnToMusic(offer) ? 'Return to Jam'
             : returning ? (offer.game ? 'Back to my seat' : 'Return to room')
             : gameLabel ? `Play ${gameLabel}` : jam || offer?.kind && offer.kind !== 'game' ? 'Join room' : 'Join Game Night';
         const busy = !!joiningGameRoom || start && (!!gameOpenPending || !!gameEntry.webJamGrant && !webJamChessSupported);
@@ -2990,6 +3014,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         if (!sent) {
             return toast(gameNightRoomName(offer.room) ? 'Reconnect before joining Game Night.' : 'Reconnect before joining the room.');
         }
+        requestedMusicReturn = event.isTrusted && canReturnToMusic(offer) ? offer : null;
         joiningGameRoom = offer.room;
         joiningGameOffer = offer;
         joiningRoomInvite = request ? { offer, request } : null;
@@ -3027,6 +3052,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         window.HangoutQrLite.draw(canvas, link);
     }
     function clearJamInvitations() {
+        closeInRoomMusic();
         // A disconnected tab has no current room admission. Purge cached
         // capabilities too, so selecting an old tab cannot reveal them again.
         for (const c of app.chans.values()) if (c.kind === 'jam') c.jam = null;
@@ -3058,6 +3084,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
 
     function drawJam() {
         const c = currentJam();
+        if (inRoomMusic && (inRoomMusic.room !== c || inRoomMusic.ref !== c?.keepRef || shieldActive)) closeInRoomMusic();
         const nativeAddressFirst = drawNativeJamulus(c);
         if (openDemo) {
             $('[data-jam]').hidden = !c;
@@ -3149,10 +3176,101 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         }
     }
 
-    const roomMusic = openDemo && !gameGuest && betaBootstrap.roomMusic === true;
     const rehearsal = $('[data-rehearse]');
+    const musicOpen = $('[data-music-in-room]');
+    const musicClose = $('[data-music-close]');
+    const musicPanel = $('#jam-music-panel');
+    const musicStatus = $('[data-music-status]');
+    const musicClient = $('[data-music-client]');
+    const musicRetry = $('[data-music-retry]');
+    function retryMusic(attempt) {
+        if (!attempt || attempt !== inRoomMusic || currentJam() !== attempt.room ||
+            attempt.room.keepRef !== attempt.ref || shieldActive) return;
+        closeInRoomMusic();
+        musicOpen.click();
+    }
+    musicRetry.addEventListener('click', () => retryMusic(inRoomMusic));
+    function closeInRoomMusic(restoreFocus = false) {
+        if (!inRoomMusic) return;
+        inRoomMusic.controller.abort();
+        inRoomMusic = null;
+        musicClient.replaceChildren();
+        musicStatus.textContent = '';
+        musicRetry.hidden = true;
+        musicPanel.hidden = musicClose.hidden = true;
+        musicOpen.hidden = false;
+        musicOpen.setAttribute('aria-expanded', 'false');
+        if (restoreFocus) musicOpen.focus();
+    }
+    musicClose.addEventListener('click', () => { closeInRoomMusic(true); drawRoomCall(); });
+    musicOpen.addEventListener('click', async () => {
+        const room = currentJam();
+        if (!roomMusic || !room || shieldActive || inRoomMusic) return;
+        const attempt = inRoomMusic = { room, ref: room.keepRef, controller: new AbortController() };
+        const active = () => inRoomMusic === attempt && currentJam() === room && room.keepRef === attempt.ref && !shieldActive;
+        dismissMediaJoin();
+        drawRoomCall();
+        musicOpen.hidden = true;
+        musicOpen.setAttribute('aria-expanded', 'true');
+        musicPanel.hidden = musicClose.hidden = false;
+        musicClose.focus({ preventScroll: true });
+        musicStatus.textContent = 'Preparing music…';
+        const timer = setTimeout(() => attempt.controller.abort(), 35000);
+        try {
+            const response = await fetch('/jam-music', {
+                method: 'POST', credentials: 'same-origin', redirect: 'error', cache: 'no-store', signal: attempt.controller.signal,
+                headers: { 'X-Join-Rehearsal': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ room: room.name })
+            });
+            const result = response.ok ? await response.json() : null;
+            if (!active()) return;
+            if (!/^#k=[A-Za-z0-9_-]{43}&s=[a-f0-9]{64}&g=1&e=\d{10}$/.test(result?.invite || '')) {
+                // A new tab uses the same issuer. Retrying a superseded request
+                // can also interrupt the player's newer session.
+                musicRetry.hidden = [401, 403, 409].includes(response.status);
+                if (response.status === 409) {
+                    musicStatus.textContent = 'Music is unavailable here. Use your newer music panel or tab.';
+                } else if (musicRetry.hidden) {
+                    musicStatus.textContent = 'Music is unavailable here. Close this panel and rejoin the Jam room.';
+                } else if (response.status === 429) {
+                    musicStatus.textContent = 'Music is busy. Wait a few seconds before trying again.';
+                } else {
+                    musicStatus.textContent = 'Music is unavailable right now. Close this panel to use Room call, or try music again later.';
+                }
+                return;
+            }
+            const frame = document.createElement('iframe');
+            frame.title = 'Join music in this room';
+            frame.allow = "microphone 'self'";
+            frame.referrerPolicy = 'no-referrer';
+            // Bind only the current same-origin player. A new invite must never
+            // start capture or take the place of a different room's session.
+            frame.addEventListener('load', () => {
+                if (!active()) return;
+                const button = frame.contentDocument?.getElementById('rejoin-room');
+                if (!button) return;
+                button.addEventListener('click', event => {
+                    if (event.isTrusted && button.getClientRects().length) retryMusic(attempt);
+                }, { signal: attempt.controller.signal });
+                button.hidden = false;
+                const help = frame.contentDocument.getElementById('rejoin-help');
+                if (help) help.textContent = 'Get a fresh invitation. Your microphone stays off until you join.';
+            });
+            musicClient.replaceChildren(frame);
+            // Keep the invitation out of the parent document and storage.
+            frame.contentWindow.location.replace('/join/?in-room=1' + result.invite);
+            musicStatus.textContent = '';
+        } catch {
+            if (active()) {
+                musicRetry.hidden = false;
+                musicStatus.textContent = 'Couldn’t open music. Check your connection and try again.';
+            }
+        } finally {
+            clearTimeout(timer);
+        }
+    });
     rehearsal?.addEventListener('click', event => {
         if (!roomMusic || !currentJam() || shieldActive) { event.preventDefault(); return; }
+        closeInRoomMusic();
         // Stop our own room talk (including pending captures). Other musicians
         // keep their call and the public room never receives a private link.
         arcadeMedia?.setRoom(null);
@@ -3676,7 +3794,8 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const c = store(app.active);
         return arcadeMediaSupported && !pageLeaving && !shieldActive && !app.sharingStopped && !app.localMediaPaused
             && connectionState === 'connected' && c && ['chat', 'watch', 'bobross', 'game', 'jam'].includes(c.kind)
-            && (!gameGuest || c.kind === 'game') && c.jam?.audioMode !== 'music' && roomNonce(c.keepRef)
+            && (!gameGuest || c.kind === 'game') && inRoomMusic?.room !== c
+            && c.jam?.audioMode !== 'music' && roomNonce(c.keepRef)
             && c.names?.some(member => member.id === app.selfId) ? c : null;
     }
     function dismissMediaJoin() {

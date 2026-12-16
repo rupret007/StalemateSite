@@ -712,10 +712,12 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
     const privateWebJam = chan => chan?.kind === 'jam' && webJamRoomName(chan.name);
     // Room talk may already be paused for music. Check live membership and
     // moderation directly, independently of the browser call's current mode.
-    function jamMusicRef({ actor, room, sid }) {
+    function jamMusicRef({ actor, room, sid, cameraDevice }) {
         const c = conns.get(actor), chan = channels.get(room);
         if (!c?.nick || c.safetyOnly || c.gameGuest || !sid || c.betaSid !== sid
-            || chan?.kind !== 'jam' || chan.name !== room || !chan.members.has(actor) || !c.channels.has(room)
+            || chan?.kind !== 'jam' || chan.name !== room
+            || cameraDevice !== undefined && (!chan.modes.C || c.dev !== cameraDevice)
+            || !chan.members.has(actor) || !c.channels.has(room)
             || !/^[a-f0-9]{32}$/.test(chan.keepRef) || roomsBroken || net.shield || net.lock !== 'off'
             || budgetLevel() !== 'ok' || chan.modes.Q || chan.modes.m && !hosts(c, chan) && !chan.voice.has(c.dev)
             || banned(net.bans, c) || banned(chan.bans, c)

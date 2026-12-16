@@ -11,19 +11,30 @@
         const retry = player?.querySelector('[data-lyric-video-retry]');
         if (!video || !status || !retry) return;
 
-        function showFailure() {
-            status.hidden = false;
-            status.textContent = 'The lyric video could not load. Try again or play the audio below.';
-            retry.hidden = false;
+        let generation = 0;
+        let timer;
+        function finishAttempt() {
+            generation++;
+            clearTimeout(timer);
             retry.removeAttribute('aria-disabled');
+        }
+
+        function showFailure() {
+            finishAttempt();
+            status.hidden = false;
+            const audio = player.querySelector('[data-site-play="manic"]');
+            status.textContent = audio && !audio.hidden
+                ? 'The lyric video could not load. Try again or play the audio below.'
+                : 'The lyric video could not load. Try again or use the streaming links.';
+            retry.hidden = false;
         }
 
         // When the native player uses <source>, the failure can land on that element.
         video.addEventListener('error', showFailure, true);
         video.addEventListener('playing', () => {
             if (document.activeElement === retry) video.focus({ preventScroll: true });
+            finishAttempt();
             retry.hidden = true;
-            retry.removeAttribute('aria-disabled');
             status.textContent = '';
             status.hidden = true;
         });
@@ -31,13 +42,23 @@
             if (retry.getAttribute('aria-disabled') === 'true') return;
             retry.setAttribute('aria-disabled', 'true');
             status.textContent = 'Opening the lyric video.';
-            video.load();
-            video.play().catch(error => {
+            const attempt = ++generation;
+            timer = setTimeout(() => {
+                if (attempt !== generation) return;
+                finishAttempt();
+                status.textContent = 'The video is taking longer than expected. Retry or use the streaming links.';
+            }, 10000);
+            function failed(error) {
+                if (attempt !== generation) return;
                 if (error?.name === 'AbortError') {
                     status.textContent = 'The video paused. Retry video to play it again.';
-                    retry.removeAttribute('aria-disabled');
+                    finishAttempt();
                 } else showFailure();
-            });
+            }
+            try {
+                video.load();
+                video.play()?.catch(failed);
+            } catch (error) { failed(error); }
         });
         if (video.error) showFailure();
     }
@@ -253,7 +274,7 @@
         function measureHeader() {
             const height = header?.getBoundingClientRect().height;
             if (height > 0) {
-                const measured = `${Math.ceil(height)}px`;
+                const measured = getComputedStyle(header).position === 'static' ? '0px' : `${Math.ceil(height)}px`;
                 if (document.body.classList.contains('qr-page')) {
                     // QR intro spacing also uses the existing token. Measure only
                     // its sticky-header scroll clearance, preserving that spacing.

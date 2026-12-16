@@ -1085,34 +1085,50 @@
         }, VIDEO_SYNC_MS);
 
         /* ---- P2P video (cameras only) ---- */
+        function releaseIdleCameraRelay() {
+            // A receive-only peer can retire between local consent and the
+            // server's camera acknowledgement. Reuse its grant during that
+            // handoff so the first renewal still fits the device rate limit.
+            if (state.camOn || state.stream || state.pcs.size || !turnInit ||
+                (jamRelay() && pendingCamera?.waiting && !pendingCamera.discarded)) return;
+            const client = turnClient;
+            turnInit = turnClient = state.ice = null;
+            client?.stop();
+            if (ui.relayStatus.textContent.startsWith('Camera relay ')) ui.relayStatus.textContent = '';
+        }
+
+        const jamRelay = () => state.kind === 'jam' && deps.jamCameraTurn === true;
+
         async function iceServers() {
-            if (!turnUrl || !state.ch) return state.ice = STUN;
+            if ((!turnUrl && !jamRelay()) || !state.ch) return state.ice = STUN;
             const generation = roomGeneration;
             if (!turnInit) turnInit = (async () => {
                 const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`hangout-channel:${state.ch.toLowerCase()}`));
-                if (generation !== roomGeneration) return null;
+                if (generation !== roomGeneration || turnInit !== request) return null;
                 const room = [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
-                turnClient = window.HangoutTurn.createTurnClient({
-                    url: turnUrl, preview: previewKey, room,
+                const owner = turnClient = window.HangoutTurn.createTurnClient({
+                    url: jamRelay() ? '/jam-camera-turn' : turnUrl, preview: previewKey,
+                    room: jamRelay() ? state.ch : room,
                     getDevice: () => { try { return localStorage.getItem('hangout-dev'); } catch (_) { return ''; } },
                     onChange: (ice) => {
-                        if (generation !== roomGeneration) return;
+                        if (generation !== roomGeneration || turnClient !== owner) return;
                         state.ice = ice;
                         for (const { pc } of state.pcs.values()) {
-                            try { pc.setConfiguration({ ...pc.getConfiguration(), iceServers: ice }); pc.restartIce(); } catch (_) { /* closed peer */ }
+                            try { pc.setConfiguration({ ...pc.getConfiguration(), iceServers: ice }); if (pc.localDescription) pc.restartIce(); } catch (_) { /* closed peer */ }
                         }
                     },
                     onStatus: (status) => {
-                        if (generation !== roomGeneration) return;
+                        if (generation !== roomGeneration || turnClient !== owner) return;
                         ui.relayStatus.textContent = status === 'ready' ? 'Camera relay available for connections that need it.'
                             : 'Camera relay unavailable for now. Direct connections, chat and drawing remain available.';
                     }
                 });
                 return turnClient;
             })();
-            const client = await turnInit;
+            const request = turnInit;
+            const client = await request;
             const ice = client ? await client.get() : STUN;
-            if (generation === roomGeneration) state.ice = ice;
+            if (generation === roomGeneration && request === turnInit) state.ice = ice;
             return ice;
         }
 
@@ -1129,7 +1145,10 @@
         }
 
         function cancelPendingCam() {
-            if (pendingCamera?.waiting) discardCapture(pendingCamera);
+            if (pendingCamera?.waiting) {
+                discardCapture(pendingCamera);
+                releaseIdleCameraRelay();
+            }
         }
 
         function cameraInUse(ch) {
@@ -1153,6 +1172,7 @@
             }, () => null);
             if (waiting) capture.timer = setTimeout(() => {
                 discardCapture(capture);
+                releaseIdleCameraRelay();
                 cameraFailureNotice = 'Camera request was not confirmed. Try again.';
                 activityNotice(cameraFailureNotice);
             }, 8000);
@@ -1228,6 +1248,7 @@
                 if (!entry.current() || !state.peers.has(id) || (hadCamera && entry.pc.connectionState !== 'connected')) closePc(id);
                 else if (hadCamera) for (const sender of entry.pc.getSenders()) if (sender.track) entry.pc.removeTrack(sender);
             }
+            releaseIdleCameraRelay();
             layoutTiles();
         }
 
@@ -1288,6 +1309,24 @@
             };
             state.pcs.set(id, entry);
             pc.onicecandidate = (e) => { if (entry.current() && e.candidate) entry.signal({ ice: e.candidate.toJSON() }); };
+            // The camera link is independent of room talk and Jam music.
+            // Retry a failed direct path once. A later manual retry is paced.
+            entry.reconnect = () => {
+                if (!entry.current() || !entry.remoteReady || pc.signalingState !== 'stable'
+                    || typeof pc.restartIce !== 'function' || Date.now() - (entry.lastRetry || 0) < 8000) return false;
+                try {
+                    entry.lastRetry = Date.now();
+                    pc.restartIce();
+                    return true;
+                } catch { return false; }
+            };
+            pc.onconnectionstatechange = pc.oniceconnectionstatechange = () => {
+                if (!entry.current()) return;
+                if ((pc.iceConnectionState === 'failed' || pc.connectionState === 'failed')
+                    && !entry.autoRetried && !polite && entry.reconnect()) entry.autoRetried = true;
+                layoutTiles.view?.rows.get(id)?.refresh?.();
+                updateSendStatus();
+            };
             pc.ontrack = (e) => {
                 if (!entry.current()) { e.track.stop(); return; }
                 entry.stream = e.streams?.[0] || entry.stream;
@@ -1379,6 +1418,13 @@
                         try { await pc.setRemoteDescription(msg.sdp); }
                         finally { if (answer) entry.settingRemoteAnswer = false; }
                         if (!entry.current()) return;
+                        // A viewer may never enable capture. Give its first accepted
+                        // camera offer the same room-scoped relay as a sender.
+                        // Never request credentials for early ICE alone.
+                        if (offer && (turnUrl || jamRelay()) && !state.ice && !state.camOn) {
+                            try { await iceServers(); } catch { /* direct ICE remains available */ }
+                            if (!entry.current()) return;
+                        }
                         entry.remoteReady = true; entry.attachLocalTracks();
                         for (const ice of entry.pendingIce.splice(0)) {
                             try { await pc.addIceCandidate(ice); } catch (_) { /* stale negotiation */ }
@@ -1413,11 +1459,12 @@
                 const localOperation = e.localOperation; e.localOperation = null;
                 localOperation?.finish();
                 purgeActivity(e);
-                e.pc.onicecandidate = null; e.pc.ontrack = null; e.pc.onnegotiationneeded = null;
+                e.pc.onconnectionstatechange = e.pc.oniceconnectionstatechange = null; e.pc.onicecandidate = null; e.pc.ontrack = null; e.pc.onnegotiationneeded = null;
                 e.pendingIce.length = 0;
                 e.stream.getTracks().forEach(track => track.stop());
                 e.pc.close();
             }
+            releaseIdleCameraRelay();
             layoutTiles();
             return true;
         }
@@ -1451,8 +1498,89 @@
             if (wasFocused) retireCameraFocus(activity);
         }
 
+        function updateSendStatus() {
+            const self = layoutTiles.view?.rows.get('self');
+            if (!self) return;
+            const failed = [...state.pcs.values()].some(({ pc }) =>
+                pc.connectionState === 'failed' || pc.iceConnectionState === 'failed');
+            self.feedback.textContent = failed ? 'Some people may not see your camera. Audio is separate.' : '';
+        }
+
+        // A peer can remain connected with a stale last frame. Observe only
+        // decoder progress, never pixels. Repair a missing player once.
+        function watchDelivery(row) {
+            if (!row.peer?.pc.getStats) return () => {};
+            let previous, missed = 0, active = true, pending = false;
+            const setStalled = value => {
+                if (row.stalled === value) return;
+                row.stalled = value;
+                row.refresh();
+            };
+            const reset = () => {
+                previous = undefined;
+                missed = 0;
+                setStalled(false);
+            };
+            // WebKit can keep decoding while the tile stays at HAVE_NOTHING.
+            // Only repair a visible, playing tile with a live receiver. A fresh
+            // stream wrapper leaves the call, camera capture and music alone.
+            // A tile clipped by a scroll container still has client rects.
+            // Save the one repair for when WebKit can actually present it.
+            let repaired = false, onScreen = !window.IntersectionObserver;
+            const observer = window.IntersectionObserver && new IntersectionObserver(entries => {
+                if (!active) return;
+                onScreen = entries[entries.length - 1].intersectionRatio > 0;
+                if (!onScreen) reset();
+            }, { threshold: [0, 0.001] });
+            observer?.observe(row.video);
+            const visible = () => onScreen && !document.hidden && !row.video.paused &&
+                row.video.getClientRects().length && !row.track?.muted;
+            const needsBinding = () => !row.video.videoWidth || row.video.readyState < 2;
+            const check = async () => {
+                if (pending || !active) return;
+                if (!visible()) return reset();
+                const peer = row.peer;
+                pending = true;
+                try {
+                    const stats = await peer.pc.getStats();
+                    if (!active || peer !== row.peer) return;
+                    if (!visible()) return reset();
+                    let frames = 0;
+                    for (const r of stats.values()) {
+                        if (r.type === 'inbound-rtp' && r.kind === 'video' && Number.isFinite(r.framesDecoded)) {
+                            frames += r.framesDecoded;
+                        }
+                    }
+                    if (needsBinding() && previous > 0 && frames > previous && !repaired &&
+                        peer.current() && row.track?.readyState === 'live' && row.track.enabled &&
+                        peer.pc.getReceivers().some(receiver => receiver.track === row.track)) {
+                        repaired = true;
+                        row.video.srcObject = new MediaStream([row.track]);
+                        playCamera(row);
+                        reset();
+                        return;
+                    }
+                    missed = frames > 0 && frames === previous ? missed + 1 : 0;
+                    previous = frames;
+                    setStalled(missed >= 3);
+                } catch {
+                    if (active) reset();
+                } finally { pending = false; }
+            };
+            const timer = setInterval(check, 2000);
+            document.addEventListener('visibilitychange', reset);
+            return () => {
+                active = false;
+                observer?.disconnect();
+                clearInterval(timer);
+                document.removeEventListener('visibilitychange', reset);
+                row.stalled = false;
+            };
+        }
+
         function removeCameraRow(row) {
             clearTimeout(row.timer);
+            row.unwatch?.();
             row.presentation?.reset();
             row.video.srcObject = null;
             row.figure.remove();
@@ -1461,12 +1589,34 @@
         function playCamera(row, reattach = false) {
             const stream = row.video.srcObject;
             if (!stream || !row.figure.isConnected) return;
+            if (reattach && row.peer && row.waiting()) {
+                const restarted = row.peer.reconnect();
+                row.feedback.textContent = restarted ? 'Reconnecting video…' : 'Still waiting for video. Try another network.';
+                clearTimeout(row.timer);
+                row.timer = setTimeout(row.refresh, 8000);
+            }
             if (reattach && !row.video.videoWidth) {
                 row.video.srcObject = null;
-                row.video.srcObject = stream;
+                row.video.srcObject = row.peer?.current() && row.track?.readyState === 'live'
+                    ? new MediaStream([row.track]) : stream;
             }
-            row.video.play()?.catch(() => {
-                if (row.video.srcObject === stream && row.video.paused) row.play.hidden = false;
+            const track = row.track;
+            row.video.play()?.catch(error => {
+                if (!row.figure.isConnected || row.video.srcObject !== stream || row.track !== track || !row.video.paused) return;
+                // WebKit may reject the old player source after renegotiation
+                // even while the same live remote track is decoding frames.
+                // Rebind once per explicit tap without starting another capture.
+                if (reattach && error?.name === 'NotSupportedError' && row.peer?.current() &&
+                    track?.readyState === 'live' && !track.muted && !document.hidden) {
+                    // Bring the picture above the clipped edge of a scrolling Jam panel
+                    // before WebKit starts its replacement player.
+                    row.video.scrollIntoView?.({ block: 'center', inline: 'nearest', behavior: 'instant' });
+                    row.video.muted = true;
+                    row.video.srcObject = new MediaStream([track]);
+                    playCamera(row);
+                    return;
+                }
+                row.refresh();
             });
         }
 
@@ -1536,27 +1686,60 @@
                     const play = document.createElement('button');
                     play.type = 'button'; play.className = 'btn btn--small btn--ghost'; play.hidden = true;
                     play.textContent = 'Play camera';
-                    figure.append(video, caption, play);
+                    const feedback = document.createElement('span');
+                    feedback.className = 'camera-feedback';
+                    feedback.setAttribute('role', 'status');
+                    figure.append(video, caption, feedback, play);
                     row = { figure, video, caption, play, presentation: window.LobbyCamera?.attach(video) };
                     view.rows.set(camera.key, row);
                     const currentRow = row;
+                    row.feedback = feedback;
+                    row.waiting = () => (row.stalled && !video.paused) || !video.videoWidth || row.track?.muted || row.peer?.pc.connectionState === 'failed' ||
+                        ['failed', 'disconnected'].includes(row.peer?.pc.iceConnectionState);
+                    row.refresh = () => {
+                        if (!figure.isConnected || !video.srcObject) return;
+                        const waiting = row.peer && row.waiting();
+                        const failed = row.peer?.pc.iceConnectionState === 'failed' || row.peer?.pc.connectionState === 'failed';
+                        const show = waiting || video.paused || !video.videoWidth;
+                        const action = waiting ? 'Reconnect camera' : 'Play camera';
+                        play.textContent = action;
+                        play.setAttribute('aria-label', action + ' · ' + caption.textContent);
+                        play.hidden = !show;
+                        if (!row.peer) return updateSendStatus();
+                        feedback.textContent = waiting ? (failed
+                            ? 'Video could not connect. Try another network.'
+                            : row.stalled ? 'Video has stopped. Ask the sender to check their camera or try reconnecting.' : 'Waiting for video…') : '';
+                    };
                     play.addEventListener('click', () => playCamera(currentRow, true));
                     video.addEventListener('loadedmetadata', () => playCamera(currentRow));
+                    video.addEventListener('pause', currentRow.refresh);
                     video.addEventListener('playing', () => {
                         if (!video.videoWidth) return;
                         clearTimeout(currentRow.timer);
-                        play.hidden = true;
+                        currentRow.refresh();
                     });
                 }
-                const changed = row.video.srcObject !== camera.stream;
+                row.peer = camera.self ? null : state.pcs.get(camera.key);
+                const track = camera.stream.getVideoTracks()[0];
+                const changed = row.source !== camera.stream || !row.video.srcObject || row.track !== track;
                 if (changed) {
                     clearTimeout(row.timer);
                     row.presentation?.reset();
+                    row.unwatch?.();
+                    row.track = track;
+                    const resume = () => { if (row.track === track) { playCamera(row); row.refresh(); } };
+                    track?.addEventListener?.('unmute', resume);
+                    track?.addEventListener?.('mute', row.refresh);
+                    const stopDelivery = watchDelivery(row);
+                    row.unwatch = () => {
+                        stopDelivery();
+                        track?.removeEventListener?.('unmute', resume);
+                        track?.removeEventListener?.('mute', row.refresh);
+                    };
+                    row.source = camera.stream;
                     row.video.srcObject = camera.stream;
                     row.play.hidden = true;
-                    if (camera.stream) row.timer = setTimeout(() => {
-                        if (!row.video.videoWidth || row.video.paused) row.play.hidden = false;
-                    }, 5000);
+                    if (camera.stream) row.timer = setTimeout(row.refresh, 5000);
                 }
                 row.video.title = camera.name;
                 row.video.setAttribute('aria-label', camera.self ? 'Your muted camera preview' : `Camera from ${camera.name}`);
@@ -1564,6 +1747,7 @@
                 if (ui.tiles.children[index] !== row.figure) ui.tiles.insertBefore(row.figure, ui.tiles.children[index] || null);
                 if (changed) playCamera(row);
             });
+            updateSendStatus();
             if (!cameras.length) { view.scrollLeft = 0; ui.tiles.scrollLeft = 0; }
             if (strip) strip.hidden = cameras.length === 0;
             if (countLabel) countLabel.textContent = `Cameras (${cameras.length})`;

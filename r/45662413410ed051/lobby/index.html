@@ -467,8 +467,17 @@
                 </div>
                 <button class="btn btn--ghost jam-room-invite" type="button" data-jam-invite-room aria-haspopup="dialog" hidden>Invite bandmate to room</button>
                 <div data-room-music hidden>
-                    <a class="btn" href="/jam-music" data-rehearse target="_blank" rel="noopener noreferrer" aria-describedby="rehearsal-hint">Join music ↗</a>
-                    <p class="small" id="rehearsal-hint">Play with this room in your browser. Use headphones. Joining leaves your room call.</p>
+                    <div class="jam-music-actions">
+                        <button class="btn" type="button" data-music-in-room aria-expanded="false" aria-controls="jam-music-panel">Join music</button>
+                        <button class="btn btn--ghost" type="button" data-music-close hidden>Close music panel</button>
+                        <a class="btn btn--ghost" href="/jam-music" data-rehearse target="_blank" rel="noopener noreferrer"><span class="sr-only">Join music in a </span>Separate tab ↗</a>
+                    </div>
+                    <p class="small" id="rehearsal-hint">Music beta · Use headphones. Music replaces Room call. Rejoin after 10 minutes if needed.</p>
+                    <div id="jam-music-panel" hidden>
+                        <p class="small" data-music-status role="status"></p>
+                        <button type="button" class="btn" data-music-retry hidden>Try music again</button>
+                        <div data-music-client></div>
+                    </div>
                 </div>
                 <details class="jam-native-alternative" data-jam-native-alternative hidden>
                     <summary>Jamulus setup</summary>
