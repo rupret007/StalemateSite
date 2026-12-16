@@ -615,3 +615,43 @@ test('after a show the first phone screen offers Manic audio and more music besi
     }
     await expect(page.locator('.hero-video__player')).toHaveJSProperty('paused', true);
 });
+
+test('saved music persists locally, syncs across tabs and returns to the song without playing', async ({ page, context }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    const sibling = await context.newPage();
+    await sibling.goto('/');
+    const save = page.getByRole('button', { name: 'Save Andrea', exact: true });
+    const shelf = page.getByRole('complementary', { name: 'Saved songs' });
+    const bookmark = shelf.getByRole('link', { name: 'Find Andrea on this page' });
+    await expect(save).toHaveAttribute('aria-pressed', 'false');
+    expect((await save.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await save.click();
+    await expect(save).toHaveAttribute('aria-pressed', 'true');
+    await expect(sibling.locator('[data-fan-picks] a[href="#andrea"]')).toBeVisible();
+    await page.reload();
+    await expect(bookmark).toBeVisible();
+    await bookmark.click();
+    await expect(page.locator('#andrea')).toBeInViewport();
+    expect(await page.evaluate(() => [...document.querySelectorAll('audio,video')].every(el => el.paused))).toBe(true);
+    await shelf.getByRole('button', { name: 'Remove Andrea from saved songs' }).click();
+    await expect(shelf).toBeFocused();
+    await expect(save).toHaveAttribute('aria-pressed', 'false');
+    await expect(sibling.locator('[data-fan-picks] a[href="#andrea"]')).toBeHidden();
+    await sibling.close();
+});
+
+test('saved music remains usable with storage blocked and discloses temporary saves', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.addInitScript(() => Object.defineProperty(window, 'localStorage', {
+        get() { throw new DOMException('Denied', 'SecurityError'); }
+    }));
+    await page.goto('/');
+    const save = page.getByRole('button', { name: 'Save Andrea', exact: true });
+    await save.click();
+    await expect(page.locator('[data-save-hint]')).toContainText('only on this page');
+    await expect(page.locator('[data-fan-picks] a[href="#andrea"]')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+    await page.reload();
+    await expect(save).toHaveAttribute('aria-pressed', 'false');
+});
