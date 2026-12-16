@@ -1230,3 +1230,38 @@ it.each([false, true])('repairs an unready remote player once without recapture 
     await tick();
     expect(video.srcObject).toBeNull();
 });
+
+it.each(['recover', 'replace', 'block'])('only retries a rejected pre-metadata camera binding while current: %s', async mode => {
+    const f = await fixture();
+    const { window } = f;
+    Object.defineProperty(window.document, 'hidden', { value: false });
+    const track = { kind: 'video', readyState: 'live', muted: false, stop: vi.fn() };
+    const pc = f.state.pcs.get('peer').pc;
+    pc.ontrack({ track });
+    const tile = window.document.querySelector('[data-camera-key="peer"]');
+    const video = tile.querySelector('video');
+    const original = video.srcObject;
+    video.scrollIntoView = vi.fn();
+    expect(video.videoWidth).toBe(0);
+    let reject;
+    video.play = vi.fn().mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }))
+        .mockResolvedValue(undefined);
+    video.dispatchEvent(new window.Event('pause'));
+    tile.querySelector('button').click();
+    const attempted = video.srcObject;
+    expect(attempted).not.toBe(original);
+    if (mode === 'replace') video.srcObject = original;
+    if (mode === 'block') f.policy(['peer']);
+    reject(new window.DOMException('synthetic rejection', 'NotSupportedError'));
+    await nextCameraTick();
+    if (mode === 'recover') {
+        expect(video.play).toHaveBeenCalledTimes(2);
+        expect(video.srcObject).not.toBe(attempted);
+        expect(video.srcObject.getTracks()).toEqual([track]);
+        expect(video.muted).toBe(true);
+    } else {
+        expect(video.play).toHaveBeenCalledOnce();
+        expect(video.srcObject).toBe(mode === 'block' ? null : original);
+    }
+    expect(f.capture).toHaveBeenCalledOnce();
+});

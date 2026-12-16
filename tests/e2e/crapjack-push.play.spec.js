@@ -180,3 +180,18 @@ test('dealer blackjack on the last $10 ends the game immediately at zero', async
     await expect(page.locator('#jackPlayAgain')).toBeInViewport({ ratio: 1 });
     await expect(page.locator('#rebetBtn')).toBeDisabled();
 });
+
+test('Crapjack recommends a hit on unsplittable aces against a six', async ({ page }) => {
+    await seedBankroll(page, 10);
+    await page.goto('/play/turdjack.html');
+    await page.waitForFunction(() => Boolean(window.__turdjackDev));
+    await page.evaluate(async () => {
+        const { TURDJACK_DEV_DEAL_ORDER } = await import('./games/turdjack-dev-scenarios.js');
+        const { card } = await import('./games/turdjack-shoe-seed.js');
+        TURDJACK_DEV_DEAL_ORDER.split = [card('A', 'H'), card('6', 'D'), card('A', 'S'), card('9', 'C')];
+        window.__turdjackDev.prepare('split');
+    });
+    await tableButton(page, 'deal').click();
+    await expect(page.locator('#bankrollText')).toHaveText('$0');
+    await expect(page.locator('#hintText')).toContainText('Hint: Hit.');
+});

@@ -195,6 +195,7 @@ async function check(browser, phone, talkBrowser) {
                 window.WebSocket = class extends Native {
                     constructor(...args) {
                         super(...args);
+                        if (new URL(this.url).pathname === '/beta/game-night-media') window.cutCall = () => this.close(4000);
                         if (new URL(this.url).pathname.endsWith('/lobby')) window.cutRoom = () => this.close(4000);
                     }
                 };
@@ -481,6 +482,24 @@ async function check(browser, phone, talkBrowser) {
         await expect.poll(() => returnRow.locator('audio').evaluate(a => a.srcObject?.getAudioTracks()[0]?.muted)).toBe(false);
         await expect(returnRow.locator('audio')).toHaveJSProperty('muted', true);
         await otherAudio.evaluate(a => a.monitor.context.close());
+        await talkAudio.evaluate(a => a.monitor.context.close());
+        // Keep a live remote speaker while the companion loses its call socket.
+        await phoneTalk.evaluate(() => window.cutCall());
+        const rejoin = phoneTalk.locator('[data-call-toggle]');
+        await expect(rejoin).toHaveText('Rejoin mic only');
+        await expect.poll(() => phoneTalk.evaluate(() => window.talkTrack.readyState)).toBe('ended');
+        await phoneTalk.evaluate(() => window.talkSource.close());
+        await expect(peerRow).toHaveCount(0);
+        await rejoin.click();
+        await expect(phoneTalk.locator('[data-call-mic]')).toHaveText('Unmute mic');
+        await expect(phoneTalk.locator('[data-mic-only-note]')).toBeVisible();
+        await expect(returnRow).toContainText('Mic on');
+        await expect.poll(() => returnRow.locator('audio').evaluate(a => a.srcObject?.getAudioTracks()[0]?.muted)).toBe(false);
+        await expect(returnRow.locator('audio')).toHaveJSProperty('muted', true);
+        await expect(peerRow).toContainText('Mic off');
+        await phoneTalk.locator('[data-call-mic]').click();
+        await expect(peerRow).toContainText('Mic on');
+        await hear(talkAudio);
         await talkAudio.evaluate(a => a.monitor.context.close());
         await bandmate.locator('[data-call-leave]').click();
         await bandmate.close();

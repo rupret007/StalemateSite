@@ -224,6 +224,10 @@ export async function verifyPhoneRecovery({ expect, makePage, admit, useMediaPro
         await admit(guest, link, names[1]);
         await expect(roomName(guest)).toHaveText(room);
         await useSyntheticPhoneDevices(guest);
+        await expect(mediaPrompt(guest)).toBeHidden();
+        await expect(callToggle(guest)).toHaveText('Room call');
+        await callToggle(guest).tap();
+        await expect(mediaPrompt(guest).getByLabel('Microphone')).toBeFocused();
         await useMediaPrompt(guest, { mic: true, camera: true });
         await openCallControls(guest, { touch: true });
         await expect(micOn(guest)).toBeVisible();
@@ -291,11 +295,11 @@ export async function verifyPhoneRecovery({ expect, makePage, admit, useMediaPro
         console.log('PASS the phone returned to the same room, table, match and West seat with the 12 cards left after computer play.');
 
         // A live reconnect does not reopen the call or the media prompt. The
-        // guest chooses Call, then Join muted; nothing is captured until a device
+        // guest chooses Rejoin call, then Join muted; nothing is captured until a device
         // is turned on.
         const prompt = mediaPrompt(guest);
         await expect(prompt).toBeHidden();
-        await expect(callToggle(guest)).toHaveText('Call');
+        await expect(callToggle(guest)).toHaveText('Rejoin call');
         await expect(call(guest).locator('[data-call-status]')).toHaveText('Your mic and camera start off.');
         expect(await phoneCapture(guest)).toEqual(phoneStopped);
         expect(phone.totalAttempts('/beta/game-night-media')).toBe(1);

@@ -57,7 +57,7 @@ function call({ hangOut = true } = {}) {
         stop = vi.fn(() => { this.readyState = 'ended'; });
     }();
     const interrupt = () => connection.dispatchEvent(new window.Event('close'));
-    fixture = { dom, mount, frames, entryNotice, track, roster, deliver, interrupt, peer: () => peer, opened: () => !!connection };
+    fixture = { dom, mount, socket: () => connection, frames, entryNotice, track, roster, deliver, interrupt, peer: () => peer, opened: () => !!connection };
     return fixture;
 }
 
@@ -487,4 +487,49 @@ describe('remote camera attachment', () => {
         expect(video.srcObject).toBeUndefined();
         expect(video.play).not.toHaveBeenCalled();
     });
+});
+
+it.each(['socket close', 'mute during disconnect', 'lobby reconnect'])('keeps the companion phone silent after %s until explicit leave', async reason => {
+    const f = call({ hangOut: false });
+    const find = key => f.dom.window.document.querySelector('[data-' + key + ']');
+    f.dom.window.HTMLElement.prototype.scrollIntoView = vi.fn();
+    const scope = { room: '#jam-fixture', actor: 'phone', ref: 'a'.repeat(32), audioOnly: true, jamTalk: true };
+    const peer = { id: 'other', nick: 'Musician', audio: true };
+    f.mount.setRoom(scope);
+    find('jam-send-only').click();
+    await vi.waitFor(() => expect(f.opened()).toBe(true));
+    const first = f.socket();
+    f.roster({}, [peer]);
+    expect(find('call-peers').querySelector('audio').muted).toBe(true);
+    if (reason === 'mute during disconnect') {
+        const mic = f.track('audio');
+        navigator.mediaDevices.getUserMedia.mockResolvedValue({ getTracks: () => [mic], getAudioTracks: () => [mic] });
+        find('call-mic').click();
+        await vi.waitFor(() => expect(f.frames.some(frame => frame.action === 'tracks' && frame.audio)).toBe(true));
+        f.roster({ audio: true }, [peer]);
+        first.close();
+        find('call-mic').click();
+        expect(mic.stop).toHaveBeenCalledOnce();
+    } else if (reason === 'lobby reconnect') {
+        f.mount.markInterrupted();
+        f.mount.setRoom(null);
+        f.mount.setRoom({ ...scope, actor: 'returning-phone' });
+    } else f.interrupt();
+    expect.soft(find('call-toggle').textContent).toBe('Rejoin mic only');
+    const captures = navigator.mediaDevices.getUserMedia.mock.calls.length;
+    if (reason === 'socket close') find('call-join').click();
+    else if (reason === 'lobby reconnect') find('jam-talk').click();
+    else find('call-toggle').click();
+    await vi.waitFor(() => expect(f.socket() !== first).toBe(true));
+    f.roster({}, [peer]);
+    expect(find('call-peers').querySelector('audio').muted).toBe(true);
+    expect(find('call-mic').textContent).toBe('Unmute mic');
+    expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(captures);
+    const previous = f.socket();
+    find('call-leave').click();
+    expect(find('jam-talk').textContent).toBe('Join talk muted');
+    find('jam-talk').click();
+    await vi.waitFor(() => expect(f.socket() !== previous).toBe(true));
+    f.roster({}, [peer]);
+    expect(find('call-peers').querySelector('audio').muted).toBe(false);
 });

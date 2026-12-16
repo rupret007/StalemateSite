@@ -1600,9 +1600,12 @@
                 row.video.srcObject = row.peer?.current() && row.track?.readyState === 'live'
                     ? new MediaStream([row.track]) : stream;
             }
+            // A retry before metadata replaces srcObject. Only that exact
+            // binding can handle the result of the play attempt below.
+            const attemptedStream = row.video.srcObject;
             const track = row.track;
             row.video.play()?.catch(error => {
-                if (!row.figure.isConnected || row.video.srcObject !== stream || row.track !== track || !row.video.paused) return;
+                if (!row.figure.isConnected || row.video.srcObject !== attemptedStream || row.track !== track || !row.video.paused) return;
                 // WebKit may reject the old player source after renegotiation
                 // even while the same live remote track is decoding frames.
                 // Rebind once per explicit tap without starting another capture.
