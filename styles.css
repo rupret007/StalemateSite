@@ -2234,3 +2234,48 @@ html:has(body.home-page) {
 .karaoke__head { flex-wrap: nowrap; }
 .karaoke__head h4 { min-width: 0; font-size: clamp(1rem, 5vw, 1.4rem); }
 .karaoke__close { flex: 0 0 44px; }
+
+/* Keep band actions prominent and group social shortcuts into one strip. */
+.hero .hero-activity {
+    padding: 0;
+    background: transparent;
+    border: 0;
+    margin-block: 1rem;
+}
+.hero .hero-activity h2 {
+    display: flex;
+    align-items: center;
+    gap: .7rem;
+    color: var(--blue);
+    font-size: .84rem;
+    letter-spacing: .09em;
+    text-transform: uppercase;
+}
+.hero .hero-activity h2::after {
+    content: "";
+    flex: 1;
+    border-top: 1px solid currentColor;
+    opacity: .5;
+}
+.hero .hero-activity__actions { padding: 0; gap: .4rem; margin-top: .45rem; }
+.hero .hero-activity__actions .button {
+    background: var(--ink);
+    border: 1px solid currentColor;
+    color: var(--cream);
+    box-shadow: none;
+    transform: none;
+}
+.hero .hero-activity__actions .button:is(:hover, :focus-visible) {
+    background: var(--cream);
+    color: var(--ink);
+}
+
+.hero-video figcaption .hero-video__play {
+    flex-basis: 100%;
+    margin-block: 0 .35rem;
+}
+@media (max-width: 640px) {
+    .hero-board { height: 3rem; opacity: .28; }
+    .hero-video figcaption { padding: .65rem; }
+    .hero-video__play .button { flex: 1 1 7rem; padding-inline: .45rem; font-size: 1rem; }
+}
