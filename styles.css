@@ -2279,3 +2279,44 @@ html:has(body.home-page) {
     .hero-video figcaption { padding: .65rem; }
     .hero-video__play .button { flex: 1 1 7rem; padding-inline: .45rem; font-size: 1rem; }
 }
+
+/* Browser-local song bookmarks. */
+.fan-picks {
+    margin-block: 1rem 1.5rem;
+    padding: 1rem;
+    color: var(--cream);
+    background: var(--ink);
+    border-inline-start: 4px solid var(--lime);
+}
+.fan-picks h3 { margin: 0; color: var(--lime); font: 800 1.2rem/1.2 var(--display); }
+.fan-picks p { margin: .4rem 0 0; font-size: .95rem; }
+.fan-picks ul { padding: 0; margin: .75rem 0 0; list-style: none; }
+.fan-picks li:not([hidden]) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .25rem .75rem;
+    border-top: 1px solid currentColor;
+}
+.fan-picks :is(a, button) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    min-width: 44px;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    text-decoration: underline;
+    text-underline-offset: .2em;
+}
+.fan-picks a { font-weight: 800; }
+.fan-picks :is(a, button):focus-visible { outline: 2px solid var(--lime); outline-offset: 2px; }
+.song-link .save-song { text-decoration: none; }
+.song-link .save-note:not(:empty) { flex-basis: 100%; color: inherit; font-size: .85rem; }
+.song-link .save-note:empty { position: absolute; }
