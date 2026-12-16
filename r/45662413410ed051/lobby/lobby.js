@@ -922,13 +922,16 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     }
     const nickInput = $('[data-nick]');
     nickInput.value = nickInput.value || readRemembered('hangout-nick') || ''; // blank by default; remembered on this device
-    $('[data-reroll]').addEventListener('click', (e) => {
+    const reroll = $('[data-reroll]');
+    reroll.addEventListener('click', (e) => {
         const r = window.StaleNames.roll();
         nickInput.value = r.name;
         e.currentTarget.textContent = '🎲 Roll again';
         gateStatus(r.legendary ? '✨ LEGENDARY name! Keep it, it’s rare.' : '');
         nickInput.focus();
     });
+
+    reroll.disabled = false;
 
     const gateStatus = (t) => { $(gameGuest ? '[data-game-guest-status]' : '[data-gate-status]').textContent = t; };
     function demoEntryHref() {

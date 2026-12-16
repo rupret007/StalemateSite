@@ -79,3 +79,25 @@ test('phone watch room receives host play, pause and seek changes', async ({ pag
         await expect(page.locator('[data-act-load]')).toBeHidden();
     } finally { await context.close(); }
 });
+
+test('nickname picker is available only after its click handler is installed', async ({ page, baseURL }) => {
+    const relay = hangoutRelayWsBase(baseURL, `phone-${randomUUID()}`);
+    const url = `/r/45662413410ed051/lobby/?preview=local-preview-key-0001&relay=${encodeURIComponent(relay)}`;
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    await page.route('**/lobby/lobby.js*', async route => {
+        await held;
+        await route.continue();
+    });
+    const picker = page.locator('[data-reroll]');
+    try {
+        await page.goto(url, { waitUntil: 'commit' });
+        await expect(picker).toBeVisible();
+        expect(await picker.isDisabled()).toBe(true);
+    } finally {
+        release();
+    }
+    await expect(picker).toBeEnabled();
+    await picker.click();
+    await expect(page.locator('[data-nick]')).toHaveValue(/^[A-Z][A-Za-z0-9-]{2,19}$/);
+});
