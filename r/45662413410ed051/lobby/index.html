@@ -13,7 +13,7 @@
     <meta name="hangout-turnstile" content="">
     <title>#lobby · Hang Out</title>
     <link rel="icon" href="../../../assets/favicon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="lobby.css?v=1862ddd326d46ef3">
+    <link rel="stylesheet" href="lobby.css?v=5c9d1a531f597308">
     <link rel="stylesheet" href="arcade-cards.css?v=0e21977423e49d1f">
     <link rel="stylesheet" href="arcade-realtime-art.css?v=5261c0ad3a9bbb99">
 </head>
@@ -639,10 +639,15 @@
                         </details>
                         <details class="act-source op-only" data-act-source open>
                             <summary>Use another YouTube link</summary>
+                            <p class="small" data-watch-guide hidden>Paste a YouTube link to play it for everyone.</p>
                             <form class="act-load" data-act-load>
                                 <input data-act-url placeholder="Paste a YouTube link" aria-label="YouTube URL" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false">
                                 <button class="btn btn--small" type="submit" data-act-submit>Load</button>
                             </form>
+                            <label class="watch-start" data-watch-start hidden>
+                                <input type="checkbox" checked>
+                                <span></span>
+                            </label>
                         </details>
                         <a data-act-watch-link target="_blank" rel="noopener noreferrer" hidden>Open on YouTube ↗</a>
                         <details class="paint-start" data-paint-start hidden>

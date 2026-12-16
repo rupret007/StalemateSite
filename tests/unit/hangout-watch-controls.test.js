@@ -750,3 +750,43 @@ describe('shared playback recovery and lesson controls', () => {
         expect(f.sent).toEqual([]);
     });
 });
+
+describe('Watch Together host experience', () => {
+    it('shows shared controls and keeps a paused room paused on rewind', async () => {
+        const f = await fixture({ sharedPlaying: false });
+        const doc = f.w.document;
+        expect(doc.querySelector('[data-lesson-bar]').hidden).toBe(false);
+        doc.querySelector('[data-lesson-back]').click();
+        expect(f.sent).toMatchObject([{ playing: false, pos: 0 }]);
+    });
+    it.each(['watch', 'bobross'])('%s keeps background pauses local', async kind => {
+        const f = await fixture({ kind });
+        const doc = f.w.document;
+        const visibility = value => {
+            Object.defineProperty(doc, 'visibilityState', { configurable: true, value });
+            doc.dispatchEvent(new f.w.Event('visibilitychange'));
+        };
+        f.flush();
+        f.advance(3500);
+        visibility('hidden');
+        f.player.pauseVideo();
+        f.flush();
+        f.intervals.forEach(fn => fn());
+        expect(f.sent).toEqual([]);
+        f.advance(9000);
+        visibility('visible');
+        expect(f.player.getPlayerState()).toBe(1);
+        f.flush();
+        expect(f.sent).toEqual([]);
+        f.player.pauseVideo();
+        f.flush();
+        expect(f.sent.at(-1)).toMatchObject({ playing: false });
+    });
+});
+
+it.each([['?t=75', 75], ['?t=1h2m3s', 3723], ['?start=22', 22], ['#t=90s', 90],
+    ['?t=-2', 0], ['?t=86401', 0], ['?t=5x', 0]])('starts at a valid link time %s', async (suffix, pos) => {
+    const f = await fixture();
+    f.select('oh5p5f5_-7A' + suffix);
+    expect(f.sent[0]).toMatchObject({ source: { kind: 'yt', id: 'oh5p5f5_-7A' }, pos });
+});
