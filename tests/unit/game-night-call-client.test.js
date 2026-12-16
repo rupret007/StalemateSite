@@ -44,7 +44,7 @@ function call({ hangOut = true } = {}) {
     const entryNotice = vi.fn();
     const toggle = document.querySelector('[data-call-toggle]');
     const quickMic = document.querySelector('[data-call-quick-mic]');
-    const mount = mountGameNightCall(document.querySelector('#game-night-call'), toggle, { entryNotice, quickMic });
+    const mount = mountGameNightCall(document.querySelector('#game-night-call'), toggle, { entryNotice, quickMic, jamTalk: document.querySelector('[data-jam-talk]'), dismissMediaJoin: vi.fn() });
     mount.setRoom({ room: '#room-fixture', ref: 'b'.repeat(32), actor: 'synthetic-peer', hangOut });
     const deliver = frame => connection.dispatchEvent(new window.MessageEvent('message', { data: JSON.stringify(frame) }));
     const roster = (tracks = {}, peers = []) =>
@@ -273,6 +273,49 @@ describe('an interrupted call preserves call controls for the same room', () => 
     });
 });
 
+it('releases the live room microphone when the musician opens music', async () => {
+    const f = call({ hangOut: false });
+    const scope = { room: '#jam-test', actor: 'synthetic-peer', ref: 'b'.repeat(32), audioOnly: true, jamTalk: true };
+    f.mount.setRoom({ ...scope, listenOnly: false });
+    const mic = f.track('audio');
+    f.mount.joinWithDevices(Promise.resolve([mic]));
+    await vi.waitFor(() => expect(f.opened()).toBe(true));
+    f.roster();
+    f.roster({ audio: true });
+    expect(mic.stop).not.toHaveBeenCalled();
+    f.mount.setRoom(null);
+    expect(mic.stop).toHaveBeenCalledOnce();
+    f.mount.setRoom({ ...scope, listenOnly: true });
+    expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
+});
+
+it('switches from a pending talk mic to listen-only and never restores capture implicitly', async () => {
+    const f = call({ hangOut: false });
+    const scope = { room: '#jam-test', actor: 'synthetic-peer', ref: 'b'.repeat(32), audioOnly: true, jamTalk: true };
+    const find = name => f.dom.window.document.querySelector('[data-' + name + ']');
+    f.mount.setRoom({ ...scope, listenOnly: false });
+    let finish;
+    const mic = f.track('audio');
+    f.mount.joinWithDevices(new Promise(resolve => { finish = resolve; }));
+    f.mount.setRoom({ ...scope, listenOnly: true });
+    finish([mic]);
+    await vi.waitFor(() => expect(mic.stop).toHaveBeenCalledOnce());
+    expect(f.mount.joinWithDevices(Promise.resolve([]))).toBe(false);
+    find('jam-talk').click();
+    await vi.waitFor(() => expect(f.opened()).toBe(true));
+    f.roster();
+    expect(find('jam-talk').textContent).toBe('Stop hearing talk');
+    for (const key of ['call-mic', 'call-camera', 'call-quick-mic']) {
+        expect(find(key).hidden).toBe(true);
+        find(key).click();
+    }
+    expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
+    f.mount.setRoom({ ...scope, listenOnly: false });
+    expect(find('jam-talk').textContent).toBe('Join talk muted');
+    f.mount.setRoom(null);
+    expect(find('jam-talk').hidden).toBe(true);
+});
+
 describe('remote camera attachment', () => {
     const participant = { id: 'fixture-peer', nick: 'Camera peer', audio: false };
     const cameraOn = { ...participant, video: true };
@@ -295,6 +338,22 @@ describe('remote camera attachment', () => {
         vi.useFakeTimers();
         return { f, video, track };
     }
+
+    it('rewraps a live receiver once when WebKit has metadata but no current frame', async () => {
+        const { f, video, track } = await joinedCall();
+        track.muted = false;
+        Object.defineProperties(video, { videoWidth: { value: 640 }, readyState: { value: 1 } });
+        f.roster({}, [cameraOn]);
+        f.peer().ontrack({ track });
+        const original = video.srcObject;
+        await vi.advanceTimersByTimeAsync(1800);
+        const replacement = video.srcObject;
+        expect(replacement).not.toBe(original);
+        expect(replacement.getVideoTracks()).toEqual([track]);
+        await vi.advanceTimersByTimeAsync(6000);
+        expect(video.srcObject).toBe(replacement);
+        expect(track.stop).not.toHaveBeenCalled();
+    });
 
     it('attaches a negotiated receiver when the browser never delivers its track event', async () => {
         const { f, video, track } = await joinedCall();

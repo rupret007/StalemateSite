@@ -346,6 +346,9 @@ body:has(> [data-gate]:not([hidden])) .connection-tools [data-connection][data-s
 [data-room-music] {
   grid-column: 1 / -1; padding-bottom: .75rem; border-bottom: 1px solid var(--line);
 }
+.jam-setup { margin-top: .25rem; font-size: .9rem; }
+.jam-setup summary { cursor: pointer; min-height: 44px; padding-block: .7rem; color: var(--accent); }
+.jam-setup p { margin: 0 0 .65rem; line-height: 1.45; max-width: 65ch; }
 .jam-music-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
 .jam-music-actions .btn {
   min-height: 44px; max-width: 100%; white-space: normal; text-align: center;

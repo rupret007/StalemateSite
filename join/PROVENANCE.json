@@ -8,7 +8,7 @@
     "app.js": "Check expiry in an open tab, accept replacement invites with fresh consent, and keep microphone requests, diagnostics and connection updates with their original join attempt. Offer a local input meter and retry, guard input loss through handoff and reuse the checked stream when joining. Recover authorized audio across mobile app switches and offer tap-to-resume playback. Stop pending and active calls when headphone confirmation is withdrawn. Remove the capability from browser history before validation. Retire spent invites and explain microphone permission recovery. Enable the in-room view only inside the Hang Out frame. Enable headphone consent only once the invite handler is ready.",
     "session.js": "Check microphone availability through enrollment and close the call if the guest loses the input. Discard late authorization and stats after teardown. Backport bounded ICE gathering and offer-specific TURN allocation support for current and legacy hosts. Retire timed-out invitations and invitations used to send an answer and report connection interruptions and recovery.",
     "audio.js": "Keep local microphone settings out of the browser console.",
-    "style.css": "Style the local microphone check and wrap the buttons on small screens. Keep the primary action above the optional test on phones. Highlight the next step when a new invite is needed. Fit the in-room player without changing the standalone layout."
+    "style.css": "Style the local microphone check and wrap the buttons on small screens. Keep the primary action above the optional test on phones. Highlight the next step when a new invite is needed. Give Rejoin music scroll clearance in the embedded player and preserve the standalone layout."
   },
   "backports": {
     "app.js": [
@@ -74,7 +74,7 @@
     "style.css": {
       "source": "web/join/style.css",
       "upstreamSha256": "8876121a107c35d360eb60d98893653f336a5490fc993d0f194aa7f9eb9a1924",
-      "shippedSha256": "fe5d12236430a4304ef64605a0e60d3a7829dc539e552a9b6258838929195f2e"
+      "shippedSha256": "4408ce947d4da81e0b55332b6e5ac3332147fcc59f3b0609894efc5ff5f79d01"
     },
     "_headers": {
       "source": "web/join/_headers",

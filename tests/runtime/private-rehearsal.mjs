@@ -117,6 +117,17 @@ async function check(browser, phone) {
                             window.testCamera = stream.getVideoTracks()[0];
                             return stream;
                         }
+                        if (window.testTalk && audio && !video && window === top) {
+                            const ctx = new AudioContext();
+                            const tone = ctx.createOscillator();
+                            const output = ctx.createMediaStreamDestination();
+                            tone.connect(output);
+                            tone.start();
+                            await ctx.resume();
+                            window.talkSource = ctx;
+                            window.talkTrack = output.stream.getAudioTracks()[0];
+                            return output.stream;
+                        }
                         await window.captureAttempt();
                         throw new Error('capture disabled');
                     }
@@ -195,6 +206,9 @@ async function check(browser, phone) {
             const opening = page.context().waitForEvent('page');
             if (phone) await link.tap(); else await link.click();
             const popup = await opening;
+            await expect(page.locator('[data-restore-talk]')).toBeVisible();
+            await expect(page.locator('[data-jam-talk]')).toBeHidden();
+            await expect(page.locator('[data-call-toggle]')).toBeHidden();
             popup.setDefaultTimeout(12000);
             const hash = new URL(await link.evaluate(node => node.href)).hash;
             assert.match(hash, /^#[a-zA-Z0-9_-]{16,}$/, 'link carries only a random start nonce');
@@ -380,6 +394,49 @@ async function check(browser, phone) {
             document.body.innerHTML + JSON.stringify([localStorage, sessionStorage])));
         assert.deepEqual(leaks, [], 'the in-room player does not persist the private invitation in the lobby');
         assert.deepEqual(errors, [], 'opening the panel does not start capture');
+        // The computer can hear conversation without sending a second mic.
+        const talk = inline.locator('[data-jam-talk]');
+        await expect(talk).toBeHidden();
+        await client.locator('#headphones').check();
+        await expect(talk).toHaveText('Hear room talk');
+        await tapTarget(talk);
+        await talk.click();
+        await expect(talk).toHaveText('Stop hearing talk');
+        const phoneTalk = await visit('TalkOnly', phone ? 'stalemate' : 'rad-dad');
+        await phoneTalk.locator('[data-roomlist] button').filter({ hasText: inlineRoom }).click();
+        const muted = phoneTalk.locator('[data-jam-talk]');
+        await expect(muted).toHaveText('Join talk muted');
+        await tapTarget(muted);
+        await muted.click();
+        await expect(phoneTalk.locator('[data-call-mic]')).toHaveText('Unmute mic');
+        await expect(phoneTalk.locator('[data-call-peers]')).toContainText('Mic off');
+        await expect(inline.locator('[data-call-peers]')).toContainText('TalkOnly');
+        await expect(inline.locator('[data-call-mic]')).toBeHidden();
+        await expect(inline.locator('[data-call-quick-mic]')).toBeHidden();
+        await expect(client.locator('#headphones')).toBeChecked();
+        await phoneTalk.evaluate(() => { window.testTalk = true; });
+        await phoneTalk.locator('[data-call-mic]').click();
+        const peerRow = inline.locator('[data-call-peers] li').filter({ hasText: 'TalkOnly' });
+        await expect(peerRow).toContainText('Mic on');
+        const talkAudio = peerRow.locator('audio');
+        await expect.poll(() => talkAudio.evaluate(a => a.srcObject?.getAudioTracks()[0]?.readyState)).toBe('live');
+        await expect(talkAudio).toHaveJSProperty('muted', false);
+        await inline.locator('[data-call-toggle]').click();
+        const quiet = peerRow.getByRole('button', { name: /^Mute for me .*TalkOnly/ });
+        await quiet.click();
+        await expect(talkAudio).toHaveJSProperty('muted', true);
+        await expect(phoneTalk.locator('[data-call-mic]')).toHaveText('Mute mic');
+        await phoneTalk.locator('[data-call-mic]').click();
+        await expect(peerRow).toContainText('Mic off');
+        assert.equal(await phoneTalk.evaluate(() => window.talkTrack.readyState), 'ended');
+        await phoneTalk.evaluate(() => window.talkSource.close());
+        await client.locator('#headphones').uncheck();
+        await expect(talk).toBeHidden();
+        await expect(phoneTalk.locator('[data-call-peers] li')).toHaveCount(0);
+        await phoneTalk.locator('[data-call-leave]').click();
+        await phoneTalk.close();
+        assert.equal(await inline.evaluate(() => window.testCamera.readyState), 'live');
+        assert.equal(issued.length, 4, 'talk uses no extra music grant');
         // A spent seat needs a fresh room invite. Never carry consent across.
         await expect(client.locator('#rejoin-room')).toBeHidden();
         await client.locator('#headphones').check();

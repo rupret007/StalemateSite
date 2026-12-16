@@ -34,6 +34,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     let gameFullscreen = '', fullscreenPending = false;
     let expandedVideo = null;
     let inRoomMusic = null;
+    let musicTabRef = null;
     // Ephemeral room reference only. Never retain the iframe or its invitation.
     let interruptedMusic = null, requestedMusicReturn = null;
     function canReturnToMusic(offer) {
@@ -3179,6 +3180,13 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     const rehearsal = $('[data-rehearse]');
     const musicOpen = $('[data-music-in-room]');
     const musicClose = $('[data-music-close]');
+    const restoreTalk = $('[data-restore-talk]');
+    restoreTalk.addEventListener('click', () => {
+        if (!musicTabRef || currentJam()?.keepRef !== musicTabRef) return;
+        musicTabRef = null;
+        drawRoomCall();
+        musicOpen.focus();
+    });
     const musicPanel = $('#jam-music-panel');
     const musicStatus = $('[data-music-status]');
     const musicClient = $('[data-music-client]');
@@ -3205,7 +3213,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     musicClose.addEventListener('click', () => { closeInRoomMusic(true); drawRoomCall(); });
     musicOpen.addEventListener('click', async () => {
         const room = currentJam();
-        if (!roomMusic || !room || shieldActive || inRoomMusic) return;
+        if (!roomMusic || !room || shieldActive || inRoomMusic || room.keepRef === musicTabRef) return;
         const attempt = inRoomMusic = { room, ref: room.keepRef, controller: new AbortController() };
         const active = () => inRoomMusic === attempt && currentJam() === room && room.keepRef === attempt.ref && !shieldActive;
         dismissMediaJoin();
@@ -3246,6 +3254,14 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             // start capture or take the place of a different room's session.
             frame.addEventListener('load', () => {
                 if (!active()) return;
+                const headphones = frame.contentDocument?.getElementById('headphones');
+                const monitor = () => {
+                    if (!active()) return;
+                    attempt.monitor = !!headphones?.checked;
+                    drawRoomCall();
+                };
+                monitor();
+                headphones?.addEventListener('change', monitor, { signal: attempt.controller.signal });
                 const button = frame.contentDocument?.getElementById('rejoin-room');
                 if (!button) return;
                 button.addEventListener('click', event => {
@@ -3271,6 +3287,10 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     rehearsal?.addEventListener('click', event => {
         if (!roomMusic || !currentJam() || shieldActive) { event.preventDefault(); return; }
         closeInRoomMusic();
+        // With noopener the lobby cannot observe tab closure. Restore controls
+        // only after explicit confirmation, and never restore a live microphone.
+        musicTabRef = currentJam().keepRef;
+        dismissMediaJoin();
         // Stop our own room talk (including pending captures). Other musicians
         // keep their call and the public room never receives a private link.
         arcadeMedia?.setRoom(null);
@@ -3794,7 +3814,8 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const c = store(app.active);
         return arcadeMediaSupported && !pageLeaving && !shieldActive && !app.sharingStopped && !app.localMediaPaused
             && connectionState === 'connected' && c && ['chat', 'watch', 'bobross', 'game', 'jam'].includes(c.kind)
-            && (!gameGuest || c.kind === 'game') && inRoomMusic?.room !== c
+            && (!gameGuest || c.kind === 'game')
+            && (c.kind !== 'jam' || c.keepRef !== musicTabRef && (inRoomMusic?.room !== c || inRoomMusic.monitor))
             && c.jam?.audioMode !== 'music' && roomNonce(c.keepRef)
             && c.names?.some(member => member.id === app.selfId) ? c : null;
     }
@@ -3888,10 +3909,14 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         dismissNewRoomInvite();
         dismissMediaJoin();
         if (stage) stage.scrollTop = 0;
+        // At high text zoom the lesson can sit below the folded call form.
+        const player = stage?.querySelector('[data-act-player]');
+        if (player?.getClientRects().length) player.scrollIntoView({ block: 'nearest', behavior: 'instant' });
         $('[data-call-toggle]').focus({ preventScroll: true });
     });
     function reopenMediaJoin() {
         const c = currentRoomCall();
+        if (inRoomMusic) return false;
         const embedded = mediaJoin.parentElement.matches('[data-jam], [data-act-video]');
         if (embedded && c?.openAdmission && mediaOffer?.room === c && !mediaJoin.hidden) {
             entryMic.focus();
@@ -3941,9 +3966,15 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         $('[data-call-toggle]').focus({ preventScroll: true });
     });
     function drawRoomCall() {
+        const separate = !!musicTabRef && currentJam()?.keepRef === musicTabRef;
+        restoreTalk.hidden = !separate;
+        musicOpen.hidden = separate || !!inRoomMusic;
         const c = currentRoomCall();
+        const listening = !!c && inRoomMusic?.room === c;
+        if (listening) dismissMediaJoin();
         drawMediaJoin(c);
         const scope = c ? { actor: app.selfId, room: c.name, ref: c.keepRef,
+            jamTalk: roomMusic && c.kind === 'jam', listenOnly: listening,
             audioOnly: !callOwnsCamera(c), hangOut: c.kind === 'chat' } : null;
         if (arcadeMedia) {
             if (c) {
@@ -3959,6 +3990,8 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         import('./game-night-call.mjs').then(module => {
             arcadeMedia = module.mountGameNightCall($('#game-night-call'), $('[data-call-toggle]'), {
                 quickMic: $('[data-call-quick-mic]'),
+                jamTalk: $('[data-jam-talk]'),
+                dismissMediaJoin,
                 entryNotice: toast,
                 reopenMediaJoin,
                 personActions(peer) {
