@@ -206,6 +206,9 @@ async function check(browser, phone) {
             const opening = page.context().waitForEvent('page');
             if (phone) await link.tap(); else await link.click();
             const popup = await opening;
+            await expect(page.locator('[data-restore-talk]')).toBeVisible();
+            await expect(page.locator('[data-jam-talk]')).toBeHidden();
+            await expect(page.locator('[data-call-toggle]')).toBeHidden();
             popup.setDefaultTimeout(12000);
             const hash = new URL(await link.evaluate(node => node.href)).hash;
             assert.match(hash, /^#[a-zA-Z0-9_-]{16,}$/, 'link carries only a random start nonce');
@@ -393,6 +396,8 @@ async function check(browser, phone) {
         assert.deepEqual(errors, [], 'opening the panel does not start capture');
         // The computer can hear conversation without sending a second mic.
         const talk = inline.locator('[data-jam-talk]');
+        await expect(talk).toBeHidden();
+        await client.locator('#headphones').check();
         await expect(talk).toHaveText('Hear room talk');
         await tapTarget(talk);
         await talk.click();
@@ -408,7 +413,7 @@ async function check(browser, phone) {
         await expect(inline.locator('[data-call-peers]')).toContainText('TalkOnly');
         await expect(inline.locator('[data-call-mic]')).toBeHidden();
         await expect(inline.locator('[data-call-quick-mic]')).toBeHidden();
-        await expect(client.locator('#headphones')).not.toBeChecked();
+        await expect(client.locator('#headphones')).toBeChecked();
         await phoneTalk.evaluate(() => { window.testTalk = true; });
         await phoneTalk.locator('[data-call-mic]').click();
         const peerRow = inline.locator('[data-call-peers] li').filter({ hasText: 'TalkOnly' });
@@ -425,8 +430,8 @@ async function check(browser, phone) {
         await expect(peerRow).toContainText('Mic off');
         assert.equal(await phoneTalk.evaluate(() => window.talkTrack.readyState), 'ended');
         await phoneTalk.evaluate(() => window.talkSource.close());
-        await talk.click();
-        await expect(talk).toHaveText('Hear room talk');
+        await client.locator('#headphones').uncheck();
+        await expect(talk).toBeHidden();
         await expect(phoneTalk.locator('[data-call-peers] li')).toHaveCount(0);
         await phoneTalk.locator('[data-call-leave]').click();
         await phoneTalk.close();

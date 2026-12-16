@@ -273,6 +273,22 @@ describe('an interrupted call preserves call controls for the same room', () => 
     });
 });
 
+it('releases the live room microphone when the musician opens music', async () => {
+    const f = call({ hangOut: false });
+    const scope = { room: '#jam-test', actor: 'synthetic-peer', ref: 'b'.repeat(32), audioOnly: true, jamTalk: true };
+    f.mount.setRoom({ ...scope, listenOnly: false });
+    const mic = f.track('audio');
+    f.mount.joinWithDevices(Promise.resolve([mic]));
+    await vi.waitFor(() => expect(f.opened()).toBe(true));
+    f.roster();
+    f.roster({ audio: true });
+    expect(mic.stop).not.toHaveBeenCalled();
+    f.mount.setRoom(null);
+    expect(mic.stop).toHaveBeenCalledOnce();
+    f.mount.setRoom({ ...scope, listenOnly: true });
+    expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
+});
+
 it('switches from a pending talk mic to listen-only and never restores capture implicitly', async () => {
     const f = call({ hangOut: false });
     const scope = { room: '#jam-test', actor: 'synthetic-peer', ref: 'b'.repeat(32), audioOnly: true, jamTalk: true };

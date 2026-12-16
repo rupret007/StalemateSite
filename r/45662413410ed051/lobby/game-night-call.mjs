@@ -73,7 +73,7 @@ export function mountGameNightCall(container, toggle, { quickMic, jamTalk, dismi
         if (jamTalk) {
             jamTalk.hidden = !scope?.jamTalk || !supported;
             jamTalk.disabled = busy && !joined;
-            jamTalk.textContent = joined ? (listening ? 'Stop hearing talk' : 'Talk controls')
+            jamTalk.textContent = listening && blockedAudio().length ? 'Play talk audio' : joined ? (listening ? 'Stop hearing talk' : 'Talk controls')
                 : busy ? 'Joining talk…' : listening ? 'Hear room talk' : 'Join talk muted';
         }
         toggle.textContent = blockedAudio().length ? 'Play audio' : connectionFailed ? 'Call issue'
@@ -830,6 +830,10 @@ export function mountGameNightCall(container, toggle, { quickMic, jamTalk, dismi
     jamTalk?.addEventListener('click', () => {
         if (!scope?.jamTalk || !supported) return;
         dismissMediaJoin();
+        if (scope.listenOnly && blockedAudio().length) {
+            for (const peer of blockedAudio()) playRemoteAudio(peer, true);
+            return;
+        }
         if (joined && scope.listenOnly) {
             leave.click();
             jamTalk.focus();
