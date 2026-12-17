@@ -876,3 +876,47 @@ describe('browser client privacy and bounded delivery wiring', () => {
         expect(log.getAttribute('aria-live')).toBe('off');
     });
 });
+
+describe('shared lobby discovery', () => {
+    it('keeps the active count independent of typed filters and clears it for an empty directory', async () => {
+        const { window, ws, welcome, join } = await visitor('', undefined, { beta: true, openDemo: true });
+        welcome();
+        join();
+        const doc = window.document;
+        const shortcut = doc.querySelector('[data-lobby-rooms]');
+        const input = doc.querySelector('[data-room-search]');
+        const room = { name: '#night-owls', title: 'Chat', kind: 'chat', count: 1, max: 8, locked: false, key: false };
+        ws.receive({ t: 'list', rooms: [room, { ...room, name: '#movie', kind: 'watch', title: 'Tonight' },
+            { ...room, name: '#saved', count: 0, persistent: true }] });
+        expect(shortcut.textContent).toBe('2 active rooms');
+        input.value = 'YouTube';
+        input.dispatchEvent(new window.Event('input'));
+        expect(doc.querySelector('[data-roomlist] button').dataset.room).toBe('#movie');
+        expect(doc.querySelectorAll('[data-roomlist] button.room')).toHaveLength(1);
+        expect(shortcut.textContent).toBe('2 active rooms');
+        shortcut.click();
+        expect(input.value).toBe('');
+        expect(doc.querySelectorAll('[data-roomlist] button.room')).toHaveLength(2);
+        ws.receive({ t: 'list', rooms: [] });
+        expect(shortcut.hidden).toBe(true);
+    });
+
+    it('discards the typed key if a listing fills up during entry', async () => {
+        const { window, ws, welcome, join } = await visitor();
+        welcome();
+        join();
+        const doc = window.document;
+        const dialog = doc.querySelector('[data-key-dialog]');
+        dialog.showModal = () => { dialog.open = true; };
+        dialog.close = () => { dialog.open = false; };
+        const room = { name: '#keys', kind: 'chat', count: 1, max: 2, locked: false, key: true };
+        ws.receive({ t: 'list', rooms: [room] });
+        doc.querySelector('[data-room="#keys"]').click();
+        expect(dialog.open).toBe(true);
+        doc.querySelector('[data-key-input]').value = 'TestKey';
+        ws.receive({ t: 'list', rooms: [{ ...room, count: 2 }] });
+        expect(dialog.open).toBe(false);
+        expect(doc.querySelector('[data-key-input]').value).toBe('');
+        expect(doc.querySelector('[data-room="#keys"]').disabled).toBe(true);
+    });
+});

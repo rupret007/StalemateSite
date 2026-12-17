@@ -13,7 +13,7 @@
     <meta name="hangout-turnstile" content="">
     <title>#lobby · Hang Out</title>
     <link rel="icon" href="../../../assets/favicon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="lobby.css?v=a5b59ddb7275ee48">
+    <link rel="stylesheet" href="lobby.css?v=cab06ab81a389c68">
     <link rel="stylesheet" href="arcade-cards.css?v=0e21977423e49d1f">
     <link rel="stylesheet" href="arcade-realtime-art.css?v=5261c0ad3a9bbb99">
 </head>
@@ -25,6 +25,18 @@
             <button class="btn btn--small" type="button" data-camera-fill>Fill screen</button>
             <button class="btn btn--small" type="button" data-camera-close autofocus>Close view</button>
         </div>
+    </dialog>
+    <dialog class="sheet" data-key-dialog aria-labelledby="key-heading">
+        <h3 id="key-heading">Join <span data-key-destination></span></h3>
+        <form method="dialog" autocomplete="off">
+            <label class="channel-label" for="room-key">Room key</label>
+            <input id="room-key" data-key-input type="password" maxlength="20" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="key-hint" required autofocus>
+            <p id="key-hint">Ask the host for the key. Use 3–20 letters or numbers.</p>
+            <div class="sheet-buttons">
+                <button class="btn" type="submit">Join room</button>
+                <button class="btn btn--ghost" type="button" data-key-cancel>Cancel</button>
+            </div>
+        </form>
     </dialog>
     <dialog class="sheet" data-channel-dialog aria-labelledby="channel-dialog-title">
         <h3 id="channel-dialog-title">Start a Hang Out room</h3>
@@ -285,7 +297,7 @@
             <button class="btn btn--small btn--ghost room-start-shortcut" type="button" data-room-start-shortcut>Choose an activity</button>
             <div class="directory-controls">
                 <label class="small"><span class="sr-only">Show</span><select data-room-filter aria-label="Room directory"><option value="active">Active now</option><option value="registered">Registered rooms</option><option value="mine">My rooms</option></select></label>
-                <label class="small"><span class="sr-only">Find a room</span><input data-room-search type="search" maxlength="40" aria-label="Find a room" placeholder="Find a room…"></label>
+                <label class="small"><span class="sr-only">Find a room</span><input data-room-search type="search" maxlength="40" aria-label="Find a room" placeholder="Room or activity…"></label>
                 <button class="btn btn--small btn--ghost" type="button" data-room-search-clear hidden>Clear search</button>
             </div>
             <a class="private" data-owner-signin href="#">Sign in with email to keep a room</a>
@@ -316,6 +328,7 @@
             </div>
             <div class="topic">
                 <span data-topic></span>
+                <button class="btn btn--small lobby-rooms" type="button" data-lobby-rooms aria-controls="rooms-pane" hidden></button>
                 <button class="btn btn--small btn--ghost lobby-share" type="button" data-lobby-share aria-haspopup="dialog" hidden>Invite link</button>
             </div>
             <p class="network-note" data-network-note role="status" hidden></p>
@@ -665,8 +678,8 @@
             <div class="pmreq" data-pmreqs></div>
             <div class="quick" data-quick>
                 <button type="button" class="startroom" data-show="rooms" aria-controls="rooms-pane">＋ Start a room</button>
-                <button type="button" data-quick-line="🤘 SHRED">🤘</button>
-                <button type="button" data-quick-line="happy little tree 🌲">🌲</button>
+                <button type="button" data-quick-line="🤘 SHRED" aria-label="Send 🤘 SHRED" title="Send 🤘 SHRED">🤘</button>
+                <button type="button" data-quick-line="happy little tree 🌲" aria-label="Send happy little tree 🌲" title="Send happy little tree 🌲">🌲</button>
                 <button type="button" data-quick-me="moshes">/me mosh</button>
                 <button type="button" data-quick-cmd="slap">🐟 slap</button>
                 <button type="button" data-quick-cmd="away">💤 away</button>
@@ -747,6 +760,6 @@
     <script src="lobby-camera.js"></script>
     <script src="lobby-room.js"></script>
     <script src="qr-lite.js"></script>
-    <script type="module" src="lobby.js?v=67d71dc82f468ea3"></script>
+    <script type="module" src="lobby.js?v=4a2257b67fc72810"></script>
 </body>
 </html>

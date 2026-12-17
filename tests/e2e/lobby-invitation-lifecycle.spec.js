@@ -2399,3 +2399,71 @@ for (const openRooms of [true, false]) {
         } finally { await f.close(); }
     });
 }
+
+test('a lobby guest discovers a named room on a phone, joins and returns to a draft', async ({ browser, baseURL }) => {
+    const fixture = await community(browser, baseURL, { openRooms: true, openGuestDemo: true, openDemo: true });
+    try {
+        const guest = await fixture.visitor('LoungeGuest', { width: 390, height: 844 });
+        const host = await fixture.visitor('LoungeHost', { width: 1366, height: 768 });
+        const shortcut = guest.locator('[data-lobby-rooms]');
+        await expect(shortcut).toBeHidden();
+        await guest.locator('[data-text]').fill('Still writing this');
+        await create(host, '#night-owls');
+        await expect(shortcut).toHaveText('1 active room');
+        for (const control of [shortcut, guest.locator('[data-lobby-share]'), guest.locator('[data-send]')]) {
+            await expect(control).toBeInViewport({ ratio: 1 });
+            expect((await control.boundingBox()).height).toBeGreaterThanOrEqual(44);
+        }
+        await shortcut.click();
+        await expect(guest.locator('[data-room-directory-title]')).toBeFocused();
+        const input = guest.locator('[data-room-search]');
+        const row = guest.locator('[data-room="#night-owls"]');
+        for (const query of ['night owls', 'CHAT', 'hang out', 'owls night']) {
+            await input.fill(query);
+            await expect(row).toBeVisible();
+        }
+        await input.fill('absent');
+        await expect(row).toBeHidden();
+        await guest.locator('[data-room-search-clear]').click();
+        await row.click();
+        await expect(guest.locator('[data-chat-context]')).toHaveText('#night-owls');
+        await expect(shortcut).toBeHidden();
+        await expect(guest.locator('[data-text]')).toHaveValue('');
+        await guest.locator('[data-text]').fill('Ready for practice');
+        await guest.locator('[data-send]').click();
+        await expect(host.locator('[data-buffer]')).toContainText('Ready for practice');
+        await select(guest, '#lobby');
+        await expect(guest.locator('[data-text]')).toHaveValue('Still writing this');
+        await expect(shortcut).toBeVisible();
+        expect(await guest.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    } finally { await fixture.close(); }
+});
+
+test('a cancelled key never sends a join and a fresh entry uses the selected room only', async ({ browser, baseURL }) => {
+    const fixture = await community(browser, baseURL, { connectionProfiles: { KeyGuest: { role: 'moderator' } } });
+    try {
+        const host = await fixture.visitor('KeyHost', { width: 1200, height: 800 });
+        const visitor = await fixture.visitor('KeyGuest', { width: 390, height: 844 });
+        await create(host, '#sound-check');
+        await command(host, 'mode', ['+k', 'DemoKey']);
+        await visitor.locator('.phonetabs [data-show="rooms"]').click();
+        const room = visitor.locator('[data-room="#sound-check"]');
+        await expect(room).toContainText('Key required');
+        const joins = () => fixture.inbound.filter(f => f.nick === 'KeyGuest' && f.name === 'join');
+        await room.click();
+        expect(joins()).toHaveLength(0);
+        const key = visitor.getByLabel('Room key', { exact: true });
+        await expect(key).toHaveAttribute('type', 'password');
+        await key.fill('DiscardMe');
+        await key.press('Escape');
+        await expect(room).toBeFocused();
+        await expect(key).toHaveValue('');
+        expect(joins()).toHaveLength(0);
+        await room.click();
+        await key.fill('DemoKey');
+        await key.press('Enter');
+        await expect(visitor.locator('[data-chat-context]')).toHaveText('#sound-check');
+        await expect(key).toHaveValue('');
+        expect(joins()).toHaveLength(1);
+    } finally { await fixture.close(); }
+});
