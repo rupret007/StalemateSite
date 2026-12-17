@@ -6,12 +6,13 @@
   "source": "public/count.js",
   "sourceBlob": "3b5f6bc87a35c67875fd3efe52e75f8317949d85",
   "shipped": "js/count.js",
-  "sha256": "2d62dbec6a32ddf8016776db6a4261eb53c3ffe36de9ddf89a21f659af687d2d",
+  "sha256": "bcfaf81726ab0d0471fbd23c8ebac085f60759d8f367054526bf72192a0fb7ae",
   "upstreamByteIdentical": false,
   "modifications": [
     "Preserve analytics opt-out when browser storage is unavailable.",
     "Honor Global Privacy Control and Do Not Track before sending analytics.",
-    "Strip referral paths, queries and fragments, and omit IP addresses and local or Tailscale device names."
+    "Strip referral paths, queries and fragments, and omit IP addresses and local or Tailscale device names.",
+    "Send only allowlisted UTM parameters (utm_source, utm_medium, utm_campaign, utm_content) on GoatCounter's campaign query parameter."
   ],
   "license": "ISC",
   "copyright": "Copyright \u00a9 Martin Tournoij <martin@arp242.net>",

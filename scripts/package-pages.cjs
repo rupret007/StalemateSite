@@ -106,7 +106,7 @@ function copyHangoutRoomRuntime() {
     }
 }
 
-const DIRS = ['play', 'qr', 'tap', 'events', 'join'];
+const DIRS = ['play', 'qr', 'tap', 'join'];
 // Internal notes stay in the repository and out of the Pages artifact. GitHub
 // still reports Pages source.path as "/" for this workflow build, so a new
 // file under docs/ would look published. Do not add these directories here.

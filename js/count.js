@@ -28,6 +28,7 @@
 			e: !!(vars.event || goatcounter.event),
 			s: window.screen.width,
 			b: is_bot(),
+			q: campaign_query(),
 		}
 
 		var rcb, pcb, tcb  // Save callbacks to apply later.
@@ -113,6 +114,40 @@
 				loc = a
 		}
 		return loc.pathname || '/'
+	}
+
+	// GoatCounter records campaigns from the count endpoint's q parameter
+	// (utm_campaign / utm_source). Keep the page path canonical and forward only
+	// these parameters so addresses, tokens, and click ids never leave the browser.
+	// https://www.goatcounter.com/help/pixel
+	var CAMPAIGN_PARAMS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content']
+
+	var campaign_query = function() {
+		var search = location.search || ''
+		if (search.charAt(0) === '?') search = search.substr(1)
+		if (!search) return ''
+
+		var found = {}
+		var parts = search.split('&')
+		for (var i = 0; i < parts.length; i++) {
+			if (!parts[i]) continue
+			var eq = parts[i].indexOf('=')
+			var rawKey = eq === -1 ? parts[i] : parts[i].substr(0, eq)
+			var rawVal = eq === -1 ? '' : parts[i].substr(eq + 1)
+			var key, value
+			try {
+				key = decodeURIComponent(rawKey.replace(/\+/g, ' ')).toLowerCase()
+				value = decodeURIComponent(rawVal.replace(/\+/g, ' ')).trim()
+			} catch (err) { continue }
+			if (CAMPAIGN_PARAMS.indexOf(key) < 0 || found[key] || !value) continue
+			found[key] = value
+		}
+
+		var q = []
+		for (var j = 0; j < CAMPAIGN_PARAMS.length; j++)
+			if (found[CAMPAIGN_PARAMS[j]])
+				q.push(enc(CAMPAIGN_PARAMS[j]) + '=' + enc(found[CAMPAIGN_PARAMS[j]]))
+		return q.length ? '?' + q.join('&') : ''
 	}
 
 	// Run function after DOM is loaded.

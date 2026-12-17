@@ -44,7 +44,7 @@ export function createArcadePreviewSite(root, { radDad = false } = {}) {
     const prefix = radDad ? '/site/rad-dad/' : '/site/';
     const files = radDad ? ['index.html', 'raddad.css', 'styles.css', 'live-video.js', 'script.js', 'show-state.js',
         'RadDad_Logo.jpg', 'raddad-festival-poster.jpg', 'wildflower-poster.jpg', 'assets/', 'play/']
-        : ['index.html', 'styles.css', 'site-base.js', 'script.js', 'countdown.js', 'show-state.js', 'assets/', 'js/', 'play/', 'events/', 'tap/', 'qr/'];
+        : ['index.html', 'styles.css', 'site-base.js', 'script.js', 'countdown.js', 'show-state.js', 'assets/', 'js/', 'play/', 'tap/', 'qr/'];
     const names = new Set(execFileSync('git', ['ls-files', '-z', '--', ...files], { cwd: root, encoding: 'utf8' }).split('\0'));
     return async request => {
         if (!['GET', 'HEAD'].includes(request.method)) return new Response('Method not allowed.', { status: 405, headers });
