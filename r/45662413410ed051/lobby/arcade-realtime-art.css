@@ -70,7 +70,7 @@
     max-width: none;
   }
   /* Leave room for call controls and the reconnect status above the well. */
-  .arcade-tris .tris-primary { width: min(13rem, max(6.25rem, calc((100dvh - 512px) / 2))); }
+  .arcade-tris .tris-primary { width: min(13rem, max(6.25rem, calc((100dvh - 532px) / 2))); }
   .arcade-tris .tris-rival > canvas { width: min(100%, 7rem); }
   .arcade-mania .mania-own { width: min(100%, 22rem); }
 }
