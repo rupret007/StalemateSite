@@ -2068,7 +2068,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
 
     const hhmm = (ts) => { const d = ts ? new Date(ts) : new Date(); return `[${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}]`; };
     const colorOf = (nick) => { let h = 0; for (const ch of String(nick || "")) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return `hsl(${h % 360} 80% 70%)`; };
-    function revealFocusedReport(button) {
+    function revealFocusedChatAction(button) {
         if (document.activeElement !== button) return;
         requestAnimationFrame(() => {
             if (document.activeElement !== button) return;
@@ -2102,7 +2102,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             button.textContent = submitted ? '✓' : '🚩';
             button.title = submitted ? REPORT_QUEUED_LABEL : 'Report this message';
             if (submitted) button.setAttribute('aria-label', REPORT_QUEUED_LABEL);
-            revealFocusedReport(button);
+            revealFocusedChatAction(button);
         }
     }
     function resetPendingReports() { for (const id of [...pendingReports.keys()]) finishReport(id, false); }
@@ -2273,7 +2273,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
                 const r = document.createElement('button'); r.type = 'button'; r.className = 'flag'; r.textContent = '🚩'; r.setAttribute('aria-label', `Report this message from ${l.from}`);
                 if (l.reported) { r.setAttribute('aria-disabled', 'true'); r.tabIndex = -1; r.textContent = '✓'; r.title = REPORT_QUEUED_LABEL; r.setAttribute('aria-label', REPORT_QUEUED_LABEL); }
                 else if (pendingReports.has(l.id)) { r.setAttribute('aria-disabled', 'true'); r.textContent = '…'; pendingReports.get(l.id).button = r; }
-                r.addEventListener('focus', () => revealFocusedReport(r));
+                r.addEventListener('focus', () => revealFocusedChatAction(r));
                 r.addEventListener('click', () => {
                     if (l.reported || pendingReports.has(l.id)) return;
                     if (guestReportForm) return openGuestReport({ id: l.id, line: l, button: r });
@@ -2284,32 +2284,51 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             if (l.me) li.classList.add('act');
         }
         // The server sends the report notice separately from its acknowledgement.
-        // New lines must not scroll a focused report control out of the chat.
+        // New lines must not scroll a focused nickname or report control out of the chat.
         const active = document.activeElement;
-        const focusedReport = active?.matches('.flag') && buf.contains(active) ? active : null;
+        const focusedAction = active?.matches('.flag, .who') && buf.contains(active) ? active : null;
         const outgoing = !replaying && (l.t === 'pm' ? l.self === true : l.personSelf === true);
-        const stick = !focusedReport && (outgoing || buf.scrollHeight - buf.scrollTop - buf.clientHeight < 60);
+        const stick = !focusedAction && (outgoing || buf.scrollHeight - buf.scrollTop - buf.clientHeight < 60);
         lines.append(li);
         while (lines.children.length > 300) lines.firstChild.remove();
         if (stick) {
             buf.scrollTop = buf.scrollHeight;
-            if (outgoing && belowFold) { belowFold = 0; drawNewMessages(); }
+            if (!replaying && !jumpToLatest.hidden) { belowFold = 0; drawNewMessages(); }
         } else if (!replaying && !l.event) { belowFold += 1; drawNewMessages(); }
-        if (focusedReport) revealFocusedReport(focusedReport);
+        if (focusedAction) {
+            if (focusedAction.isConnected) revealFocusedChatAction(focusedAction);
+            else focusConversation(buf); // The oldest line expired at the history limit.
+        }
         if (outgoing) revealFocusedComposer();
     }
 
-    function drawNewMessages() {
-        const b = $('[data-new-messages]'); b.hidden = belowFold === 0;
-        b.textContent = `${belowFold} new message${belowFold === 1 ? '' : 's'} ↓`;
+    const jumpToLatest = $('[data-new-messages]');
+    function focusConversation(buf) {
+        // Return keyboard focus to the log without opening a phone keyboard.
+        if (!buf.hasAttribute('tabindex')) buf.tabIndex = 0;
+        buf.focus({ preventScroll: true });
     }
-    $('[data-new-messages]').addEventListener('click', () => {
-        const buf = $('[data-buffer]'); buf.scrollTop = buf.scrollHeight;
+    function drawNewMessages(reading = false) {
+        const hidden = !reading && belowFold === 0;
+        if (hidden && document.activeElement === jumpToLatest) focusConversation($('[data-buffer]'));
+        jumpToLatest.hidden = hidden;
+        if (hidden) return;
+        const label = belowFold ? `${belowFold} new message${belowFold === 1 ? '' : 's'} ↓` : 'Jump to latest';
+        if (jumpToLatest.textContent !== label) jumpToLatest.textContent = label;
+    }
+    jumpToLatest.addEventListener('click', () => {
+        const buf = $('[data-buffer]');
+        focusConversation(buf);
         belowFold = 0; drawNewMessages();
+        buf.scrollTop = buf.scrollHeight;
     });
     $('[data-buffer]').addEventListener('scroll', () => {
         const buf = $('[data-buffer]');
-        if (buf.scrollHeight - buf.scrollTop - buf.clientHeight < 60) { belowFold = 0; drawNewMessages(); }
+        if (!buf.clientHeight) return;
+        const gap = buf.scrollHeight - buf.scrollTop - buf.clientHeight;
+        if (gap < 60) {
+            belowFold = 0; drawNewMessages();
+        } else if (jumpToLatest.hidden) drawNewMessages(true);
     });
 
     const activityPanel = videoActivity;
