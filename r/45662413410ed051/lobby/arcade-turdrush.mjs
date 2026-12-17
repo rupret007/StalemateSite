@@ -710,6 +710,7 @@ export function mountArcadeTurdRush(container, onMatch) {
         const cue = cueLive ? rushHazardCue(visual.run, TUNING.collisionDepth) : null;
         paintRushHazardCue(hazardCue, cue, cueButtons);
         const remaining = Math.ceil((RUSH_LIMIT_TICKS - raceTick) / RUSH_TICKS_PER_SECOND);
+        clock.toggleAttribute('data-time-low', !match.result && countdown <= 0 && remaining <= 10);
         const elapsed = match.result ? Math.floor(match.result.tick / RUSH_TICKS_PER_SECOND) : 0;
         put(clock, match.result ? `Final · ${formatClock(elapsed)}` : formatClock(remaining));
         const run = visual.run;
@@ -730,6 +731,7 @@ export function mountArcadeTurdRush(container, onMatch) {
                 : model.mode === 'flex' && model.disconnectedSeats?.includes(position) ? 'Computer cover' : '';
             const label = position === seat ? 'You' : computer || (seat ? 'Rival' : 'Player ' + (index + 1));
             const distance = Math.min(match.course, Math.floor(data.distance));
+            score.toggleAttribute('data-final-stretch', !match.result && data.status === 'running' && distance >= match.course * .9);
             score.style.order = position === seat ? '-1' : String(index);
             score.toggleAttribute('data-self', position === seat);
             put(score.children[0], label);

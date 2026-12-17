@@ -315,7 +315,7 @@ test('Game Night keeps the game picker disabled until there is a game to open', 
     const loading = new Promise(resolve => { finishLoading = resolve; });
     try {
         const host = await fixture.phone('LoadingHost', { staff: true });
-        await host.context().route(/\/lobby\/arcade-[\w-]+\.mjs$/, async route => {
+        await host.context().route(url => /\/lobby\/arcade-[\w-]+\.mjs$/.test(url.pathname), async route => {
             await loading;
             await route.continue();
         });

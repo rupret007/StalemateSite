@@ -616,3 +616,22 @@
     }
     .arcade-chess[data-chess-atlas] .chess-piece-figure > img { display: none; }
 }
+
+/* Two edges keep the active clock and destination visible on either square. */
+.arcade-chess .arcade-chess-clocks time[data-time-low] {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+}
+@media (forced-colors: none) {
+    .arcade-chess .arcade-chess-clocks time[data-time-low] {
+        color: #fff2be;
+        background: #772d25;
+    }
+    .arcade-chess .arcade-chess-square[data-legal]:not([data-capture])::after {
+        background: #14352e;
+        box-shadow: 0 0 0 2px #a9ffe0, 0 1px 4px #0b1c21;
+    }
+    .arcade-chess .arcade-chess-square[data-capture] {
+        box-shadow: inset 0 0 0 2px #552308, inset 0 0 0 5px #ffcc70;
+    }
+}

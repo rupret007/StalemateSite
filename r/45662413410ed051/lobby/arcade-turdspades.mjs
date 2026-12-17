@@ -41,8 +41,9 @@ const markup = `
     <div class="arcade-card-actions" data-spades-bid hidden>
         <div>
             <label for="spades-bid">Your bid</label><small id="spades-bid-suggestion" data-spades-bid-suggestion></small>
+            <small id="spades-team-target" data-spades-target aria-live="polite"></small>
         </div>
-        <select id="spades-bid" aria-describedby="spades-bid-suggestion"></select>
+        <select id="spades-bid" aria-describedby="spades-bid-suggestion spades-team-target"></select>
         <button class="btn btn--small" type="button" data-spades-action="bid">Place bid</button>
     </div>
     <p class="small arcade-card-hand-label spades-hand-line">
@@ -227,6 +228,17 @@ export function mountArcadeTurdSpades(container, onMatch) {
     }
     bid.value = '3';
     bid.addEventListener('change', () => { if (!applyingBid) bidEdited = true; });
+    function updateTarget() {
+        const seat = model?.seat, match = model?.match;
+        if (!seat || !match?.canBid) return;
+        const partner = seats[(seats.indexOf(seat) + 2) % seats.length];
+        const theirs = match.bids[partner];
+        const target = Number(bid.value) + (theirs ?? 0);
+        const preview = theirs === null ? 'Partner yet to bid' : 'Team: ' + target + (target === 1 ? ' trick' : ' tricks');
+        const output = $('[data-spades-target]');
+        if (output.textContent !== preview) output.textContent = preview;
+    }
+    bid.addEventListener('change', updateTarget);
 
     function showHand(cards, choosingCard = false) {
         const focused = document.activeElement?.dataset.spadesCard;
@@ -242,6 +254,7 @@ export function mountArcadeTurdSpades(container, onMatch) {
             button.setAttribute('aria-label', cardLabel(card) + (unavailable ? ', cannot play this turn' : ''));
             button.toggleAttribute('data-cannot-follow', unavailable);
             button.disabled = connection !== 'ready' || pending || !card.playable;
+            button.toggleAttribute('data-legal-play', choosingCard && !button.disabled);
             if (!old.has(key)) {
                 const index = document.createElement('b');
                 index.textContent = face(card);
@@ -482,6 +495,10 @@ export function mountArcadeTurdSpades(container, onMatch) {
             : 'Watching · hands are private';
         const partner = seat ? seats[(seats.indexOf(seat) + 2) % seats.length] : null;
         partnerLabel.hidden = !partner;
+        if (match.canBid) updateTarget();
+        else {
+            $('[data-spades-target]').textContent = '';
+        }
         partnerLabel.textContent = partner ? `Partner: ${names[partner]}` : '';
         trump.hidden = !seat || match.phase !== 'play';
         trump.toggleAttribute('data-broken', match.spadesBroken);

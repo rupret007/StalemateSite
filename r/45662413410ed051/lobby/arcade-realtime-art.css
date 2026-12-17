@@ -70,7 +70,7 @@
     max-width: none;
   }
   /* Leave room for call controls and the reconnect status above the well. */
-  .arcade-tris .tris-primary { width: min(13rem, max(6.25rem, calc((100dvh - 512px) / 2))); }
+  .arcade-tris .tris-primary { width: min(13rem, max(6.25rem, calc((100dvh - 532px) / 2))); }
   .arcade-tris .tris-rival > canvas { width: min(100%, 7rem); }
   .arcade-mania .mania-own { width: min(100%, 22rem); }
 }
@@ -458,4 +458,57 @@
   }
   .arcade-mania .mania-board:has(.mania-group) .mania-tile:not(.mania-group, :focus-visible) { --tile-veil: transparent; }
   .arcade-mania .mania-tile[data-group-size]::after { border-color: Highlight; background: Canvas; color: CanvasText; }
+}
+
+/* Fixed-size cues stay out of the playfield and do not rely on animation. */
+.arcade-card-table time[data-time-low],
+.arcade-brick-race [data-last-ball],
+.arcade-mania .mania-board .mania-tile[data-isolated] {
+  outline: 3px double currentColor;
+  outline-offset: -3px;
+}
+.arcade-mania .mania-board .mania-tile[data-isolated]::after {
+  content: "×" / "";
+  position: absolute;
+  right: 0;
+  top: 0;
+  background: #802828;
+  color: white;
+  font: bold 16px/1 system-ui, sans-serif;
+  border: 1px solid;
+  border-radius: 50%;
+  width: 1em;
+  height: 1em;
+  pointer-events: none;
+}
+@media (forced-colors: none) {
+  .arcade-card-table [data-card-table] time[data-time-low],
+  .arcade-brick-race [data-brick-score] [data-last-ball] {
+    color: #fff2c8;
+    background: #792c27;
+  }
+  .arcade-brick-race .brick-race-rail > [data-brick-score] {
+    background-image: linear-gradient(90deg, #9cecc7 var(--wall-cleared, 0%), #061c23 0);
+    background-size: 100% 3px;
+    background-repeat: no-repeat;
+    background-position: bottom;
+  }
+  .arcade-tris .tris-hud[data-final-stretch] [data-tris-score],
+  .arcade-rush-race [data-race-score][data-final-stretch] b {
+    color: #ffde87;
+    text-decoration: underline;
+  }
+  .arcade-tris .tris-controls [data-tris-input="hold"]:enabled {
+    background: linear-gradient(#385266, #203143);
+    color: #bdf6ff;
+  }
+  .arcade-tris .tris-controls [data-tris-input="drop"]:enabled {
+    background: linear-gradient(#ffdf9e, #e7a861);
+    color: #29170e;
+    text-shadow: none;
+  }
+  .arcade-rush-race .rush-race-controls [data-rush-suggested="now"]:enabled {
+    outline: 3px double #fff2b0;
+    outline-offset: -4px;
+  }
 }

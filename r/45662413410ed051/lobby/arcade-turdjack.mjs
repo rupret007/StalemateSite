@@ -202,6 +202,7 @@ export function mountArcadeTurdJack(container, onMatch) {
             total.className = 'jack-hand-total';
             const kind = hand.total > 21 ? 'bust' : isSoftHand(hand.cards) ? 'soft' : 'hard';
             total.dataset.kind = kind;
+            total.toggleAttribute('data-twenty-one', hand.total === 21);
             total.textContent = kind === 'bust' ? String(hand.total) : kind + ' ' + hand.total;
             info.append(' · ', total);
             if (hand.outcome) {

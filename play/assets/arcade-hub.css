@@ -244,3 +244,25 @@ body.arcade :is(.footer-note, .site-footer--play) a {
     background: url("arcade-previews.webp?v=b72091a4edd2ac77") no-repeat center var(--cover-y) / 100% 900%;
   }
 }
+
+/* A pair of players marks the online entrance without adding another row. */
+.arcade-grid-heading .arcade-mode-jump {
+  gap: 7px;
+  background: linear-gradient(150deg, #294a55, #1e3342);
+  border-color: #8dcdd4;
+  color: #e0fbff;
+}
+.arcade-grid-heading .arcade-mode-jump:hover { background: #305463; }
+@container (min-width: 18rem) {
+  .arcade-mode-jump::before {
+    content: "";
+    flex: none;
+    width: 22px;
+    height: 18px;
+    background:
+      radial-gradient(circle at 32% 24%, #a4ffcd 3px, transparent 3.6px),
+      radial-gradient(circle at 75% 29%, #9cdcff 2.8px, transparent 3.4px),
+      radial-gradient(ellipse 7px 8px at 32% 95%, #a4ffcd 94%, transparent),
+      radial-gradient(ellipse 6px 7px at 75% 95%, #9cdcff 94%, transparent);
+  }
+}

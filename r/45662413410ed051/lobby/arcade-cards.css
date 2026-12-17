@@ -1461,3 +1461,48 @@
   color: #263923;
   background: #dce7ca;
 }
+
+.arcade-spades [data-spades-target] { display: block; line-height: 1.25; }
+
+/* Draw the cue inside its card so crowded hands keep their full hit area. */
+.arcade-card-table .arcade-card-hand [data-legal-play]:enabled:not(:focus-visible),
+.arcade-rummy [data-rummy-deadwood][data-finish] {
+  text-decoration: underline;
+  text-underline-offset: .16em;
+}
+@media (forced-colors: none) {
+  .arcade-card-table .arcade-card-hand [data-legal-play]:enabled:not(:focus-visible) {
+    box-shadow: inset 0 -4px #1c7662, inset 0 -6px #a6f7d2, 0 1px 3px #070c14;
+  }
+  .arcade-rummy [data-rummy-card][data-meld][aria-pressed="false"] .rummy-meld-tag {
+    background: #104033;
+    color: #caffec;
+  }
+  .arcade-rummy [data-rummy-deadwood][data-finish],
+  .arcade-rummy :is([data-rummy-action="knock"], [data-rummy-action="gin"]):enabled {
+    color: #142418;
+    background: #abf0c3;
+    border-radius: 5px;
+  }
+  .arcade-spades [data-spades-target] {
+    color: #baf4de;
+    font-weight: bold;
+  }
+  .arcade-jack .jack-hand[data-active="true"] {
+    box-shadow: inset 4px 0 #ffda87, inset 0 0 0 1px #ffda8780;
+    background: linear-gradient(100deg, #80461d59, transparent);
+  }
+  .arcade-jack .jack-hand[data-active="true"] .jack-hand-total[data-kind="hard"] {
+    background: #ffdb96;
+    color: #341c10;
+  }
+  .arcade-jack .jack-hand[data-active="true"] .jack-hand-total[data-kind="soft"],
+  .arcade-jack .jack-hand .jack-hand-total[data-twenty-one] {
+    background: #9bf2ce;
+    color: #112b23;
+  }
+}
+.arcade-jack .jack-hand .jack-hand-total[data-twenty-one] {
+  outline: 3px double currentColor;
+  outline-offset: -2px;
+}
