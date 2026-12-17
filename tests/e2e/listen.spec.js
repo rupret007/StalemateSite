@@ -39,7 +39,7 @@ for (const [name, javaScriptEnabled] of [['without JavaScript', false], ['when a
 test('hero Play audio starts same-origin Manic audio on first tap', async ({ page }) => {
     await page.goto('/');
     const play = page.locator('#home [data-site-play="manic"]').first();
-    await expect(play).toHaveText('▶ PLAY AUDIO');
+    await expect(play).toHaveText('▶ PLAY MANIC');
     await play.click();
     await expect.poll(() => page.evaluate(() => {
         const el = document.getElementById('stalemate-site-player');

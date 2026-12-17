@@ -88,7 +88,7 @@ test('a failed lyric video offers a focused retry and the audio alternative', as
     await video.evaluate(element => { element.play().catch(() => {}); });
     const status = media.locator('[data-lyric-video-status]');
     await expect(status).toHaveAttribute('role', 'status');
-    await expect(status).toHaveText('The lyric video could not load. Try again or play the audio below.');
+    await expect(status).toHaveText('The lyric video could not load. Try again or tap Play Manic for audio.');
     await expect(media.getByRole('button', { name: 'Play Manic audio' })).toBeVisible();
     fail = false;
     await retry.focus();

@@ -655,3 +655,23 @@ test('saved music remains usable with storage blocked and discloses temporary sa
     await page.reload();
     await expect(save).toHaveAttribute('aria-pressed', 'false');
 });
+
+test('the featured song leads into games before follow links on small phones', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-16T01:00:00Z'));
+    await page.goto('/');
+    for (const [width, height] of [[390, 844], [320, 660]]) {
+        await page.setViewportSize({ width, height });
+        await page.evaluate(() => document.fonts.ready);
+        const play = page.getByRole('button', { name: 'Play Manic audio' });
+        await expect(play).toBeInViewport({ ratio: 1 });
+        const box = await play.boundingBox();
+        expect(box.y + box.height / 2).toBeLessThanOrEqual(620);
+        const games = page.locator('.hero-activity');
+        const gameBox = await games.boundingBox();
+        expect(gameBox.y).toBeGreaterThanOrEqual(box.y + box.height);
+        expect((await page.locator('#home .button-row').boundingBox()).y).toBeGreaterThanOrEqual(gameBox.y + gameBox.height - 1);
+        expect(await games.evaluate(el =>
+            el.parentElement.previousElementSibling.matches('.hero-show'))).toBe(true);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+});
