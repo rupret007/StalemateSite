@@ -153,3 +153,118 @@ it.each([false, true])('matches relay support in the validated host offer (revie
     expect(fixture.answer.sdp.includes(relay)).toBe(supportsAllocation);
     expect(fixture.session.authorized).toBe(true);
 });
+
+it('holds outbound music silent after a transient disconnect until an explicit resume', async () => {
+ const f=guest({autoAuthorize:true});
+ await f.session.join();
+ expect(f.input.enabled).toBe(true);
+ for (const state of ['disconnected','connected']) {
+   f.peer.connectionState=state;
+   f.peer.dispatchEvent(new Event('connectionstatechange'));
+ }
+ expect(f.session.authorized).toBe(true);
+ expect(f.input.enabled).toBe(false);
+});
+
+it('leaves an interrupted music input silent when its source comes back', async () => {
+ const f=guest({autoAuthorize:true});
+ await f.session.join();
+ expect(f.input.enabled).toBe(true);
+ f.input.muted=true;
+ f.input.dispatchEvent(new Event('mute'));
+ f.input.muted=false;
+ f.input.dispatchEvent(new Event('unmute'));
+ expect(f.session.authorized).toBe(true);
+ expect(f.input.enabled).toBe(false);
+});
+
+it('blocks premature unmute and preserves user mute across recovery', async () => {
+ const f=guest();
+ const joining=f.session.join();
+ await f.awaitingHost;
+ expect(f.session.setMusicMuted(false)).toBe(false);
+ expect(f.input.enabled).toBe(false);
+ f.authorize(); await joining;
+ expect(f.input.enabled).toBe(true);
+ expect(f.session.setMusicMuted(true)).toBe(true);
+ expect(f.input.enabled).toBe(false);
+ for (const state of ['disconnected','connected']) {
+   f.peer.connectionState=state;
+   f.peer.dispatchEvent(new Event('connectionstatechange'));
+   expect(f.input.enabled).toBe(false);
+ }
+ expect(f.session.setMusicMuted(false)).toBe(true);
+ expect(f.input.enabled).toBe(true);
+ f.session.close();
+ expect(f.session.setMusicMuted(false)).toBe(false);
+ expect(f.input.readyState).toBe('ended');
+});
+it('never enables while disconnected and allows deliberate resume afterwards', async () => {
+ const f=guest({autoAuthorize:true});
+ await f.session.join();
+ f.peer.connectionState='disconnected';
+ f.peer.dispatchEvent(new Event('connectionstatechange'));
+ expect(f.session.setMusicMuted(false)).toBe(false);
+ expect(f.input.enabled).toBe(false);
+ f.peer.connectionState='connected';
+ f.peer.dispatchEvent(new Event('connectionstatechange'));
+ expect(f.input.enabled).toBe(false);
+ expect(f.session.setMusicMuted(false)).toBe(true);
+ expect(f.input.enabled).toBe(true);
+});
+
+it('keeps an interruption latched through late host authorization', async () => {
+    const f = guest();
+    const joining = f.session.join();
+    await f.awaitingHost;
+    for (const state of ['disconnected', 'connected']) {
+        f.peer.connectionState = state;
+        f.peer.dispatchEvent(new Event('connectionstatechange'));
+    }
+    f.authorize();
+    await joining;
+    expect(f.session.musicState()).toBe('interrupted');
+    expect(f.input.enabled).toBe(false);
+});
+
+it('wakes an idle source only on request and times out safely', async () => {
+    const f = guest({ autoAuthorize: true });
+    await f.session.join();
+    vi.useFakeTimers();
+    try {
+        f.session.setMusicMuted(true);
+        f.input.muted = true;
+        f.input.dispatchEvent(new Event('mute'));
+        expect(f.input.enabled).toBe(false);
+        expect(f.session.setMusicMuted(false)).toBe(true);
+        expect(f.session.musicState()).toBe('waking');
+        expect(f.input.enabled).toBe(true);
+        vi.advanceTimersByTime(4001);
+        expect(f.input.enabled).toBe(false);
+        f.input.muted = false;
+        f.input.dispatchEvent(new Event('unmute'));
+        expect(f.input.enabled).toBe(false);
+        expect(f.session.setMusicMuted(false)).toBe(true);
+        expect(f.input.enabled).toBe(true);
+    } finally { vi.useRealTimers(); }
+});
+
+it('shows interval energy independently and discards stale audio samples on mute', async () => {
+    const f = guest({ autoAuthorize: true });
+    await f.session.join();
+    const readings = [];
+    f.session.onSignal = levels => readings.push(levels);
+    const stats = (t, energy) => f.session._signals([
+        { type: 'media-source', kind: 'audio', totalSamplesDuration: t, totalAudioEnergy: energy },
+        { type: 'inbound-rtp', kind: 'audio', audioLevel: 0.02 }
+    ]);
+    stats(1, 2);
+    stats(2, 3);
+    stats(3, 3);
+    f.session.setMusicMuted(true);
+    stats(4, 4);
+    f.session.setMusicMuted(false);
+    stats(5, 5);
+    expect(readings.map(v => v.input)).toEqual([null, true, false, null, null]);
+    expect(readings.every(v => v.mix)).toBe(true);
+});

@@ -32,6 +32,74 @@ function resetDiagnostics() {
   if (micDetails) { micDetails.open = false; micDetails.hidden = true; }
 }
 
+const musicMute = $("music-mute");
+const musicFeedback = $("music-input-state");
+// Outbound music only. Host audio, room talk and camera are never changed here.
+const MUSIC_FEEDBACK = {
+  live: "Music input on. Room talk is separate.",
+  muted: "Music input muted. You can still listen.",
+  interrupted: "Music paused. Unmute when you’re ready to play.",
+  reconnecting: "Reconnecting with music input muted.",
+  waking: "Waking your input. Music will resume when ready.",
+};
+const signals = $("music-signals");
+// A muted playback element can report zero inbound energy in Chromium.
+// Inspect decoded samples on a separate branch with no output connection.
+// Retain only the last activity time. Never save or transmit sample data.
+let mixProbe;
+function observeMix(stream, signal) {
+  mixProbe?.stop();
+  try {
+    const source = context.createMediaStreamSource(stream);
+    const analyser = context.createAnalyser();
+    analyser.fftSize = 2048;
+    source.connect(analyser);
+    const samples = new Float32Array(analyser.fftSize);
+    let last = -Infinity;
+    const timer = setInterval(() => {
+      if (analyser.context.state !== "running") return;
+      analyser.getFloatTimeDomainData(samples);
+      let energy = 0;
+      for (const value of samples) energy += value * value;
+      samples.fill(0);
+      if (energy / samples.length > 0.000001) last = performance.now();
+    }, 125);
+    const stop = () => {
+      clearInterval(timer);
+      source.disconnect();
+      analyser.disconnect();
+      signal.removeEventListener("abort", stop);
+      mixProbe = null;
+    };
+    mixProbe = { stop, active: () => performance.now() - last < 1000 };
+    signal.addEventListener("abort", stop, { once: true });
+  } catch { /* Stats remain available on devices without an analyser. */ }
+}
+function showSignals({ input, mix }) {
+  const level = value => value == null ? "Unavailable" : value ? "Signal" : "Quiet";
+  $("input-signal").textContent = musicMute.hasAttribute("data-muted") ? "Muted" : level(input);
+  $("mix-signal").textContent = level(mixProbe?.active() ? true : mix);
+}
+function showMusicInput(state) {
+  const shown = Object.hasOwn(MUSIC_FEEDBACK, state);
+  const sending = state === "live" || state === "waking";
+  $("join").hidden = shown;
+  musicMute.hidden = !shown;
+  musicMute.disabled = state === "reconnecting";
+  musicMute.textContent = sending ? "Mute music input" : "Unmute music input";
+  musicMute.toggleAttribute("data-muted", !sending);
+  musicFeedback.textContent = shown ? MUSIC_FEEDBACK[state] : "";
+  signals.hidden = !shown || state === "reconnecting" || state === "waking";
+  showSignals({});
+}
+musicMute.addEventListener("click", () => {
+  const current = session;
+  if (!current || musicMute.hidden) return;
+  if (!current.setMusicMuted(!musicMute.hasAttribute("data-muted"))) {
+    musicFeedback.textContent = "Music input stays muted until your microphone and connection are back.";
+  }
+});
+
 async function playHostAudio(newTrack = false) {
   // A remote stream is assigned only after WebJam authorizes the host track.
   const attempt = activeAttempt;
@@ -160,6 +228,7 @@ function leave(message = "You left the session.") {
   session?.close(); session = null; starting = false;
   ++playbackRequest;
   resumeAudio.hidden = true;
+  showMusicInput("pending");
   hostAudio.pause(); hostAudio.srcObject = null;
   resetDiagnostics();
   context?.close().catch(() => {}); context = null;
@@ -218,6 +287,8 @@ $("join").addEventListener("click", async () => {
     session = new WebJoinSession({ origin: RELAY_ORIGIN, invite, stream, audioContext: context,
       onStatus: (message) => { if (isCurrent()) $("status").textContent = message; },
       onStep: (name) => { if (isCurrent()) addStep(name); },
+      onSignal: levels => { if (isCurrent()) showSignals(levels); },
+      onMusicInput: (state) => { if (isCurrent()) showMusicInput(state); },
       onLatency: (milliseconds) => {
         if (!isCurrent()) return;
         $("latency").textContent = milliseconds === null ? "Estimated listening delay: unavailable in this browser." : `Estimated listening delay: ${Math.round(milliseconds)} ms (network + playback; excludes capture and host bridge).`;
@@ -225,6 +296,7 @@ $("join").addEventListener("click", async () => {
       onTrack: (remote) => {
         if (!isCurrent()) return;
         hostAudio.srcObject = remote;
+        observeMix(remote, attempt.signal);
         void playHostAudio(true);
       },
       onError: (error) => { if (isCurrent()) leave(error.message); },

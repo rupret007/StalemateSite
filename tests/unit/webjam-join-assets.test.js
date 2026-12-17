@@ -54,6 +54,14 @@ describe('pinned WebJam browser assets', () => {
         const session = read(chess + 'session.js');
         expect(overlay.backports['session.js']).toEqual(provenance.backports['session.js']);
         expect(createHash('sha256').update(session).digest('hex')).toBe(overlay.files['session.js'].sha256);
+        const page = read(chess + 'index.html');
+        expect(createHash('sha256').update(page).digest('hex')).toBe(overlay.files['index.html'].sha256);
+        expect(page.replace(/^.*id="game-offer".*\n/m, '')).toBe(read('index.html'));
+        for (const name of ['musicState', '_applyMusic', '_holdMusic', 'setMusicMuted', '_signals']) {
+            const method = body => body.split('  ' + name + '(')[1]?.split('\n  }')[0];
+            expect(method(read('session.js'))).toBeTruthy();
+            expect(method(session)).toBe(method(read('session.js')));
+        }
         const gatherer = read('session.js').match(/export async function gatherAnswerSDP[\s\S]+?\n}/)[0];
         expect(session).toContain(gatherer);
         expect(session).toContain('await gatherAnswerSDP(pc, signal, { allowReviewedAllocations: offerHasReviewedAllocation(remoteSDP) })');

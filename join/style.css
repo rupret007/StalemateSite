@@ -24,6 +24,10 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px 
 details { margin: 28px 0; }
 summary { cursor: pointer; min-height: 44px; line-height: 1.5; }
 .actions button { min-height: 46px; }
+#music-mute { background: #243332; color: #edf2eb; box-shadow: inset 0 0 0 2px #bbe48b; }
+#music-mute[data-muted] { background: #f3d7a5; color: #2a1d05; box-shadow: none; }
+#music-input-state { margin: .6rem 0 0; color: #c5d2cc; font-size: .9rem; line-height: 1.45; }
+#music-input-state:empty { margin: 0; }
 .headphones { cursor: pointer; align-items: center; }
 @media (max-width: 540px), (max-height: 720px) {
   body { padding: 12px 16px; }
@@ -42,3 +46,6 @@ body.in-room main { padding: .65rem; }
 body.in-room h1 { font-size: 1.1rem; margin-block: 0 .3rem; }
 body.in-room .headphones { min-height: 44px; }
 body.in-room #rejoin-room { scroll-margin-block: 8px; }
+#music-signals:not([hidden]) { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; }
+#music-signals span { flex: 1 1 8rem; padding: .6rem .75rem; background: #1b2625; color: #c5d2cc; border-radius: 8px; font-size: .85rem; }
+#music-signals strong { display: block; color: #bbe48b; font-size: 1rem; }

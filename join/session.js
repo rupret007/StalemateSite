@@ -35,12 +35,12 @@ export async function gatherAnswerSDP(pc, signal, { timeout = 15000, allowReview
 const CONNECTED = "Connected — Web Join, higher delay (about 60–120 ms).";
 
 export class WebJoinSession {
-  constructor({ origin, invite, stream, audioContext, onStatus = () => {}, onTrack = () => {}, onLatency = () => {}, onError = () => {}, onStep = () => {} }) {
-    Object.assign(this, { invite, stream, audioContext, onStatus, onTrack, onLatency, onError, onStep });
+  constructor({ origin, invite, stream, audioContext, onStatus = () => {}, onTrack = () => {}, onLatency = () => {}, onError = () => {}, onStep = () => {}, onMusicInput = () => {}, onSignal = () => {} }) {
+    Object.assign(this, { invite, stream, audioContext, onStatus, onTrack, onLatency, onError, onStep, onMusicInput, onSignal });
     this.controller = new AbortController();
     this.inviteSpent = false;
     this.mailbox = new Mailbox(origin, invite, { signal: this.controller.signal });
-    this.authorized = false; this.quotaBytes = SESSION_BYTES; this.previousBytes = 0;
+    this.authorized = false; this.musicReady = false; this.held = null; this.quotaBytes = SESSION_BYTES; this.previousBytes = 0;
     this.input = stream.getAudioTracks()[0];
     if (this.input) this.input.enabled = false;
   }
@@ -48,11 +48,50 @@ export class WebJoinSession {
     this.fail(new Error("Microphone disconnected. Reconnect it and join again."));
   }
   _step(name) { this._steps ||= new Set(); if (this._steps.has(name)) return; this._steps.add(name); try { this.onStep(name); } catch {} }
+  // Music input state: "pending" until the Join tap's first send is allowed,
+  // then "live", "muted" (by the musician), "interrupted" (held after a network
+  // or source interruption), "reconnecting" or "waking". Only outbound
+  // music is gated; receiving host audio is never touched here.
+  musicState() {
+    if (!this.musicReady || this.controller.signal.aborted || this.input?.readyState !== "live") return "pending";
+
+    if (this.disconnectTimer != null) return "reconnecting";
+    return this.held || (this.input.muted ? "waking" : "live");
+  }
+  _applyMusic() {
+    const state = this.musicState();
+    // A disabled device can idle until explicitly enabled. Allow a bounded
+    // wake-up only after an intentional unmute, never on network recovery.
+    if (this.input) this.input.enabled = state === "live" || state === "waking";
+    if (this.controller.signal.aborted || state === this.lastMusicState) return;
+    this.lastMusicState = state;
+    this.signalEpoch = (this.signalEpoch || 0) + 1;
+    this.energy = {};
+    clearTimeout(this.wakeTimer);
+    if (state === "waking") this.wakeTimer = setTimeout(() => this._holdMusic(), 4000);
+    try { this.onMusicInput(state); } catch {}
+  }
+  _holdMusic() {
+    if (this.held !== "muted") this.held = "interrupted";
+    this._applyMusic();
+  }
+  setMusicMuted(muted) {
+    const state = this.musicState();
+    if (state === "pending" || state === "reconnecting") return false;
+    if (muted) this.held = "muted";
+    else if (state === "muted" || state === "interrupted") this.held = null;
+    else return false;
+    this._applyMusic();
+    return true;
+  }
   async join() {
     const signal = this.controller.signal;
     if (signal.aborted) return;
     if (this.input?.readyState !== "live") return this.inputLost();
     this.input.addEventListener("ended", () => this.inputLost(), { once: true, signal });
+    // Fail closed when the source stops delivering audio; never auto-resume.
+    this.input.addEventListener("mute", () => this._holdMusic(), { signal });
+    this.input.addEventListener("unmute", () => this._applyMusic(), { signal });
     this.onStatus("Checking the host invitation…");
     let envelope;
     try {
@@ -91,11 +130,13 @@ export class WebJoinSession {
       if (pc.connectionState === "disconnected" && this.disconnectTimer == null) {
         this.onStatus("Audio interrupted. Reconnecting…");
         this.disconnectTimer = setTimeout(() => this.fail(new Error("The network connection timed out.")), 10000);
+        this._holdMusic();
       }
       if (pc.connectionState === "connected" && this.disconnectTimer != null) {
         clearTimeout(this.disconnectTimer);
         this.disconnectTimer = null;
-        this.onStatus(this.authorized && this.input.enabled ? CONNECTED : "Waiting for host authorization…");
+        this.onStatus(this.musicReady ? CONNECTED : "Waiting for host authorization…");
+        this._applyMusic();
       }
     });
     let answer;
@@ -163,18 +204,40 @@ export class WebJoinSession {
     } finally { clearTimeout(timer); }
     if (signal.aborted) throw new DOMException("Stopped", "AbortError");
     if (this.input.readyState !== "live") return this.inputLost();
-    this.input.enabled = true;
     if (this.pendingStream) this.onTrack(this.pendingStream);
     this.pendingStream = null;
     if (this.disconnectTimer == null) this.onStatus(CONNECTED);
-    this._step("microphone enabled");
+    // The Join tap allows the first send. An interruption already visible here
+    // holds music input muted until the musician chooses Unmute music input.
+    this.musicReady = true;
+    if (this.input.muted || this.disconnectTimer != null) this.held = "interrupted";
+    this._applyMusic();
+    this._step(this.input.enabled ? "microphone enabled" : "music input held muted");
     this.statsTimer = setInterval(() => this.updateStats(), 1000);
     // Credentials and their allocation authority are never retained past TTL.
     this.expiryTimer = setTimeout(() => this.fail(new Error("The relay session expired.")), Math.max(0, credentials.expiresAt - Date.now()));
   }
+  // Measure interval energy, not bytes or lifetime energy. Never persist
+  // levels, track IDs or audio. Unsupported stats do not affect the call.
+  _signals(stats) {
+    const levels = { input: null, mix: null };
+    for (const item of stats.values()) {
+      if ((item.kind ?? item.mediaType) !== "audio") continue;
+      const side = item.type === "media-source" ? "input" : item.type === "inbound-rtp" ? "mix" : null;
+      if (!side || (side === "input" && !this.input.enabled)) continue;
+      const { totalAudioEnergy: energy, totalSamplesDuration: duration } = item;
+      const last = this.energy[side];
+      this.energy[side] = { energy, duration, id: item.id };
+      if (last && last.id === item.id && duration > last.duration && energy >= last.energy) {
+        levels[side] = (energy - last.energy) / (duration - last.duration) > 0.000001;
+      } else if (Number.isFinite(item.audioLevel)) levels[side] = item.audioLevel > 0.001;
+    }
+    try { this.onSignal(levels); } catch {}
+  }
   async updateStats() {
     if (this.statsPending || this.controller.signal.aborted || !this.authorized) return;
     if (this.input.readyState !== "live") return this.inputLost();
+    const epoch = this.signalEpoch;
     this.statsPending = true;
     let timer;
     try {
@@ -188,6 +251,7 @@ export class WebJoinSession {
       if (!transports || bytes < this.previousBytes || bytes >= this.quotaBytes * 0.9) throw new Error(BUSY_MESSAGE);
       this.previousBytes = bytes;
       this.onLatency(latencyMs(stats, this.audioContext.baseLatency));
+      if (epoch === this.signalEpoch && !this.controller.signal.aborted) this._signals(stats);
     } catch (error) { this.fail(error); }
     finally { clearTimeout(timer); this.statsPending = false; }
   }
@@ -195,9 +259,11 @@ export class WebJoinSession {
   close() {
     if (this.controller.signal.aborted) return;
     this.controller.abort();
+    clearTimeout(this.wakeTimer);
     clearInterval(this.statsTimer); clearTimeout(this.expiryTimer); clearTimeout(this.disconnectTimer);
     this.channel?.close(); this.pc?.close();
+    if (this.input) this.input.enabled = false;
     this.stream.getTracks().forEach((track) => track.stop());
-    this.pendingStream = null; this.authorized = false;
+    this.pendingStream = null; this.authorized = false; this.musicReady = false; this.held = null;
   }
 }
