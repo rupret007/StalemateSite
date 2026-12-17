@@ -439,6 +439,8 @@ async function check(browser, phone, talkBrowser) {
         await tapTarget(micOnly);
         await micOnly.click();
         await expect(phoneTalk.locator('[data-mic-only-note]')).toBeVisible();
+        await expect.poll(() => phoneTalk.locator('.camera-tile video').evaluateAll(tiles =>
+            tiles.some(v => v.videoWidth > 0 && !v.paused && v.currentTime > 0))).toBe(true);
         await tapTarget(phoneTalk.locator('[data-call-mic]'));
         await tapTarget(phoneTalk.locator('[data-call-leave]'));
         await expect(phoneTalk.locator('[data-call-mic]')).toHaveText('Unmute mic');
@@ -485,7 +487,7 @@ async function check(browser, phone, talkBrowser) {
         await talkAudio.evaluate(a => a.monitor.context.close());
         // Keep a live remote speaker while the companion loses its call socket.
         await phoneTalk.evaluate(() => window.cutCall());
-        const rejoin = phoneTalk.locator('[data-call-toggle]');
+        const rejoin = phoneTalk.locator(phone ? '[data-jam-talk]' : '[data-call-toggle]');
         await expect(rejoin).toHaveText('Rejoin mic only');
         await expect.poll(() => phoneTalk.evaluate(() => window.talkTrack.readyState)).toBe('ended');
         await phoneTalk.evaluate(() => window.talkSource.close());
@@ -493,6 +495,8 @@ async function check(browser, phone, talkBrowser) {
         await rejoin.click();
         await expect(phoneTalk.locator('[data-call-mic]')).toHaveText('Unmute mic');
         await expect(phoneTalk.locator('[data-mic-only-note]')).toBeVisible();
+        await expect.poll(() => phoneTalk.locator('.camera-tile video').evaluateAll(tiles =>
+            tiles.some(v => v.videoWidth > 0 && !v.paused && v.currentTime > 0))).toBe(true);
         await expect(returnRow).toContainText('Mic on');
         await expect.poll(() => returnRow.locator('audio').evaluate(a => a.srcObject?.getAudioTracks()[0]?.muted)).toBe(false);
         await expect(returnRow.locator('audio')).toHaveJSProperty('muted', true);

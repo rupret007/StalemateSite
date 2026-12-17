@@ -175,6 +175,27 @@ it('rejects camera confirmation for a room instance other than the current membe
     expect(received.slice(start)).toContainEqual(expect.objectContaining({ recipient: 'self', t: 'cam', ch: room, on: true }));
 });
 
+describe('room camera negotiation', () => {
+    it.each(['supported', 'unsupported', 'rejected'])('keeps a working sender with %s H.264 preferences', async mode => {
+        const f = await fixture({ holdCapture: true });
+        const codecs = ['VP8', 'rtx', 'H264', 'H264', 'VP9'].map((name, i) => ({ mimeType: 'video/' + name, id: i }));
+        f.window.RTCRtpSender = { getCapabilities: () => ({ codecs }) };
+        f.incoming({ ice: { candidate: 'early-ice' } });
+        const pc = f.state.pcs.get('peer').pc;
+        const prefer = vi.fn(() => { if (mode === 'rejected') throw new Error('unsupported'); });
+        const sender = { track: f.localTrack };
+        pc.addTrack.mockImplementation(() => { pc.senders.push(sender); return sender; });
+        pc.getTransceivers = () => [{ sender, setCodecPreferences: mode === 'unsupported' ? undefined : prefer }];
+        f.releaseCapture();
+        await vi.waitFor(() => expect(f.state.stream).toBe(f.stream));
+        f.incoming({ sdp: { type: 'offer', sdp: 'incoming-camera-offer' } });
+        await vi.waitFor(() => expect(pc.localDescription.type).toBe('answer'));
+        expect(pc.getSenders()).toEqual([sender]);
+        if (mode === 'unsupported') expect(prefer).not.toHaveBeenCalled();
+        else expect(prefer).toHaveBeenCalledExactlyOnceWith([codecs[2], codecs[3], codecs[0], codecs[1], codecs[4]]);
+    });
+});
+
 describe('public-room Block retires only the affected pair', () => {
     it('answers initial polite glare on one fresh passive pair, preserving bounded remote ICE and global pacing', async () => {
         const heldRemote = deferred();

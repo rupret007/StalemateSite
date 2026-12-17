@@ -1404,6 +1404,23 @@
             return state.names.has(id) && !(Array.isArray(c?.mediaBlocked) && c.mediaBlocked.includes(id));
         }
 
+        // Headless WebKit can crash receiving a VP8 camera alongside talk.
+        // Prefer H.264 in offers without excluding any negotiated fallback.
+        function preferCameraCodec(pc, sender) {
+            if (sender?.track?.kind !== 'video') return;
+            try {
+                const tx = pc.getTransceivers?.().find(t => t.sender === sender);
+                if (!tx?.setCodecPreferences) return;
+                const codecs = window.RTCRtpSender?.getCapabilities?.('video')?.codecs;
+                const h264 = codec => codec.mimeType.toLowerCase() === 'video/h264';
+                if (!codecs?.some(h264) || h264(codecs[0])) return;
+                tx.setCodecPreferences([...codecs.filter(h264), ...codecs.filter(codec => !h264(codec))]);
+            } catch {
+                // Older engines may expose capabilities but reject the list.
+                // Keep the attached track and browser defaults in that case.
+            }
+        }
+
         function openPc(id, { passive = false } = {}) {
             if (!state.ch || state.ch !== app.active || state.pcs.has(id) || id === state.myId || !mediaPeerAllowed(id)) return;
             const channel = state.ch, generation = roomGeneration;
@@ -1413,7 +1430,10 @@
             entry.current = () => generation === roomGeneration && state.ch === channel && app.active === channel && state.pcs.get(id) === entry && mediaPeerAllowed(id);
             entry.attachLocalTracks = () => {
                 if (!entry.current() || !entry.remoteReady || !state.stream) return;
-                for (const track of state.stream.getTracks()) if (!pc.getSenders().some(sender => sender.track === track)) pc.addTrack(track, state.stream);
+                for (const track of state.stream.getTracks()) {
+                    if (pc.getSenders().some(sender => sender.track === track)) continue;
+                    preferCameraCodec(pc, pc.addTrack(track, state.stream));
+                }
             };
             entry.writeLocalDescription = async description => {
                 // Publish ownership before native invocation: native wrappers can
