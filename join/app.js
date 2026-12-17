@@ -43,10 +43,42 @@ const MUSIC_FEEDBACK = {
   waking: "Waking your input. Music will resume when ready.",
 };
 const signals = $("music-signals");
+// A muted playback element can report zero inbound energy in Chromium.
+// Inspect decoded samples on a separate branch with no output connection.
+// Retain only the last activity time. Never save or transmit sample data.
+let mixProbe;
+function observeMix(stream, signal) {
+  mixProbe?.stop();
+  try {
+    const source = context.createMediaStreamSource(stream);
+    const analyser = context.createAnalyser();
+    analyser.fftSize = 2048;
+    source.connect(analyser);
+    const samples = new Float32Array(analyser.fftSize);
+    let last = -Infinity;
+    const timer = setInterval(() => {
+      if (analyser.context.state !== "running") return;
+      analyser.getFloatTimeDomainData(samples);
+      let energy = 0;
+      for (const value of samples) energy += value * value;
+      samples.fill(0);
+      if (energy / samples.length > 0.000001) last = performance.now();
+    }, 125);
+    const stop = () => {
+      clearInterval(timer);
+      source.disconnect();
+      analyser.disconnect();
+      signal.removeEventListener("abort", stop);
+      mixProbe = null;
+    };
+    mixProbe = { stop, active: () => performance.now() - last < 1000 };
+    signal.addEventListener("abort", stop, { once: true });
+  } catch { /* Stats remain available on devices without an analyser. */ }
+}
 function showSignals({ input, mix }) {
   const level = value => value == null ? "Unavailable" : value ? "Signal" : "Quiet";
   $("input-signal").textContent = musicMute.hasAttribute("data-muted") ? "Muted" : level(input);
-  $("mix-signal").textContent = level(mix);
+  $("mix-signal").textContent = level(mixProbe?.active() ? true : mix);
 }
 function showMusicInput(state) {
   const shown = Object.hasOwn(MUSIC_FEEDBACK, state);
@@ -264,6 +296,7 @@ $("join").addEventListener("click", async () => {
       onTrack: (remote) => {
         if (!isCurrent()) return;
         hostAudio.srcObject = remote;
+        observeMix(remote, attempt.signal);
         void playHostAudio(true);
       },
       onError: (error) => { if (isCurrent()) leave(error.message); },
