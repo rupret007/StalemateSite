@@ -266,13 +266,16 @@ try {
 
             await host.getByRole('button', { name: 'Room address', exact: true }).click();
             const addressDialog = host.getByRole('dialog', { name: 'Game Night room address' });
+            await expect(addressDialog.locator('[data-game-share-audience]')).toContainText('doesn’t reserve a seat');
             const roomAddress = await addressDialog.getByRole('textbox', { name: 'Room address' }).inputValue();
             await addressDialog.getByRole('button', { name: 'Done', exact: true }).click();
 
             const invitePlayers = host.getByRole('button', { name: 'Invite players', exact: true });
             await invitePlayers.click();
             const gameInviteDialog = host.getByRole('dialog', { name: 'Invite a guest' });
-            await gameInviteDialog.getByRole('button', { name: 'Share room link', exact: true }).click();
+            const shareRoom = gameInviteDialog.getByRole('button', { name: 'Share room link', exact: true });
+            await expect(shareRoom).toHaveAccessibleDescription(/without reserving a seat/);
+            await shareRoom.click();
             const share = host.getByRole('dialog', { name: 'Invite to this room' });
             await expect(share.getByRole('button', { name: 'Copy link', exact: true })).toBeFocused();
             const address = new URL(await share.getByRole('textbox', { name: 'Room invite link' }).inputValue());

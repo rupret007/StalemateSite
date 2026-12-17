@@ -13,7 +13,7 @@
     <meta name="hangout-turnstile" content="">
     <title>#lobby · Hang Out</title>
     <link rel="icon" href="../../../assets/favicon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="lobby.css?v=44272d9e234741a7">
+    <link rel="stylesheet" href="lobby.css?v=52303baece2e356b">
     <link rel="stylesheet" href="arcade-cards.css?v=0e21977423e49d1f">
     <link rel="stylesheet" href="arcade-realtime-art.css?v=5261c0ad3a9bbb99">
 </head>
@@ -165,7 +165,8 @@
                     <p class="small" data-game-invite-expiry hidden>Expires <time></time>.</p>
                 </div>
             </div>
-            <button class="btn" type="button" data-game-invite-room-link hidden>Share room link</button>
+            <button class="btn" type="button" data-game-invite-room-link aria-describedby="game-room-link-note" hidden>Share room link</button>
+            <p class="small" id="game-room-link-note">A room link lets friends join Game Night without reserving a seat.</p>
             <section class="game-invite-online" aria-labelledby="game-invite-online-title">
                 <h4 class="game-invite-heading" id="game-invite-online-title">People online</h4>
                 <div class="sheet-buttons" data-game-invite-people></div>
@@ -760,6 +761,6 @@
     <script src="lobby-camera.js"></script>
     <script src="lobby-room.js"></script>
     <script src="qr-lite.js"></script>
-    <script type="module" src="lobby.js?v=610251d7c4102f90"></script>
+    <script type="module" src="lobby.js?v=5112b7757bd4c2af"></script>
 </body>
 </html>
