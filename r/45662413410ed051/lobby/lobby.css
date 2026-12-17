@@ -547,6 +547,8 @@ body:has(> [data-gate]:not([hidden])) .connection-tools [data-connection][data-s
 .game-heading .jam-title, .game-heading .game-note { margin: 0; }
 .game-seat-return { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-block-start: 4px; }
 [data-game-seat-return] { min-height: 44px; }
+[data-game-invite-room-link][hidden] + #game-room-link-note { display: none; }
+#game-room-link-note { margin: 5px 0 12px; }
 .game-invite-heading { margin: 0 0 6px; color: var(--cream); font-size: .85rem; }
 .game-invite-online:has([data-game-invite-people]:empty) { display: none; }
 [data-game-invite-link]:not([hidden]) + .game-invite-online { margin-block-start: 10px; padding-block-start: 10px; border-block-start: 1px solid var(--line); }
@@ -2680,7 +2682,9 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
     gap: 2px 8px;
   }
   .open-demo .game-night[data-choose-game] > .game-heading:not(:has(> [data-arcade-game]:not([hidden]))) {
-    grid-template: "title" "admission" "status" "seat" / minmax(0, 1fr);
+    grid-template: "title admission" auto "status status" auto "seat seat" auto / auto 1fr;
+    column-gap: 10px;
+    align-items: baseline;
   }
   .open-demo .game-night[data-choose-game] .game-heading > .jam-title { grid-area: title; }
   .open-demo .game-night[data-choose-game] .game-heading > [data-game-admission] { grid-area: admission; }
@@ -2691,6 +2695,9 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
     inline-size: 100%;
     min-inline-size: 0;
     margin: 0;
+  }
+  .open-demo .game-night[data-choose-game] > details:nth-child(odd of details:not([hidden])):nth-last-child(1 of details:not([hidden])) {
+    grid-column: 1 / -1;
   }
   .game-night[data-choose-game] > .game-choice-title {
     display: block;
@@ -2759,7 +2766,19 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
   border: 1px solid #72857a;
   border-radius: 5px;
 }
+.game-night[data-choose-game] > .game-actions > .btn { min-height: 44px; }
+.game-night[data-choose-game] .game-choice-letter {
+  display: grid;
+  place-items: center;
+  color: var(--lime);
+  background: #15251d;
+  font: 700 1rem var(--mono);
+}
 .game-night[data-choose-game] .game-choice-name { grid-area: name; }
+.game-night[data-choose-game] > details > summary:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: -3px;
+}
 .game-night[data-choose-game] .game-choice-description {
   display: block;
   grid-area: description;

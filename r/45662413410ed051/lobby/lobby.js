@@ -848,16 +848,26 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     let gameNightSupported = false, gameOpenSupported = false, gameGuestInvitesSupported = false, discordLinksSupported = false, outsideGameLinksSupported = false, openRoomsSupported = false, shieldActive = false, gameEditorRoom = null;
     let sameRoomGameInvites = false;
     const gameShareButton = $('[data-game-share]'), gameShareDialog = $('[data-game-share-dialog]'), gameShareValue = $('[data-game-share-value]');
+    async function loadGameModule(path) {
+        try {
+            return await import(path);
+        } catch (error) {
+            // A rejected import can be cached. Retry the module once at a
+            // distinct URL, never the mount, seat request or match command.
+            if (navigator.onLine === false) throw error;
+            return import(path + (path.includes('?') ? '&' : '?') + 'retry=1');
+        }
+    }
     const arcadeTableDefs = {
-        chess: { label: 'Royal Flush Chess', load: () => import('./arcade-chess.mjs?v=7e7a898d9a740bf3').then(module => module.mountArcadeChess) },
-        crapeights: { label: 'Crappy Eights', load: () => import('./arcade-crapeights.mjs').then(module => module.mountArcadeCrapeights) },
-        turdrummy: { label: 'TurdRummy', load: () => import('./arcade-turdrummy.mjs').then(module => module.mountArcadeTurdRummy) },
-        turdspades: { label: 'TurdSpades', load: () => import('./arcade-turdspades.mjs').then(module => module.mountArcadeTurdSpades) },
-        turdjack: { label: 'Crapjack 21', load: () => import('./arcade-turdjack.mjs').then(module => module.mountArcadeTurdJack) },
-        turdtris: { label: 'Turdtris Sprint', load: () => import('./arcade-turdtris.mjs?v=9eb476c208c34abf').then(module => module.mountArcadeTurdtris) },
-        turdomania: { label: 'Turdomania Duel', load: () => import('./arcade-turdomania.mjs').then(module => module.mountArcadeTurdomania) },
-        turdrush: { label: 'Turd Rush Race', load: () => import('./arcade-turdrush.mjs?v=52d8398c3b6fd19b').then(module => module.mountArcadeTurdRush) },
-        turdanoid: { label: 'Turdanoid Brick Race', load: () => import('./arcade-turdanoid.mjs?v=8a4f188f1be8041d').then(module => module.mountArcadeTurdanoid) }
+        chess: { label: 'Royal Flush Chess', load: () => loadGameModule('./arcade-chess.mjs?v=7e7a898d9a740bf3').then(module => module.mountArcadeChess) },
+        crapeights: { label: 'Crappy Eights', load: () => loadGameModule('./arcade-crapeights.mjs').then(module => module.mountArcadeCrapeights) },
+        turdrummy: { label: 'TurdRummy', load: () => loadGameModule('./arcade-turdrummy.mjs').then(module => module.mountArcadeTurdRummy) },
+        turdspades: { label: 'TurdSpades', load: () => loadGameModule('./arcade-turdspades.mjs').then(module => module.mountArcadeTurdSpades) },
+        turdjack: { label: 'Crapjack 21', load: () => loadGameModule('./arcade-turdjack.mjs').then(module => module.mountArcadeTurdJack) },
+        turdtris: { label: 'Turdtris Sprint', load: () => loadGameModule('./arcade-turdtris.mjs?v=9eb476c208c34abf').then(module => module.mountArcadeTurdtris) },
+        turdomania: { label: 'Turdomania Duel', load: () => loadGameModule('./arcade-turdomania.mjs').then(module => module.mountArcadeTurdomania) },
+        turdrush: { label: 'Turd Rush Race', load: () => loadGameModule('./arcade-turdrush.mjs?v=52d8398c3b6fd19b').then(module => module.mountArcadeTurdRush) },
+        turdanoid: { label: 'Turdanoid Brick Race', load: () => loadGameModule('./arcade-turdanoid.mjs?v=8a4f188f1be8041d').then(module => module.mountArcadeTurdanoid) }
     };
     const arcadeTables = new Map(GAME_NIGHT_LOBBY_ORDER.map(game => [game, arcadeTableDefs[game]]));
     const gameLabel = game => arcadeTables.get(game)?.label || gameNightLabels[game] || 'Game Night';
@@ -3789,14 +3799,23 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const ready = pickerSupported && Array.from(arcadePicker.options).some(option => option.value && !option.disabled);
         const loading = tables.some(table => table.supported && table.loading);
         const shelvesOnly = openDemo && waiting && room.openAdmission;
-        const shelvesLoading = shelvesOnly && loading;
+        const slow = tables.filter(table => table.supported && table.loading && table.slow);
+        const failed = tables.filter(table => table.supported && table.loadFailed);
+        const shelvesLoading = shelvesOnly && loading && (!ready || !slow.length);
         const canChoose = waiting && ready && !shelvesLoading;
         const focused = document.activeElement === arcadePicker;
         arcadePicker.hidden = !pickerSupported || shelvesOnly;
         arcadePicker.disabled = !!pickerSupported && !ready;
         section.toggleAttribute('data-arcade-catalog-loading', !!shelvesLoading);
         section.toggleAttribute('data-choose-game', !!canChoose);
-        if (focused && shelvesOnly) focusFirstGameShelf();
+        if (focused && shelvesOnly) {
+            if (canChoose) focusFirstGameShelf();
+            else {
+                const heading = section.querySelector('.jam-title');
+                heading.tabIndex = -1;
+                heading.focus({ preventScroll: true });
+            }
+        }
 
         const resultActions = compactGameScreen?.matches && !arcadePicker.hidden && ready
             ? section.querySelector(':scope > details[open]:not([hidden]):has(> [data-arcade-result]) > [data-action-finish-options]:has(button:not([hidden]))')
@@ -3820,6 +3839,13 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             if (shieldActive) message = 'Games are paused while Shield is on.';
             else message = loading ? 'Loading games…'
                 : 'The games couldn’t load. Refresh Hang Out and return to this room.';
+        } else if (canChoose && (slow.length || failed.length)) {
+            const label = list => list.length === 1 ? list[0].label : list.length + ' games';
+            message = [
+                failed.length && `Unavailable now — ${label(failed)}.`,
+                slow.length && `Still loading — ${label(slow)}.`,
+                'You can play any game shown.'
+            ].filter(Boolean).join(' ');
         } else if (waiting && amOp(room)) {
             if (betaShell && pickerSupported) message = 'Choose a game, then invite friends or add computer players.';
         } else if (waiting) {
@@ -4111,6 +4137,12 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         }
         if (!scope || table.loading || table.loadFailed) return;
         table.loading = true;
+        // Keep the normal single reveal but don't let a stalled import hide
+        // every other game. Late arrivals keep the existing catalog order.
+        const delay = setTimeout(() => {
+            table.slow = true;
+            drawGameWaiting(currentGameNight());
+        }, 3000);
         table.load().then(mount => {
             const gameNight = $('[data-game-night]');
             table.controller = mount(gameNight, (room, state, sendMatch, reconnecting, snapshot, failed) =>
@@ -4125,7 +4157,13 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
                 cover.height = 36;
                 cover.loading = 'lazy';
                 cover.decoding = 'async';
-                cover.addEventListener('error', () => cover.remove(), { once: true });
+                cover.addEventListener('error', () => {
+                    const fallback = document.createElement('span');
+                    fallback.className = 'game-choice-art game-choice-letter';
+                    fallback.setAttribute('aria-hidden', 'true');
+                    fallback.textContent = gameNightLabels[game][0];
+                    cover.replaceWith(fallback);
+                }, { once: true });
                 cover.src = multiplayerCover(game);
                 const title = document.createElement('span');
                 title.className = 'game-choice-name';
@@ -4169,8 +4207,12 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             if (gameGuest && !gameGuestSeated) {
                 finishArcadeInvitation();
                 offerGameGuestReload(`${table.label} could not load. Try again.`);
-            } else toast(`${table.label} could not load. Refresh Hang Out to try again.`);
+            } else if (currentGameNight() || game === 'chess' && currentJam()) {
+                toast(`${table.label} couldn’t load. Refresh to retry that game.`);
+            }
         }).finally(() => {
+            clearTimeout(delay);
+            table.slow = false;
             table.loading = false;
             drawGameWaiting(currentGameNight());
         });
@@ -4400,7 +4442,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const url = new URL(publicRoom ? '/' : '/beta/?' + GAME_NIGHT_QUERY, location.origin);
         if (entrySource === 'stalemate' || entrySource === 'rad-dad') url.searchParams.set('via', entrySource);
         $('[data-game-share-audience]').textContent = c.openAdmission
-            ? publicRoom ? 'Share this link to invite someone directly to this room.'
+            ? publicRoom ? 'This link opens Game Night. It doesn’t reserve a seat. To invite someone to a specific table, use Invite players at that table.'
                 : 'Share this link in Discord. Anyone who already has access to this Hang Out can join the room.'
             : 'Players with a room invitation can use this address. Use Invite players to send a friend a game invitation.';
         gameShareValue.value = url.href + fragment;
@@ -5605,7 +5647,10 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     function drawGuestInviteChoice(target, canInviteNew) {
         const inviteHint = $('[data-game-invite-empty]');
         inviteHint.hidden = !!target || (!canInviteNew && !!$('[data-game-invite-people]').childElementCount);
-        inviteHint.textContent = canInviteNew ? 'Open a game with a free seat to invite a friend.' : 'No one else is available to invite.';
+        inviteHint.textContent = canInviteNew ? 'Open a game with a free seat to invite a friend.'
+            : gameInviteRoomLink && !gameInviteRoomLink.hidden
+                ? 'No one else is online to invite. Share the room link with a friend.'
+                : 'No one else is available to invite.';
         $('[data-game-invite-link]').hidden = !target;
         if (target) {
             const label = target.watch ? 'Invite a friend to watch' : `Invite a friend to ${gameLabel(target.game)}`;

@@ -15,6 +15,14 @@ Scroll up in a conversation to read earlier messages. **Jump to latest** appears
 
 Sending a reply brings your own message into view. Scrolling back only shows messages received during your session. The room does not load a history from before you joined.
 
+## Game Night
+
+Use **Multiplayer** in Hang Out to start Game Night. Choose a game, open a table and follow its seat controls. A **Room address** opens the room and can point to the selected game. It does not reserve a seat. To invite someone to a match, open the table first and use **Invite players** while a seat is available. A spectator link is for watching only.
+
+If the public game list is slow, available games appear after three seconds while the others finish loading. Hang Out retries an interrupted module download once while online. It does not repeat a seat request or move. An unavailable game is named when possible. You can play a different one without refreshing. A missing cover uses a letter tile.
+
+After packaging with `npm run package:beta`, run `node tests/runtime/game-night-catalog.mjs` to check slow, interrupted and missing assets. Run `node tests/runtime/direct-multiplayer-entry.mjs` with and without `--webkit` to check direct links, invitation boundaries, game controls and return paths.
+
 ## Release check
 
 Use the local lobby engine with separate visitors. Cover an empty directory, search by words and activity, a cancelled key, switching conversations with a draft, dropped connections and an invitation received while another room is active. Check the directory and composer on a phone and desktop. Use the existing lobby discovery, workspace, accessibility, invitation lifecycle and reconnect suites.
