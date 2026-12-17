@@ -63,7 +63,8 @@ test('phone watch room receives host play, pause and seek changes', async ({ pag
         await expect.poll(() => host.evaluate(() => window.__ytLog?.length || 0)).toBe(1);
         const channel = await host.evaluate(() => __lobby.active);
         await prepare(page, 'PhoneWatcher'); await page.evaluate((channel) => __lobby.cmd('join', [channel]), channel);
-        await expect.poll(() => page.evaluate(() => __lobbyRoom.state.room.video?.source?.id)).toBe('oh5p5f5_-7A');
+        // The join command returns before the phone receives its first room snapshot.
+        await expect.poll(() => page.evaluate(() => window.__lobbyRoom?.state?.room?.video?.source?.id)).toBe('oh5p5f5_-7A');
         await expect.poll(() => page.evaluate(() => window.__ytLog?.length || 0)).toBe(1);
         const sound = page.getByRole('button', { name: 'Mute video', exact: true });
         await expect(sound).toBeVisible();
