@@ -473,15 +473,26 @@ test('reading older chat stays put until the guest chooses to jump to new messag
         }
         const buffer = reader.locator('[data-buffer]');
         await buffer.evaluate((el) => { el.scrollTop = 0; });
+        const jump = reader.locator('[data-new-messages]');
+        await expect(jump).toHaveAccessibleName('Jump to latest');
+        expect((await jump.boundingBox()).height).toBeGreaterThanOrEqual(44);
+        await reader.fill('[data-text]', 'My unfinished reply');
         await writer.fill('[data-text]', 'Who wants to add a name for our little garden?');
         await writer.press('[data-text]', 'Enter');
         await expect(reader.locator('[data-new-messages]')).toBeVisible();
         expect(await buffer.evaluate((el) => el.scrollTop)).toBe(0);
-        await reader.click('[data-new-messages]');
+        await expect(jump).toHaveAccessibleName(/1 new message/);
+        await jump.press('Enter');
+        await expect(buffer).toBeFocused();
+        await expect(reader.locator('[data-text]')).toHaveValue('My unfinished reply');
         await expect(reader.locator('[data-new-messages]')).toBeHidden();
         expect(await buffer.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThan(3);
 
         await buffer.evaluate((el) => { el.scrollTop = 0; });
+        await expect(jump).toBeVisible();
+        await jump.click();
+        await expect(jump).toBeHidden();
+        await buffer.evaluate(el => { el.scrollTop = 0; });
         const ownMessage = 'I can help name the garden.';
         await reader.fill('[data-text]', ownMessage);
         await reader.press('[data-text]', 'Enter');
