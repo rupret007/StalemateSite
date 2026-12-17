@@ -438,6 +438,15 @@ test('Web Join recovers an interruption without recapture and retires answered o
     expect(await page.evaluate(() => window.inputs[0].enabled)).toBe(false);
     expect(await page.evaluate(() => [window.enrollmentDuringDispatch, window.proofCount])).toEqual([0, 1]);
     await page.evaluate(() => window.authorize());
+    const muteMusic = page.locator('#music-mute');
+    await expect(muteMusic).toHaveText('Unmute music input');
+    expect(await page.evaluate(() => window.inputs[0].enabled)).toBe(false);
+    await muteMusic.click();
+    await expect(muteMusic).toHaveText('Mute music input');
+    expect(await page.evaluate(() => window.inputs[0].enabled)).toBe(true);
+    await muteMusic.click();
+    await expect(page.locator('#input-signal')).toHaveText('Muted');
+    expect(await page.evaluate(() => window.inputs[0].enabled)).toBe(false);
     await expect(status).toHaveText(/^Connected/);
     await page.evaluate(() => window.peer.change('disconnected'));
     await expect(status).toContainText('Reconnecting');
@@ -445,6 +454,8 @@ test('Web Join recovers an interruption without recapture and retires answered o
     await page.clock.fastForward(11000);
     await expect(status).toHaveText(/^Connected/);
     expect(await states()).toEqual(['live']);
+    await expect(muteMusic).toHaveText('Unmute music input');
+    expect(await page.evaluate(() => window.inputs[0].enabled)).toBe(false);
     await page.evaluate(() => window.peer.change('disconnected'));
     await page.clock.fastForward(11000);
     await expect(status).toHaveText('The network connection timed out.');

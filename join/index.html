@@ -23,7 +23,12 @@
     </section>
     <p class="privacy" data-music-tab-help>In a Jam room? WebJam uses Jamulus for music. No headphones? Close this tab and use <strong>Room call</strong> to talk on speaker.</p>
     <label class="headphones"><input id="headphones" type="checkbox" disabled> I’m wearing headphones to prevent echo.</label>
-    <div class="actions"><button id="join" disabled>Join with microphone</button><button id="resume-audio" hidden>Resume host audio</button><button id="leave" hidden>Leave session</button></div>
+    <div class="actions"><button id="join" disabled>Join with microphone</button><button id="resume-audio" hidden>Resume host audio</button><button type="button" id="music-mute" aria-describedby="music-input-state" hidden>Mute music input</button><button id="leave" hidden>Leave session</button></div>
+    <p id="music-input-state" role="status"></p>
+    <div id="music-signals" hidden>
+      <span>My input <strong id="input-signal"></strong></span>
+      <span>Incoming mix <strong id="mix-signal"></strong></span>
+    </div>
     <section id="mic-check" aria-label="Microphone check" hidden>
       <button type="button" id="check-mic">Test microphone</button>
       <meter id="mic-level" aria-label="Microphone input level" min="0" max="100" value="0" hidden></meter>

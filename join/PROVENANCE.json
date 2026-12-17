@@ -4,11 +4,11 @@
   "sourcePR": "https://github.com/rupret007/webjam/pull/411",
   "license": "MIT",
   "modifications": {
-    "index.html": "Add noindex metadata for the private beta. Include the optional microphone check. Lead with headphone confirmation and keep mic testing optional for room guests. Give Jam and direct guests visible instructions for a fresh invite. Use frame-specific help for the in-room view. Enable headphone consent only once the invite handler is ready. Offer a fresh in-room invitation without starting the microphone.",
-    "app.js": "Check expiry in an open tab, accept replacement invites with fresh consent, and keep microphone requests, diagnostics and connection updates with their original join attempt. Offer a local input meter and retry, guard input loss through handoff and reuse the checked stream when joining. Recover authorized audio across mobile app switches and offer tap-to-resume playback. Stop pending and active calls when headphone confirmation is withdrawn. Remove the capability from browser history before validation. Retire spent invites and explain microphone permission recovery. Enable the in-room view only inside the Hang Out frame. Enable headphone consent only once the invite handler is ready.",
-    "session.js": "Check microphone availability through enrollment and close the call if the guest loses the input. Discard late authorization and stats after teardown. Backport bounded ICE gathering and offer-specific TURN allocation support for current and legacy hosts. Retire timed-out invitations and invitations used to send an answer and report connection interruptions and recovery.",
+    "index.html": "Add noindex metadata for the private beta. Include the optional microphone check. Lead with headphone confirmation and keep mic testing optional for room guests. Give Jam and direct guests visible instructions for a fresh invite. Use frame-specific help for the in-room view. Enable headphone consent only once the invite handler is ready. Offer a fresh in-room invitation without starting the microphone. Add music mute and separate signal indicators.",
+    "app.js": "Check expiry in an open tab, accept replacement invites with fresh consent, and keep microphone requests, diagnostics and connection updates with their original join attempt. Offer a local input meter and retry, guard input loss through handoff and reuse the checked stream when joining. Recover authorized audio across mobile app switches and offer tap-to-resume playback. Stop pending and active calls when headphone confirmation is withdrawn. Remove the capability from browser history before validation. Retire spent invites and explain microphone permission recovery. Enable the in-room view only inside the Hang Out frame. Enable headphone consent only once the invite handler is ready. Display input and mix activity independently with interruption controls.",
+    "session.js": "Check microphone availability through enrollment and close the call if the guest loses the input. Discard late authorization and stats after teardown. Backport bounded ICE gathering and offer-specific TURN allocation support for current and legacy hosts. Retire timed-out invitations and invitations used to send an answer and report connection interruptions and recovery. Latch music mute across interruptions and derive interval signal activity.",
     "audio.js": "Keep local microphone settings out of the browser console.",
-    "style.css": "Style the local microphone check and wrap the buttons on small screens. Keep the primary action above the optional test on phones. Highlight the next step when a new invite is needed. Give Rejoin music scroll clearance in the embedded player and preserve the standalone layout."
+    "style.css": "Style the local microphone check and wrap the buttons on small screens. Keep the primary action above the optional test on phones. Highlight the next step when a new invite is needed. Give Rejoin music scroll clearance in the embedded player and preserve the standalone layout. Lay out live input controls and signal indicators."
   },
   "backports": {
     "app.js": [
@@ -33,7 +33,7 @@
     "app.js": {
       "source": "web/join/app.js",
       "upstreamSha256": "bc58f36801524baa4928242f025e8fea0432d57c5c52b32b1879fb88c4da12f9",
-      "shippedSha256": "02db7baf3aaa5ea89ed90fd97de44b2db6a7c2a35d662ce5679bd3fd70ecee07"
+      "shippedSha256": "dce0c662954f63582504681d9b385b7a3b0f2f26084c3ede85692b2f6abc2ac6"
     },
     "audio.js": {
       "source": "web/join/audio.js",
@@ -53,7 +53,7 @@
     "index.html": {
       "source": "web/join/index.html",
       "upstreamSha256": "0be444981d7310435cd14d9a12d5788b9e34909fc2930c2ba5488c8081e17b97",
-      "shippedSha256": "e3645976f7c36129c6a86125566f13f7f65e18dccdca19153050059b128a1be1"
+      "shippedSha256": "14b9caf93dc6ed4d5cb8f4e34d955f0cc29732d66254ec5dc38a47b87a34002b"
     },
     "mailbox.js": {
       "source": "web/join/mailbox.js",
@@ -69,12 +69,12 @@
     "session.js": {
       "source": "web/join/session.js",
       "upstreamSha256": "862e96a9f421c2ca9f9062564e6ff67e33a2cf8dd49d3c19aa685ce85f651972",
-      "shippedSha256": "dc15d5637da1c344677e876c2df031e37a0b717558a887b2724ffac981e5c71d"
+      "shippedSha256": "6ab40a802978a10f3b5191cf07f9046c0abb74dabc3bd5a53879daa5917a4ae4"
     },
     "style.css": {
       "source": "web/join/style.css",
       "upstreamSha256": "8876121a107c35d360eb60d98893653f336a5490fc993d0f194aa7f9eb9a1924",
-      "shippedSha256": "4408ce947d4da81e0b55332b6e5ac3332147fcc59f3b0609894efc5ff5f79d01"
+      "shippedSha256": "3a4e42c08de360a925cdfbb95ceb7b3bd3667592aeeabeb077f4c49a11e826e5"
     },
     "_headers": {
       "source": "web/join/_headers",

@@ -32,6 +32,42 @@ function resetDiagnostics() {
   if (micDetails) { micDetails.open = false; micDetails.hidden = true; }
 }
 
+const musicMute = $("music-mute");
+const musicFeedback = $("music-input-state");
+// Outbound music only. Host audio, room talk and camera are never changed here.
+const MUSIC_FEEDBACK = {
+  live: "Music input on. Room talk is separate.",
+  muted: "Music input muted. You can still listen.",
+  interrupted: "Music paused. Unmute when you’re ready to play.",
+  reconnecting: "Reconnecting with music input muted.",
+  waking: "Waking your input. Music will resume when ready.",
+};
+const signals = $("music-signals");
+function showSignals({ input, mix }) {
+  const level = value => value == null ? "Unavailable" : value ? "Signal" : "Quiet";
+  $("input-signal").textContent = musicMute.hasAttribute("data-muted") ? "Muted" : level(input);
+  $("mix-signal").textContent = level(mix);
+}
+function showMusicInput(state) {
+  const shown = Object.hasOwn(MUSIC_FEEDBACK, state);
+  const sending = state === "live" || state === "waking";
+  $("join").hidden = shown;
+  musicMute.hidden = !shown;
+  musicMute.disabled = state === "reconnecting";
+  musicMute.textContent = sending ? "Mute music input" : "Unmute music input";
+  musicMute.toggleAttribute("data-muted", !sending);
+  musicFeedback.textContent = shown ? MUSIC_FEEDBACK[state] : "";
+  signals.hidden = !shown || state === "reconnecting" || state === "waking";
+  showSignals({});
+}
+musicMute.addEventListener("click", () => {
+  const current = session;
+  if (!current || musicMute.hidden) return;
+  if (!current.setMusicMuted(!musicMute.hasAttribute("data-muted"))) {
+    musicFeedback.textContent = "Music input stays muted until your microphone and connection are back.";
+  }
+});
+
 async function playHostAudio(newTrack = false) {
   // A remote stream is assigned only after WebJam authorizes the host track.
   const attempt = activeAttempt;
@@ -160,6 +196,7 @@ function leave(message = "You left the session.") {
   session?.close(); session = null; starting = false;
   ++playbackRequest;
   resumeAudio.hidden = true;
+  showMusicInput("pending");
   hostAudio.pause(); hostAudio.srcObject = null;
   resetDiagnostics();
   context?.close().catch(() => {}); context = null;
@@ -218,6 +255,8 @@ $("join").addEventListener("click", async () => {
     session = new WebJoinSession({ origin: RELAY_ORIGIN, invite, stream, audioContext: context,
       onStatus: (message) => { if (isCurrent()) $("status").textContent = message; },
       onStep: (name) => { if (isCurrent()) addStep(name); },
+      onSignal: levels => { if (isCurrent()) showSignals(levels); },
+      onMusicInput: (state) => { if (isCurrent()) showMusicInput(state); },
       onLatency: (milliseconds) => {
         if (!isCurrent()) return;
         $("latency").textContent = milliseconds === null ? "Estimated listening delay: unavailable in this browser." : `Estimated listening delay: ${Math.round(milliseconds)} ms (network + playback; excludes capture and host bridge).`;
