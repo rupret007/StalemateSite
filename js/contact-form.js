@@ -19,11 +19,21 @@
         name.setCustomValidity(name.value.trim() ? '' : 'Enter your name.');
         message.setCustomValidity(message.value.trim() ? '' : 'Enter a message.');
         if (!form.reportValidity()) return null;
-        return message.value.trim() + '\n\nFrom: ' + name.value.trim() + '\nEmail: ' + email.value.trim();
+        const details = [];
+        for (const field of form.querySelectorAll('[data-show-field]')) {
+            const value = field.value.trim();
+            if (value) details.push(field.dataset.showField + ': ' + value);
+        }
+        const intro = details.length ? details.join('\n') + '\n\n' : '';
+        return intro + message.value.trim() + '\n\nFrom: ' + name.value.trim() + '\nEmail: ' + email.value.trim();
     }
 
     form.addEventListener('input', function (event) {
-        if (event.target !== name && event.target !== email && event.target !== message) return;
+        if (event.target.matches('[data-show-field]')) {
+            const count = [...form.querySelectorAll('[data-show-field]')].filter(field => field.value.trim()).length;
+            form.querySelector('.show-details summary').textContent = count
+                ? 'Show details (' + count + ' included)' : 'Add show details (optional)';
+        } else if (event.target !== name && event.target !== email && event.target !== message) return;
         revision++;
         event.target.setCustomValidity('');
         fallback.hidden = true;
