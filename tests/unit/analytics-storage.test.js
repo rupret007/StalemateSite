@@ -26,6 +26,34 @@ function boot({ denied = false, toggle = false, optOut = false } = {}) {
 afterEach(() => windows.splice(0).forEach(w => w.close()));
 
 describe('analytics storage failure', () => {
+    it('keeps counting disabled if browser storage is missing', () => {
+        const page = boot();
+        Object.defineProperty(page.w, 'localStorage', { value: null });
+        page.run();
+        page.w.goatcounter.count();
+        expect(page.send).not.toHaveBeenCalled();
+        expect(page.w.document.querySelector('img')).toBeNull();
+    });
+
+    it('stops safely if the browser blocks a beacon with an exception', () => {
+        const page = boot();
+        page.send.mockImplementation(() => { throw new Error('Blocked'); });
+        page.run();
+        expect(() => page.w.goatcounter.count()).not.toThrow();
+        expect(page.w.document.querySelector('img')).toBeNull();
+    });
+
+    it.each(['load', 'error'])('removes the fallback pixel on %s', type => {
+        const page = boot();
+        page.send.mockReturnValue(false);
+        page.run();
+        page.w.goatcounter.count();
+        const pixel = page.w.document.querySelector('img');
+        expect(pixel.referrerPolicy).toBe('no-referrer');
+        pixel.dispatchEvent(new page.w.Event(type));
+        expect(page.w.document.querySelector('img')).toBeNull();
+    });
+
     it('matches the recorded checksum for the shipped analytics client', () => {
         const record = JSON.parse(readFileSync(new URL('../../js/count.PROVENANCE.json', import.meta.url), 'utf8'));
         expect(createHash('sha256').update(source).digest('hex')).toBe(record.sha256);

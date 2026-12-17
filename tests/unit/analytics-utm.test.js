@@ -28,6 +28,28 @@ function hit(endpoint) {
 afterEach(() => windows.splice(0).forEach(w => w.close()));
 
 describe('GoatCounter UTM campaigns', () => {
+    it.each([
+        'fan@example.org', 'https://example.org/?key=secret', '  //example.org/',
+        'promo\n', 'promo\u007f', 'a'.repeat(129)
+    ])('drops unsafe values from pageviews and events and keeps the next valid value (%s)', bad => {
+        const encoded = encodeURIComponent(bad);
+        const page = boot(`https://stalemate.band/?utm_source=${encoded}&utm_campaign=${encoded}&utm_campaign=sm_bio_linktree`);
+        for (const args of [{}, { event: true, path: 'manic-video-play' }]) {
+            expect(hit(page.w.goatcounter.url(args)).query).toBe('?utm_campaign=sm_bio_linktree');
+        }
+    });
+
+    it('preserves a 128-character label and strips internal referrals', () => {
+        const label = 'a'.repeat(128);
+        const page = boot(`https://stalemate.band/?utm_content=${label}`);
+        expect(hit(page.w.goatcounter.url()).query).toBe('?utm_content=' + label);
+        for (const referrer of ['https://stalemate.band/play/', 'https://www.stalemate.band/']) {
+            expect(page.w.goatcounter.get_data({ referrer }).r).toBe('');
+        }
+        expect(page.w.goatcounter.get_data({ referrer: 'https://www.stalemate.band.example.org/' }).r)
+            .toBe('https://www.stalemate.band.example.org');
+    });
+
     it('forwards an approved Manic campaign on the pageview query without renaming the path', () => {
         const page = boot('https://stalemate.band/?utm_source=fb&utm_medium=paid&utm_campaign=sm_manic_a_t1_fb_paid&fbclid=click-secret&email=fan%40example.com');
         const beacon = hit(page.w.goatcounter.url());

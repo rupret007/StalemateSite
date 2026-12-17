@@ -54,6 +54,8 @@
 		try {
 			var url = new URL(referrer)
 			if (url.protocol !== 'https:' && url.protocol !== 'http:') return ''
+			if (url.origin === location.origin || url.origin === 'https://stalemate.band' ||
+				url.origin === 'https://www.stalemate.band') return ''
 			var host = url.hostname.replace(/\.$/, '')
 			// Rehearsal links can come directly from a phone, a LAN mixer, or a private tailnet device.
 			if (host.indexOf('.') === -1 || host.indexOf(':') !== -1 || /^[\d.]+$/.test(host) ||
@@ -118,7 +120,7 @@
 
 	// GoatCounter records campaigns from the count endpoint's q parameter
 	// (utm_campaign / utm_source). Keep the page path canonical and forward only
-	// these parameters so addresses, tokens, and click ids never leave the browser.
+	// these parameters. Values should be campaign labels, never visitor data.
 	// https://www.goatcounter.com/help/pixel
 	var CAMPAIGN_PARAMS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content']
 
@@ -137,8 +139,11 @@
 			var key, value
 			try {
 				key = decodeURIComponent(rawKey.replace(/\+/g, ' ')).toLowerCase()
-				value = decodeURIComponent(rawVal.replace(/\+/g, ' ')).trim()
+				value = decodeURIComponent(rawVal.replace(/\+/g, ' '))
 			} catch (err) { continue }
+			// Keep this in sync with landingCampaignValue in js/site-track.js.
+			if (value.length > 128 || /[\x00-\x1f\x7f@]|:\/\/|^\s*\/\//.test(value)) continue
+			value = value.trim()
 			if (CAMPAIGN_PARAMS.indexOf(key) < 0 || found[key] || !value) continue
 			found[key] = value
 		}
@@ -173,7 +178,8 @@
 		if (!goatcounter.allow_local && location.protocol === 'file:')
 			return 'localfile'
 		try {
-			if (localStorage && localStorage.getItem('skipgc') === 't')
+			if (!localStorage) return 'storage unavailable'
+			if (localStorage.getItem('skipgc') === 't')
 				return 'disabled with #toggle-goatcounter'
 		} catch (err) {
 			// Preserve a possible opt-out when browser privacy settings deny storage.
@@ -205,23 +211,31 @@
 		if (!url)
 			return warn('not counting because path callback returned null')
 
-		if (!navigator || !navigator.sendBeacon || !navigator.sendBeacon(url)) {
-			// This mostly fails due to being blocked by CSP; try again with an
-			// image-based fallback.
-			var img = document.createElement('img')
-			img.src = url
-			img.style.position = 'absolute'  // Affect layout less.
-			img.style.bottom = '0px'
-			img.style.width = '1px'
-			img.style.height = '1px'
-			img.loading = 'eager'
-			img.setAttribute('alt', '')
-			img.setAttribute('aria-hidden', 'true')
-
-			var rm = function() { if (img && img.parentNode) img.parentNode.removeChild(img) }
-			img.addEventListener('load', rm, false)
-			document.body.appendChild(img)
+		if (navigator.sendBeacon) {
+			try {
+				if (navigator.sendBeacon(url)) return
+			} catch (err) {
+				// Do not retry a blocked request or interrupt page initialization.
+				return
+			}
 		}
+
+		// Use the existing image fallback only when the beacon is absent or cannot queue.
+		var img = document.createElement('img')
+		img.referrerPolicy = 'no-referrer'
+		img.style.position = 'absolute'  // Affect layout less.
+		img.style.bottom = '0px'
+		img.style.width = '1px'
+		img.style.height = '1px'
+		img.loading = 'eager'
+		img.setAttribute('alt', '')
+		img.setAttribute('aria-hidden', 'true')
+
+		var rm = function() { if (img && img.parentNode) img.parentNode.removeChild(img) }
+		img.addEventListener('load', rm, false)
+		img.addEventListener('error', rm, false)
+		img.src = url
+		document.body.appendChild(img)
 	}
 
 	// Get a query parameter.

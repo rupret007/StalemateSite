@@ -35,7 +35,11 @@ Rad Dad’s palette (`#171410` ink, `#f4f0e6` cream, `#009ee8` listen, `#ed2765`
 
 ## Analytics
 
-Sign in to the [Stalemate GoatCounter dashboard](https://stalemate.goatcounter.com/) to compare visits by date and review top pages, referring sites, devices, and the events below. Page reports use the public path and the referring site’s origin. Missing pages use one `/404.html` label. The tracker sends fixed event names and omits URL query strings, fragments, names, scores, and free text. [GoatCounter’s privacy policy](https://www.goatcounter.com/help/privacy) describes how it handles IP addresses.
+Use [Stalemate’s GoatCounter dashboard](https://stalemate.goatcounter.com/) for this site. The website sends data to the existing `stalemate` code. The separate `stalemateband` dashboard has its own history. Keep one counter per page.
+
+The Instagram bio route through Linktree uses `sm_bio_linktree` for tagged arrivals and `manic-15s-bio-linktree` for qualifying listens. See the [analytics guide](docs/analytics.md) for the exact destination, account checks and offline tests.
+
+Page reports use the public path, a public referring origin when available and up to four filtered campaign fields. Missing pages use one `/404.html` label. Event names come from fixed categories. Keep personal data out of campaign labels. [GoatCounter’s privacy policy](https://www.goatcounter.com/help/privacy) describes how it handles IP addresses.
 
 Look for `engagement-home-30s`, `engagement-home-120s`, and `engagement-home-300s` to see how many homepage visits reach each amount of foreground time. The `engagement-arcade-*` series measures the Arcade landing page. Each milestone can fire once per page load and the timer pauses in hidden tabs. A five-minute view reaches all three milestones.
 
@@ -43,7 +47,7 @@ Look for `engagement-home-30s`, `engagement-home-120s`, and `engagement-home-300
 
 - `music-apple`, `music-spotify`, `music-youtube`, `music-bandcamp` — streaming links in Listen (not social icons)
 - `manic-video-play` — Manic lyric video play
-- `manic-15s-*` — one unmuted 15-second Manic play on the lyric video or the on-site audio player, for an allowlisted landing `utm_campaign` (`sm_manic_a_t1_fb_paid` and the other locked paid and organic codes). GoatCounter keeps campaigns on pageviews, so each approved code has its own fixed event. Any other `utm_campaign` adds no event. The code is remembered for that page load only.
+- `manic-15s-*` — one unmuted 15-second Manic play on the lyric video or the on-site audio player, for an allowlisted landing `utm_campaign` (the bio link and the existing paid and organic codes). GoatCounter keeps campaigns on pageviews, so each approved code has its own fixed event. Any other `utm_campaign` adds no qualifying event. The code is remembered for that page load only.
 - `hangout-open` — opening Hang Out from the homepage
 - `show-details` — Rockin’ October info links
 - `show-ticket-rockin-october` — the official Rockin’ October TicketSpice link

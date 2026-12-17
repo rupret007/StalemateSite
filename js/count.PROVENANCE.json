@@ -6,13 +6,15 @@
   "source": "public/count.js",
   "sourceBlob": "3b5f6bc87a35c67875fd3efe52e75f8317949d85",
   "shipped": "js/count.js",
-  "sha256": "bcfaf81726ab0d0471fbd23c8ebac085f60759d8f367054526bf72192a0fb7ae",
+  "sha256": "65e5c079ed6a7417b838f28e15ca828c152d212951c2997c2115a9a03f0a3edd",
   "upstreamByteIdentical": false,
   "modifications": [
     "Preserve analytics opt-out when browser storage is unavailable.",
     "Honor Global Privacy Control and Do Not Track before sending analytics.",
-    "Strip referral paths, queries and fragments, and omit IP addresses and local or Tailscale device names.",
-    "Send only allowlisted UTM parameters (utm_source, utm_medium, utm_campaign, utm_content) on GoatCounter's campaign query parameter."
+    "Strip referral paths, queries and fragments, and omit referrals from this origin or either Stalemate host, IP addresses and local or Tailscale device names.",
+    "Send only allowlisted UTM parameters (utm_source, utm_medium, utm_campaign, utm_content) on GoatCounter's campaign query parameter.",
+    "Reject oversized UTM values and values containing control characters, email markers or URL prefixes.",
+    "Handle beacon exceptions without retrying and remove failed image fallbacks."
   ],
   "license": "ISC",
   "copyright": "Copyright \u00a9 Martin Tournoij <martin@arp242.net>",
