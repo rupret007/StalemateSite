@@ -13,6 +13,7 @@ const playerSource = readFileSync(join(repoRoot, 'js/site-player.js'), 'utf8');
 const prefSource = readFileSync(join(repoRoot, 'js/music-preference.js'), 'utf8');
 
 const CAMPAIGNS = [
+  ['sm_bio_linktree', 'manic-15s-bio-linktree'],
   ['sm_manic_a_t1_fb_paid', 'manic-15s-a-fb-paid'],
   ['sm_manic_a_t1_ig_paid', 'manic-15s-a-ig-paid'],
   ['sm_manic_b_t2_fb_paid', 'manic-15s-b-fb-paid'],
@@ -127,6 +128,51 @@ afterEach(() => {
 });
 
 describe('Manic qualifying campaign plays', () => {
+  it.each(['stalemate.band', 'www.stalemate.band'])('attributes the Linktree landing and one listen on %s', host => {
+    const query = '?utm_source=instagram&utm_medium=bio&utm_campaign=sm_bio_linktree';
+    const html = readFileSync(join(repoRoot, 'index.html'), 'utf8');
+    const dom = new JSDOM(html, {
+      url: `https://${host}/${query}&fbclid=private-click#private-fragment`,
+      referrer: 'https://linktr.ee/stalemateband?token=private-code',
+      runScripts: 'outside-only', pretendToBeVisual: true
+    });
+    const win = dom.window;
+    windows.push(win);
+    const hits = [];
+    Object.defineProperty(win.navigator, 'sendBeacon', { value: url => {
+      hits.push(new URL(url));
+      return true;
+    } });
+    let clock = 0;
+    vi.spyOn(win.performance, 'now').mockImplementation(() => clock);
+    win.eval(readFileSync(join(repoRoot, 'js/count.js'), 'utf8'));
+    win.eval(trackSource);
+    win.eval(siteTrackSource);
+    const page = { win, advance: seconds => { clock += seconds * 1000; } };
+    const video = controllable(win.document.querySelector('#manic-video .hero-video__player'));
+    video.muted = false;
+    play(page, video);
+    advance(page, video, 30);
+    expect(hits.map(hit => hit.searchParams.get('p'))).toEqual([
+      '/', 'manic-video-play', 'manic-15s-bio-linktree'
+    ]);
+    expect(hits[0].searchParams.has('e')).toBe(false);
+    expect(hits[2].searchParams.get('e')).toBe('true');
+    for (const hit of hits) {
+      expect(hit.origin + hit.pathname).toBe('https://stalemate.goatcounter.com/count');
+      expect(hit.searchParams.get('q')).toBe(query);
+      expect(hit.searchParams.get('r')).toBe('https://linktr.ee');
+      expect(hit.href).not.toMatch(/private-|fbclid|token/);
+    }
+  });
+
+  it('ignores an unsafe first campaign and attributes the next valid one', () => {
+    const page = boot('?utm_campaign=fan%40example.org&utm_campaign=sm_bio_linktree');
+    play(page, page.audio);
+    advance(page, page.audio, 15);
+    expect(page.campaignPaths()).toEqual(['manic-15s-bio-linktree']);
+  });
+
   it.each(CAMPAIGNS)('sends %s once as %s after 15 seconds of unmuted playback', (code, eventName) => {
     const page = boot(`?utm_source=fb&utm_campaign=${encodeURIComponent(code)}`);
     play(page, page.video);

@@ -138,8 +138,12 @@
       var key, decoded;
       try {
         key = decodeURIComponent(rawKey.replace(/\+/g, ' ')).toLowerCase();
-        decoded = decodeURIComponent(rawVal.replace(/\+/g, ' ')).trim();
+        decoded = decodeURIComponent(rawVal.replace(/\+/g, ' '));
       } catch (err) { continue; }
+      // The counter loads asynchronously. Match its first valid campaign even
+      // when this script runs first and the initial value must be discarded.
+      if (decoded.length > 128 || /[\x00-\x1f\x7f@]|:\/\/|^\s*\/\//.test(decoded)) continue;
+      decoded = decoded.trim();
       if (key !== 'utm_campaign' || !decoded || value) continue;
       value = decoded;
     }

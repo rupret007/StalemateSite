@@ -12,6 +12,7 @@ const rootPages = ['index.html', '404.html'];
 const playPages = readdirSync(join(repoRoot, 'play')).filter((f) => f.endsWith('.html'));
 
 function expectGoatTag(html, src) {
+  expect(html.match(/\bdata-goatcounter\s*=/gi)).toHaveLength(1);
   expect(html).toContain(`data-goatcounter="${GC_URL}"`);
   expect(html).toContain(`src="${src}"`);
 }

@@ -19,6 +19,7 @@
   // Meta {{site_source_name}} is fb, ig, msg, an, or th; only fb and ig are approved.
   var manicCampaignEvents = Object.create(null);
   [
+    ['sm_bio_linktree', 'manic-15s-bio-linktree'],
     ['sm_manic_a_t1_fb_paid', 'manic-15s-a-fb-paid'],
     ['sm_manic_a_t1_ig_paid', 'manic-15s-a-ig-paid'],
     ['sm_manic_b_t2_fb_paid', 'manic-15s-b-fb-paid'],
