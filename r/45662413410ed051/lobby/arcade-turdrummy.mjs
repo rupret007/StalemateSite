@@ -185,6 +185,7 @@ export function mountArcadeTurdRummy(container, onMatch) {
             const held = card.id === blocked;
             const meld = meldNames.get(card.id);
             const description = meld || 'Deadwood';
+            button.toggleAttribute('data-meld', !!meld);
             button.dataset.drawn = String(newlyDrawn);
             button.toggleAttribute('data-held-discard', held);
             button.setAttribute('aria-description', newlyDrawn && !held ? description + ' · Newly drawn' : description);
@@ -321,6 +322,9 @@ export function mountArcadeTurdRummy(container, onMatch) {
             resign: !match.result, leave: true
         };
         table.toggleAttribute('data-rummy-discard-ready', connection === 'ready' && !pending && legal.discard);
+        const finish = connection === 'ready' && !pending && (legal.gin ? 'Gin' : legal.knock ? 'Knock' : '');
+        if (finish) deadwood.textContent += ' · ' + finish;
+        deadwood.toggleAttribute('data-finish', !!finish);
         for (const button of actions) {
             const action = button.dataset.rummyAction;
             const pile = action === 'draw-stock' || action === 'draw-discard';

@@ -73,7 +73,7 @@ export function mountArcadeChess(container, onMatch) {
     panel.innerHTML = markup;
     container.append(panel);
     preferChessArtwork(panel);
-    appendStyle(document, new URL('./arcade-chess.css?v=9a23b3e676312ca0', import.meta.url));
+    appendStyle(document, new URL('./arcade-chess.css?v=e2d4d2d7317f5745', import.meta.url));
     const $ = selector => panel.querySelector(selector);
     const primary = $('[data-chess-primary]'), computerButton = $('[data-chess-computer]'), startRematch = $('[data-chess-start-rematch]');
     const flex = $('[data-chess-flex]');
@@ -293,6 +293,8 @@ export function mountArcadeChess(container, onMatch) {
             button.toggleAttribute('data-dark', (files.indexOf(square[0]) + Number(square[1])) % 2 === 1);
             button.toggleAttribute('data-legal', targets.has(square));
             button.toggleAttribute('data-capture', captures.has(square));
+            if (targets.has(square)) button.setAttribute('aria-description', captures.has(square) ? 'Legal capture' : 'Legal move');
+            else button.removeAttribute('aria-description');
             if (square === from) button.style.setProperty('--move-heading', `${heading}deg`);
             else if (button.dataset.last === 'from') button.style.removeProperty('--move-heading');
             if (square === from || square === to) button.dataset.last = square === from ? 'from' : 'to';
@@ -317,6 +319,7 @@ export function mountArcadeChess(container, onMatch) {
             const clock = $(`[data-clock="${color}"]`);
             const time = `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
             if (clock.textContent !== time) clock.textContent = time;
+            clock.toggleAttribute('data-time-low', running === color && total <= 30);
             const seat = clock.parentElement;
             const label = seat.querySelector('[data-clock-label]');
             const computer = (model.mode === 'computer' && color === 'b') || match.computerSeats?.includes(color);
@@ -347,54 +350,56 @@ export function mountArcadeChess(container, onMatch) {
         computerButton.disabled = pending;
         primary.hidden = true; primary.disabled = pending; primary.dataset.command = '';
         const button = (text, command) => { primary.hidden = false; primary.textContent = text; primary.dataset.command = command; };
+        let message = '';
         if (connection === 'unavailable') {
-            status.textContent = matchConnectionErrors[connectionError] || 'Chess couldn’t reconnect. Try again from this room.';
+            message = matchConnectionErrors[connectionError] || 'Chess couldn’t reconnect. Try again from this room.';
             if (!connectionError || connectionError === 'rate-limited') button('Reconnect to Chess', 'retry');
         } else if (connection !== 'ready') {
-            status.textContent = match ? 'Reconnecting to Chess… The clocks keep running.'
+            message = match ? 'Reconnecting to Chess… The clocks keep running.'
                 : connection === 'reconnecting' ? 'Reconnecting to Chess…' : 'Connecting to Chess…';
         } else if (!model && client.matchUnavailable()) {
-            status.textContent = matchUnavailableText;
+            message = matchUnavailableText;
         } else if (!model && client.matchOpen()) {
-            status.textContent = matchHiddenText;
+            message = matchHiddenText;
         } else if (!model) {
-            status.textContent = canOpen ? 'Open a ten-minute match for two players.' : 'Waiting for the host to open a match.';
+            message = canOpen ? 'Open a ten-minute match for two players.' : 'Waiting for the host to open a match.';
             if (canOpen) {
                 button(reopenMode === 'flex' ? 'Reopen with computer backup'
                     : reopenMode === 'computer' ? 'Play the computer again' : 'Open Chess match', 'open');
                 flex.hidden = !flexible || !!reopenMode;
                 if (computerAvailable) {
-                    status.textContent = 'Play a ten-minute match with a friend or the computer.';
+                    message = 'Play a ten-minute match with a friend or the computer.';
                     computerButton.hidden = !!reopenMode;
                 }
             }
         } else if (model.waiting) {
             const inWebJam = panel.parentElement.hasAttribute('data-jam-chess');
             if (seated) {
-                status.textContent = 'You’re White · Waiting for an opponent.';
+                message = 'You’re White · Waiting for an opponent.';
                 button('Close waiting match', 'leave');
             } else if (model.hasOpenSeat !== false) {
-                status.textContent = inWebJam ? 'A seat is open. Join Chess to play.' : 'Black is open. Join to play.';
+                message = inWebJam ? 'A seat is open. Join Chess to play.' : 'Black is open. Join to play.';
                 button(inWebJam ? 'Join Chess' : 'Join as Black', 'join');
             } else {
-                status.textContent = 'No open seat right now.';
+                message = 'No open seat right now.';
             }
         } else if (match?.result) {
             const offer = model.rematch && !model.disconnectedSeats?.includes(model.rematch);
-            status.textContent = `${match.result.winner ? colorName(match.result.winner) + ' wins' : 'Draw'} · ${match.result.reason}`;
+            message = `${match.result.winner ? colorName(match.result.winner) + ' wins' : 'Draw'} · ${match.result.reason}`;
             if (seated && model.rematch !== model.seat) button(playAgain ? 'Play again' : offer ? 'Accept rematch' : 'Request rematch', 'rematch');
-            if (seated && model.rematch === model.seat) status.textContent += ' · Rematch requested. Waiting for your opponent.';
-            else if (seated && offer) status.textContent += ' · Your opponent requested a rematch.';
+            if (seated && model.rematch === model.seat) message += ' · Rematch requested. Waiting for your opponent.';
+            else if (seated && offer) message += ' · Your opponent requested a rematch.';
         } else {
             const who = seated ? `You’re ${colorName(model.seat)}` : 'Watching';
-            status.textContent = `${who} · ${model.seat === match?.turn ? 'Your turn' : colorName(match?.turn) + ' to move'}`;
-            if (chess?.isCheck()) status.textContent += ` · ${colorName(match.turn)} is in check`;
+            message = `${who} · ${model.seat === match?.turn ? 'Your turn' : colorName(match?.turn) + ' to move'}`;
+            if (chess?.isCheck()) message += ` · ${colorName(match.turn)} is in check`;
         }
         if (connection === 'ready' && seated && match && !match.result && model.disconnectedSeats?.length) {
             const away = colorName(model.disconnectedSeats[0]);
-            status.textContent += model.mode === 'flex' ? ` · A computer is playing for ${away}.`
+            message += model.mode === 'flex' ? ` · A computer is playing for ${away}.`
                 : ` · Waiting for ${away}, link still works.`;
         }
+        if (status.textContent !== message) status.textContent = message;
         const replayVisible = playAgain && !primary.hidden && primary.dataset.command === 'rematch';
         startRematch.hidden = !(!computerMatch && !replayVisible && connection === 'ready' && seated && match?.result && model.canStartRematch);
         startRematch.disabled = pending;

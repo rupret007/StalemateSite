@@ -638,6 +638,9 @@ export function mountArcadeTurdanoid(container, onMatch) {
             const label = position === seat ? 'You' : computer ? 'Computer' : cover ? 'Computer cover' : seat ? 'Rival' : 'Player ' + (index + 1);
             put(name, label);
             put(broken, `${data.broken}/${match.wall.total}`);
+            balls.toggleAttribute('data-last-ball', !match.result && data.lives === 1);
+            const progress = Math.min(100, Math.round(100 * data.broken / match.wall.total)) + '%';
+            if (card.style.getPropertyValue('--wall-cleared') !== progress) card.style.setProperty('--wall-cleared', progress);
             put(points, `${data.score} pts`);
             put(balls, `${data.lives} ball${data.lives === 1 ? '' : 's'}`);
             // Flag the card whose ball count just dropped, using the same numbers the card shows.

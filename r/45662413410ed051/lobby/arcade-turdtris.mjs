@@ -330,6 +330,8 @@ export function mountArcadeTurdtris(container, onMatch) {
             const clockText = formatRunTime(match.result ? match.result.tick * SPRINT_TICK_MS
                 : Math.max(0, Math.ceil((match.endsAt - Math.max(at, match.startsAt)) / 1000)) * 1000);
             if (clock.textContent !== clockText) clock.textContent = clockText;
+            clock.toggleAttribute('data-time-low', !match.result && !seconds && match.endsAt - at <= 10000);
+            hud.toggleAttribute('data-final-stretch', !match.result && shown.lines >= 35);
             overlay.hidden = !seconds || !!match.result;
             overlay.textContent = seconds || '';
             const playable = connection === 'ready' && !!match.self && !match.result && !seconds && shown.status === 'playing' && at < match.endsAt;

@@ -599,7 +599,12 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
                     await holdTicket;
                     await route.continue();
                 }, { times: 1 });
-                await guest.route(url => url.pathname.endsWith('/lobby/arcade-chess.mjs'), route => route.abort(), { times: 1 });
+                // The loader retries one transient failure. Exhaust both requests to test manual recovery.
+                const blockedModules = [];
+                await guest.route(url => url.pathname.endsWith('/lobby/arcade-chess.mjs'), route => {
+                    blockedModules.push(new URL(route.request().url()).searchParams.get('retry'));
+                    return route.abort();
+                }, { times: 2 });
                 // Exercise the normal artwork on the phone and the licensed SVG
                 // fallback on desktop with the sprite sheet deliberately unavailable.
                 let sheetBlocked = false;
@@ -622,6 +627,7 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
                     }
                     const retryGame = guest.getByRole('button', { name: 'Try again', exact: true });
                     await expect(guest.locator('[data-game-guest-status]')).toHaveText('Royal Flush Chess could not load. Try again.');
+                    assert.deepEqual(blockedModules, [null, '1']);
                     await expect(retryGame).toBeFocused();
                     await expectUncoveredControl(retryGame);
                     await captureArcadeInvite(guest, viewport, 'first-visit-01-game-load-retry');
@@ -2622,6 +2628,8 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
             audioBeforeTrick = await Promise.all(players.map(page => packetCounts(page, 'audio')));
         }
         await b.getByLabel('Your bid').selectOption('0');
+        await expect(b.locator('[data-spades-target]')).toHaveText('Partner yet to bid');
+        await expect(b.locator('[data-spades-target]')).toBeVisible();
         await verifyCardLandscape(b, 'TurdSpades bid', { width: 667, height: 375 }, b.getByLabel('Your bid'), b.getByRole('button', { name: 'Place bid' }));
         if (pauseReconnect) {
             const cards = b.locator('[data-spades-card]');
@@ -2635,7 +2643,17 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
             await expect(b.getByLabel('Your bid')).toBeEnabled();
             await expect(b.getByLabel('Your bid')).toHaveValue('0');
         }
-        for (const page of [b, north, east, a]) await page.getByRole('button', { name: 'Place bid' }).click();
+        for (const page of [b, north]) await page.getByRole('button', { name: 'Place bid' }).click();
+        const partnerBid = east.getByLabel('Your bid');
+        await expect(partnerBid).toBeEnabled();
+        const originalBid = await partnerBid.inputValue();
+        await partnerBid.selectOption('1');
+        await expect(east.locator('[data-spades-target]')).toHaveText('Team: 1 trick');
+        await partnerBid.selectOption('4');
+        await expect(east.locator('[data-spades-target]')).toHaveText('Team: 4 tricks');
+        await partnerBid.selectOption(originalBid);
+        for (const page of [east, a]) await page.getByRole('button', { name: 'Place bid' }).click();
+        await expect(east.locator('[data-spades-target]')).toBeHidden();
         await expect(a.locator('[data-spades-trick]')).toContainText('West · Bid Nil · 0 tricks');
         const lead = b.locator('[data-spades-card]:enabled').first();
         await verifyCardLandscape(b, 'TurdSpades', { width: 667, height: 375 }, lead, b.locator('[data-spades-action="resign"]'));

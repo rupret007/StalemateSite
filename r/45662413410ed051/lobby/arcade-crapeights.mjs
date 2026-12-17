@@ -180,6 +180,7 @@ export function mountArcadeCrapeights(container, onMatch) {
             // On your own turn, mark cards that do not match so they read as unavailable by shape, not only tint.
             const yourTurn = !!match && match.turn === model?.seat && !match.result && !match.roundResult;
             button.toggleAttribute('data-cannot-play', yourTurn && !card.playable);
+            button.toggleAttribute('data-legal-play', !button.disabled);
             return button;
         });
         if (next.length !== old.size || next.some((button, index) => hand.children[index] !== button)) {
@@ -318,9 +319,13 @@ export function mountArcadeCrapeights(container, onMatch) {
         table.dataset.eightsMode = match.result || match.roundResult ? 'over' : !yourTurn ? 'wait'
             : selected !== null ? 'wild' : match.canPass ? 'pass' : match.hand.some(card => card.playable) ? 'match' : 'draw';
         const stock = $('[data-eights-stock-count]');
+        const choices = yourTurn && selected === null && !match.result && !match.roundResult
+            ? match.hand.filter(card => card.playable).length : 0;
         stock.hidden = seated && !match.roundResult && !match.result;
         stock.textContent = match.deckCount + (match.deckCount === 1 ? ' card' : ' cards');
-        $('[data-eights-hand-label]').textContent = seated ? `Your hand · ${match.hand.length} cards` : 'Watching · hands are private';
+        $('[data-eights-hand-label]').textContent = seated
+            ? `Your hand · ${match.hand.length} cards${choices ? ' · ' + choices + ' playable' : ''}`
+            : 'Watching · hands are private';
         for (const button of actions) {
             const action = button.dataset.eightsAction;
             button.hidden = action === 'draw' ? !seated || !!match.roundResult || !!match.result

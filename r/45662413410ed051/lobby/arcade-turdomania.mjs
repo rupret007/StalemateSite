@@ -298,7 +298,12 @@ export function mountArcadeTurdomania(container, onMatch) {
         const col = board.findIndex(stack => stack.some(tile => tile.id === id));
         if (col < 0) return;
         const row = board[col].findIndex(tile => tile.id === id), next = popGroup(board, col, row);
-        if (!next) { error.textContent = 'Choose a group of two or more matching tiles.'; return; }
+        ownBoard.querySelector('[data-isolated]')?.removeAttribute('data-isolated');
+        if (!next) {
+            ownBoard.querySelector('[data-mania-tile="' + id + '"]')?.setAttribute('data-isolated', '');
+            error.textContent = 'Choose a group of two or more matching tiles.';
+            return;
+        }
         const move = match.players[seat].moves;
         send('pop', { tile: id, move }, { move, board: next.board });
     }
@@ -315,6 +320,7 @@ export function mountArcadeTurdomania(container, onMatch) {
             : Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
         if (timer.textContent !== label) {
             setText(timer, label);
+            timer.toggleAttribute('data-time-low', !match.result && !waiting && seconds <= 10);
             if (waiting) {
                 timer.setAttribute('aria-label', 'Starts in ' + countdown);
             } else {
