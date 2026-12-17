@@ -9,7 +9,7 @@
   var fixedEvents = new Set([
     'andrea-sing-along', 'arcade-open', 'hangout-open', 'hub-open', 'hub-card-all-games', 'hub-card-listen-link',
     'hub-card-shot-turdanoid', 'hub-card-shot-turdomania',
-    'show-calendar', 'show-directions', 'show-details', 'show-ticket-rockin-october',
+    'show-directions', 'show-details', 'show-ticket-rockin-october',
     'show-cta-header', 'show-cta-hero', 'show-cta-under-video', 'show-cta-next-fallback',
     'manic-video-play', 'music-ingame-play', 'music-ingame-mute',
     'gameover-turdanoid-listen-manic', 'gameover-turdanoid-share', 'gameover-turdanoid-show'

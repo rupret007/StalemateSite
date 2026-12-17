@@ -90,7 +90,7 @@ describe('Apache repository-root public boundary', () => {
         '/play/assets/chess/credits.html', '/play/assets/chess/Chessground-LICENSE.txt',
         '/play/stalemate/manic.m4a', '/assets/manic.mp4',
         '/.well-known/acme-challenge/fixture', '/scripts-night/', '/docs-show/',
-        '/package.json-cover.png', '/events/stalemate-rockin-october-2026.ics'
+        '/package.json-cover.png'
     ])('keeps public media, licensing, aliases and neighboring names available: %s', path => {
         expect(responseFor(path), path).toBeUndefined();
         expect(responseFor(`/StalemateSite${path}`), path).toBeUndefined();

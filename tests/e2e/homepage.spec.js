@@ -331,7 +331,7 @@ test.describe('repeat show button', () => {
                 await page.goto(path);
                 await expect(page.locator('.header-cta')).toHaveText('Get Saturday tickets');
                 await expect(page.locator('#listen-title')).toHaveText('Homework before the show');
-                await expect(page.locator('[data-show-before]')).toHaveCount(3);
+                await expect(page.locator('[data-show-before]')).toHaveCount(2);
                 for (const promotion of await page.locator('[data-show-before]').all()) await expect(promotion).toBeVisible();
                 await page.clock.runFor(1000);
                 for (const refresh of [false, true]) {
