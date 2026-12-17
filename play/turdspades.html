@@ -1126,7 +1126,7 @@
 <link rel="stylesheet" href="assets/mobile-fit.css?v=3f8712619d0678ec">
 <script src="assets/mobile-fit.js?v=5cc2e25930c26f05" defer></script>
 <link rel="stylesheet" href="assets/suite-progress.css?v=90d3f1fc3aa82512">
-<link rel="stylesheet" href="assets/solo-play-finish.css?v=eb8bcdef0864f8c7">
+<link rel="stylesheet" href="assets/solo-play-finish.css?v=fef1e6260a91a6f4">
 <style>
 /* Team labels, lead and high card are readable over the same small trick. */
 body[data-arcade-game="turdspades"] #trickPile .entry.lead {
@@ -2197,7 +2197,7 @@ body.arcade[data-arcade-game="turdspades"] #trickPile[data-trick-view="last"] .e
       document.getElementById('tsRoundSummary').textContent = state.summary;
     }
 
-    const shortTouchTable = matchMedia('(max-width:640px) and (max-height:400px) and (orientation:landscape) and (pointer:coarse)');
+    const shortTouchTable = matchMedia('(max-width:640px) and (max-height:400px) and (orientation:landscape) and (pointer:coarse), (max-width:640px) and (orientation:portrait) and (pointer:coarse)');
     const feltBid = document.getElementById('tsFeltBid');
     function placeBidPreview() {
       if (shortTouchTable.matches) feltBid.append(el.bidContractPreview);

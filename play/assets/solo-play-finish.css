@@ -1063,3 +1063,129 @@ body.arcade[data-arcade-game="turdrummy"] #stockPile .stock-stack { width: auto;
     filter: drop-shadow(0 0 1.15px #fff4d6) drop-shadow(0 1.5px 1px #08121d66);
   }
 }
+
+/* Solo play feedback. Keep the play surface and touch hit boxes stationary. */
+body[data-arcade-game="turdrummy"] :is(#stockWell, #discardWell) { position: relative; }
+body[data-arcade-game="turdrummy"] .pile .pile-draw {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: none;
+  border-radius: inherit;
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+body[data-arcade-game="turdrummy"] .pile .pile-draw:disabled { display: none; }
+body[data-arcade-game="turdrummy"] .pile .pile-draw:is(:focus-visible, :active) {
+  outline: 3px solid Highlight;
+  outline-offset: -4px;
+}
+@media (max-width: 640px) {
+  /* The scoreboard already shows the stock count. */
+  body[data-arcade-game="turdrummy"] #stockPile .stock-stack + span { display: none; }
+  body[data-arcade-game="turdrummy"] #stockPile { justify-content: center; }
+}
+@media (orientation: portrait) {
+  html[data-mobile-game="turdspades"] #tsFeltBid #bidContractPreview[aria-hidden="false"] {
+    font-size: clamp(14px, 4vw, 18px);
+    padding: .55em .9em;
+    border-radius: 12px;
+    line-height: 1.35;
+  }
+}
+@media (pointer: fine) {
+  body.arcade[data-arcade-game="turdanoid"] #arcHint::before {
+    content: "\2190  \2192  Move  \00b7  Space to launch";
+    letter-spacing: .03em;
+  }
+}
+@media (min-width: 365px) and (orientation: portrait) {
+  body[data-arcade-game="turdtris"] .mobile-controls .control-btn::before {
+    font: bold 1.15em/1 system-ui, sans-serif;
+    margin-right: .25em;
+  }
+  body[data-arcade-game="turdtris"] .control-btn[data-action="left"]::before { content: "\2190" / ""; }
+  body[data-arcade-game="turdtris"] .control-btn[data-action="right"]::before { content: "\2192" / ""; }
+  body[data-arcade-game="turdtris"] .control-btn[data-action="rotate"]::before { content: "\21bb" / ""; }
+  body[data-arcade-game="turdtris"] .control-btn[data-action="drop"]::before { content: "\21a1" / ""; }
+  body[data-arcade-game="turdtris"] .control-btn[data-action="down"]::before { content: "\2193" / ""; }
+}
+@media (forced-colors: none) {
+  #tsFeltBid #bidContractPreview strong { color: #a4f6da; }
+  body.arcade[data-arcade-game="turdrummy"] .pile:has(.pile-draw:enabled) {
+    border-color: #91efd0;
+    box-shadow: inset 0 0 0 2px #80f1cb38;
+  }
+  body.arcade[data-arcade-game="turdanoid"] #mobileLaunch.show:active,
+  body.arcade[data-arcade-game="turdtris"] .mobile-controls .control-btn:active {
+    box-shadow: inset 0 0 0 3px #fff4c4, inset 0 4px 10px #0009;
+  }
+  body.arcade[data-arcade-game="turdrush"] #rush-hazard-cue[data-urgency="now"],
+  body.arcade[data-arcade-game="turdrush"] .rush-pad [data-rush-suggested="now"]:enabled {
+    outline: 3px double #ffefaa;
+    outline-offset: -4px;
+    box-shadow: 0 0 0 1px #140e08, 0 0 12px #ffc35c75;
+  }
+  body.arcade[data-arcade-game="turdrush"] #rush-hazard-cue[data-urgency="now"] .rush-cue-icon {
+    color: #1e1804;
+    background: #ffea94;
+  }
+  html:not(.suite-colorblind) body.arcade.chess-page #board piece.white:not(.dragging, .anim, .ghost) {
+    filter: drop-shadow(0 1px 1px #011120) drop-shadow(0 -1px .5px #152434);
+  }
+  html:not(.suite-colorblind) body.arcade.chess-page #board square.move-dest:not(.oc)::after {
+    background: #10453f;
+    box-shadow: 0 0 0 2px #b2ffdf, 0 1px 4px #071a27;
+  }
+  html:not(.suite-colorblind) body.arcade.chess-page #board square.move-dest.oc {
+    box-shadow: inset 0 0 0 2px #49220e, inset 0 0 0 5px #ffcb6d;
+  }
+  body.arcade[data-arcade-game="crapjack"] .hand.active-hand .total-badge.mode-hard {
+    background: linear-gradient(#ffedb0, #edbc70);
+    color: #2a190c;
+    text-shadow: none;
+  }
+  body.arcade[data-arcade-game="crapjack"] .hand.active-hand .total-badge.mode-soft {
+    background: linear-gradient(#b6ffdf, #73d3b7);
+    color: #092820;
+    text-shadow: none;
+  }
+  body.arcade[data-arcade-game="crapjack"] .hand.active-hand .total-badge:is(.mode-hard, .mode-soft)::after {
+    color: inherit;
+    opacity: 1;
+  }
+  body.arcade[data-arcade-game="crapeights"] #playerHand .card-btn.playable:not(.selected) {
+    box-shadow: 0 -4px #98ffd8, 0 -6px #124639, 0 3px 6px #130e21aa;
+  }
+  body.arcade[data-arcade-game="crapeights"] #playerHand .card-btn.selected {
+    box-shadow: 0 0 0 2px #442411, 0 0 0 5px #ffce66, 0 5px 10px #160e22;
+  }
+}
+body.turdomania #board .tile.isolated:not(.hot)::after {
+  content: "\00d7" / "";
+  position: absolute;
+  inset: auto 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 50%;
+  aspect-ratio: 1;
+  font: bold 14px/1 system-ui, sans-serif;
+  color: #fff;
+  background: #86292b;
+  border: 1px solid;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+@media (forced-colors: none) {
+  body.arcade[data-arcade-game="turdanoid"] #mobileLaunch.show:not(:active) {
+    background: linear-gradient(180deg, #bbffda, #55e6b2 60%, #42c69c);
+    color: #09271e;
+    box-shadow: inset 0 1px 0 white, inset 0 -3px 0 #16765c, 0 3px 8px #001a17aa;
+  }
+}

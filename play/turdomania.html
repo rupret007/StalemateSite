@@ -235,7 +235,7 @@ body.tm-hint-space .tm-start-hint[hidden] { display:block!important; visibility:
   body.turdomania .help { grid-area:help; margin:0; font-size:14px; line-height:1.5; }
 }
 </style>
-<link rel="stylesheet" href="assets/solo-play-finish.css?v=eb8bcdef0864f8c7">
+<link rel="stylesheet" href="assets/solo-play-finish.css?v=fef1e6260a91a6f4">
 <link rel="stylesheet" href="stalemate/solo-music-finish.css?v=0c2a6fee40a6d01f">
 <link rel="stylesheet" href="assets/turdomania-art.css?v=e73783b2dd294da5">
 <link rel="stylesheet" href="assets/suite-game-view.css?v=d3b8d53ea1adf8e6">
@@ -624,10 +624,15 @@ function floatText(text, c, r, count, big) {
 
 function popAt(c, r) {
   if (busy || !state) return;
+  boardEl.querySelector('.isolated')?.classList.remove('isolated');
   const res = Core.play(state, c, r);
   if (!res) {
     const t = Core.cellAt(state.board, c, r);
     const el = t && tileEls.get(t.id);
+    if (el) {
+      el.classList.add('isolated');
+      announce('No match. Pick two or more matching tiles touching side by side or above and below.');
+    }
     if (el && !reduced()) { el.classList.remove('nope'); void el.offsetWidth; el.classList.add('nope'); }
     sfx('tick');
     return;
