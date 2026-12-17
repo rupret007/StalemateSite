@@ -43,6 +43,7 @@ Look for `engagement-home-30s`, `engagement-home-120s`, and `engagement-home-300
 
 - `music-apple`, `music-spotify`, `music-youtube`, `music-bandcamp` — streaming links in Listen (not social icons)
 - `manic-video-play` — Manic lyric video play
+- `manic-15s-*` — one unmuted 15-second Manic play on the lyric video or the on-site audio player, for an allowlisted landing `utm_campaign` (`sm_manic_a_t1_fb_paid` and the other locked paid and organic codes). GoatCounter keeps campaigns on pageviews, so each approved code has its own fixed event. Any other `utm_campaign` adds no event. The code is remembered for that page load only.
 - `hangout-open` — opening Hang Out from the homepage
 - `show-details` — Rockin’ October info links
 - `show-ticket-rockin-october` — the official Rockin’ October TicketSpice link

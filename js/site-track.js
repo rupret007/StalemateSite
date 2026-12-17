@@ -110,4 +110,158 @@
   }
   window.addEventListener('scroll', onScroll, { passive: true });
   onScroll();
+
+  // One unmuted Manic listen per landing. GoatCounter will not stamp utm_campaign
+  // on this event, so the path itself is the approved campaign. Time is real
+  // playback (pauses, mutes, and seeks do not count) and is kept in memory only.
+  var QUALIFY_SECONDS = 15;
+  var PLAYBACK_SLOP_SECONDS = 0.3;
+  var qualifyEvent = landingQualifyEvent();
+  var playedSeconds = 0;
+  var qualified = false;
+  var activeMedia = null;
+  var mediaState = new WeakMap();
+
+  function landingCampaignValue() {
+    var search = '';
+    try { search = String(location.search || ''); }
+    catch (e) { return ''; }
+    if (search.charAt(0) === '?') search = search.slice(1);
+    if (!search) return '';
+    var value = '';
+    var parts = search.split('&');
+    for (var i = 0; i < parts.length; i++) {
+      if (!parts[i]) continue;
+      var eq = parts[i].indexOf('=');
+      var rawKey = eq === -1 ? parts[i] : parts[i].slice(0, eq);
+      var rawVal = eq === -1 ? '' : parts[i].slice(eq + 1);
+      var key, decoded;
+      try {
+        key = decodeURIComponent(rawKey.replace(/\+/g, ' ')).toLowerCase();
+        decoded = decodeURIComponent(rawVal.replace(/\+/g, ' ')).trim();
+      } catch (err) { continue; }
+      if (key !== 'utm_campaign' || !decoded || value) continue;
+      value = decoded;
+    }
+    return value;
+  }
+
+  function landingQualifyEvent() {
+    if (typeof window.smManicCampaignEvent !== 'function') return '';
+    return window.smManicCampaignEvent(landingCampaignValue()) || '';
+  }
+
+  function mediaNow() {
+    return (typeof performance !== 'undefined' && performance && typeof performance.now === 'function')
+      ? performance.now()
+      : Date.now();
+  }
+
+  function mediaTime(el) {
+    var t = Number(el.currentTime);
+    return isFinite(t) && t > 0 ? t : 0;
+  }
+
+  function mediaRate(el) {
+    var rate = Number(el.playbackRate);
+    return isFinite(rate) && rate > 0 ? rate : 0;
+  }
+
+  function mediaHeard(el) {
+    if (!el || el.paused || el.ended || el.seeking || el.muted) return false;
+    var volume = Number(el.volume);
+    if (!isFinite(volume)) volume = 1;
+    return volume > 0;
+  }
+
+  function isManicVideo(el) {
+    return !!(el && el.tagName === 'VIDEO' && el.classList && el.classList.contains('hero-video__player') &&
+      el.closest && el.closest('#manic-video'));
+  }
+
+  function isSiteAudio(el) {
+    return !!(el && el.tagName === 'AUDIO' &&
+      (el.id === 'stalemate-site-player' || (el.hasAttribute && el.hasAttribute('data-stalemate-site-audio'))));
+  }
+
+  function isManicNow(el) {
+    if (isManicVideo(el)) return true;
+    if (!isSiteAudio(el)) return false;
+    var player = window.StalemateSitePlayer;
+    if (player && typeof player.currentId === 'function') return player.currentId() === 'manic';
+    var src = '';
+    try { src = el.currentSrc || el.getAttribute('src') || ''; }
+    catch (e) { src = ''; }
+    return /\/manic\.m4a(?:$|[?#])/i.test(src);
+  }
+
+  function qualify() {
+    if (qualified || !qualifyEvent) return;
+    qualified = true;
+    activeMedia = null;
+    track(qualifyEvent);
+  }
+
+  function sampleMedia(el) {
+    var state = mediaState.get(el);
+    if (!state || qualified) return;
+    var time = mediaTime(el);
+    var wallNow = mediaNow();
+    var wall = (wallNow - state.wall) / 1000;
+    if (wall < 0) wall = 0;
+    var delta = time - state.time;
+    var rate = mediaRate(el);
+    if (el === activeMedia && state.heard && rate > 0 && delta > 0 &&
+        delta <= wall * rate + PLAYBACK_SLOP_SECONDS) {
+      playedSeconds += delta;
+    }
+    state.time = time;
+    state.wall = wallNow;
+    state.heard = el === activeMedia && mediaHeard(el);
+    if (playedSeconds >= QUALIFY_SECONDS) qualify();
+  }
+
+  function silence(el) {
+    var state = mediaState.get(el);
+    if (state) state.heard = false;
+    if (activeMedia === el) activeMedia = null;
+  }
+
+  function armMedia(el) {
+    if (activeMedia && activeMedia !== el) {
+      sampleMedia(activeMedia);
+      var previous = mediaState.get(activeMedia);
+      if (previous) previous.heard = false;
+    }
+    activeMedia = el;
+    mediaState.set(el, { time: mediaTime(el), wall: mediaNow(), heard: mediaHeard(el) });
+  }
+
+  function onManicMedia(event) {
+    if (qualified) return;
+    var el = event.target;
+    if (!el || el.nodeType !== 1 || (!isManicVideo(el) && !isSiteAudio(el))) return;
+    if (!isManicNow(el)) {
+      if (activeMedia === el) silence(el);
+      return;
+    }
+    if (event.type === 'play') {
+      armMedia(el);
+      return;
+    }
+    if (!mediaState.has(el)) return;
+    if (event.type === 'seeking') {
+      var seekingState = mediaState.get(el);
+      if (seekingState) seekingState.heard = false;
+      sampleMedia(el);
+      if (seekingState && !qualified) seekingState.heard = false;
+      return;
+    }
+    sampleMedia(el);
+  }
+
+  if (qualifyEvent) {
+    ['play', 'pause', 'ended', 'emptied', 'timeupdate', 'seeking', 'seeked', 'volumechange', 'ratechange']
+      .forEach(function (type) { document.addEventListener(type, onManicMedia, true); });
+  }
 })();
