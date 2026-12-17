@@ -28,6 +28,14 @@ function hit(endpoint) {
 afterEach(() => windows.splice(0).forEach(w => w.close()));
 
 describe('GoatCounter UTM campaigns', () => {
+    it('forwards an approved Manic campaign on the pageview query without renaming the path', () => {
+        const page = boot('https://stalemate.band/?utm_source=fb&utm_medium=paid&utm_campaign=sm_manic_a_t1_fb_paid&fbclid=click-secret&email=fan%40example.com');
+        const beacon = hit(page.w.goatcounter.url());
+        expect(beacon.path).toBe('/');
+        expect(beacon.query).toBe('?utm_source=fb&utm_medium=paid&utm_campaign=sm_manic_a_t1_fb_paid');
+        expect(beacon.raw).not.toMatch(/fbclid|email|fan@|manic-15s/);
+    });
+
     it('passes allowlisted UTM parameters on q and leaves the canonical path clean', () => {
         const page = boot('https://stalemate.band/?utm_content=hero+spot&email=fan%40example.com&utm_source=ig&fbclid=abc&utm_campaign=rockin%26roll&utm_medium=social&utm_term=secret#private=fan@example.com');
         page.w.goatcounter.count();

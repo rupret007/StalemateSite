@@ -14,6 +14,35 @@
     'manic-video-play', 'music-ingame-play', 'music-ingame-mute',
     'gameover-turdanoid-listen-manic', 'gameover-turdanoid-share', 'gameover-turdanoid-show'
   ]);
+  // GoatCounter assigns utm_campaign on pageviews only (`if !h.Event`), so each
+  // qualifying Manic play uses a fixed event path. The raw query is never a name.
+  // Meta {{site_source_name}} is fb, ig, msg, an, or th; only fb and ig are approved.
+  var manicCampaignEvents = Object.create(null);
+  [
+    ['sm_manic_a_t1_fb_paid', 'manic-15s-a-fb-paid'],
+    ['sm_manic_a_t1_ig_paid', 'manic-15s-a-ig-paid'],
+    ['sm_manic_b_t2_fb_paid', 'manic-15s-b-fb-paid'],
+    ['sm_manic_b_t2_ig_paid', 'manic-15s-b-ig-paid'],
+    ['sm_manic_a_reserve_fb_paid', 'manic-15s-a-reserve-fb-paid'],
+    ['sm_manic_a_reserve_ig_paid', 'manic-15s-a-reserve-ig-paid'],
+    ['sm_manic_b_reserve_fb_paid', 'manic-15s-b-reserve-fb-paid'],
+    ['sm_manic_b_reserve_ig_paid', 'manic-15s-b-reserve-ig-paid'],
+    ['sm_manic_a_fb_org', 'manic-15s-a-fb-org'],
+    ['sm_manic_a_ig_org', 'manic-15s-a-ig-org'],
+    ['sm_manic_a_ig_story_org', 'manic-15s-a-ig-story-org'],
+    ['sm_manic_b_fb_org', 'manic-15s-b-fb-org'],
+    ['sm_manic_b_ig_org', 'manic-15s-b-ig-org'],
+    ['sm_manic_b_ig_story_org', 'manic-15s-b-ig-story-org']
+  ].forEach(function (pair) {
+    manicCampaignEvents[pair[0]] = pair[1];
+    fixedEvents.add(pair[1]);
+  });
+
+  function manicCampaignEvent(campaign) {
+    var key = String(campaign == null ? '' : campaign).trim().toLowerCase();
+    if (!Object.prototype.hasOwnProperty.call(manicCampaignEvents, key)) return '';
+    return manicCampaignEvents[key];
+  }
   var eventFamilies = [
     /^nav-(home|games|listen|about|contact|shows|hang-out)$/,
     /^social-(instagram|youtube|facebook|bandcamp|spotify)$/,
@@ -115,6 +144,7 @@
   }
 
   window.smTrack = send;
+  window.smManicCampaignEvent = manicCampaignEvent;
   window.smDurBucket = durBucket;
   window.smLevelCap = levelCap;
   window.smOnce = once;

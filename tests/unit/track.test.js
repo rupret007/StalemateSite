@@ -35,6 +35,41 @@ describe('js/track.js', () => {
     expect(() => win.smTrack('music-spotify')).not.toThrow();
   });
 
+  it('maps only approved Manic campaign codes onto fixed event names', () => {
+    const campaigns = [
+      ['sm_manic_a_t1_fb_paid', 'manic-15s-a-fb-paid'],
+      ['sm_manic_a_t1_ig_paid', 'manic-15s-a-ig-paid'],
+      ['sm_manic_b_t2_fb_paid', 'manic-15s-b-fb-paid'],
+      ['sm_manic_b_t2_ig_paid', 'manic-15s-b-ig-paid'],
+      ['sm_manic_a_reserve_fb_paid', 'manic-15s-a-reserve-fb-paid'],
+      ['sm_manic_a_reserve_ig_paid', 'manic-15s-a-reserve-ig-paid'],
+      ['sm_manic_b_reserve_fb_paid', 'manic-15s-b-reserve-fb-paid'],
+      ['sm_manic_b_reserve_ig_paid', 'manic-15s-b-reserve-ig-paid'],
+      ['sm_manic_a_fb_org', 'manic-15s-a-fb-org'],
+      ['sm_manic_a_ig_org', 'manic-15s-a-ig-org'],
+      ['sm_manic_a_ig_story_org', 'manic-15s-a-ig-story-org'],
+      ['sm_manic_b_fb_org', 'manic-15s-b-fb-org'],
+      ['sm_manic_b_ig_org', 'manic-15s-b-ig-org'],
+      ['sm_manic_b_ig_story_org', 'manic-15s-b-ig-story-org']
+    ];
+    const count = vi.fn();
+    win.goatcounter = { count };
+    for (const [code, event] of campaigns) {
+      expect(win.smManicCampaignEvent(code)).toBe(event);
+      expect(win.smManicCampaignEvent(`  ${code.toUpperCase()}  `)).toBe(event);
+      win.smTrack(event);
+    }
+    expect(win.smManicCampaignEvent('sm_manic_a_t1_msg_paid')).toBe('');
+    expect(win.smManicCampaignEvent('sm_manic_a_t1_an_paid')).toBe('');
+    expect(win.smManicCampaignEvent('sm_manic_a_t1_th_paid')).toBe('');
+    expect(win.smManicCampaignEvent('manic-15s-a-fb-paid')).toBe('');
+    expect(win.smManicCampaignEvent('sm_manic_a_t1_fb_paid<script>')).toBe('');
+    win.smTrack('sm_manic_a_t1_fb_paid');
+    win.smTrack('manic-15s-a-msg-paid');
+    win.smTrack('manic-15s-a-fb-paid-extra');
+    expect(count.mock.calls.map(([event]) => event.path)).toEqual(campaigns.map(([, event]) => event));
+  });
+
   it('sanitizes event names and sends via goatcounter.count', () => {
     const count = vi.fn();
     win.goatcounter = { count };
