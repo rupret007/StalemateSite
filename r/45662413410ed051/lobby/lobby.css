@@ -125,13 +125,14 @@ body:has(> [data-gate]:not([hidden])) .connection-tools [data-connection][data-s
 .private { display: block; margin: 8px 0 12px; padding: 4px 0; font-size: 11px; line-height: 1.6; }
 .roomlist, .nicks { padding: 0; margin: 0; list-style: none; display: grid; gap: 7px; }
 .room { display: grid; gap: 6px; width: 100%; padding: 12px; border: 1px solid var(--line); border-left: 2px solid var(--blue); background: var(--ink); color: var(--cream); text-align: left; overflow-wrap: anywhere; }
-.room b { font-size: 12px; font-weight: 600; }
-.room span { color: var(--muted); font: 10px/1.6 var(--mono); }
-.room .room-action { color: var(--blue); font: 550 10px var(--body); }
+.room b { font-size: 14px; font-weight: 650; }
+.room span { color: var(--muted); font: 12px/1.45 var(--body); }
+.room .room-action { color: var(--blue); font: 650 12px var(--body); }
 .room[data-state=joined] { border-left-color: var(--lime); }
 .room[data-state=joined] .room-action { color: var(--lime); }
 .room[data-state=full], .room[data-state=invite], .room[data-state=key] { border-left-color: var(--amber); }
-.room-listing-report { margin-inline-start: 12px; }
+.roomlist:not(:empty) { margin-block-start: 8px; }
+.room-listing-report { margin: 4px 0 0 12px; }
 .room-report-icon { display: none; }
 .room:hover:enabled { background: var(--raised); border-color: #667364; }
 .empty { padding: 12px; margin: 6px 0 0; color: var(--muted); font-size: 11px; line-height: 1.7; border: 1px dashed var(--line); border-radius: 4px; }
@@ -225,6 +226,22 @@ body:has(> [data-gate]:not([hidden])) .connection-tools [data-connection][data-s
 .topic:not(:has([data-lobby-share]:not([hidden]))):has([data-topic]:empty) { display: none; }
 .topic:has([data-lobby-share]:not([hidden])) { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .lobby-share { flex: none; min-height: 44px; }
+.topic:has(.lobby-rooms:not([hidden])) {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+}
+.topic:has(.lobby-rooms:not([hidden])) [data-topic] { flex: 1 1 210px; }
+.lobby-rooms { min-height: 44px; background: #1e3025; color: var(--lime); border: 1px solid #577549; }
+.lobby-rooms:hover { background: #2c4431; }
+[data-key-dialog] { max-height: 90dvh; overflow-y: auto; }
+[data-key-input] { width: 100%; min-height: 46px; font-size: 16px; }
+[data-key-dialog] button, .directory-controls :is(select, input) { min-height: 44px; }
+@media (max-width: 600px) {
+  .topic:has(.lobby-rooms:not([hidden])) [data-topic] { flex-basis: 100%; }
+  .topic:has(.lobby-rooms:not([hidden])) button { flex: 1 1 auto; }
+}
+#chat-pane:has([data-lobby-share]:not([hidden])) :is(.quick button, .say button, .channel-roster-open) {
+  min-width: 44px; min-height: 44px;
+}
 .visit-gathering, .visit-creation { display: grid; gap: 3px; margin: 8px 0 0; min-width: 0; max-width: 100%; color: var(--muted); font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; }
 .visit-gathering b, .visit-creation b { color: var(--cream); font-size: 12px; font-weight: 550; }
 .visit-gathering[hidden], .visit-creation[hidden], .visit-gathering span:empty, .visit-creation span:empty { display: none; }

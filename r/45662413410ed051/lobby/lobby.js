@@ -2695,6 +2695,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const retryMessage = roomLinkRetryReason === 'full' ? `${app.pendingRoomJoin} is full. Retry when a spot opens.`
             : `Wait a moment, then retry joining ${app.pendingRoomJoin}.`;
         const message = !visible ? '' : unavailable ? 'This room link is no longer available. Ask your host for a fresh link.'
+            : !connected ? 'Waiting for a connection. Retry once you’re connected.'
             : trying ? 'Joining the room…' : retryMessage;
         if (status.textContent !== message) status.textContent = message;
         const button = $('[data-room-link-try]');
@@ -4785,7 +4786,9 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const isPm = key.startsWith('pm:');
         const pmLabel = c?.nick || (sessionEnded && endedPmLabel?.key === key ? endedPmLabel.nick : 'unconfirmed visitor');
         $('[data-chat-context]').textContent = isPm ? `PM · ${pmLabel}` : channelLabel(key);
-        $('[data-topic]').textContent = isPm ? `Private chat with ${pmLabel}${c?.open ? '' : ' · replies unconfirmed; draft kept'} · not end-to-end encrypted · report shares selected text · tap their name to block` : c ? `${c.topic || ''}` : '';
+        const topic = openDemo && c?.kind === 'lobby' && c.topic === 'Say hello here or start a room. Type /help for chat commands.'
+            ? 'Both bands share this lobby. Say hello!' : c?.topic || '';
+        $('[data-topic]').textContent = isPm ? `Private chat with ${pmLabel}${c?.open ? '' : ' · replies unconfirmed; draft kept'} · not end-to-end encrypted · report shares selected text · tap their name to block` : topic;
         const room = !isPm && c && c.kind !== 'lobby';
         if (inviteContext && (inviteContext !== c || connectionState !== 'connected' || !amOp(c))) closeInviteDialog();
         $('[data-roombar]').hidden = app.sharingStopped || app.localMediaPaused || !room;
@@ -4927,6 +4930,50 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         open.setAttribute('aria-label', `${open.textContent} in ${channelLabel(channel.name)}`);
     }
 
+    function roomWords(value) {
+        return value.toLowerCase().replace(/[-#]+/g, ' ').trim();
+    }
+
+    function showRoomKey(room) {
+        const dialog = $('[data-key-dialog]');
+        if (dialog.open) return;
+        dialog.dataset.destination = room.name;
+        $('[data-key-destination]').textContent = channelLabel(room.name);
+        const input = $('[data-key-input]');
+        input.value = '';
+        input.setCustomValidity('');
+        dialog.showModal();
+        input.focus();
+    }
+    function clearRoomKey() {
+        const dialog = $('[data-key-dialog]');
+        $('[data-key-input]').value = '';
+        delete dialog.dataset.destination;
+        if (dialog.open) dialog.close();
+    }
+    $('[data-key-cancel]').addEventListener('click', clearRoomKey);
+    $('[data-key-dialog]').addEventListener('cancel', clearRoomKey);
+    $('[data-key-input]').addEventListener('input', event => event.target.setCustomValidity(''));
+    $('[data-key-dialog] form').addEventListener('submit', event => {
+        event.preventDefault();
+        const dialog = $('[data-key-dialog]');
+        const input = $('[data-key-input]');
+        const name = dialog.dataset.destination;
+        if (!dialog.open || !keyRoomAvailable(name)) return clearRoomKey();
+        const key = input.value;
+        if (!/^[A-Za-z0-9]{3,20}$/.test(key)) {
+            input.setCustomValidity('Use 3–20 letters or numbers.');
+            input.reportValidity();
+            return;
+        }
+        clearRoomKey();
+        cmd('join', [name, key]);
+    });
+    function keyRoomAvailable(name) {
+        return connectionState === 'connected' && !app.localMediaPaused && !app.sharingStopped &&
+            !app.chans.has(name) && app.rooms.some(r => r.name === name && r.key && r.count < r.max);
+    }
+
     function drawRooms() {
         const ul = $('[data-roomlist]');
         const focusedRoom = ul.contains(document.activeElement) && document.activeElement.matches('button.room, [data-report-listing]') ? document.activeElement : null;
@@ -4934,9 +4981,25 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const previous = new Map([...ul.children].filter(li => li.dataset.roomKey).map(li => [li.dataset.roomKey, li]));
         const query = $('[data-room-search]').value.trim().toLowerCase();
         const filter = $('[data-room-filter]').value;
-        const rooms = Discovery.describeRooms(app.rooms.filter((r) =>
-            (filter === 'mine' ? r.mine : filter === 'registered' ? r.persistent : r.count > 0 || !r.persistent)
-            && (!query || `${channelLabel(r.name)} ${r.title}`.toLowerCase().includes(query))), [...app.chans.keys()]);
+        const keyDialog = $('[data-key-dialog]');
+        if (keyDialog.open && !keyRoomAvailable(keyDialog.dataset.destination)) clearRoomKey();
+        const directory = Discovery.describeRooms(app.rooms, [...app.chans.keys()]);
+        const active = directory.filter(r => r.count > 0 || !r.persistent);
+        // This shortcut always opens the unfiltered directory. Never count a
+        // hidden room, or change the count while someone edits a search.
+        const shortcut = $('[data-lobby-rooms]');
+        const hideShortcut = app.active !== '#stalemate' || !active.length || connectionState !== 'connected' ||
+            app.sharingStopped || app.localMediaPaused || gameGuest;
+        if (hideShortcut && document.activeElement === shortcut) focusChannelTab(app.active);
+        shortcut.hidden = !!hideShortcut;
+        if (!hideShortcut) setRowText(shortcut, active.length === 1 ? '1 active room' : active.length + ' active rooms');
+        const terms = roomWords(query).split(/\s+/);
+        const candidates = filter === 'active' ? active : directory.filter(r => filter === 'mine' ? r.mine : r.persistent);
+        const rooms = candidates.filter(r => {
+            const words = roomWords([channelLabel(r.name), r.title, KIND_NAME[r.kind], r.kind,
+                r.kind === 'watch' ? 'YouTube' : r.kind === 'game' ? 'multiplayer games' : ''].join(' '));
+            return terms.every(term => words.includes(term));
+        });
         $('[data-room-count]').textContent = String(rooms.length);
         $('[data-rooms-empty]').hidden = rooms.length > 0;
         $('[data-room-search-clear]').hidden = !query;
@@ -4961,16 +5024,17 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             b.dataset.state = r.state;
             b.disabled = app.localMediaPaused || !r.canJoin || connectionState !== 'connected';
             const [title, details, action] = b.children;
-            const roomTitle = `${KIND_ICON[r.kind]} ${r.title}`;
             const roomName = channelLabel(r.name);
-            const roomDetails = `${roomName} · ${r.count}/${r.max} here · ${r.persistent ? 'Registered' : 'Temporary'} · ${r.hostPresent ? 'Host here' : 'Host away'}`;
+            const namedChat = r.kind === 'chat' && r.title === 'Chat';
+            const roomTitle = namedChat ? roomName : `${KIND_ICON[r.kind]} ${r.title}`;
+            const roomDetails = `${namedChat ? 'Chat' : roomName} · ${r.count}/${r.max} here · ${r.persistent ? 'Registered' : 'Temporary'} · ${r.hostPresent ? 'Host here' : 'Host away'}`;
             const roomAction = `${r.statusLabel} · ${r.actionLabel}`;
             setRowText(title, roomTitle);
             setRowText(details, roomDetails);
             setRowText(action, roomAction);
             b.onclick = () => {
                 if (app.chans.has(r.name)) return switchTo(r.name);
-                if (r.key) { const k = prompt(`${roomName} has a key. Type it:`) || ''; return cmd('join', [r.name, k]); }
+                if (r.key) return showRoomKey(r);
                 return cmd('join', [r.name]);
             };
             const existingReport = li.querySelector('[data-report-listing]');
@@ -5953,6 +6017,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         drawRooms();
         $('[data-room-directory-title]').focus();
     }
+    $('[data-lobby-rooms]').addEventListener('click', browseOpenRooms);
     $('[data-room-browse]').addEventListener('click', browseOpenRooms);
     for (const button of $$('.startroom, [data-room-start-shortcut]')) {
         button.addEventListener('click', () => showRoomChoices());
