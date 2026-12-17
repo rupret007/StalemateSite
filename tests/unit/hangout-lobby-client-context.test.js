@@ -920,3 +920,17 @@ describe('shared lobby discovery', () => {
         expect(doc.querySelector('[data-room="#keys"]').disabled).toBe(true);
     });
 });
+
+it('admits guests with cached markup missing the directory shortcut and key dialog', async () => {
+    const previous = html.replace(/<dialog [^>]*data-key-dialog[\s\S]*?<\/dialog>/, '')
+        .replace(/<button [^>]*data-lobby-rooms[^>]*><\/button>/, '');
+    expect(previous).not.toContain('data-key-dialog');
+    expect(previous).not.toContain('data-lobby-rooms');
+    const { window, welcome, join, ws } = await visitor('rad-dad', undefined, { beta: true, openDemo: true, html: previous });
+    welcome();
+    join();
+    ws.receive({ t: 'list', rooms: [{ name: '#rehearsal', kind: 'chat', count: 1, max: 8, locked: false, key: false }] });
+    expect(window.document.querySelector('[data-chat-context]').textContent).toBe('#lobby');
+    expect(window.document.querySelector('[data-lobby-rooms]').textContent).toBe('1 active room');
+    expect(window.document.querySelectorAll('[data-lobby-rooms]')).toHaveLength(1);
+});

@@ -4930,6 +4930,55 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         open.setAttribute('aria-label', `${open.textContent} in ${channelLabel(channel.name)}`);
     }
 
+    // HTML and scripts can reach a visitor from different release versions.
+    // Install missing controls before connecting, even on the previous page.
+    if (!$('[data-lobby-rooms]')) {
+        const shortcut = document.createElement('button');
+        shortcut.type = 'button';
+        shortcut.className = 'btn btn--small lobby-rooms';
+        shortcut.hidden = true;
+        shortcut.dataset.lobbyRooms = '';
+        shortcut.setAttribute('aria-controls', 'rooms-pane');
+        shareLobbyButton.before(shortcut);
+    }
+    if (!$('[data-key-dialog]')) {
+        const dialog = document.createElement('dialog');
+        dialog.className = 'sheet';
+        dialog.dataset.keyDialog = '';
+        dialog.setAttribute('aria-labelledby', 'key-heading');
+        const heading = document.createElement('h3');
+        heading.id = 'key-heading';
+        const name = document.createElement('span');
+        name.dataset.keyDestination = '';
+        heading.append('Join ', name);
+        const form = document.createElement('form');
+        form.method = 'dialog';
+        form.autocomplete = 'off';
+        const label = document.createElement('label');
+        label.className = 'channel-label';
+        label.htmlFor = 'room-key';
+        label.textContent = 'Room key';
+        const input = document.createElement('input');
+        Object.assign(input, { id: 'room-key', type: 'password', maxLength: 20, autocomplete: 'off',
+            autocapitalize: 'none', spellcheck: false, required: true, autofocus: true });
+        input.dataset.keyInput = '';
+        const hint = document.createElement('p');
+        hint.id = 'key-hint';
+        hint.textContent = 'Ask the host for the key. Use 3–20 letters or numbers.';
+        input.setAttribute('aria-describedby', hint.id);
+        const actions = document.createElement('div');
+        actions.className = 'sheet-buttons';
+        const submit = document.createElement('button');
+        Object.assign(submit, { type: 'submit', className: 'btn', textContent: 'Join room' });
+        const cancel = document.createElement('button');
+        Object.assign(cancel, { type: 'button', className: 'btn btn--ghost', textContent: 'Cancel' });
+        cancel.dataset.keyCancel = '';
+        actions.append(submit, cancel);
+        form.append(label, input, hint, actions);
+        dialog.append(heading, form);
+        $('[data-channel-dialog]').before(dialog);
+    }
+
     function roomWords(value) {
         return value.toLowerCase().replace(/[-#]+/g, ' ').trim();
     }
