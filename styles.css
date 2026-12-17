@@ -2363,3 +2363,37 @@ html:has(body.home-page) {
 }
 .show-fields label { min-width: 0; }
 .show-fields input { display: block; margin-top: .2rem; }
+
+/* Keep the next action within reach of a shared past show. */
+.gig-news {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .6rem;
+    margin-block-start: 1.25rem;
+    padding: 1rem;
+    border: 1px solid var(--line);
+    border-inline-start: 5px solid var(--pink);
+    background: var(--ink-soft);
+    overflow-wrap: anywhere;
+}
+.gig-news > div { flex: 1 1 14rem; min-width: 0; }
+.gig-news h3 { margin: 0; font-size: 1.55rem; line-height: 1.1; }
+.gig-news p { margin: .25rem 0 0; font-size: 1rem; color: var(--muted); }
+.gig-news a {
+    display: inline-flex;
+    flex: 1 0 auto;
+    max-width: 100%;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+    gap: .35em;
+    padding: .5rem .7rem;
+    border: 1px solid var(--line-strong);
+    font-weight: 700;
+    background: var(--surface);
+    color: var(--cream);
+    text-decoration: none;
+}
+.gig-news a:last-child { background: var(--cream); color: var(--ink); }
+.gig-news a:is(:hover, :focus-visible) { outline: 3px solid var(--pink); outline-offset: 2px; }
