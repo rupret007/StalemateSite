@@ -605,8 +605,7 @@ textarea:focus-visible {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
         "video"
-        "next"
-        "ctas";
+        "next";
     gap: 0.85rem;
     margin: 1rem 0 0;
     max-width: 100%;
@@ -620,8 +619,8 @@ textarea:focus-visible {
     grid-area: next;
 }
 
-.hero-show .button-row {
-    grid-area: ctas;
+.hero-links > .button-row {
+    margin-top: .75rem;
     padding: 0.75rem;
     background: var(--ink);
 }
@@ -1442,8 +1441,7 @@ textarea:focus-visible {
     .hero-show {
         grid-template-columns: minmax(0, 1.45fr) minmax(17.25rem, 0.95fr);
         grid-template-areas:
-            "video next"
-            "ctas next";
+            "video next";
         align-items: start;
         gap: 0.75rem 1.25rem;
     }
@@ -1897,7 +1895,7 @@ html:has(body.home-page) {
 }
 
 /* Show first: countdown + Oct 24 card, then Manic, then the repeat show button. */
-.hero-show { grid-template-areas: "next" "video" "ctas"; }
+.hero-show { grid-template-areas: "next" "video"; }
 .hero-show__cta { margin: 0.75rem 0 0; }
 .hero-show__cta .button--big { display: flex; justify-content: center; width: 100%; padding: 0.65rem 0.75rem; font-size: 1rem; letter-spacing: 0.04em; line-height: 1.2; text-align: center; min-height: 52px; }
 .hero-show__cta .hero-show__guidance { margin: 0.5rem 0 0; color: var(--cream); font-size: 0.875rem; line-height: 1.3; }
@@ -1905,7 +1903,7 @@ html:has(body.home-page) {
 @media (min-width: 900px) {
     .hero-show {
         grid-template-columns: minmax(17.25rem, 0.95fr) minmax(0, 1.45fr);
-        grid-template-areas: "next video" "next ctas";
+        grid-template-areas: "next video";
     }
 }
 @media (max-width: 719px) {
@@ -1972,7 +1970,7 @@ html:has(body.home-page) {
 /* Band contact remains readable and tappable on small screens. */
 .booking-contact { overflow-wrap:anywhere; }
 .booking-contact a { display:inline-flex; align-items:center; min-height:44px; color:inherit; }
-.hero-show:has([data-next-show][hidden]) { grid-template-columns:minmax(0,1fr); grid-template-areas:"video" "ctas"; max-width:48rem; }
+.hero-show:has([data-next-show][hidden]) { grid-template-columns:minmax(0,1fr); grid-template-areas:"video"; max-width:48rem; }
 
 /* When there is no upcoming gig, put the single beside the band name.
    A scheduled date still gets the full show layout and the first tab stop. */
@@ -2332,3 +2330,14 @@ html:has(body.home-page) {
 .song-link .save-song { text-decoration: none; }
 .song-link .save-note:not(:empty) { flex-basis: 100%; color: inherit; font-size: .85rem; }
 .song-link .save-note:empty { position: absolute; }
+
+.show-archive a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+}
+@media (max-width: 40rem) {
+    .hero .hero-activity { margin-block: .75rem 0; }
+    .hero-video__teaser[data-show-copy] { margin-block: .25rem 0; font-size: .95rem; }
+    .hero-video__play .button { padding-inline: .3rem; }
+}

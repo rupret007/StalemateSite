@@ -22,7 +22,7 @@
     <meta name="twitter:title" content="Stalemate | Original punk rock, played loud">
     <meta name="twitter:description" content="Original punk rock, the Manic lyric video, and nine free Stalemate Arcade games.">
     <meta name="twitter:image" content="https://stalemate.band/assets/og.png">
-    <link rel="stylesheet" href="styles.css?v=1094d0206675ae1d">
+    <link rel="stylesheet" href="styles.css?v=6d55c1e326f7a0d0">
     <script type="application/ld+json">{
     "@context": "https://schema.org",
     "@type": "MusicGroup",
@@ -61,7 +61,7 @@
                 <span class="brand__text"><strong>Stalemate</strong><small>Punk rock</small></span>
             </a>
             <div class="header-tools">
-                <button type="button" class="music-toggle" data-music-toggle aria-label="Site music on or off" hidden>Music on</button>
+                <button type="button" class="music-toggle" data-music-toggle title="Toggle site music" aria-label="Site music on or off" hidden>Music on</button>
                 <nav class="site-nav" aria-label="Primary navigation">
                     <a href="#top">Home</a>
                     <a href="#listen">Listen</a>
@@ -106,31 +106,23 @@
                     <h1 id="band-title">Stalemate</h1>
                     <p class="hero__tag">All originals. All too loud.</p>
                     <p class="hero__lede">Original punk rock, played loud and a little sloppy.</p>
-                    <section class="hero-activity" aria-labelledby="hero-activity-title">
-                        <h2 id="hero-activity-title">Hang Out &amp; Arcade</h2>
-                        <div class="hero-activity__actions">
-                            <a class="button button--listen hero-activity__online" href="https://stalemate-hangout-demo.jeffstory007.workers.dev/multiplayer/?via=stalemate&amp;from=home">Multiplayer <span aria-hidden="true">→</span></a>
-                            <a class="button button--ghost" href="play/#hub-games" data-track="arcade-open">Play solo</a>
-                            <a class="button button--ghost" href="https://stalemate-hangout-demo.jeffstory007.workers.dev/?via=stalemate" data-track="hangout-open">Join Hang Out</a>
-                        </div>
-                    </section>
                     <div class="hero-show">
                         <figure class="hero-video" id="manic-video" tabindex="-1" aria-label="Manic lyric video">
                             <div class="video-frame">
-                                <video class="hero-video__player" controls playsinline preload="none" poster="assets/manic-poster.jpg" title="Manic lyric video">
+                                <video class="hero-video__player" controls playsinline preload="none" poster="assets/manic-poster.jpg" aria-label="Watch Manic lyric video" title="Manic lyric video">
                                     <source src="assets/manic.mp4" type="video/mp4">
                                 </video>
                             </div>
                             <figcaption>
                                 <p class="hero-video__play">
                                     <button class="button button--ghost" type="button" data-lyric-video-retry hidden>Retry video</button>
-                                    <button class="button button--listen" type="button" data-site-play="manic" hidden data-site-play-label="▶ PLAY AUDIO" aria-label="Play Manic audio">▶ PLAY AUDIO</button>
+                                    <button class="button button--listen" type="button" data-site-play="manic" hidden data-site-pause-label="Ⅱ PAUSE MANIC" data-site-play-label="▶ PLAY MANIC" aria-label="Play Manic audio">▶ PLAY MANIC</button>
                                     <a class="button button--ghost" href="#listen">More tracks</a>
                                 </p>
                                 <p class="board-square">Manic</p>
                                 <p class="hero-video__label">Lyric video</p>
                                 <span class="song-link" data-song-link="manic-video"></span>
-                                <p class="hero-video__teaser" data-show-copy data-before="Manic is just the first one out of the garage. There’s a whole new album in the works, and you can hear some of it live before anyone else.">Turn up Manic, then find more Stalemate in Listen.</p>
+                                <p class="hero-video__teaser" data-show-copy data-before="Manic is just the first one out of the garage. There’s a whole new album in the works, and you can hear some of it live before anyone else.">Watch the video or play just the audio.</p>
                                 <p class="hero-video__teaser" data-lyric-video-status role="status" hidden></p>
                             </figcaption>
                         </figure>
@@ -163,6 +155,16 @@
                                 </div>
                             </div>
                         </div>
+                    </div>
+                    <div class="hero-links">
+                        <section class="hero-activity" aria-labelledby="hero-activity-title">
+                            <h2 id="hero-activity-title">Hang Out &amp; Arcade</h2>
+                            <div class="hero-activity__actions">
+                                <a class="button button--listen hero-activity__online" href="https://stalemate-hangout-demo.jeffstory007.workers.dev/multiplayer/?via=stalemate&amp;from=home">Multiplayer <span aria-hidden="true">→</span></a>
+                                <a class="button button--ghost" href="play/#hub-games" data-track="arcade-open">Play solo</a>
+                                <a class="button button--ghost" href="https://stalemate-hangout-demo.jeffstory007.workers.dev/?via=stalemate" data-track="hangout-open">Join Hang Out</a>
+                            </div>
+                        </section>
                         <div class="button-row">
                             <a class="button button--hot" href="https://www.instagram.com/stalemate.punk/" target="_blank" rel="noopener noreferrer" data-track="show-cta-next-fallback" data-show-action data-show-cta data-before-label="Get Saturday tickets" data-before-track="show-cta-under-video">Follow the band</a>
                             <a class="button button--listen" href="#about">Meet the band</a>
@@ -394,7 +396,7 @@
     <script src="js/karaoke-engine.js?v=20ef428616130c7d" defer></script>
     <script src="js/karaoke.js?v=7552b91a04e7f91a" defer></script>
     <script src="countdown.js" defer></script>
-    <script src="script.js?v=1f6482c1c1e1a3c3" defer></script>
+    <script src="script.js?v=3f78b55dce0a1241" defer></script>
     <script data-goatcounter="https://stalemate.goatcounter.com/count" async src="js/count.js"></script>
     <script src="js/track.js" defer></script>
     <script src="js/site-track.js" defer></script>

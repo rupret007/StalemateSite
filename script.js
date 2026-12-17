@@ -24,7 +24,7 @@
             status.hidden = false;
             const audio = player.querySelector('[data-site-play="manic"]');
             status.textContent = audio && !audio.hidden
-                ? 'The lyric video could not load. Try again or play the audio below.'
+                ? 'The lyric video could not load. Try again or tap Play Manic for audio.'
                 : 'The lyric video could not load. Try again or use the streaming links.';
             retry.hidden = false;
         }
