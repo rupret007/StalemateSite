@@ -2341,3 +2341,25 @@ html:has(body.home-page) {
     .hero-video__teaser[data-show-copy] { margin-block: .25rem 0; font-size: .95rem; }
     .hero-video__play .button { padding-inline: .3rem; }
 }
+
+/* Keep show information optional for fans writing a regular message. */
+.mail-form > p { margin-block: 0; }
+.mail-form input, .mail-form textarea { font-size: max(16px, 1rem); }
+.show-details { border: 1px solid var(--cream); padding-inline: .75rem; }
+.show-details summary {
+    padding-block: .7rem;
+    min-height: 44px;
+    cursor: pointer;
+    color: var(--lime);
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+.show-details p { font-size: .94rem; margin: 0 0 .65rem; }
+.show-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+    gap: .65rem;
+    padding-bottom: .85rem;
+}
+.show-fields label { min-width: 0; }
+.show-fields input { display: block; margin-top: .2rem; }

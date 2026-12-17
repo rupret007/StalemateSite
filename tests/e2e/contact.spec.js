@@ -181,3 +181,43 @@ test('a delayed clipboard denial cannot restore a private draft after an edit', 
     await expect(page.locator('#contact-copy-text')).toHaveValue('');
     await expect(page.locator('[data-contact-status]')).toHaveText('');
 });
+
+test('optional show details preserve a fan message and stay inside the draft body', async ({ page }) => {
+    await isolateDraftActions(page, false);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const leaks = [];
+    page.on('request', request => {
+        if ((request.url() + request.postData()).includes('DemoHall')) leaks.push(request.method());
+    });
+    await page.goto('/#contact');
+    await fillDraft(page);
+    const summary = page.locator('.show-details summary');
+    await summary.press('Enter');
+    await page.getByLabel('Venue', { exact: true }).fill('DemoHall & guests?bcc=no');
+    await page.getByLabel('Date or date range').fill('May 1–3');
+    await page.getByLabel('City', { exact: true }).fill('   ');
+    await summary.click();
+    await expect(summary).toContainText('2 included');
+    await expect(page.getByLabel('Message', { exact: true })).toHaveValue(values.message);
+    await page.getByRole('button', { name: 'Open email draft' }).click();
+    const url = new URL(await page.evaluate(() => window.openedDrafts[0]));
+    expect([...url.searchParams.keys()]).toEqual(['subject', 'body']);
+    expect(url.searchParams.get('body')).toBe('Venue: DemoHall & guests?bcc=no\nDate: May 1–3\n\n' + expectedBody);
+    await page.getByRole('button', { name: 'Copy draft' }).click();
+    expect(await page.evaluate(() => window.copiedDrafts[0])).toContain(url.searchParams.get('body'));
+    expect(leaks).toEqual([]);
+});
+
+test('correcting show details clears a previously selected manual draft', async ({ page }) => {
+    await isolateDraftActions(page, true);
+    await page.goto('/#contact');
+    await fillDraft(page);
+    await page.locator('.show-details summary').click();
+    const venue = page.getByLabel('Venue', { exact: true });
+    await venue.fill('Old Hall');
+    await page.getByRole('button', { name: 'Copy draft' }).click();
+    await expect(page.locator('#contact-copy-text')).toBeVisible();
+    await venue.fill('New Hall');
+    await expect(page.locator('#contact-copy-text')).toHaveValue('');
+    await expect(page.locator('#contact-copy-text')).toBeHidden();
+});
