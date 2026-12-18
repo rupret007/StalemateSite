@@ -1,0 +1,1 @@
+Public hosting check fixture. No visitor data. Exclude this folder from the public website.
