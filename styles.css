@@ -2455,3 +2455,41 @@ html:has(body.home-page) {
 .gig-actions [role="status"]:not(:empty) { flex-basis: 100%; min-width: 0; }
 .gig-actions input { display: block; width: 100%; cursor: text; }
 .gig-list :focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+
+/* Reuse the approved About section for venue inquiries. */
+.venue-tools { display: flex; flex-wrap: wrap; gap: .6rem; margin-block: 1.25rem; }
+.venue-tools :is(a, button), a.venue-entry {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 46px;
+    padding: .55rem .85rem;
+    font: 700 1rem/1.35 system-ui, sans-serif;
+    color: #fff8ee;
+    background: #201f20;
+    border: 1px solid #898782;
+    border-radius: .35rem;
+    cursor: pointer;
+    text-decoration: none;
+}
+.venue-tools a:first-child, .venue-tools :is(a, button):hover, a.venue-entry:hover {
+    color: #141217; background: #ff83ad;
+}
+.venue-tools [hidden], [data-venue-text][hidden] { display: none !important; }
+[data-venue-text] { width: 100%; font-size: 1rem; color: black; background: white; }
+.venue-tools :focus-visible, a.venue-entry:focus-visible { outline: 3px solid white; outline-offset: 3px; }
+@media (max-width: 620px) {
+    .venue-tools > * { flex: 1 1 11rem; }
+}
+@media print {
+    body.printing-kit > :not(main), body.printing-kit main > :not(#about),
+    body.printing-kit::before, body.printing-kit::after,
+    body.printing-kit #about :is(.gig-news, details, button, [data-venue-text], [data-venue-status], .section-heading) { display: none !important; }
+    body.printing-kit, body.printing-kit main, body.printing-kit #about, body.printing-kit #about * {
+        color: black; background: white !important; text-shadow: none; font-family: sans-serif;
+    }
+    body.printing-kit #about::before { content: "Stalemate"; display: block; font-size: 24pt; font-weight: bold; }
+    body.printing-kit #about .venue-tools, body.printing-kit #about .band-members { display: block; }
+    body.printing-kit #about a { display: block; text-align: left; padding: 0; border: 0; margin: .7rem 0; }
+    body.printing-kit #about a::after { content: "https://stalemate.band/" attr(href); display: block; font: 11pt sans-serif; }
+}
