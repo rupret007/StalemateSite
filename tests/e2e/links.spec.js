@@ -2,6 +2,13 @@ const { test, expect } = require('@playwright/test');
 
 // Every link on every public page: internal targets load, external targets are ours.
 const PAGES = ['/', '/qr/', '/tap/', '/play/', '/404.html'];
+// Only derived directions and calendar bytes for reviewed public entries.
+// Ticketing sites still require an explicit allowlist entry below.
+const { validate, destinations, calendar } = require('../../scripts/concerts.cjs');
+const derived = new Set(validate(require('../../concerts.json'))
+    .filter(show => show.status !== 'cancelled')
+    .flatMap(show => [new URL(destinations(show)[0]).href,
+        new URL('data:text/calendar;charset=utf-8,' + encodeURIComponent(calendar(show))).href]));
 const OURS = [
     // The verified show venue is an approved destination for the new directions action.
     /^https:\/\/www\.google\.com\/maps\/dir\/\?api=1&destination=Los\+Amigo%27s\+Sports\+Bar\+%2B\+Bites%2C\+8604\+Preston\+Rd\+Suite\+100%2C\+Plano\+TX\+75024$/,
@@ -42,7 +49,7 @@ test('every link on every page resolves and every external link is our Stalemate
             expect(href, `${p} "${text}"`).not.toMatch(/4rwTyXLXW0blHBUjQdJmA7/);
             const u = new URL(href);
             if (u.origin !== origin) {
-                expect(OURS.some((re) => re.test(href)), `${p} "${text}" -> ${href} is not an approved Stalemate link`).toBe(true);
+                expect(derived.has(href) || OURS.some((re) => re.test(href)), `${p} "${text}" -> ${href} is not an approved Stalemate link`).toBe(true);
                 continue;
             }
             u.hash = '';

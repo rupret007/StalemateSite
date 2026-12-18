@@ -1,0 +1,54 @@
+const { test, expect } = require('@playwright/test');
+const fs = require('node:fs');
+const { render } = require('../../scripts/concerts.cjs');
+const gig = { id: 'fixture-one', title: 'Test set', start: '2030-07-12T19:00-05:00',
+    venue: 'Example Hall', address: '100 Test Lane, Example, TX', doors: '2030-07-12T18:30-05:00',
+    updated: '2030-01-01T12:00-06:00', revision: 0, status: 'confirmed', tickets: 'https://tickets.invalid/show' };
+const list = [gig, { ...gig, id: 'fixture-two', status: 'cancelled', revision: 1, title: 'Cancelled set' },
+    { ...gig, id: 'fixture-three', status: 'rescheduled', previousStart: '2030-07-10T19:00-05:00',
+        end: '2030-07-12T21:00-05:00', revision: 2, title: 'New date' }];
+async function visit(page, path) {
+    await page.route(url => url.pathname === path, route => route.fulfill({ contentType: 'text/html',
+        body: render(fs.readFileSync('.' + path + 'index.html', 'utf8'), list) }));
+    await page.goto(path);
+}
+for (const path of ['/', '/qr/']) {
+    test(path + ' live dates, calendar, copy fallback, set and midnight transitions', async ({ page }) => {
+        await page.clock.setFixedTime(new Date('2030-07-12T18:59:50-05:00'));
+        await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
+        await visit(page, path);
+        const card = page.locator('#concert-fixture-one');
+        await expect(card.locator('[data-gig-phase]')).toHaveText('Upcoming');
+        await expect(page.locator('#concert-fixture-two a')).toHaveCount(0);
+        await expect(page.locator('#concert-fixture-three')).toContainText('Previously');
+        await expect(card.locator('a').first()).toHaveAttribute('href', gig.tickets);
+        await card.locator('summary').focus();
+        await page.keyboard.press('Enter');
+        await expect(card.getByRole('timer')).toHaveText('0d 0h 0m 10s');
+        const downloaded = page.waitForEvent('download');
+        await card.locator('a[download]').click();
+        const file = await downloaded;
+        expect(file.suggestedFilename()).toBe('fixture-one.ics');
+        expect(fs.readFileSync(await file.path(), 'utf8')).toContain('DTSTART:20300713T000000Z');
+        await card.locator('button').click();
+        await expect(card.locator('input')).toHaveValue('https://stalemate.band/#concert-fixture-one');
+        for (const [time, phase, ended] of [['00:00','Set started',false], ['04:59','Set started',true], ['05:00','Past show',true]]) {
+            await page.clock.setFixedTime(new Date('2030-07-13T' + time + ':00Z'));
+            await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+            await expect(card.locator('[data-gig-phase]')).toHaveText(phase);
+            await expect(card.locator('details, [download]')).toHaveCount(0);
+            await expect(page.locator('#concert-fixture-three a')).toHaveCount(ended ? 0 : 2);
+        }
+        await expect(card.locator('a')).toHaveCount(0);
+        await expect(page.locator('#gig-heading')).toBeHidden();
+        await expect(page.locator('#concert-fixture-two [data-gig-phase]')).toHaveText('Cancelled');
+    });
+}
+test.describe('without scripts', () => {
+    test.use({ javaScriptEnabled: false });
+    test('static facts remain and stale ticket actions are inert', async ({ page }) => {
+        await visit(page, '/');
+        await expect(page.locator('#concert-fixture-one h3')).toBeVisible();
+        await expect(page.locator('[data-concert] a, [data-concert] button:visible')).toHaveCount(0);
+    });
+});
