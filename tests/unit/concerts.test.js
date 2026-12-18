@@ -1,0 +1,52 @@
+import { it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const { render, calendar, validate } = require('../../scripts/concerts.cjs');
+const gig = { id: 'fixture-one', title: 'Test set', start: '2030-07-12T19:00-05:00',
+    venue: 'Example Hall', address: '100 Test Lane, Example, TX', doors: '2030-07-12T18:30-05:00',
+    updated: '2030-01-01T12:00-06:00', revision: 0, status: 'confirmed', tickets: 'https://tickets.invalid/show' };
+it('keeps both pages synchronized and test data out of the public list', () => {
+    const list = require('../../scripts/concerts.json');
+    for (const show of list) {
+        expect(show.id).not.toMatch(/^fixture-/);
+        expect(show.tickets || '').not.toMatch(/\.invalid\b/);
+    }
+    for (const page of ['index.html', 'qr/index.html']) {
+        const html = readFileSync(page, 'utf8');
+        expect(render(html, list) === html).toBe(true);
+        const filled = render(html, [{ ...gig, title: '$& <test> "song"' }]);
+        expect(filled).toContain('$&amp; &lt;test&gt; &quot;song&quot;');
+        expect(render(filled, list) === html).toBe(true);
+    }
+});
+it('preserves Chicago instants, including ambiguous fall times and unknown ends', () => {
+    for (const [start, stamp] of [
+        ['2030-07-12T19:00-05:00','20300713T000000Z'],
+        ['2030-01-12T19:00-06:00','20300113T010000Z'],
+        ['2030-11-03T01:30-05:00','20301103T063000Z'],
+        ['2030-11-03T01:30-06:00','20301103T073000Z']
+    ]) {
+        const { doors, ...base } = gig;
+        const file = calendar(validate([{ ...base, start }])[0]);
+        expect(file).toContain('DTSTART:' + stamp);
+        expect(file).not.toContain('DTEND');
+    }
+});
+it('uses a stable identifier and folds long calendar text at UTF-8 boundaries', () => {
+    const file = calendar({ ...gig, title: 'É'.repeat(120) + ', set; 2', revision: 1,
+        end: '2030-07-13T00:30-05:00' });
+    expect(file).toContain('UID:fixture-one@');
+    expect(file).toContain('SEQUENCE:1');
+    expect(file).toContain('DTEND:20300713T053000Z');
+    expect(file.replace(/\r\n /g, '')).toContain('É'.repeat(120) + '\\, set\\; 2');
+    for (const line of file.split('\r\n')) expect(Buffer.byteLength(line)).toBeLessThanOrEqual(75);
+});
+it('rejects ambiguous data, time errors, unsafe links and duplicate shows before writing', () => {
+    expect(() => validate([gig, gig])).toThrow();
+    for (const patch of [{ start: '2030-03-10T02:30-06:00' }, { start: '2030-07-12T19:00-06:00' },
+        { updated: '2030-02-30T12:00-06:00' }, { end: gig.start }, { doors: '2030-07-12T20:00-05:00' },
+        { private: 'no' }, { status: 'tentative' }, { status: 'rescheduled', revision: 1 },
+        { id: '../bad' }, { tickets: 'javascript:void(0)' }, { tickets: 'https://user@tickets.invalid' }])
+        expect(() => validate([{ ...gig, ...patch }])).toThrow();
+});

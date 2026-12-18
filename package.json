@@ -4,6 +4,8 @@
   "private": true,
   "description": "Static site for Stalemate punk rock originals.",
   "scripts": {
+    "shows": "node scripts/concerts.cjs",
+    "shows:check": "node scripts/concerts.cjs --check",
     "dev:hangout": "node scripts/preview-hangout.cjs",
     "package:pilot": "node scripts/package-pilot.cjs",
     "package:beta": "node scripts/package-pilot.cjs beta",

@@ -51,7 +51,7 @@ async function child(state, nonce) {
     assert.doesNotMatch(betaGlobal, /^\s*compatibility_flags\s*=/m);
     const appRequire = createRequire(join(APP, 'package.json'));
     const rolldownVersion = JSON.parse(readFileSync(appRequire.resolve('rolldown/package.json'))).version;
-    assert.equal(rolldownVersion, '1.2.14');
+    assert.equal(rolldownVersion, '1.5.1');
     const bindingFile = appRequire.resolve(rolldownBindingPackage());
     const rolldownBindingSha256 = hash(bindingFile);
     const { rolldown } = await import(pathToFileURL(appRequire.resolve('rolldown')).href);

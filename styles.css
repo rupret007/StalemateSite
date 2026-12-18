@@ -2397,3 +2397,61 @@ html:has(body.home-page) {
 }
 .gig-news a:last-child { background: var(--cream); color: var(--ink); }
 .gig-news a:is(:hover, :focus-visible) { outline: 3px solid var(--pink); outline-offset: 2px; }
+
+/* Live dates and completed shows */
+.gig-list {
+    --date-accent: #d2ff77;
+    padding-block: clamp(1.5rem, 5vw, 4rem);
+    overflow-wrap: anywhere;
+    color: #fff8ea;
+}
+.gig-list [hidden], .gig-list[hidden] { display: none !important; }
+.gig-list [data-concert], .gig-list h2 { scroll-margin-top: 7rem; }
+.gig-list h2 { font: 2rem/1.1 var(--display, sans-serif); margin: 0 0 1rem; color: inherit; }
+.gig-list [data-concert] {
+    padding: clamp(1rem, 3vw, 2rem);
+    margin-bottom: 1rem;
+    background: #17191e;
+    border: 1px solid #545660;
+    border-left: 5px solid var(--date-accent);
+    border-radius: .5rem;
+}
+.gig-list [data-gig-phase] {
+    text-transform: uppercase;
+    letter-spacing: .12em;
+    font: bold .85rem/1.5 system-ui, sans-serif;
+    color: var(--date-accent);
+}
+.gig-list [data-status="cancelled"] { --date-accent: #ffaba6; }
+.gig-list h3 { margin: .4rem 0 .75rem; font-size: clamp(1.45rem, 4vw, 2.25rem); line-height: 1.15; color: inherit; }
+.gig-list p { margin: .35rem 0; font: 1rem/1.45 system-ui, sans-serif; color: inherit; }
+.gig-list time { font-weight: 650; }
+.gig-actions { display: flex; flex-wrap: wrap; align-items: start; gap: .6rem; margin-top: 1rem; }
+.gig-actions:has(> button[hidden]) { display: none; }
+.gig-actions :is(a, button, summary, input) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 46px;
+    max-width: 100%;
+    box-sizing: border-box;
+    background: #20242d;
+    color: #fff8ea;
+    border: 1px solid #898d9a;
+    border-radius: .35rem;
+    cursor: pointer;
+    padding: .5rem .8rem;
+    font: 650 1rem/1.3 system-ui, sans-serif;
+    text-decoration: none;
+}
+.gig-actions a:first-of-type, .gig-actions :is(a, button, summary):hover {
+    color: #101115;
+    background: var(--date-accent);
+    border-color: transparent;
+}
+.gig-actions summary::before { content: '+ '; margin-right: .3rem; }
+.gig-actions details[open] summary::before { content: '− '; }
+.gig-actions [role="timer"] { display: block; margin-top: .4rem; font-variant-numeric: tabular-nums; }
+.gig-actions [role="status"]:not(:empty) { flex-basis: 100%; min-width: 0; }
+.gig-actions input { display: block; width: 100%; cursor: text; }
+.gig-list :focus-visible { outline: 3px solid #fff; outline-offset: 3px; }

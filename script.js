@@ -277,9 +277,136 @@
         }
     }
 
+    // Public dates are generated at publish time. Only time-sensitive controls need a clock.
+    function installConcerts() {
+        const list = document.querySelector('.gig-list');
+        if (!list) return;
+        const archive = document.createElement('section');
+        archive.className = 'page-shell gig-list';
+        archive.hidden = true;
+        const heading = document.createElement('h2');
+        heading.textContent = 'Show history';
+        archive.append(heading);
+        const updates = document.querySelector('a[href="#show-news"], a[href="../#show-news"]');
+        const jump = updates?.cloneNode(false);
+        if (jump) {
+            jump.href = '#gig-heading';
+            jump.textContent = 'Live dates';
+            if (updates.parentElement.matches('li')) {
+                const item = document.createElement('li');
+                item.append(jump);
+                updates.parentElement.before(item);
+            } else updates.before(jump);
+        }
+        const anchor = document.querySelector('#show-news')?.closest('section') || document.querySelector('.qr-follow');
+        if (anchor) anchor.before(archive);
+        else list.after(archive);
+
+        const localDay = new Intl.DateTimeFormat('en-US', {
+            timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit'
+        });
+        const shows = Array.from(list.querySelectorAll('[data-concert]'), card => {
+            const copy = card.querySelector('[data-gig-copy]');
+            const status = card.querySelector('[role="status"]');
+            copy.hidden = false;
+            copy.addEventListener('click', async () => {
+                const url = copy.dataset.gigCopy;
+                const focus = document.activeElement;
+                if (copy.hasAttribute('aria-disabled')) return;
+                copy.setAttribute('aria-disabled', 'true');
+                let timeout;
+                try {
+                    await Promise.race([
+                        navigator.clipboard.writeText(url),
+                        new Promise((_, reject) => { timeout = setTimeout(reject, 4000); })
+                    ]);
+                    status.textContent = 'Show link copied.';
+                } catch {
+                    const field = document.createElement('input');
+                    field.readOnly = true;
+                    field.value = url;
+                    field.setAttribute('aria-label', 'Show link for ' + card.querySelector('h3').textContent);
+                    field.addEventListener('focus', () => field.select());
+                    status.replaceChildren('Select and copy the show link. ', field);
+                    if (document.activeElement === focus) field.focus();
+                } finally {
+                    clearTimeout(timeout);
+                    copy.removeAttribute('aria-disabled');
+                }
+            });
+            return { card, start: Date.parse(card.dataset.start), end: Date.parse(card.dataset.end),
+                state: card.dataset.status, template: card.querySelector('template'), copy };
+        });
+        let timer;
+        function refresh() {
+            clearTimeout(timer);
+            if (document.hidden) return;
+            const now = Date.now();
+            let next = 60000 - now % 60000;
+            for (const show of shows) {
+                const { card, start, end, state, template, copy } = show;
+                const past = Number.isFinite(end) ? now >= end :
+                    now >= start && localDay.format(now) !== localDay.format(start);
+                const cancelled = state === 'cancelled';
+                const upcoming = now < start;
+                const phase = past ? 'past' : cancelled ? 'cancelled' : upcoming ? 'upcoming' : 'started';
+                if (phase !== show.phase) {
+                    const hadFocus = card.contains(document.activeElement);
+                    show.phase = phase;
+                    const label = card.querySelector('[data-gig-phase]');
+                    label.textContent = cancelled ? 'Cancelled' : past ? 'Past show' :
+                        upcoming ? (state === 'rescheduled' ? 'Rescheduled' : 'Upcoming') :
+                        Number.isFinite(end) ? 'Set in progress' : 'Set started';
+                    const admission = card.querySelector('[data-admission]');
+                    if (admission) admission.hidden = past;
+                    if (past) {
+                        archive.hidden = false;
+                        const older = Array.from(archive.querySelectorAll('[data-concert]'))
+                            .find(other => Date.parse(other.dataset.start) < start);
+                        archive.insertBefore(card, older || null);
+                    } else if (card.parentElement !== list) {
+                        const later = Array.from(list.querySelectorAll('[data-concert]'))
+                            .find(other => Date.parse(other.dataset.start) > start);
+                        list.insertBefore(card, later || null);
+                    }
+                    if (template) {
+                        for (const el of card.querySelectorAll('.gig-actions a, .gig-actions details')) el.remove();
+                        if (!past) {
+                            const actions = template.content.cloneNode(true);
+                            if (!upcoming) {
+                                actions.querySelector('details').remove();
+                                actions.querySelector('[download]').remove();
+                            } else {
+                                actions.querySelector('details').addEventListener('toggle', refresh);
+                            }
+                            copy.before(actions);
+                        }
+                    }
+                    if (hadFocus && !card.contains(document.activeElement)) card.focus({ preventScroll: true });
+                }
+                const counter = card.querySelector('details[open] [role="timer"]');
+                if (counter) {
+                    const seconds = Math.ceil((start - now) / 1000);
+                    counter.textContent = Math.floor(seconds / 86400) + 'd ' + Math.floor(seconds / 3600) % 24 +
+                        'h ' + Math.floor(seconds / 60) % 60 + 'm ' + seconds % 60 + 's';
+                    next = 1000 - now % 1000;
+                }
+            }
+            archive.hidden = !archive.querySelector('[data-concert]');
+            list.hidden = !list.querySelector('[data-concert]');
+            if (jump) (jump.closest('li') || jump).hidden = list.hidden;
+            if (!list.hidden) timer = setTimeout(refresh, next);
+        }
+        refresh();
+        document.addEventListener('visibilitychange', refresh);
+        window.addEventListener('pageshow', refresh);
+        window.addEventListener('pagehide', () => clearTimeout(timer));
+    }
+
     function start() {
         if (initialized) return;
         initialized = true;
+        installConcerts();
         bindLyricVideoRecovery();
 
         const archive = document.querySelector('details#shows');
