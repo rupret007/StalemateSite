@@ -2493,3 +2493,50 @@ html:has(body.home-page) {
     body.printing-kit #about a { display: block; text-align: left; padding: 0; border: 0; margin: .7rem 0; }
     body.printing-kit #about a::after { content: "https://stalemate.band/" attr(href); display: block; font: 11pt sans-serif; }
 }
+
+/* In-page track index. Keep all destinations reachable without a player or scripts. */
+.song-finder, .music-paths {
+    --cue: var(--lime);
+    color: var(--cream);
+    background: var(--ink-soft);
+    border: 1px solid var(--line);
+    border-inline-start: 4px solid var(--cue);
+    margin-block: 1.25rem;
+}
+.song-finder summary, .song-finder a, .music-paths a {
+    display: flex;
+    align-items: center;
+    min-height: 48px;
+    padding: .65rem .9rem;
+    gap: .55rem;
+    color: inherit;
+    font-weight: 750;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+.song-finder summary { cursor: pointer; list-style: none; scroll-margin-top: 1rem; }
+.song-finder summary::-webkit-details-marker { display: none; }
+.song-finder summary span, .song-finder a > span:first-child {
+    color: var(--cue);
+    font: bold .8125rem/1.3 ui-monospace, monospace;
+}
+.song-finder summary span { margin-left: auto; }
+.song-finder summary::after { content: '+'; font: bold 1.3rem/1 system-ui; }
+.song-finder[open] summary::after { content: '−'; }
+.song-finder nav, .music-paths { display: grid; gap: 1px; background: var(--line); }
+.song-finder nav { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
+.song-finder a, .music-paths a { background: var(--ink-soft); color: var(--cream); }
+.song-finder a { border-top: 1px solid var(--line); }
+.song-finder small { display: block; font-size: .875rem; font-weight: 500; color: var(--muted); }
+.music-paths { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.music-paths a { justify-content: center; text-align: center; font-size: .9375rem; }
+.music-paths a:first-child { color: var(--cue); }
+:is(.song-finder, .music-paths) :is(summary, a):is(:hover, :focus-visible) {
+    background: var(--cream);
+    color: var(--ink);
+}
+.song-finder :is(summary, a):is(:hover, :focus-visible) :is(span, small) { color: inherit; }
+@media (max-width: 42rem) {
+    .music-paths { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .music-paths a { padding-inline: .4rem; }
+}
