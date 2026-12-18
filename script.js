@@ -456,6 +456,12 @@
     function start() {
         if (initialized) return;
         initialized = true;
+        const pass = document.querySelector('.band-pass');
+        pass?.addEventListener('toggle', () => {
+            if (pass.open && pass.getBoundingClientRect().bottom > window.innerHeight) {
+                pass.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+            }
+        });
         installConcerts();
         installVenueKit();
         bindLyricVideoRecovery();

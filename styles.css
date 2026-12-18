@@ -2540,3 +2540,37 @@ html:has(body.home-page) {
     .music-paths { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .music-paths a { padding-inline: .4rem; }
 }
+
+/* In-person sharing. Leave the four-module margin inside the graphic. */
+.band-pass {
+    grid-column: 1 / -1;
+    width: min(100%, 21rem);
+    min-width: 0;
+    border: 1px solid var(--line-strong);
+    scroll-margin-block: 1rem;
+}
+.band-pass summary {
+    cursor: pointer;
+    min-height: 48px;
+    padding: .85rem 1rem;
+    color: var(--lime);
+    font-weight: 700;
+}
+.band-pass summary:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+.band-pass[open] summary { border-bottom: 4px solid currentColor; }
+.band-pass > div {
+    background: white;
+    color: #10141a;
+    text-align: center;
+    overflow-wrap: anywhere;
+    padding-block: 1rem;
+}
+.band-pass strong { font-size: 1rem; }
+.band-pass b { font-size: 1.25rem; }
+.band-pass svg {
+    display: block;
+    width: min(100%, 296px);
+    height: auto;
+    margin: .25rem auto;
+    forced-color-adjust: none;
+}
