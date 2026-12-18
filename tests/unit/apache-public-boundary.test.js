@@ -8,7 +8,12 @@ import { describe, expect, it } from 'vitest';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const guard = await readFile(join(root, '.htaccess'), 'utf8');
-const directives = guard.split('\n').map(line => line.trim()).filter(line => line && !line.startsWith('#'));
+const lines = guard.split('\n').map(line => line.trim()).filter(line => line && !line.startsWith('#'));
+const directives = lines.slice(0, -1);
+
+it('serves the local recovery page without redirecting missing URLs', () => {
+    expect(lines.at(-1)).toBe('ErrorDocument 404 /404.html');
+});
 const rules = directives.map(line => {
     const missing = line.match(/^RedirectMatch 404 "\(\?i\)(.+)"$/);
     if (missing) return { status: 404, pattern: new RegExp(missing[1], 'i') };

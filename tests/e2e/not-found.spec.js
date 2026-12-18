@@ -108,3 +108,34 @@ test.describe('404 without JavaScript', () => {
         });
     }
 });
+
+test('a stale room link offers clean music, show and activity paths on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() => {
+        Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('Blocked', 'SecurityError'); } });
+    });
+    const misplaced = [];
+    page.on('request', request => {
+        if (request.resourceType() === 'script' && new URL(request.url()).pathname.includes('/old/')) {
+            misplaced.push(new URL(request.url()).pathname);
+        }
+    });
+    for (const root of ['/', '/StalemateSite/']) {
+        const response = await page.goto(root + 'old/room/expired?invite=private-test#secret');
+        expect(response.status()).toBe(404);
+        await expect(page.locator('meta[name=referrer]')).toHaveAttribute('content', 'no-referrer');
+        for (const hash of ['listen', 'shows', 'hang-out']) {
+            const link = page.locator('main a[href="./#' + hash + '"]');
+            await expect(link).toBeVisible();
+            expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(44);
+            await expect(link).toHaveJSProperty('href', new URL(root + '#' + hash, page.url()).href);
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+        await page.locator('main a[href="./#listen"]').click();
+        await expect(page.locator('#listen')).toBeInViewport();
+        expect(await page.evaluate(() => document.referrer)).toBe('');
+        await page.goBack();
+        expect(misplaced).toEqual([]);
+        await expect(page.locator('main h1')).toHaveText('Wrong song.');
+    }
+});
