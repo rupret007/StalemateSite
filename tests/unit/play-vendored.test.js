@@ -66,6 +66,16 @@ describe('vendored /play/ copy', () => {
       expect(vendored.equals(readFileSync(join(src, f)))).toBe(true);
       expect(readFileSync(join(dir, 'assets', 'stalemate', f)).equals(vendored)).toBe(true);
       expect(vendored.subarray(4, 8).toString('latin1')).toBe('ftyp');
+      // A cold player must find the seek table without a second trip to the tail.
+      const atoms = [];
+      for (let pos = 0; pos < vendored.length;) {
+        const size = vendored.readUInt32BE(pos);
+        expect(size >= 8 && pos + size <= vendored.length, f).toBe(true);
+        atoms.push(vendored.toString('latin1', pos + 4, pos + 8));
+        pos += size;
+      }
+      expect(atoms, f).toContain('moov');
+      expect(atoms.indexOf('moov'), f).toBeLessThan(atoms.indexOf('mdat'));
       expect(vendored.length).toBeGreaterThan(1_000_000);
       expect(vendored.length).toBeLessThan(3_500_000);
     }
