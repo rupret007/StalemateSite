@@ -3,7 +3,7 @@
 This fixture bundles the actual Lobby engine, domain effect adapter and physical
 record codec, then runs them in SQLite-backed Durable Objects using the existing
 pinned Miniflare/workerd package in `../durable-records/`. It reuses Rolldown
-1.2.14 and Obscenity from the application's locked development/runtime packages.
+1.5.1 and Obscenity from the application's locked development/runtime packages.
 It does not install dependencies itself or change application source.
 
 With both existing dependency packages installed, run from the repository root:

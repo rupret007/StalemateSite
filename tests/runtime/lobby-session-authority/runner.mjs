@@ -215,7 +215,7 @@ async function runtime(phase, state, nonce) {
     const beta = readFileSync(join(APP, 'hangout-worker/wrangler.beta.toml'), 'utf8').split(/^\s*\[/m, 1)[0];
     assert.match(beta, /^compatibility_date\s*=\s*"2026-10-01"\s*$/m); assert.doesNotMatch(beta, /^\s*compatibility_flags\s*=/m);
     const appRequire = createRequire(join(APP, 'package.json'));
-    const rolldownVersion = JSON.parse(readFileSync(appRequire.resolve('rolldown/package.json'))).version; assert.equal(rolldownVersion, '1.2.14');
+    const rolldownVersion = JSON.parse(readFileSync(appRequire.resolve('rolldown/package.json'))).version; assert.equal(rolldownVersion, '1.5.1');
     const binding = appRequire.resolve(bindingPackage()), rolldownBindingSha256 = hash(binding);
     const { rolldown } = await import(pathToFileURL(appRequire.resolve('rolldown')).href), bundleInputs = {};
     const bundler = await rolldown({ input: join(HERE, 'worker.mjs'), platform: 'neutral', external: ['node:crypto'], plugins: [{ name: 'frozen-inputs', transform(code, id) {
