@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="referrer" content="no-referrer">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>Page not found | Stalemate</title>
     <meta name="description" content="Wrong turn. This page isn’t on the setlist.">
@@ -92,16 +93,19 @@
         <div class="page-shell">
             <p class="board-square">404</p>
             <h1>Wrong song.</h1>
-            <p>Head home for music, games, and Hang Out.</p>
+            <p>This link may be out of date. For a private room, ask the host for a fresh invite.</p>
             <div class="checker-belt" aria-hidden="true"></div>
             <div class="button-row">
-                <a class="button button--hot" id="about-link" href="https://stalemate.band/#about">Meet the band</a>
+                <a class="button button--hot" href="https://stalemate.band/#listen">Listen to Stalemate</a>
+                <a class="button button--ghost" href="https://stalemate.band/#shows">Shows</a>
+                <a class="button button--ghost" href="https://stalemate.band/#hang-out">Hang Out</a>
+                <a class="button button--ghost" id="about-link" href="https://stalemate.band/#about">Meet the band</a>
                 <a class="button button--listen" href="https://stalemate.band/play/">Open Stalemate Arcade</a>
                 <a class="button button--ghost" href="https://stalemate.band/">Back home</a>
             </div>
         </div>
     </main>
-    <script src="js/music-preference.js?v=4de337d473dfe730"></script>
+
     <footer class="site-footer">
         <div class="page-shell footer-layout">
             <p class="footer-brand">Stalemate</p>
@@ -116,10 +120,24 @@
             link.setAttribute('href', './' + link.pathname.slice(1) + link.hash);
         }
     </script>
-    <script src="site-base.js" defer></script>
-    <script src="script.js?v=fca426776d1affbe" defer></script>
-    <script data-goatcounter="https://stalemate.goatcounter.com/count" data-goatcounter-settings='{"path":"/404.html"}' async src="js/count.js"></script>
-    <script src="js/track.js" defer></script>
-    <script src="js/site-track.js" defer></script>
+    <!-- Keep the preload scanner from fetching scripts under an unknown nested URL
+         before the project base is set. Insert them together in dependency order. -->
+    <template id="recovery-scripts">
+        <script src="js/music-preference.js?v=4de337d473dfe730"></script>
+        <script src="site-base.js" defer></script>
+        <script src="script.js?v=fca426776d1affbe" defer></script>
+        <script data-goatcounter="https://stalemate.goatcounter.com/count" data-goatcounter-settings='{"path":"/404.html"}' async src="js/count.js"></script>
+        <script src="js/track.js" defer></script>
+        <script src="js/site-track.js" defer></script>
+    </template>
+    <script>
+        const scripts = document.querySelector('#recovery-scripts').content;
+        for (const source of scripts.querySelectorAll('script')) {
+            const script = document.createElement('script');
+            for (const attribute of source.attributes) script.setAttribute(attribute.name, attribute.value);
+            script.async = false;
+            document.body.appendChild(script);
+        }
+    </script>
 </body>
 </html>

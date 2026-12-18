@@ -7,3 +7,6 @@ RedirectMatch 404 "(?i)^/(?:StalemateSite/)?\.env(?:\.[^/]+)?(?:/|$)"
 
 # Keep old room-policy bookmarks on the maintained public Help page.
 RedirectMatch 302 "^/(?:StalemateSite/)?r/45662413410ed051/terms(?:/(?:index\.html)?)?$" https://stalemate-hangout-demo.jeffstory007.workers.dev/beta/privacy?via=stalemate
+
+# A local error document preserves the missing URL and HTTP status.
+ErrorDocument 404 /404.html
