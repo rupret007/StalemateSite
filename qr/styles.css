@@ -60,3 +60,14 @@
     .qr-deck { padding: 1rem; }
     .qr-deck__board { display: none; }
 }
+
+.qr-deck__links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+    margin-block-start: .75rem;
+    min-width: 0;
+}
+.qr-deck__links > a { min-height: 44px; }
+.qr-deck__links .song-link button { color: var(--blue-bright); }

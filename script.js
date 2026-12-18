@@ -216,6 +216,7 @@
             const manual = document.createElement('input');
             const native = typeof navigator.share === 'function';
             let revision = 0;
+            let copyTimer;
             button.type = 'button';
             button.textContent = native ? 'Share' : 'Copy link';
             button.setAttribute('aria-label', button.textContent + (native ? ' ' : ' to ') + label);
@@ -225,6 +226,7 @@
             manual.addEventListener('focus', () => manual.select());
             const reset = () => {
                 revision++;
+                clearTimeout(copyTimer);
                 button.removeAttribute('aria-disabled');
                 status.textContent = '';
                 manual.hidden = true;
@@ -237,7 +239,8 @@
             button.addEventListener('click', async () => {
                 if (button.getAttribute('aria-disabled') === 'true') return;
                 const id = current();
-                if (!titles.has(id) || !document.getElementById(id)) return;
+                const qrManic = id === 'manic-video' && slot.closest('.qr-page #manic');
+                if (!titles.has(id) || (!qrManic && !document.getElementById(id))) return;
                 const url = root + '#' + id;
                 reset();
                 const token = revision;
@@ -246,7 +249,13 @@
                 try {
                     if (native) await navigator.share({ title: titles.get(id) + ' · Stalemate', url });
                     else {
-                        await navigator.clipboard.writeText(url);
+                        // Some browsers leave clipboard permission pending indefinitely.
+                        await Promise.race([
+                            navigator.clipboard.writeText(url),
+                            new Promise((_, reject) => {
+                                copyTimer = setTimeout(() => reject(new Error('Copy pending')), 4000);
+                            })
+                        ]);
                         if (revision === token) status.textContent = 'Link copied.';
                     }
                 } catch (error) {
@@ -259,7 +268,10 @@
                         manual.select();
                     }
                 } finally {
-                    if (revision === token) button.removeAttribute('aria-disabled');
+                    if (revision === token) {
+                        clearTimeout(copyTimer);
+                        button.removeAttribute('aria-disabled');
+                    }
                 }
             });
         }
@@ -423,11 +435,10 @@
         const status = document.querySelector('[data-share-status]');
         const fallback = document.querySelector('[data-share-fallback]');
         const copy = document.querySelector('[data-copy-band]');
-        if (!share || !status || !fallback || !copy) return;
-
         const bandUrl = (window.StalemateSite && window.StalemateSite.publicUrl())
             || 'https://stalemate.band/';
         installSongLinks(bandUrl);
+        if (!share || !status || !fallback || !copy) return;
         let busy = false;
         let generation = 0;
         share.hidden = false;

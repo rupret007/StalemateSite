@@ -73,8 +73,19 @@
         });
         audio.addEventListener('play', render);
         audio.addEventListener('pause', render);
-        audio.addEventListener('ended', render);
+        const more = document.querySelector('[data-qr-more]');
+        audio.addEventListener('ended', function () {
+            render();
+            if (more) {
+                more.href = '../#andrea';
+                more.textContent = 'Next: Andrea →';
+            }
+        });
         audio.addEventListener('playing', function () {
+            if (more) {
+                more.href = '../#listen';
+                more.textContent = 'More tracks';
+            }
             failed = false;
             if (status) status.textContent = '';
             render();
