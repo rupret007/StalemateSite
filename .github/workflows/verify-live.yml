@@ -60,3 +60,10 @@ jobs:
           path: live-results/
           if-no-files-found: warn
           retention-days: 14
+      - name: Verify recovery and public file boundary (Apache strict on manual runs)
+        run: |
+          if [ "${{ matrix.host }}" = band ] && [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then
+            node scripts/check-hosting.mjs band --report-only
+          else
+            node scripts/check-hosting.mjs "${{ matrix.host }}"
+          fi
