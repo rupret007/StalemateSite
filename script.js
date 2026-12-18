@@ -404,17 +404,17 @@
     }
 
     function installVenueKit() {
-        const kit = document.querySelector('#press-kit');
-        if (!kit) return;
+        const kit = document.querySelector('section#about');
+        if (!kit?.querySelector('[data-venue-bio]')) return;
         const status = kit.querySelector('[data-venue-status]');
-        const field = kit.querySelector('textarea');
+        const field = kit.querySelector('[data-venue-text]');
         let revision = 0;
         kit.querySelectorAll('[data-venue-copy]').forEach(button => {
             button.hidden = false;
             button.addEventListener('click', async () => {
                 const current = ++revision;
                 const bio = button.dataset.venueCopy === 'bio';
-                const value = bio ? kit.querySelector('[data-venue-bio]').textContent : 'https://stalemate.band/#press-kit';
+                const value = bio ? kit.querySelector('[data-venue-bio]').textContent : 'https://stalemate.band/#about';
                 field.hidden = true;
                 status.textContent = '';
                 let timeout;
@@ -423,7 +423,7 @@
                         navigator.clipboard.writeText(value),
                         new Promise((_, reject) => { timeout = setTimeout(reject, 4000); })
                     ]);
-                    if (current === revision) status.textContent = bio ? 'Bio copied.' : 'Press kit link copied.';
+                    if (current === revision) status.textContent = bio ? 'Bio copied.' : 'Band info link copied.';
                 } catch {
                     if (current !== revision) return;
                     field.value = value;
@@ -448,7 +448,7 @@
                 window.print();
             } catch {
                 document.body.classList.remove('printing-kit');
-                status.textContent = 'Open the press kit link in your browser to print.';
+                status.textContent = 'Open the band info link in your browser to print.';
             }
         });
     }

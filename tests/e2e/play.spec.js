@@ -228,7 +228,7 @@ test('homepage Games links reach the hub, with individual games excluded from se
     // Desktop still fits the original 480.
     expect(box.height).toBeLessThan((page.viewportSize().width <= 760) ? 740 : 480);
     // Keep the hero first and surface the new Hang Out entry above the Arcade.
-    expect(await page.locator('main > section').evaluateAll((s) => s.map((e) => e.id))).toEqual(['home', 'hang-out', 'games', 'listen', 'about', 'contact', 'press-kit']);
+    expect(await page.locator('main > section').evaluateAll((s) => s.map((e) => e.id))).toEqual(['home', 'hang-out', 'games', 'listen', 'about', 'contact']);
     await expect(page.locator('#hang-out').getByRole('link', { name: 'Play solo', exact: true })).toHaveAttribute('href', 'play/#hub-games');
     await expect(page.locator('#home').getByRole('link', { name: 'Multiplayer', exact: true }))
         .toHaveAttribute('href', 'https://stalemate-hangout-demo.jeffstory007.workers.dev/multiplayer/?via=stalemate&from=home');
