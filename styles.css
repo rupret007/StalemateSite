@@ -2455,3 +2455,80 @@ html:has(body.home-page) {
 .gig-actions [role="status"]:not(:empty) { flex-basis: 100%; min-width: 0; }
 .gig-actions input { display: block; width: 100%; cursor: text; }
 .gig-list :focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+
+/* Venue one-sheet */
+a.venue-entry {
+    display: inline-flex;
+    min-height: 46px;
+    align-items: center;
+    text-underline-offset: .24em;
+    text-decoration: underline;
+    font: 700 1rem/1.4 system-ui, sans-serif;
+    color: #ff83ad;
+}
+.venue-kit {
+    --venue-accent: #ff83ad;
+    scroll-margin-top: 1rem;
+    margin-block: clamp(2rem, 6vw, 5rem);
+    background: #16191e;
+    border: 1px solid #545c67;
+    border-top: 6px solid var(--venue-accent);
+    color: #fffaf0;
+    padding: clamp(1rem, 4vw, 3rem);
+    overflow-wrap: anywhere;
+    font: 1rem/1.55 system-ui, sans-serif;
+}
+.venue-head, .venue-tools { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; }
+.venue-head img { width: clamp(3rem, 12vw, 4.75rem); height: auto; }
+.venue-kit p { color: inherit; margin: 0; max-width: 58ch; }
+.venue-kit h2 { margin: .15em 0 0; color: inherit; font-size: clamp(2rem, 6vw, 4rem); line-height: 1; }
+.venue-head p, .venue-kit h3 {
+    color: var(--venue-accent);
+    font: 800 .85rem/1.4 system-ui, sans-serif;
+    text-transform: uppercase;
+    letter-spacing: .11em;
+}
+.venue-kit h3 { margin: 1.4rem 0 .4rem; }
+.venue-sheet { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 6%; }
+.venue-kit a, .venue-kit button {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+    min-height: 46px;
+    font: 700 1rem/1.4 system-ui, sans-serif;
+    color: inherit;
+    text-align: left;
+}
+.venue-sheet a { border-bottom: 1px solid #565e67; justify-content: space-between; }
+.venue-sheet a span, .venue-sheet a:hover { color: var(--venue-accent); }
+.venue-tools { border-top: 1px solid #565e67; margin-top: 1.5rem; padding-top: 1.25rem; gap: .6rem; }
+.venue-tools :is(button,a) {
+    cursor: pointer;
+    padding: .55rem .95rem;
+    background: #242933;
+    border: 1px solid #87909c;
+    border-radius: .35rem;
+    text-decoration: none;
+}
+.venue-tools a, .venue-tools button:hover { color: #101114; background: var(--venue-accent); }
+.venue-kit [hidden] { display: none !important; }
+.venue-kit textarea { box-sizing: border-box; width: 100%; margin-top: .5rem; background: white; color: black; font-size: 1rem; }
+.venue-kit [role="status"]:not(:empty) { margin-top: 1rem; }
+.venue-kit :focus-visible, a.venue-entry:focus-visible { outline: 3px solid white; outline-offset: 3px; }
+@media (max-width: 760px) {
+    .venue-sheet { display: block; }
+    .venue-tools > * { flex: 1 1 12rem; justify-content: center; }
+}
+@media print {
+    body:is(.printing-kit, :has(#press-kit:target)) > :not(main), body:is(.printing-kit, :has(#press-kit:target)) main > :not(#press-kit),
+    body:is(.printing-kit, :has(#press-kit:target))::before, body:is(.printing-kit, :has(#press-kit:target))::after, body:is(.printing-kit, :has(#press-kit:target)) .venue-tools button,
+    body:is(.printing-kit, :has(#press-kit:target)) .venue-kit :is(textarea, [role="status"], span) { display: none !important; }
+    body:is(.printing-kit, :has(#press-kit:target)), body:is(.printing-kit, :has(#press-kit:target)) main, body:is(.printing-kit, :has(#press-kit:target)) #press-kit {
+        margin: 0; padding: 0; width: 100%; max-width: none; min-height: 0;
+        border: none; color: black; background: white !important;
+    }
+    body:is(.printing-kit, :has(#press-kit:target)) #press-kit * { color: black; text-shadow: none; background: transparent; font-family: sans-serif; }
+    body:is(.printing-kit, :has(#press-kit:target)) .venue-sheet { display: block; }
+    body:is(.printing-kit, :has(#press-kit:target)) #press-kit a { display: block; padding: 0; border: 0; min-height: 0; margin: .6rem 0; }
+    body:is(.printing-kit, :has(#press-kit:target)) #press-kit a::after { content: "https://stalemate.band/" attr(href); display: block; font: 11pt sans-serif; }
+}
