@@ -125,7 +125,8 @@
         // Reload and history return should stay quiet, including on WebKit
         // where attaching a source can fetch media even with preload="none".
         if (freshLanding && musicAllowed) {
-            audio.preload = 'auto';
+            // Warm only the front-loaded index when autoplay is blocked. Respect Data Saver.
+            if (!window.navigator.connection?.saveData) audio.preload = 'metadata';
             start();
         }
 

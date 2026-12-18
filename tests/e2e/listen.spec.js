@@ -298,11 +298,23 @@ test('the QR audio player distinguishes blocked autoplay from a blocked Play tap
     await expect.poll(() => page.evaluate(() => window.qrPlayAttempts)).toBe(1);
     const status = page.locator('[data-qr-status]');
     await expect(status).toHaveText('Press Play Manic to listen.');
+    await expect(page.locator('[data-qr-audio]')).toHaveAttribute('preload', 'metadata');
     const play = page.getByRole('button', { name: 'Play Manic' });
     await expect(play).toHaveAttribute('aria-pressed', 'false');
     await play.click();
     await expect(status).toHaveText('Playback was blocked. Try Play Manic again.');
     await expect(play).toBeFocused();
+});
+
+test('QR Data Saver leaves preloading off and keeps playback available', async ({ page }) => {
+    await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'connection', { value: { saveData: true } });
+        HTMLMediaElement.prototype.play = () => Promise.reject(new DOMException('Blocked', 'NotAllowedError'));
+    });
+    await page.goto('/qr/');
+    await expect(page.locator('[data-qr-status]')).toHaveText('Press Play Manic to listen.');
+    await expect(page.locator('[data-qr-audio]')).toHaveAttribute('preload', 'none');
+    await expect(page.getByRole('button', { name: 'Play Manic' })).toBeEnabled();
 });
 
 test.describe('QR browser navigation', () => {
