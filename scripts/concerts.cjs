@@ -1,4 +1,4 @@
-// Public facts only. Run npm run shows after editing concerts.json.
+// Public facts only. Run npm run shows after editing scripts/concerts.json.
 const fs = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
@@ -136,7 +136,7 @@ function render(html, shows) {
     return html.replace(region, () => '<!-- concerts:start -->\n' + (block ? block + '\n' : '') + '<!-- concerts:end -->');
 }
 if (require.main === module) {
-    const shows = require('../concerts.json');
+    const shows = require('./concerts.json');
     const pages = ['index.html','qr/index.html'].map(file => {
         const pathName = path.join(root, file);
         const source = fs.readFileSync(pathName, 'utf8');

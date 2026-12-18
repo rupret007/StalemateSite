@@ -1,6 +1,6 @@
 ## Publishing confirmed concerts
 
-Edit the public array in `concerts.json` on a branch. Leave it empty until the band confirms a show. Include public information only. The old show pages, venue links and archive fragments are independent and should remain intact.
+Edit the public array in `scripts/concerts.json` on a branch. Leave it empty until the band confirms a show. Include public information only. The old show pages, venue links and archive fragments are independent and should remain intact.
 
 1. Add an object with a permanent lowercase hyphenated `id`, `title`, `venue`, full street `address`, `start` (set time), `updated` (time of this revision), `revision` (integer starting at 0) and `status` (`confirmed`). All times must use Chicago local time in `YYYY-MM-DDTHH:mm-05:00` during daylight time or `YYYY-MM-DDTHH:mm-06:00` during standard time. The validation rejects skipped hours and incorrect offsets.
 2. Add confirmed `doors`, `end` (including the correct day if after midnight), `admission` text and public HTTPS `tickets` URL when available. Omit unknown fields. Verify venue, directions, timezone and official seller independently. Never include private ticket tokens or personal contacts. Add the exact reviewed ticket destination to the external link list in `tests/e2e/links.spec.js`.

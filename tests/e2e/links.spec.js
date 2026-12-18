@@ -5,7 +5,7 @@ const PAGES = ['/', '/qr/', '/tap/', '/play/', '/404.html'];
 // Only derived directions and calendar bytes for reviewed public entries.
 // Ticketing sites still require an explicit allowlist entry below.
 const { validate, destinations, calendar } = require('../../scripts/concerts.cjs');
-const derived = new Set(validate(require('../../concerts.json'))
+const derived = new Set(validate(require('../../scripts/concerts.json'))
     .filter(show => show.status !== 'cancelled')
     .flatMap(show => [new URL(destinations(show)[0]).href,
         new URL('data:text/calendar;charset=utf-8,' + encodeURIComponent(calendar(show))).href]));

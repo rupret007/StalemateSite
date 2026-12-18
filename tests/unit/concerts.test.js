@@ -7,7 +7,7 @@ const gig = { id: 'fixture-one', title: 'Test set', start: '2030-07-12T19:00-05:
     venue: 'Example Hall', address: '100 Test Lane, Example, TX', doors: '2030-07-12T18:30-05:00',
     updated: '2030-01-01T12:00-06:00', revision: 0, status: 'confirmed', tickets: 'https://tickets.invalid/show' };
 it('keeps both pages synchronized and test data out of the public list', () => {
-    const list = require('../../concerts.json');
+    const list = require('../../scripts/concerts.json');
     for (const show of list) {
         expect(show.id).not.toMatch(/^fixture-/);
         expect(show.tickets || '').not.toMatch(/\.invalid\b/);
