@@ -4,6 +4,19 @@
     'use strict';
     let initialized = false;
 
+    // A permission prompt may never settle. Release the UI even if the OS keeps waiting.
+    async function copyWithDeadline(text) {
+        let timer;
+        try {
+            await Promise.race([
+                navigator.clipboard.writeText(text),
+                new Promise((_, reject) => { timer = setTimeout(reject, 4000); })
+            ]);
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
     function bindLyricVideoRecovery() {
         const player = document.querySelector('#manic-video');
         const video = player?.querySelector('video');
@@ -844,14 +857,14 @@
             setBusy(true);
             const request = ++generation;
             try {
-                if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
-                await navigator.clipboard.writeText(bandUrl);
+                status.textContent = 'Copying link…';
+                await copyWithDeadline(bandUrl);
                 if (request === generation) status.textContent = 'Band website copied.';
             } catch {
                 if (request !== generation) return;
                 status.textContent = 'Select the website address and copy it manually.';
                 const urlField = fallback.querySelector('#band-share-url');
-                if (urlField && document.activeElement === focusAtClick) {
+                if (urlField && document.activeElement === focusAtClick && !window.getSelection()?.toString()) {
                     urlField.focus();
                     urlField.select();
                     status.textContent = 'Copy the selected website address manually.';
