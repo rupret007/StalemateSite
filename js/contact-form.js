@@ -15,6 +15,17 @@
     const subject = 'Stalemate booking or contact';
 
     let revision = 0;
+    let copyTimer;
+    function retireCopy() {
+        revision++;
+        clearTimeout(copyTimer);
+        copy.removeAttribute('aria-disabled');
+        fallback.hidden = true;
+        copyText.value = '';
+        status.textContent = '';
+    }
+    window.addEventListener('pagehide', retireCopy);
+
     function draftBody() {
         name.setCustomValidity(name.value.trim() ? '' : 'Enter your name.');
         message.setCustomValidity(message.value.trim() ? '' : 'Enter a message.');
@@ -34,16 +45,13 @@
             form.querySelector('.show-details summary').textContent = count
                 ? 'Show details (' + count + ' included)' : 'Add show details (optional)';
         } else if (event.target !== name && event.target !== email && event.target !== message) return;
-        revision++;
+        retireCopy();
         event.target.setCustomValidity('');
-        fallback.hidden = true;
-        copyText.value = '';
-        status.textContent = '';
     });
 
     form.addEventListener('submit', function (event) {
         event.preventDefault();
-        revision++;
+        retireCopy();
         const body = draftBody();
         if (body === null) return;
         const fields = new URLSearchParams({ subject, body });
@@ -54,26 +62,34 @@
     });
 
     copy.addEventListener('click', async function () {
+        if (copy.hasAttribute('aria-disabled')) return;
         const body = draftBody();
         if (body === null) return;
         const attempt = ++revision;
         const focus = document.activeElement;
         const draft = 'To: ' + recipient + '\nSubject: ' + subject + '\n\n' + body;
+        function manualCopy() {
+            if (attempt !== revision) return;
+            retireCopy();
+            copyText.value = draft;
+            fallback.hidden = false;
+            status.textContent = 'Select the draft below and copy it into your email app.';
+            if (document.activeElement === focus && !window.getSelection()?.toString()) {
+                copyText.focus();
+                copyText.select();
+                status.textContent = 'Copy the selected draft and paste it into your email app.';
+            }
+        }
+        copy.setAttribute('aria-disabled', 'true');
+        status.textContent = 'Copying draft…';
+        copyTimer = setTimeout(manualCopy, 4000);
         try {
             await navigator.clipboard.writeText(draft);
             if (attempt !== revision) return;
-            fallback.hidden = true;
-            copyText.value = '';
+            retireCopy();
             status.textContent = 'Draft copied. Paste it into your email app.';
         } catch {
-            if (attempt !== revision) return;
-            copyText.value = draft;
-            fallback.hidden = false;
-            if (document.activeElement === focus) {
-                copyText.focus();
-                copyText.select();
-            }
-            status.textContent = 'Copy the selected draft and paste it into your email app.';
+            manualCopy();
         }
     });
 
