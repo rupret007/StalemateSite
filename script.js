@@ -473,34 +473,35 @@
             requested = true;
             try {
                 const canvas = document.createElement('canvas');
-                canvas.width = 1184;
-                canvas.height = 1536;
+                canvas.width = 888;
+                canvas.height = 1152;
                 const ctx = canvas.getContext('2d');
                 if (!ctx || !window.Path2D || !canvas.toBlob || !URL.createObjectURL) return;
                 ctx.fillStyle = '#fff';
                 ctx.fillRect(0, 0, canvas.width, canvas.height);
                 ctx.fillStyle = '#171410';
-                ctx.fillRect(0, 0, 1184, 176);
+                ctx.fillRect(0, 0, 888, 132);
                 ctx.fillStyle = '#b5dc08';
-                ctx.fillRect(0, 160, 1184, 16);
+                ctx.fillRect(0, 120, 888, 12);
                 ctx.fillStyle = '#fff';
                 ctx.textAlign = 'center';
-                ctx.font = 'bold 88px sans-serif';
-                ctx.fillText('Stalemate', 592, 112);
+                ctx.font = 'bold 66px sans-serif';
+                ctx.fillText('Stalemate', 444, 84);
                 // The 37-unit artwork includes the quiet zone. Keep all edges on whole pixels.
                 ctx.fillStyle = '#000';
                 ctx.save();
-                ctx.translate(0, 176);
-                ctx.scale(32, 32);
+                ctx.translate(0, 132);
+                ctx.scale(24, 24);
                 ctx.fill(new Path2D(pass.querySelector('svg path').getAttribute('d')));
                 ctx.restore();
-                ctx.font = 'bold 76px sans-serif';
-                ctx.fillText('stalemate.band', 592, 1446);
+                ctx.font = 'bold 57px sans-serif';
+                ctx.fillText('stalemate.band', 444, 1085);
                 canvas.toBlob(blob => {
                     if (!blob || !blob.size) return;
                     try {
                         link.href = URL.createObjectURL(blob);
                     } catch { return; }
+                    link.download = link.dataset.cardDownload;
                     link.hidden = false;
                     hint.textContent = 'If the image opens, use Share to save it.';
                 }, 'image/png');

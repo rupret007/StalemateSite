@@ -53,7 +53,7 @@ for (const route of ['/', '/qr/']) {
         expect(file.suggestedFilename()).toBe('stalemate-qr.png');
         const bytes = require('node:fs').readFileSync(await file.path());
         expect(bytes.subarray(1, 4).toString()).toBe('PNG');
-        expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([1184, 1536]);
+        expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([888, 1152]);
         await expect(page).toHaveURL(/#band-card$/);
     });
 }
