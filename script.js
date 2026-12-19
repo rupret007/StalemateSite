@@ -453,9 +453,76 @@
         });
     }
 
+    function installBandCard() {
+        const pass = document.querySelector('.band-pass');
+        if (!pass) return;
+        const link = pass.querySelector('[data-card-download]');
+        const hint = pass.querySelector('[data-card-hint]');
+        const summary = pass.querySelector('summary');
+        const shortcut = document.querySelector('.band-card-link');
+        shortcut?.addEventListener('click', event => {
+            if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+            pass.open = true;
+            summary.focus({ preventScroll: true });
+        });
+
+        // One local image per document. The browser releases its URL on unload.
+        let requested = false;
+        function prepare() {
+            if (requested || !link || !hint || !('download' in link)) return;
+            requested = true;
+            try {
+                const canvas = document.createElement('canvas');
+                canvas.width = 888;
+                canvas.height = 1152;
+                const ctx = canvas.getContext('2d');
+                if (!ctx || !window.Path2D || !canvas.toBlob || !URL.createObjectURL) return;
+                ctx.fillStyle = '#fff';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = '#171410';
+                ctx.fillRect(0, 0, 888, 132);
+                ctx.fillStyle = '#b5dc08';
+                ctx.fillRect(0, 120, 888, 12);
+                ctx.fillStyle = '#fff';
+                ctx.textAlign = 'center';
+                ctx.font = 'bold 66px sans-serif';
+                ctx.fillText('Stalemate', 444, 84);
+                // The 37-unit artwork includes the quiet zone. Keep all edges on whole pixels.
+                ctx.fillStyle = '#000';
+                ctx.save();
+                ctx.translate(0, 132);
+                ctx.scale(24, 24);
+                ctx.fill(new Path2D(pass.querySelector('svg path').getAttribute('d')));
+                ctx.restore();
+                ctx.font = 'bold 57px sans-serif';
+                ctx.fillText('stalemate.band', 444, 1085);
+                canvas.toBlob(blob => {
+                    if (!blob || !blob.size) return;
+                    try {
+                        link.href = URL.createObjectURL(blob);
+                    } catch { return; }
+                    link.download = link.dataset.cardDownload;
+                    link.hidden = false;
+                    hint.textContent = 'If the image opens, use Share to save it.';
+                }, 'image/png');
+            } catch {
+                // The visible code and address work even when canvas export is blocked.
+            }
+        }
+        pass.addEventListener('toggle', () => {
+            if (!pass.open) return;
+            prepare();
+            if (pass.getBoundingClientRect().bottom > window.innerHeight) {
+                pass.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+            }
+        });
+        if (pass.open) prepare();
+    }
+
     function start() {
         if (initialized) return;
         initialized = true;
+        installBandCard();
         installConcerts();
         installVenueKit();
         bindLyricVideoRecovery();

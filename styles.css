@@ -2540,3 +2540,71 @@ html:has(body.home-page) {
     .music-paths { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .music-paths a { padding-inline: .4rem; }
 }
+
+/* In-person sharing. Leave the four-module margin inside the graphic. */
+.band-pass {
+    grid-column: 1 / -1;
+    width: min(100%, 21rem);
+    min-width: 0;
+    border: 1px solid var(--line-strong);
+    scroll-margin-block: 1rem;
+}
+.band-pass summary {
+    cursor: pointer;
+    min-height: 48px;
+    padding: .85rem 1rem;
+    color: var(--lime);
+    font-weight: 700;
+}
+.band-pass summary:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+.band-pass[open] summary { border-bottom: 4px solid currentColor; }
+.band-pass > div {
+    background: white;
+    color: #10141a;
+    text-align: center;
+    overflow-wrap: anywhere;
+    padding-block: 1rem;
+}
+.band-pass strong { font-size: 1rem; }
+.band-pass b { font-size: 1.25rem; }
+.band-pass svg {
+    display: block;
+    width: min(100%, 296px);
+    height: auto;
+    margin: .25rem auto;
+    forced-color-adjust: none;
+}
+
+.band-card-link, .band-pass a[data-card-download]:not([hidden]) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 48px;
+    max-width: 100%;
+    text-align: center;
+    padding: .6rem .9rem;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: .2em;
+    color: var(--lime);
+}
+.band-card-link::before {
+    content: "";
+    width: 1em;
+    height: 1em;
+    margin-right: .6em;
+    background: conic-gradient(currentColor 25%, transparent 0 50%, currentColor 0 75%, transparent 0) 0 0 / 50% 50%;
+}
+.band-pass .card-tools {
+    text-align: center;
+    padding: .25rem .75rem .875rem;
+    color: var(--cream);
+    background: #171410;
+}
+.band-pass .card-tools small { display: block; line-height: 1.45; font-size: .875rem; }
+.band-pass .card-tools a[hidden] { display: none; }
+@media (max-height: 700px) {
+    .band-pass svg { width: min(100%, 222px); }
+    .band-pass > div { padding-block: .5rem; }
+    .band-pass .card-tools { padding-block: 0 .5rem; }
+}
