@@ -40,7 +40,7 @@ describe('local contact draft', () => {
         expect(draft.pathname).toBe('stalemate.punk@gmail.com');
         expect([...draft.searchParams.keys()]).toEqual(['subject', 'body']);
         expect(draft.searchParams.get('body')).toBe(
-            'Venue? Downtown\n50% & more\n\nFrom: Test & Fan\nEmail: fan+booking@example.invalid'
+            'Venue? Downtown\r\n50% & more\r\n\r\nFrom: Test & Fan\r\nEmail: fan+booking@example.invalid'
         );
         expect([name.value, email.value, message.value]).toEqual(['Test & Fan', 'fan+booking@example.invalid', 'Venue? Downtown\n50% & more']);
         expect(form.querySelector('[role="status"]').textContent).toContain('Draft prepared');
