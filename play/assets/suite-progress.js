@@ -187,12 +187,12 @@
       if (selected) {
         target.append(element('h3', '', current.earned[selected.id] ? 'Goal earned' : 'Your next goal'), element('p', '', `${selected.title} — ${selected.description}`));
         const meter = goalProgress(selected); if (meter) target.append(meter);
-        const play = element('a', '', `Play ${gameFor(selected.game).title}`); play.href = gameFor(selected.game).href + (selected.query || '');
+        const play = element('a', '', `Play ${gameFor(selected.game).title}`); play.id = 'progress-play-goal'; play.href = gameFor(selected.game).href + (selected.query || '');
         const clear = element('button', '', 'Clear goal'); clear.type = 'button';
         clear.addEventListener('click', () => { chooseGoal(null); render('progress-panel-badges'); status.textContent = 'Goal cleared.'; });
         target.append(play, clear);
-      } else target.append(element('p', '', 'Pick a goal below, or keep playing your way.'));
-      content.append(target);
+        content.append(target);
+      }
       const navigation = element('div', 'suite-progress-tabs'); navigation.setAttribute('role', 'group'); navigation.setAttribute('aria-label', 'Progress views');
       for (const [id, title] of [['badges', 'Badges & goals'], ['recent', 'Recent results'], ['records', 'Game records']]) {
         const button = element('button', '', title); button.type = 'button'; button.id = `progress-panel-${id}`;
@@ -200,64 +200,96 @@
         button.addEventListener('click', () => { panel = id; render(button.id); }); navigation.append(button);
       }
       content.append(navigation);
+      const label = element('label', 'suite-progress-filter', 'Game '); const select = element('select');
+      for (const game of [{ id: 'all', title: 'All games' }, ...Core.GAMES]) { const option = element('option', '', game.title); option.value = game.id; select.append(option); }
+      select.value = gameFilter; select.id = 'progress-game-filter'; label.append(select);
+
       const body = element('section', 'suite-progress-view');
-      if (panel === 'badges') {
-        body.append(element('h3', '', `${Object.keys(current.earned).length} of ${Core.GOALS.length} badges earned`));
-        const grid = element('ul', 'suite-progress-goals');
-        for (const goal of Core.GOALS) {
-          const earned = current.earned[goal.id];
-          const item = element('li', earned ? 'is-earned' : '');
-          item.append(badge(goal, !!earned), element('h4', '', goal.title), element('p', '', goal.description), element('small', '', gameFor(goal.game).title));
-          const meter = goalProgress(goal); if (meter) item.append(meter);
-          if (earned) item.append(element('p', 'suite-progress-earned', earned.source === 'legacy' ? 'Earned · from existing records' : 'Earned'));
-          else {
-            item.append(element('p', 'suite-progress-state', 'Not earned'));
-            const choose = element('button', '', current.selectedGoal === goal.id ? 'Goal selected' : 'Choose goal');
-            choose.type = 'button'; choose.id = `progress-goal-${goal.id}`; choose.setAttribute('aria-pressed', String(current.selectedGoal === goal.id));
-            choose.setAttribute('aria-label', `Choose goal: ${goal.title}`);
-            choose.addEventListener('click', () => { chooseGoal(goal.id); render(choose.id); status.textContent = `Goal selected: ${goal.title}.`; }); item.append(choose);
-          }
-          grid.append(item);
-        }
-        body.append(grid);
-      } else if (panel === 'recent') {
-        body.append(element('h3', '', 'Recent completed results'));
-        body.append(element('p', '', 'Up to 10 results per game, starting with this update. Earlier records stay in Game records. Finishing a Turdomania board again after Undo updates its result.'));
-        const label = element('label', 'suite-progress-filter', 'Game '); const select = element('select');
-        for (const game of [{ id: 'all', title: 'All games' }, ...Core.GAMES]) { const option = element('option', '', game.title); option.value = game.id; select.append(option); }
-        select.value = gameFilter; select.id = 'progress-game-filter'; label.append(select); body.append(label);
-        select.addEventListener('change', () => { gameFilter = select.value; render(select.id); });
-        const entries = Object.values(current.history).flat().filter(entry => gameFilter === 'all' || entry.game === gameFilter).sort((a, b) => b.at - a.at);
-        if (!entries.length) body.append(element('p', 'suite-progress-empty', 'No completed results here yet. Your next finish will appear here.'));
-        else {
-          const list = element('ol', 'suite-progress-history');
-          for (const entry of entries) {
-            const item = element('li'); const time = element('time', '', new Date(entry.at).toLocaleString()); time.dateTime = new Date(entry.at).toISOString();
-            item.append(element('h4', '', gameFor(entry.game).title), element('p', '', describeEvent(entry)), time); list.append(item);
-            if (entry.improvement) item.append(element('p', 'suite-progress-earned', entry.improvement));
-          }
-          body.append(list);
-        }
-      } else {
-        body.append(element('h3', '', 'Your existing game records'), element('p', '', 'Read from the same records shown on the arcade cards. No scores are reset or combined.'));
-        const list = element('dl', 'suite-progress-records');
-        for (const game of Core.GAMES) {
-          const group = element('div'); let text = null;
-          try { text = recordFor?.(game.id); } catch { /* Existing game storage may be denied. */ }
-          group.append(element('dt', '', game.title), element('dd', '', text || 'No saved record yet')); list.append(group);
-        }
-        body.append(list);
-      }
-      content.append(body);
+      const tools = element('div', 'suite-progress-tools');
+      tools.append(label);
+      content.append(tools, body);
+      select.addEventListener('change', () => {
+        gameFilter = select.value;
+        updateView();
+      });
+      updateView();
       if (focusId) {
         const focus = doc.getElementById(focusId);
         focus?.focus({ preventScroll: true });
         focus?.scrollIntoView?.({ block: 'nearest' });
       }
+
+      function updateView() {
+        body.replaceChildren();
+        tools.querySelector('a')?.remove();
+        const game = Core.GAMES.find(item => item.id === gameFilter);
+        if (game && panel !== 'records') tools.append(openGame(game));
+        const matches = id => !game || id === game.id;
+        const goals = Core.GOALS.filter(goal => matches(goal.game));
+        if (panel === 'badges') {
+          body.append(element('h3', '', `${goals.filter(goal => current.earned[goal.id]).length} of ${goals.length} badges earned`));
+          const grid = element('ul', 'suite-progress-goals');
+          for (const goal of goals) {
+            const earned = current.earned[goal.id];
+            const item = element('li', earned ? 'is-earned' : '');
+            item.append(badge(goal, !!earned), element('h4', '', goal.title), element('p', '', goal.description), element('small', '', gameFor(goal.game).title));
+            const meter = goalProgress(goal); if (meter) item.append(meter);
+            if (earned) item.append(element('p', 'suite-progress-earned', earned.source === 'legacy' ? 'Earned · from existing records' : 'Earned'));
+            else {
+              item.append(element('p', 'suite-progress-state', 'Not earned'));
+              const choose = element('button', '', current.selectedGoal === goal.id ? 'Goal selected' : 'Choose goal');
+              choose.type = 'button'; choose.id = `progress-goal-${goal.id}`; choose.setAttribute('aria-pressed', String(current.selectedGoal === goal.id));
+              choose.setAttribute('aria-label', `Choose goal: ${goal.title}`);
+              choose.addEventListener('click', () => {
+                chooseGoal(goal.id);
+                render(current.selectedGoal === goal.id ? 'progress-play-goal' : choose.id);
+                status.textContent = `Goal selected: ${goal.title}.`;
+              });
+              item.append(choose);
+            }
+            grid.append(item);
+          }
+          body.append(grid);
+        } else if (panel === 'recent') {
+          body.append(element('h3', '', 'Recent completed results'));
+          body.append(element('p', '', 'Up to 10 results per game, starting with this update. Earlier records stay in Game records. Finishing a Turdomania board again after Undo updates its result.'));
+          const entries = Object.values(current.history).flat().filter(entry => matches(entry.game)).sort((a, b) => b.at - a.at);
+          if (!entries.length) body.append(element('p', 'suite-progress-empty', 'No completed results here yet. Your next finish will appear here.'));
+          else {
+            const list = element('ol', 'suite-progress-history');
+            for (const entry of entries) {
+              const item = element('li'); const time = element('time', '', new Date(entry.at).toLocaleString()); time.dateTime = new Date(entry.at).toISOString();
+              item.append(element('h4', '', gameFor(entry.game).title), element('p', '', describeEvent(entry)), time); list.append(item);
+              if (entry.improvement) item.append(element('p', 'suite-progress-earned', entry.improvement));
+            }
+            body.append(list);
+          }
+        } else {
+          body.append(element('h3', '', 'Your existing game records'), element('p', '', 'Read from the same records shown on the arcade cards. No scores are reset or combined.'));
+          const list = element('dl', 'suite-progress-records');
+          for (const game of Core.GAMES) {
+            if (!matches(game.id)) continue;
+            const group = element('div'); let text = null;
+            try { text = recordFor?.(game.id); } catch { /* Existing game storage may be denied. */ }
+            group.append(element('dt', '', game.title), element('dd', '', text || 'No saved record yet'));
+            const action = element('dd'); action.append(openGame(game)); group.append(action);
+            list.append(group);
+          }
+          body.append(list);
+        }
+        const count = body.querySelectorAll('li, dt').length;
+        const unit = { badges: 'badge', recent: 'result', records: 'game' }[panel];
+        status.textContent = `${game?.title || 'All games'} · ${count} ${unit}${count === 1 ? '' : 's'} shown`;
+      }
+    }
+    function openGame(game) {
+      const link = element('a', '', `Open ${game.title}`);
+      link.href = game.href;
+      return link;
     }
     opener.addEventListener('click', () => {
-      render(); status.textContent = '';
-      dialog.showModal(); close.focus({ preventScroll: true });
+      panel = 'badges'; gameFilter = 'all'; render();
+      dialog.showModal(); dialog.scrollTop = 0; close.focus({ preventScroll: true });
     });
     return Object.freeze({ dialog, opener, close: closeDialog });
   }

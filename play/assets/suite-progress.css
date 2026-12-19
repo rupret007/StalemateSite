@@ -131,3 +131,32 @@
 @media (prefers-reduced-motion: reduce) {
   .suite-progress-dialog, .suite-progress-dialog * { scroll-behavior: auto !important; animation: none !important; transition: none !important; }
 }
+
+.suite-progress-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 16px; }
+.suite-progress-tools .suite-progress-filter { min-width: 0; margin: 0; }
+.suite-progress-filter select { min-width: 0; font: inherit; font-size: 1rem; }
+.suite-progress-records > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; }
+.suite-progress-records dd:last-child { grid-area: 1 / 2 / 3 / 3; align-self: center; }
+@media (max-width: 560px) {
+  .suite-progress-tools > * { width: 100%; }
+  .suite-progress-filter select { flex: 1; }
+  .suite-progress-records > div { display: block; }
+  .suite-progress-records dd:last-child { margin-top: 8px; }
+}
+
+.suite-progress-filter select {
+  appearance: none;
+  color-scheme: dark;
+  color: #f7f7ef;
+  background: linear-gradient(45deg, transparent 50%, currentColor 50%) right 18px center / 6px 6px no-repeat,
+              linear-gradient(135deg, currentColor 50%, transparent 50%) right 12px center / 6px 6px no-repeat #242b25;
+  padding-inline: 12px 34px;
+}
+@media (forced-colors: active) {
+  .suite-progress-filter select { appearance: auto; background: revert; color: revert; }
+}
+@media (max-width: 560px) {
+  .suite-progress-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .suite-progress-tabs button { padding: 8px 4px; overflow-wrap: anywhere; }
+  .suite-progress-records a { width: 100%; }
+}
