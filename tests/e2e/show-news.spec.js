@@ -32,3 +32,35 @@ test.describe('printed QR entry without JavaScript', () => {
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
     });
 });
+
+test('homepage location follows native navigation without changing playback or history', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    const nav = page.locator('.site-nav');
+    const marker = nav.locator('[aria-current="location"]');
+    const height = (await page.locator('.site-header').boundingBox()).height;
+    const music = nav.locator('a[href="#listen"]');
+    await music.focus();
+    await page.keyboard.press('Enter');
+    await expect(marker).toHaveAttribute('href', '#listen');
+    await expect(marker).toHaveCSS('text-decoration-line', 'underline');
+    const length = await page.evaluate(() => history.length);
+    await page.locator('#hang-out').evaluate(el => el.scrollIntoView());
+    await expect(marker).toHaveAttribute('href', '#hang-out');
+    await expect(page).toHaveURL(/#listen$/);
+    expect(await page.evaluate(() => history.length)).toBe(length);
+    expect((await page.locator('.site-header').boundingBox()).height).toBe(height);
+    await page.locator('#games').evaluate(el => el.scrollIntoView());
+    await expect(marker).toHaveCount(0);
+    await nav.locator('a[href="#contact"]').click();
+    await expect(marker).toHaveAttribute('href', '#contact');
+    const updates = page.locator('[data-contact-dates]');
+    await expect(updates).toHaveAttribute('href', '#show-news');
+    expect((await updates.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await updates.click();
+    await expect(page.locator('#show-news')).toBeInViewport();
+    await page.goBack();
+    await expect(marker).toHaveAttribute('href', '#contact');
+    expect(await page.evaluate(() => [...document.querySelectorAll('audio, video')].every(el => el.paused))).toBe(true);
+});

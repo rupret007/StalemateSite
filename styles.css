@@ -2620,3 +2620,28 @@ html:has(body.home-page) {
     text-decoration: underline;
     text-underline-offset: .2em;
 }
+
+.home-page .site-nav a[aria-current="location"] {
+    color: var(--lime);
+    text-decoration: underline;
+    text-decoration-thickness: 3px;
+    text-underline-offset: .4em;
+}
+.home-page .contact-paths {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .25rem 1rem;
+    align-items: center;
+}
+.home-page .contact-paths a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin: 0;
+}
+.home-page [data-contact-dates] {
+    color: var(--cream);
+    font-weight: 700;
+    text-underline-offset: .2em;
+    text-decoration: underline;
+}
