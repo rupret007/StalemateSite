@@ -720,14 +720,23 @@
             const sections = Array.from(main.children).filter(node => node.tagName === 'SECTION');
             let current = null;
             let pending = false;
+            const canObserve = 'ResizeObserver' in window;
+            let bounds = null;
+            let stickyHeight = 0;
             function updateLocation() {
                 pending = false;
-                // Include the small gap left by the existing anchor scroll padding.
-                const line = Math.max(0, header.getBoundingClientRect().bottom) + 24;
-                const section = sections.find(node => {
-                    const rect = node.getBoundingClientRect();
-                    return rect.top <= line && rect.bottom > line;
-                });
+                const y = window.scrollY;
+                // Reuse document coordinates while only the scroll position changes.
+                if (!bounds || !canObserve) {
+                    stickyHeight = getComputedStyle(header).position === 'sticky'
+                        ? header.getBoundingClientRect().height : 0;
+                    bounds = sections.map(node => {
+                        const rect = node.getBoundingClientRect();
+                        return { id: node.id, start: rect.top + y, end: rect.bottom + y };
+                    });
+                }
+                const line = y + stickyHeight + 24;
+                const section = bounds.find(item => item.start <= line && item.end > line);
                 const id = section?.id === 'home' ? 'top' : section?.id;
                 const next = links.get(id) || null;
                 if (current === next) return;
@@ -740,13 +749,20 @@
                 pending = true;
                 window.requestAnimationFrame(updateLocation);
             }
-            for (const event of ['scroll', 'resize', 'pageshow', 'hashchange']) {
-                window.addEventListener(event, scheduleLocation, { passive: true });
+            function invalidateLocation() {
+                bounds = null;
+                scheduleLocation();
             }
-            if ('ResizeObserver' in window) {
-                const observer = new ResizeObserver(scheduleLocation);
+            window.addEventListener('scroll', scheduleLocation, { passive: true });
+            for (const event of ['resize', 'pageshow', 'hashchange']) {
+                window.addEventListener(event, invalidateLocation);
+            }
+            if (canObserve) {
+                const observer = new ResizeObserver(invalidateLocation);
                 observer.observe(header);
-                for (const section of sections) observer.observe(section);
+                observer.observe(main);
+                // Non-section siblings such as the song finder can also shift anchors.
+                for (const child of main.children) observer.observe(child);
             }
             scheduleLocation();
         }
