@@ -14,6 +14,39 @@
     const recipient = 'stalemate.punk@gmail.com';
     const subject = 'Stalemate booking or contact';
 
+
+    // Keep personal text out of page URLs and persistent DOM links.
+    function draftLink(recipient, subject, body) {
+        const fields = new URLSearchParams({ subject, body: body.replace(/\r?\n/g, '\r\n') });
+        return 'mailto:' + recipient + '?' + fields.toString().replace(/\+/g, '%20');
+    }
+
+    function downloadDraft(text, status) {
+        try {
+            const file = new Blob([text], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(file);
+            // Give the browser time to hand the file to its download manager.
+            setTimeout(() => URL.revokeObjectURL(url), 60000);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = 'stalemate-inquiry.txt';
+            link.click();
+            status.textContent = 'Check Downloads for your draft. Nothing was sent.';
+        } catch {
+            status.textContent = 'Download unavailable. Use Copy draft instead.';
+        }
+    }
+
+    function fullDraft(body) {
+        return 'To: ' + recipient + '\nSubject: ' + subject + '\n\n' + body;
+    }
+
+    form.querySelector('[data-download-draft]')?.addEventListener('click', () => {
+        retireCopy();
+        const body = draftBody();
+        if (body !== null) downloadDraft(fullDraft(body), status);
+    });
+
     let revision = 0;
     let copyTimer;
     function retireCopy() {
@@ -54,9 +87,15 @@
         retireCopy();
         const body = draftBody();
         if (body === null) return;
-        const fields = new URLSearchParams({ subject, body });
+        const href = draftLink(recipient, subject, body);
+        // Conservative handoff budget. Mail apps have different limits.
+        if (href.length > 1800) {
+            status.textContent = 'Long draft. Use Copy draft or Download .txt to keep every line, then paste it into your email app.';
+            copy.focus();
+            return;
+        }
         const link = document.createElement('a');
-        link.href = 'mailto:' + recipient + '?' + fields.toString().replace(/\+/g, '%20');
+        link.href = href;
         status.textContent = 'Draft prepared. Send it from your email app. If it didn’t open, use Copy draft.';
         link.click();
     });
@@ -67,7 +106,7 @@
         if (body === null) return;
         const attempt = ++revision;
         const focus = document.activeElement;
-        const draft = 'To: ' + recipient + '\nSubject: ' + subject + '\n\n' + body;
+        const draft = fullDraft(body);
         function manualCopy() {
             if (attempt !== revision) return;
             retireCopy();

@@ -74,7 +74,7 @@ test('keyboard opens an editable email draft without posting or exposing its fie
     expect(draft.protocol).toBe('mailto:');
     expect(draft.pathname).toBe('stalemate.punk@gmail.com');
     expect([...draft.searchParams.entries()]).toEqual([
-        ['subject', 'Stalemate booking or contact'], ['body', expectedBody]
+        ['subject', 'Stalemate booking or contact'], ['body', expectedBody.replaceAll('\n', '\r\n')]
     ]);
     await expect(page.locator('[data-contact-status]')).toContainText('Draft prepared');
     await expect(page).toHaveURL(/\?contact=sent#contact$/);
@@ -202,9 +202,9 @@ test('optional show details preserve a fan message and stay inside the draft bod
     await page.getByRole('button', { name: 'Open email draft' }).click();
     const url = new URL(await page.evaluate(() => window.openedDrafts[0]));
     expect([...url.searchParams.keys()]).toEqual(['subject', 'body']);
-    expect(url.searchParams.get('body')).toBe('Venue: DemoHall & guests?bcc=no\nDate: May 1–3\n\n' + expectedBody);
+    expect(url.searchParams.get('body')).toBe(('Venue: DemoHall & guests?bcc=no\nDate: May 1–3\n\n' + expectedBody).replaceAll('\n', '\r\n'));
     await page.getByRole('button', { name: 'Copy draft' }).click();
-    expect(await page.evaluate(() => window.copiedDrafts[0])).toContain(url.searchParams.get('body'));
+    expect(await page.evaluate(() => window.copiedDrafts[0])).toContain(url.searchParams.get('body').replaceAll('\r\n', '\n'));
     expect(leaks).toEqual([]);
 });
 
