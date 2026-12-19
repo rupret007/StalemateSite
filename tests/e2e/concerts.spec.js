@@ -17,6 +17,7 @@ for (const path of ['/', '/qr/']) {
         await page.clock.setFixedTime(new Date('2030-07-12T18:59:50-05:00'));
         await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
         await visit(page, path);
+        if (path === '/') await expect(page.locator('[data-contact-dates]')).toHaveAttribute('href', '#gig-heading');
         const card = page.locator('#concert-fixture-one');
         await expect(card.locator('[data-gig-phase]')).toHaveText('Upcoming');
         await expect(page.locator('#concert-fixture-two a')).toHaveCount(0);
@@ -41,6 +42,7 @@ for (const path of ['/', '/qr/']) {
         }
         await expect(card.locator('a')).toHaveCount(0);
         await expect(page.locator('#gig-heading')).toBeHidden();
+        if (path === '/') await expect(page.locator('[data-contact-dates]')).toHaveAttribute('href', '#show-news');
         await expect(page.locator('#concert-fixture-two [data-gig-phase]')).toHaveText('Cancelled');
     });
 }

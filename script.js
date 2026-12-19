@@ -343,6 +343,7 @@
         heading.textContent = 'Show history';
         archive.append(heading);
         const updates = document.querySelector('a[href="#show-news"], a[href="../#show-news"]');
+        const contactDates = document.querySelector('[data-contact-dates]');
         const jump = updates?.cloneNode(false);
         if (jump) {
             jump.href = '#gig-heading';
@@ -450,6 +451,10 @@
             archive.hidden = !archive.querySelector('[data-concert]');
             list.hidden = !list.querySelector('[data-concert]');
             if (jump) (jump.closest('li') || jump).hidden = list.hidden;
+            if (contactDates) {
+                contactDates.href = list.hidden ? '#show-news' : '#gig-heading';
+                contactDates.textContent = list.hidden ? 'Follow for show updates' : 'See live dates';
+            }
             if (!list.hidden) timer = setTimeout(refresh, next);
         }
         refresh();
@@ -705,6 +710,46 @@
         if (header && 'ResizeObserver' in window) new ResizeObserver(measureHeader).observe(header);
         window.addEventListener('resize', measureHeader, { passive: true });
         measureHeader();
+
+        // Reflect the section in view without changing the visitor's hash or focus.
+        const main = document.querySelector('body.home-page > main');
+        const nav = header?.querySelector('.site-nav');
+        if (main && nav) {
+            const links = new Map(Array.from(nav.querySelectorAll('a[href^="#"]'),
+                link => [link.hash.slice(1), link]));
+            const sections = Array.from(main.children).filter(node => node.tagName === 'SECTION');
+            let current = null;
+            let pending = false;
+            function updateLocation() {
+                pending = false;
+                // Include the small gap left by the existing anchor scroll padding.
+                const line = Math.max(0, header.getBoundingClientRect().bottom) + 24;
+                const section = sections.find(node => {
+                    const rect = node.getBoundingClientRect();
+                    return rect.top <= line && rect.bottom > line;
+                });
+                const id = section?.id === 'home' ? 'top' : section?.id;
+                const next = links.get(id) || null;
+                if (current === next) return;
+                current?.removeAttribute('aria-current');
+                next?.setAttribute('aria-current', 'location');
+                current = next;
+            }
+            function scheduleLocation() {
+                if (pending) return;
+                pending = true;
+                window.requestAnimationFrame(updateLocation);
+            }
+            for (const event of ['scroll', 'resize', 'pageshow', 'hashchange']) {
+                window.addEventListener(event, scheduleLocation, { passive: true });
+            }
+            if ('ResizeObserver' in window) {
+                const observer = new ResizeObserver(scheduleLocation);
+                observer.observe(header);
+                for (const section of sections) observer.observe(section);
+            }
+            scheduleLocation();
+        }
 
         document.querySelectorAll('[data-load-preview]').forEach((button) => {
             const host = button.closest('[data-embed]') || button.parentElement;
