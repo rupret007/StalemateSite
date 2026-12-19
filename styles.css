@@ -2694,3 +2694,48 @@ html:has(body.home-page) {
 @media (max-width: 360px) {
     .hero .hero-activity__actions .hero-activity__online { flex-direction: row; gap: .5rem; }
 }
+
+/* The title navigates. Saving never starts a player. */
+.finder-track {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    background: var(--ink-soft);
+    min-width: 0;
+}
+.finder-track a { align-self: stretch; border: 0; padding-inline: .75rem .4rem; }
+.finder-track button, .saved-jump {
+    min-height: 44px;
+    min-width: 44px;
+    color: var(--cream);
+    background: var(--ink);
+    border: 1px solid var(--muted);
+    cursor: pointer;
+    font: 700 .875rem/1.2 system-ui, sans-serif;
+    padding: .45rem .55rem;
+}
+.finder-track button { margin: .25rem .5rem .25rem 0; }
+.song-finder .finder-track a:is(:hover, :focus-visible) {
+    background: var(--ink-soft);
+    color: var(--cream);
+    text-decoration: underline;
+}
+.song-finder .finder-track button:hover { border-color: var(--lime); text-decoration: underline; }
+.song-finder .finder-track button[aria-pressed="true"] {
+    background: var(--lime);
+    color: var(--ink);
+    border-color: var(--lime);
+}
+.finder-track .save-note:not(:empty) { grid-column: 1; grid-row: 2; padding: .5rem .75rem; font-size: .9rem; }
+.finder-track .save-note:empty { display: none; }
+.finder-track .undo-song { grid-column: 2; grid-row: 2; }
+.saved-jump:not([hidden]) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-block: .5rem;
+    color: var(--lime);
+    text-underline-offset: .2em;
+}
+.finder-track button:focus-visible, .saved-jump:focus-visible { outline: 2px solid var(--cream); outline-offset: 2px; }
+#saved-songs { scroll-margin-top: .75rem; }
