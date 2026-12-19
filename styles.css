@@ -579,7 +579,7 @@ textarea:focus-visible {
 }
 .hero-activity__actions {
     display: grid;
-    grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: .55rem;
     margin-block-start: .55rem;
 }
@@ -594,7 +594,6 @@ textarea:focus-visible {
 @media (max-width: 520px) {
     .hero-activity__actions { grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.25rem), 1fr)); }
     .hero-activity__actions .button { padding-inline: .35rem; letter-spacing: 0; text-transform: none; overflow-wrap: anywhere; }
-    .hero-activity__online span { display: none; }
 }
 @media (max-width: 360px) {
     .hero-activity__online { grid-column: 1 / -1; }
@@ -2269,8 +2268,7 @@ html:has(body.home-page) {
 }
 .hero .hero-activity__actions { padding: 0; gap: .4rem; margin-top: .45rem; }
 .hero .hero-activity__actions .button {
-    background: var(--ink);
-    border: 1px solid currentColor;
+    border: 1px solid;
     color: var(--cream);
     box-shadow: none;
     transform: none;
@@ -2644,4 +2642,55 @@ html:has(body.home-page) {
     font-weight: 700;
     text-underline-offset: .2em;
     text-decoration: underline;
+}
+
+/* Keep the music first and explain the three ways to join in. */
+.hero .hero-activity__actions .button {
+    min-width: 0;
+    flex-direction: column;
+    gap: .22rem;
+    padding: .45rem .2rem;
+    background: #241e19;
+    border-color: #857567;
+    overflow-wrap: anywhere;
+    text-align: center;
+}
+.hero .hero-activity__actions svg { color: #56caff; flex: none; }
+.hero .hero-activity__actions .button:nth-child(2) svg { color: var(--lime); }
+.hero .hero-activity__actions .button:last-child svg { color: #ff87ae; }
+.hero .hero-activity__actions small {
+    font: 400 .875rem/1.25 "Source Sans 3", sans-serif;
+    text-transform: none;
+    letter-spacing: normal;
+}
+.hero .hero-activity__actions .button:is(:hover, :focus-visible) svg { color: inherit; }
+.hero a[href="#show-news"] svg { flex: none; }
+.hero-links > .button-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .7rem;
+}
+.hero-links > .button-row .button {
+    min-width: 0;
+    padding-inline: .35rem;
+    text-align: center;
+    overflow-wrap: anywhere;
+    font-size: clamp(.95rem, 2vw, 1.125rem);
+}
+.hero-links > .button-row a[href="#show-news"] { gap: .35rem; }
+.hero-links > .button-row [data-show-cta] { grid-column: 1 / -1; }
+@media (max-width: 22em) {
+    .hero-links > .button-row { grid-template-columns: 1fr; }
+}
+@media (max-width: 520px) {
+    .hero .hero-activity__actions small {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+}
+@media (max-width: 360px) {
+    .hero .hero-activity__actions .hero-activity__online { flex-direction: row; gap: .5rem; }
 }

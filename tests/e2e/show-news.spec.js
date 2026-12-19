@@ -99,12 +99,20 @@ test('navigation follows a changed layout without measuring every section on eve
     });
     expect(reads).toBeLessThan(5);
     await page.setViewportSize({ width: 1366, height: 844 });
-    // Native anchor placement uses the CSS clearance set by the resize handler.
-    await expect.poll(() => page.evaluate(() => {
+    // Header clearance can already match while the content above the anchor is still reflowing.
+    const hangOut = page.locator('#hang-out');
+    await expect.poll(() => hangOut.evaluate(async el => {
+        const top = () => el.getBoundingClientRect().top + window.scrollY;
+        const before = top();
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         const header = document.querySelector('.site-header');
-        return parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)
+        return before === top() && parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)
             === Math.ceil(header.getBoundingClientRect().height);
     })).toBe(true);
-    await page.locator('#hang-out').evaluate(el => el.scrollIntoView());
+    await hangOut.evaluate(el => el.scrollIntoView());
     await expect(current).toHaveAttribute('href', '#hang-out');
+    await expect.poll(() => hangOut.evaluate(el =>
+        Math.abs(el.getBoundingClientRect().top - parseFloat(getComputedStyle(el).scrollMarginTop)
+            - parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop))
+    )).toBeLessThanOrEqual(1);
 });
