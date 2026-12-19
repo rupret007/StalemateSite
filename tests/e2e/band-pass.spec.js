@@ -33,3 +33,38 @@ for (const route of ['/', '/qr/']) {
         });
     });
 }
+
+for (const route of ['/', '/qr/']) {
+    test('music opens a downloadable band card on ' + route, async ({ page }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.goto(route + '?utm_source=local#ignored');
+        const jump = page.locator('.band-card-link');
+        await jump.focus();
+        await page.keyboard.press('Enter');
+        await expect(page.locator('#band-card')).toBeFocused();
+        const link = page.locator('[data-card-download]');
+        await expect(link).toBeVisible();
+        await expect(link).toBeInViewport({ ratio: 0.99 });
+        expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(44);
+        const download = page.waitForEvent('download');
+        await link.click();
+        const file = await download;
+        expect(file.suggestedFilename()).toBe('stalemate-qr.png');
+        const bytes = require('node:fs').readFileSync(await file.path());
+        expect(bytes.subarray(1, 4).toString()).toBe('PNG');
+        expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([1184, 1536]);
+        await expect(page).toHaveURL(/#band-card$/);
+    });
+}
+
+test('blocked canvas keeps the scannable card and manual fallback', async ({ page }) => {
+    await page.addInitScript(() => {
+        HTMLCanvasElement.prototype.toBlob = () => { throw new Error('blocked for test'); };
+    });
+    await page.goto('/');
+    await page.locator('.band-pass summary').click();
+    await expect(page.locator('[data-card-download]')).toBeHidden();
+    await expect(page.locator('[data-card-hint]')).toContainText('screenshot');
+    await expect(page.locator('.band-pass svg')).toBeVisible();
+});

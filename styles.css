@@ -2574,3 +2574,37 @@ html:has(body.home-page) {
     margin: .25rem auto;
     forced-color-adjust: none;
 }
+
+.band-card-link, .band-pass a[data-card-download]:not([hidden]) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 48px;
+    max-width: 100%;
+    text-align: center;
+    padding: .6rem .9rem;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: .2em;
+    color: var(--lime);
+}
+.band-card-link::before {
+    content: "";
+    width: 1em;
+    height: 1em;
+    margin-right: .6em;
+    background: conic-gradient(currentColor 25%, transparent 0 50%, currentColor 0 75%, transparent 0) 0 0 / 50% 50%;
+}
+.band-pass .card-tools {
+    text-align: center;
+    padding: .25rem .75rem .875rem;
+    color: var(--cream);
+    background: #171410;
+}
+.band-pass .card-tools small { display: block; line-height: 1.45; font-size: .875rem; }
+.band-pass .card-tools a[hidden] { display: none; }
+@media (max-height: 700px) {
+    .band-pass svg { width: min(100%, 222px); }
+    .band-pass > div { padding-block: .5rem; }
+    .band-pass .card-tools { padding-block: 0 .5rem; }
+}
