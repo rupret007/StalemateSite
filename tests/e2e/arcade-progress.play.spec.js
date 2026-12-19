@@ -175,3 +175,65 @@ test('content versions bypass stale arcade scripts through a native completed ch
         contentType: 'application/json'
     });
 });
+
+test('progress keeps one game in view and opens the matching arcade game', async ({ page }) => {
+    await page.goto('/play/');
+    const open = page.locator('.suite-progress-open');
+    await open.click();
+    const picker = page.locator('#progress-game-filter');
+    const view = page.locator('.suite-progress-view');
+    const before = await page.evaluate(() => SuiteProgress.snapshot());
+    const games = await page.evaluate(() => SuiteProgress.games);
+    expect(games).toHaveLength(9);
+    await picker.focus();
+    for (const game of games) {
+        await picker.selectOption(game.id);
+        await expect(picker).toBeFocused();
+        const names = await view.locator('li > small').allTextContents();
+        expect(names.length).toBeGreaterThan(0);
+        expect([...new Set(names)]).toEqual([game.title]);
+        await expect(page.locator('.suite-progress-tools a')).toHaveAttribute('href', game.href);
+    }
+    await picker.selectOption('chess');
+    await page.locator('#progress-panel-recent').click();
+    await expect(picker).toHaveValue('chess');
+    await expect(view.locator('.suite-progress-empty')).toBeVisible();
+    await page.locator('#progress-panel-records').click();
+    await expect(view.locator('dt')).toHaveText(['Royal Flush Chess']);
+    await picker.selectOption('all');
+    await expect(view.locator('a')).toHaveCount(9);
+    for (const game of games) {
+        await expect(view.getByRole('link', { name: 'Open ' + game.title, exact: true })).toHaveAttribute('href', game.href);
+    }
+    expect(await page.evaluate(() => SuiteProgress.snapshot())).toEqual(before);
+    await picker.selectOption('chess');
+    await page.locator('#progress-panel-badges').click();
+    await page.locator('#progress-goal-chess-finish').click();
+    await expect(page.locator('#progress-play-goal')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(open).toBeFocused();
+    await open.click();
+    await expect(picker).toHaveValue('all');
+    await expect(page.locator('#progress-play-goal')).toBeVisible();
+    await page.locator('#progress-panel-records').click();
+    await view.getByRole('link', { name: 'Open Royal Flush Chess' }).click();
+    await expect(page).toHaveURL(/\/play\/chess\.html/);
+});
+
+test('progress remains usable on a phone without local storage', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() => Object.defineProperty(window, 'localStorage', {
+        get() { throw new DOMException('Storage disabled', 'SecurityError'); }
+    }));
+    await page.goto('/play/');
+    await page.locator('.suite-progress-open').click();
+    await expect(page.locator('.suite-progress-notice')).toContainText('unavailable');
+    await page.locator('#progress-game-filter').selectOption('turdanoid');
+    for (const panel of ['badges', 'recent', 'records']) {
+        await page.locator('#progress-panel-' + panel).click();
+        const dialog = page.locator('.suite-progress-dialog');
+        await expect(dialog.locator('a')).toHaveAttribute('href', 'TurdAnoid.html');
+        expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth &&
+            [...node.querySelectorAll('button, a, select')].every(control => control.getBoundingClientRect().height >= 44))).toBe(true);
+    }
+});
