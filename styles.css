@@ -2608,3 +2608,15 @@ html:has(body.home-page) {
     .band-pass > div { padding-block: .5rem; }
     .band-pass .card-tools { padding-block: 0 .5rem; }
 }
+
+/* Keep the recovery action reachable from the shelf and the active player. */
+.fan-picks .undo-song[hidden], .song-link .undo-song[hidden] { display: none; }
+.fan-picks .undo-song:not([hidden]), .song-link .undo-song:not([hidden]) {
+    min-height: 44px;
+    min-width: 44px;
+    padding-inline: .65rem;
+    font-weight: 800;
+    color: var(--lime);
+    text-decoration: underline;
+    text-underline-offset: .2em;
+}

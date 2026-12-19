@@ -675,3 +675,49 @@ test('the featured song leads into games before follow links on small phones', a
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     }
 });
+
+test('saved music undo restores focus and does not reverse a newer save in another tab', async ({ page, context }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    const shelf = page.locator('[data-fan-picks]');
+    const save = page.getByRole('button', { name: 'Save Andrea', exact: true });
+    await save.click();
+    const remove = shelf.getByRole('button', { name: 'Remove Andrea from saved songs' });
+    const undo = shelf.getByRole('button', { name: 'Undo removing Andrea' });
+    await remove.click();
+    await expect(shelf).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(undo).toBeFocused();
+    await expect(page.locator('.undo-song:visible')).toHaveCount(1);
+    expect((await undo.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await page.keyboard.press('Enter');
+    await expect(shelf.locator('a[href="#andrea"]')).toBeFocused();
+    await expect(save).toHaveAttribute('aria-pressed', 'true');
+    await expect(undo).toBeHidden();
+    await page.reload();
+    await remove.click();
+    await expect(undo).toBeVisible();
+    const sibling = await context.newPage();
+    await sibling.goto('/');
+    await sibling.getByRole('button', { name: 'Save Andrea', exact: true }).click();
+    await expect(undo).toBeHidden();
+    await expect(save).toHaveAttribute('aria-pressed', 'true');
+    await sibling.close();
+    expect(await page.evaluate(() => [...document.querySelectorAll('audio,video')].every(el => el.paused))).toBe(true);
+});
+
+test('saved music undo works beside Save with storage blocked', async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(window, 'localStorage', {
+        get() { throw new DOMException('Blocked', 'SecurityError'); }
+    }));
+    await page.goto('/');
+    const slot = page.locator('[data-song-link="andrea"]');
+    const save = slot.locator('.save-song');
+    await save.click();
+    await save.click();
+    await slot.getByRole('button', { name: 'Undo removing Andrea' }).click();
+    await expect(save).toBeFocused();
+    await expect(save).toHaveAttribute('aria-pressed', 'true');
+    await expect(slot.locator('.save-note')).toContainText('this page only');
+    await expect(page.locator('[data-fan-picks] a[href="#andrea"]')).toBeVisible();
+});

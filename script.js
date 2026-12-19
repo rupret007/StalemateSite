@@ -107,8 +107,50 @@
         const buttons = [];
         let temporary = false;
 
+        let removed = null;
+        let removalSource = null;
+        const feedback = document.createElement('span');
+        feedback.setAttribute('role', 'status');
+        const undo = makeUndo();
+        shelf.insertBefore(feedback, list);
+        shelf.insertBefore(undo, list);
+
+        function makeUndo() {
+            const action = document.createElement('button');
+            action.type = 'button';
+            action.className = 'undo-song';
+            action.textContent = 'Undo';
+            action.hidden = true;
+            return action;
+        }
+
+        function showUndo(action, id, fallback) {
+            const visible = !!removed && removed === id;
+            if (!visible && document.activeElement === action) fallback.focus();
+            action.hidden = !visible;
+            if (visible) action.setAttribute('aria-label', 'Undo removing ' + titles.get(id));
+        }
+
+        function restore(id, source) {
+            if (!id || removed !== id) return;
+            // A second tab may already have restored this song. Never toggle it off.
+            setSaved(id, true);
+            const link = controls.find(item => item.id === id).row.querySelector('a');
+            (source || link).focus();
+            return temporary ? 'Restored on this page only. Storage unavailable.' : 'Restored to saved songs.';
+        }
+
+        undo.addEventListener('click', () => {
+            const message = restore(removed);
+            if (message) feedback.textContent = message;
+        });
+
         function draw() {
+            if (!removed) removalSource = null;
+            showUndo(undo, removed, shelf);
+            feedback.textContent = removed ? 'Removed ' + titles.get(removed) + '. ' : '';
             for (const { id, row } of controls) {
+                if (!saved.has(id) && row.contains(document.activeElement)) shelf.focus();
                 row.hidden = !saved.has(id);
             }
             for (const sync of buttons) sync();
@@ -124,13 +166,15 @@
                     if (localStorage.getItem(prefix + id) === '1') saved.add(id);
                     else saved.delete(id);
                 }
+                if (saved.has(removed)) removed = null;
             } catch { temporary = true; }
             draw();
         }
 
-        function toggle(id) {
+        function setSaved(id, add, source = null) {
             if (!titles.has(id)) return;
-            const add = !saved.has(id);
+            removed = add ? null : id;
+            removalSource = add ? null : source;
             if (add) saved.add(id);
             else saved.delete(id);
             if (!temporary) {
@@ -155,8 +199,8 @@
             remove.textContent = 'Remove';
             remove.setAttribute('aria-label', 'Remove ' + title + ' from saved songs');
             remove.addEventListener('click', () => {
-                toggle(id);
-                (list.querySelector('li:not([hidden]) a') || shelf).focus();
+                setSaved(id, false);
+                (list.querySelector('li:not([hidden]) a') ? undo : shelf).focus();
             });
             row.append(link, remove);
             list.append(row);
@@ -167,7 +211,12 @@
         refresh();
         window.addEventListener('pageshow', refresh);
         window.addEventListener('storage', event => {
-            if (event.key === null || event.key.startsWith(prefix)) refresh();
+            if (temporary || (event.key !== null && !event.key.startsWith(prefix))) return;
+            if (event.key === null || event.key === prefix + removed) removed = null;
+            refresh();
+        });
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) refresh();
         });
 
         return (slot, current) => {
@@ -177,9 +226,15 @@
             const note = document.createElement('span');
             note.setAttribute('aria-live', 'polite');
             note.className = 'save-note';
+            const localUndo = makeUndo();
+            localUndo.addEventListener('click', () => {
+                const message = restore(current(), button);
+                if (message) note.textContent = message;
+            });
             function sync() {
                 note.textContent = '';
                 const id = current();
+                showUndo(localUndo, removalSource === button ? id : null, button);
                 button.hidden = !titles.has(id);
                 if (button.hidden) return;
                 const active = saved.has(id);
@@ -189,11 +244,11 @@
             }
             button.addEventListener('click', () => {
                 const id = current();
-                toggle(id);
+                setSaved(id, !saved.has(id), button);
                 note.textContent = temporary ? 'This page only. Storage unavailable.'
                     : saved.has(id) ? 'Saved in Listen.' : 'Removed from saved songs.';
             });
-            slot.append(button, note);
+            slot.append(button, localUndo, note);
             sync();
             buttons.push(sync);
 
