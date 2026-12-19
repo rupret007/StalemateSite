@@ -64,3 +64,47 @@ test('homepage location follows native navigation without changing playback or h
     await expect(marker).toHaveAttribute('href', '#contact');
     expect(await page.evaluate(() => [...document.querySelectorAll('audio, video')].every(el => el.paused))).toBe(true);
 });
+
+test('navigation follows a changed layout without measuring every section on every scroll', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    await page.locator('#song-finder').click();
+    const target = page.locator('#contact');
+    await target.evaluate(el => el.scrollIntoView());
+    const current = page.locator('.site-nav [aria-current="location"]');
+    await expect(current).toHaveAttribute('href', '#contact');
+    const reads = await page.evaluate(async () => {
+        await document.fonts.ready;
+        const tick = () => new Promise(resolve => requestAnimationFrame(resolve));
+        await tick();
+        await tick();
+        const sections = [...document.querySelectorAll('main > section')];
+        let count = 0;
+        const original = Element.prototype.getBoundingClientRect;
+        try {
+            Element.prototype.getBoundingClientRect = function () {
+                if (sections.includes(this)) count++;
+                return original.call(this);
+            };
+            for (let i = 0; i < 20; i++) {
+                window.scrollBy(0, 2);
+                await tick();
+            }
+            await tick();
+            return count / sections.length;
+        } finally {
+            Element.prototype.getBoundingClientRect = original;
+        }
+    });
+    expect(reads).toBeLessThan(5);
+    await page.setViewportSize({ width: 1366, height: 844 });
+    // Native anchor placement uses the CSS clearance set by the resize handler.
+    await expect.poll(() => page.evaluate(() => {
+        const header = document.querySelector('.site-header');
+        return parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)
+            === Math.ceil(header.getBoundingClientRect().height);
+    })).toBe(true);
+    await page.locator('#hang-out').evaluate(el => el.scrollIntoView());
+    await expect(current).toHaveAttribute('href', '#hang-out');
+});
