@@ -215,3 +215,38 @@ test('Crappy Eights keeps the Arcade exit full size through the welcome animatio
     });
     expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
 });
+
+for (const [width, height, phone] of [[390, 844, true], [844, 390, true], [1366, 844, false]]) {
+    test('Arcade fetches only the cover art needed at ' + width + 'x' + height, async ({ page }) => {
+        await page.setViewportSize({ width, height });
+        const requests = [];
+        const styles = [];
+        const fonts = [];
+        page.on('response', response => {
+            if (new URL(response.url()).pathname.endsWith('/turdsuite-table-art.css')) styles.push(response.status());
+        });
+        page.on('request', request => {
+            const url = new URL(request.url());
+            if (url.pathname.endsWith('.woff2')) fonts.push(url.pathname);
+            if (url.pathname.endsWith('/arcade-previews.webp')) requests.push(url.href);
+        });
+        await page.goto('/play/');
+        await expect(page.locator('.game-card')).toHaveCount(9);
+        const art = await page.locator('.game-card .cover').first().evaluate(cover => {
+            const preload = document.querySelector('link[rel="preload"][as="image"][href*="arcade-previews.webp"]');
+            return {
+                matches: matchMedia(preload.media).matches,
+                url: preload.href,
+                background: getComputedStyle(cover, '::before').backgroundImage
+            };
+        });
+        expect(art.matches).toBe(phone);
+        if (phone) expect(art.background).toContain(art.url);
+        else expect(art.background).not.toContain('arcade-previews.webp');
+        expect(requests).toEqual(phone ? [art.url] : []);
+        await page.evaluate(() => document.fonts.ready.then(() => true));
+        expect(styles).toEqual([200]);
+        expect(fonts.some(url => url.includes('barlow-condensed-800.woff2'))).toBe(true);
+        expect(fonts.some(url => url.includes('barlow-condensed-600.woff2'))).toBe(false);
+    });
+}

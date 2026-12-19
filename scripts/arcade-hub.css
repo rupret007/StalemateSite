@@ -266,3 +266,6 @@ body.arcade :is(.footer-note, .site-footer--play) a {
       radial-gradient(ellipse 6px 7px at 75% 95%, #9cdcff 94%, transparent);
   }
 }
+
+/* Reuse the title face on the hub instead of downloading a second display weight. */
+body.arcade[data-arcade-game="hub"] :is(.suite-hub-mute, .suite-music-toggle, summary) { font-weight: 800; }

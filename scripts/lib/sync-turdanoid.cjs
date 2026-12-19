@@ -202,6 +202,15 @@ function transform(stage) {
                 fs.writeFileSync(path.join(stage, 'assets/arcade-hub.css'), hubStyles);
                 fs.copyFileSync(path.join(ROOT, 'scripts/arcade-previews.webp'), path.join(stage, 'assets/arcade-previews.webp'));
                 html = html.replace(hubActions, '');
+                if (!html.includes('assets/turdsuite-table-art.css')) {
+                    html = html.replace(/<link rel="stylesheet" href="assets\/turdsuite\.css/, tag =>
+                        '<link rel="preload" as="style" href="assets/turdsuite-table-art.css">\n  ' + tag);
+                }
+                const preview = hubStyles.match(/arcade-previews\.webp\?v=[a-f0-9]+/)[0];
+                if (!html.includes('assets/arcade-previews.webp')) {
+                    const hint = '<link rel="preload" as="image" type="image/webp" media="(max-width: 600px), (max-width: 900px) and (max-height: 430px) and (orientation: landscape)" href="assets/' + preview + '">';
+                    html = html.replace(/<script defer src="games\/suite-progress-core|<\/head>/, tag => hint + '\n  ' + tag);
+                }
                 const games = /    (<div class="arcade-grid-heading">[^\n]*<\/div>)[\n ]+(<section\b[^>]*\bid="hub-games"[^>]*>)/;
                 if (games.test(html)) {
                     html = html.replace(games, (_section, title, opening) => {
