@@ -27,11 +27,19 @@ test('an old calendar link reaches show updates without echoing the missing ID',
     await expect(news).toContainText('That show is no longer listed.');
     await expect(news).not.toContainText('retired-id');
     await expect(news).toContainText('Follow Stalemate for new dates.');
-    await expect(news.locator('a')).toHaveCount(3);
+    // Retired IDs must not become destinations or replace the song shortcut.
+    expect(await news.locator('a').evaluateAll(links => links.map(a => a.getAttribute('href')))).toEqual([
+        'https://www.instagram.com/stalemate.punk/',
+        'https://www.facebook.com/stalemate.band/',
+        '#song-finder', '#contact'
+    ]);
     await news.locator('a[href="#contact"]').click();
     await expect(news).not.toContainText('no longer listed');
     await page.evaluate(() => { location.hash = 'concert-another-id'; });
     await expect(news).toBeFocused();
+    await news.locator('a[href="#song-finder"]').press('Enter');
+    await expect(page.locator('#song-finder')).toBeFocused();
+    await expect(news).not.toContainText('no longer listed');
 });
 
 test('a cancellation remains reachable without promoting a live date', async ({ page }) => {
