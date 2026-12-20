@@ -76,3 +76,15 @@
 @media (max-width: 719px) and (orientation: portrait) {
     .qr-games .qr-links { grid-template-columns: repeat(auto-fit, minmax(min(100%, max(8rem, 42%)), 1fr)); }
 }
+
+.qr-page [data-qr-saved]:not([hidden]) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: .5rem;
+    color: var(--lime);
+    font-weight: 700;
+    text-underline-offset: .2em;
+}
+.qr-page .song-link .save-song { text-decoration: none; }
+.qr-page .song-link .save-note:not(:empty) { flex-basis: 100%; font-size: .9rem; }
