@@ -2761,3 +2761,45 @@ html:has(body.home-page) {
 }
 
 .site-header[data-tall] { position: static; }
+
+/* The daily link is optional. Keep the complete game list available below it. */
+.arcade-daily:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .25rem min(1rem, 2vw);
+    margin-block: 1rem 1.5rem;
+    container-type: inline-size;
+    padding: min(1rem, 3.5vw);
+    color: var(--cream);
+    background: var(--ink);
+    border: 2px solid var(--cream);
+    box-shadow: 4px 4px 0 var(--pink);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
+}
+.arcade-daily > * { grid-column: 1; }
+.arcade-daily__label { color: var(--lime); font-size: .85rem; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
+.arcade-daily strong { font: 700 1.65rem/1.15 var(--display); }
+.arcade-daily [data-pick-badge] { color: var(--muted); font-size: .9rem; }
+.arcade-daily [data-pick-badge].earned { color: var(--lime); font-weight: 700; }
+.arcade-daily .arcade-daily__play {
+    grid-column: 2;
+    grid-row: 1 / 5;
+    padding: .75rem min(.75rem, 2vw);
+    color: var(--ink);
+    background: var(--lime);
+    font-weight: 800;
+    text-align: center;
+}
+.arcade-daily:is(:hover, :focus-visible) .arcade-daily__play { text-decoration: underline; }
+.arcade-daily:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+@media (max-width: 1150px) {
+    .arcade-daily .arcade-daily__play { grid-column: 1; grid-row: auto; margin-top: .4rem; }
+}
+
+@container (max-width: 16rem) {
+    .arcade-daily strong { font-size: clamp(1rem, 10cqi, 1.65rem); }
+    .arcade-daily .arcade-daily__play { grid-column: 1; grid-row: auto; margin-top: .4rem; }
+}

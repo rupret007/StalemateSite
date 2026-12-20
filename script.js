@@ -611,9 +611,69 @@
         if (pass.open) prepare();
     }
 
+    // One pick for both bands. The catalog is optional and never starts a game.
+    function installArcadePick() {
+        const link = document.querySelector('[data-arcade-pick]');
+        const catalog = document.querySelector('script[data-arcade-catalog]');
+        if (!link || !catalog) return;
+        if (!window.SuiteProgressCore) {
+            catalog.addEventListener('load', installArcadePick, { once: true });
+            return;
+        }
+        const core = window.SuiteProgressCore;
+        const cycle = ['ta-stage', 'jack-win', 'tt-lines', 'eights-round', 'rush-distance',
+            'rummy-gin', 'chess-finish', 'spades-contract', 'mania-clear'];
+        const goals = cycle.map(id => core.GOALS.find(goal => goal.id === id));
+        let dates;
+        try {
+            dates = new Intl.DateTimeFormat('en-US', {
+                timeZone: 'America/Chicago', year: 'numeric', month: 'numeric', day: 'numeric'
+            });
+        } catch { return; }
+
+        let lastDay;
+        function refresh(force = false) {
+            if (document.hidden) return;
+            const parts = Object.fromEntries(dates.formatToParts(new Date()).map(p => [p.type, p.value]));
+            const day = Date.UTC(+parts.year, parts.month - 1, +parts.day) / 86400000;
+            if (day !== lastDay && document.activeElement === link) return;
+            if (!force && day === lastDay) return;
+            lastDay = day;
+            const goal = goals[((day % cycle.length) + cycle.length) % cycle.length];
+            const game = core.GAMES.find(item => item.id === goal?.game);
+            if (!game) { link.hidden = true; return; }
+
+            let saved;
+            try {
+                saved = core.parse(localStorage.getItem(core.KEY));
+            } catch { /* Browser storage is optional. */ }
+            link.href = 'play/' + game.href;
+            link.querySelector('strong').textContent = game.title;
+            link.querySelector('[data-pick-task]').textContent = goal.id === 'spades-contract'
+                ? 'Make your team’s bid of one trick or more.' : goal.description;
+            const best = saved?.progress[goal.id];
+            const progress = best && goal.target ? ' · Best ' + best + '/' + goal.target : '';
+            const badge = link.querySelector('[data-pick-badge]');
+            badge.textContent = saved?.earned[goal.id]
+                ? goal.title + ' badge earned here' : 'Badge goal · ' + goal.title + progress;
+            badge.classList.toggle('earned', Boolean(saved?.earned[goal.id]));
+            link.hidden = false;
+        }
+        const sync = () => refresh(true);
+        link.addEventListener('blur', sync);
+        window.addEventListener('pageshow', sync);
+        window.addEventListener('storage', event => {
+            if (event.key === core.KEY || event.key === null) sync();
+        });
+        document.addEventListener('visibilitychange', sync);
+        window.setInterval(() => refresh(), 60000);
+        refresh();
+    }
+
     function start() {
         if (initialized) return;
         initialized = true;
+        installArcadePick();
         installBandCard();
         installConcerts();
         installVenueKit();

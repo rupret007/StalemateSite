@@ -22,7 +22,7 @@
     <meta name="twitter:title" content="Stalemate | Original punk rock, played loud">
     <meta name="twitter:description" content="Original punk rock, the Manic lyric video, and nine free Stalemate Arcade games.">
     <meta name="twitter:image" content="https://stalemate.band/assets/og.png">
-    <link rel="stylesheet" href="styles.css?v=8d7c3c2292f804cb">
+    <link rel="stylesheet" href="styles.css?v=196d34e98a66c443">
     <script type="application/ld+json">{
     "@context": "https://schema.org",
     "@type": "MusicGroup",
@@ -211,6 +211,13 @@
 
         <section class="content-section games-section" id="games" aria-labelledby="games-title" tabindex="-1">
             <div class="page-shell">
+                <a class="arcade-daily" data-arcade-pick aria-labelledby="pick-label pick-game pick-action" aria-describedby="pick-task pick-badge" hidden>
+                    <span class="arcade-daily__label" id="pick-label">Today’s solo pick</span>
+                    <strong id="pick-game"></strong>
+                    <span id="pick-task" data-pick-task></span>
+                    <span id="pick-badge" data-pick-badge></span>
+                    <span class="arcade-daily__play" id="pick-action">Play now <span aria-hidden="true">→</span></span>
+                </a>
                 <div class="games-card panel">
                     <div class="games-card__body">
                         <p class="board-square">Stalemate Arcade</p>
@@ -462,7 +469,8 @@
     <script src="js/karaoke-engine.js?v=20ef428616130c7d" defer></script>
     <script src="js/karaoke.js?v=7552b91a04e7f91a" defer></script>
     <script src="countdown.js" defer></script>
-    <script src="script.js?v=c88cf8bdaa0360a1" defer></script>
+    <script async fetchpriority="low" data-arcade-catalog src="play/games/suite-progress-core.js?v=3c92de426327c7d1"></script>
+    <script src="script.js?v=1c3be4cf37b62059" defer></script>
     <script data-goatcounter="https://stalemate.goatcounter.com/count" async src="js/count.js"></script>
     <script src="js/track.js" defer></script>
     <script src="js/site-track.js" defer></script>
