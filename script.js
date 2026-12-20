@@ -424,29 +424,32 @@
             const copy = card.querySelector('[data-gig-copy]');
             const status = card.querySelector('[role="status"]');
             copy.hidden = false;
-            copy.addEventListener('click', async () => {
-                const url = copy.dataset.gigCopy;
+            let request = 0;
+            card.addEventListener('click', async event => {
+                const button = event.target.closest('button[data-gig-copy], button[data-copy-address]');
+                if (!button || button.hasAttribute('aria-disabled')) return;
+                const address = button.hasAttribute('data-copy-address');
+                const value = address ? button.dataset.copyAddress : copy.dataset.gigCopy;
                 const focus = document.activeElement;
-                if (copy.hasAttribute('aria-disabled')) return;
-                copy.setAttribute('aria-disabled', 'true');
-                let timeout;
+                const token = ++request;
+                button.setAttribute('aria-disabled', 'true');
+                status.toggleAttribute('data-address-status', address);
+                status.textContent = address ? 'Copying address…' : 'Copying show link…';
                 try {
-                    await Promise.race([
-                        navigator.clipboard.writeText(url),
-                        new Promise((_, reject) => { timeout = setTimeout(reject, 4000); })
-                    ]);
-                    status.textContent = 'Show link copied.';
+                    await copyWithDeadline(value);
+                    if (token !== request || !button.isConnected) return;
+                    status.textContent = address ? 'Address copied.' : 'Show link copied.';
                 } catch {
+                    if (token !== request || !button.isConnected) return;
                     const field = document.createElement('input');
                     field.readOnly = true;
-                    field.value = url;
-                    field.setAttribute('aria-label', 'Show link for ' + card.querySelector('h3').textContent);
+                    field.value = value;
+                    field.setAttribute('aria-label', (address ? 'Address' : 'Show link') + ' for ' + card.querySelector('h3').textContent);
                     field.addEventListener('focus', () => field.select());
-                    status.replaceChildren('Select and copy the show link. ', field);
+                    status.replaceChildren(address ? 'Select and copy the address. ' : 'Select and copy the show link. ', field);
                     if (document.activeElement === focus) field.focus();
                 } finally {
-                    clearTimeout(timeout);
-                    copy.removeAttribute('aria-disabled');
+                    button.removeAttribute('aria-disabled');
                 }
             });
             return { card, start: Date.parse(card.dataset.start), end: Date.parse(card.dataset.end),
@@ -485,7 +488,9 @@
                         list.insertBefore(card, later || null);
                     }
                     if (template) {
-                        for (const el of card.querySelectorAll('.gig-actions a, .gig-actions details')) el.remove();
+                        const addressStatus = card.querySelector('[data-address-status]');
+                        if (addressStatus) addressStatus.textContent = '';
+                        for (const el of card.querySelectorAll('.gig-actions a, .gig-actions details, [data-copy-address]')) el.remove();
                         if (!past) {
                             const actions = template.content.cloneNode(true);
                             if (!upcoming) {

@@ -106,6 +106,7 @@ function card(s) {
         '<template data-gig-actions>',
         tickets ? link('Tickets', tickets) : '',
         link('Directions', map),
+        '<button type="button" data-copy-address="' + esc(s.address) + '" aria-label="Copy address for ' + name + '">Copy address</button>',
         '<a href="data:text/calendar;charset=utf-8,' + encodeURIComponent(calendar(s)) +
             '" download="' + s.id + '.ics" aria-label="Add to calendar for ' + name + '">Add to calendar</a>',
         '<details><summary aria-label="Countdown for ' + name + '">Countdown</summary><span role="timer"></span></details>',

@@ -31,7 +31,7 @@ for (const path of ['/', '/qr/']) {
         const file = await downloaded;
         expect(file.suggestedFilename()).toBe('fixture-one.ics');
         expect(fs.readFileSync(await file.path(), 'utf8')).toContain('DTSTART:20300713T000000Z');
-        await card.locator('button').click();
+        await card.getByRole('button', { name: /^Copy link for Test set/ }).click();
         await expect(card.locator('input')).toHaveValue('https://stalemate.band/#concert-fixture-one');
         for (const [time, phase, ended] of [['00:00','Set started',false], ['04:59','Set started',true], ['05:00','Past show',true]]) {
             await page.clock.setFixedTime(new Date('2030-07-13T' + time + ':00Z'));
@@ -53,4 +53,64 @@ test.describe('without scripts', () => {
         await expect(page.locator('#concert-fixture-one h3')).toBeVisible();
         await expect(page.locator('[data-concert] a, [data-concert] button:visible')).toHaveCount(0);
     });
+});
+
+for (const [width, path] of [[390, '/qr/'], [1366, '/']]) {
+    test('copy only the public street address at ' + width, async ({ page }) => {
+        await page.setViewportSize({ width, height: 844 });
+        await page.clock.setFixedTime(new Date('2030-07-12T18:00:00-05:00'));
+        await page.addInitScript(() => {
+            window.writes = [];
+            Object.defineProperty(navigator, 'clipboard', { value: {
+                writeText: async value => {
+                    window.writes.push(value);
+                    if (window.writes.length > 1) throw new Error('Denied');
+                }
+            } });
+        });
+        await visit(page, path);
+        const card = page.locator('#concert-fixture-three');
+        const copy = card.getByRole('button', { name: /^Copy address for New date.*Example Hall/ });
+        await expect(copy).toBeVisible();
+        await expect(page.locator('#concert-fixture-two [data-copy-address]')).toHaveCount(0);
+        expect((await copy.boundingBox()).height).toBeGreaterThanOrEqual(44);
+        expect(await page.evaluate(() => window.writes)).toEqual([]);
+        await copy.press('Enter');
+        await expect(card.getByRole('status')).toHaveText('Address copied.');
+        await expect(copy).toBeFocused();
+        await page.clock.setFixedTime(new Date('2030-07-12T19:01:00-05:00'));
+        await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+        await copy.press('Enter');
+        const manual = card.getByRole('textbox', { name: /Address for New date/ });
+        await expect(manual).toHaveValue(gig.address);
+        await expect(manual).toBeFocused();
+        expect(await manual.evaluate(el => el.readOnly && el.selectionEnd - el.selectionStart === el.value.length)).toBe(true);
+        expect(await page.evaluate(() => window.writes)).toEqual([gig.address, gig.address]);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        await page.clock.setFixedTime(new Date('2030-07-12T21:00:00-05:00'));
+        await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+        await expect(copy).toHaveCount(0);
+        await expect(manual).toHaveCount(0);
+        await expect(card.getByRole('button', { name: /^Copy link/ })).toBeVisible();
+    });
+}
+
+test('late address rejection cannot replace newer show-link feedback', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2030-07-12T18:00:00-05:00'));
+    await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'clipboard', { value: {
+            writeText: value => value.startsWith('https://') ? Promise.resolve() :
+                new Promise((_, reject) => { window.denyAddress = reject; })
+        } });
+    });
+    await visit(page, '/');
+    const card = page.locator('#concert-fixture-one');
+    await card.getByRole('button', { name: /^Copy address/ }).press('Enter');
+    await expect(card.getByRole('status')).toHaveText('Copying address…');
+    await card.getByRole('button', { name: /^Copy link/ }).press('Enter');
+    await expect(card.getByRole('status')).toHaveText('Show link copied.');
+    await page.evaluate(() => window.denyAddress(new Error('Denied')));
+    await expect(card.locator('[data-copy-address]')).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(card.getByRole('status')).toHaveText('Show link copied.');
+    await expect(card.getByRole('textbox')).toHaveCount(0);
 });
