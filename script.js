@@ -650,7 +650,7 @@
             link.href = 'play/' + game.href;
             link.querySelector('strong').textContent = game.title;
             link.querySelector('[data-pick-task]').textContent = goal.id === 'spades-contract'
-                ? 'Meet a bid of at least one trick with your partner, North.' : goal.description;
+                ? 'Make your team’s bid of one trick or more.' : goal.description;
             const best = saved?.progress[goal.id];
             const progress = best && goal.target ? ' · Best ' + best + '/' + goal.target : '';
             const badge = link.querySelector('[data-pick-badge]');
