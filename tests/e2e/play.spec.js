@@ -198,6 +198,8 @@ test('shared music advances once per track, persists preferences, and pauses in 
 });
 
 test('homepage Games links reach the hub, with individual games excluded from search', async ({ page }) => {
+    // Pin the rotating pick so the complete link inventory stays deterministic.
+    await page.clock.setFixedTime(new Date('2026-12-18T19:00:00-06:00'));
     await page.goto('/');
     const nav = page.getByRole('navigation', { name: 'Primary navigation', exact: true });
     const navLinks = nav.getByRole('link');
@@ -238,6 +240,7 @@ test('homepage Games links reach the hub, with individual games excluded from se
         'play/#hub-games',
         'https://stalemate-hangout-demo.jeffstory007.workers.dev/multiplayer/?via=stalemate&from=home',
         'play/#hub-games',
+        'play/chess.html', // Daily pick
         'play/TurdAnoid.html',
         'play/turdomania.html',
         'play/turdtris.html',
