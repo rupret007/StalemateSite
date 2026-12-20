@@ -26,6 +26,36 @@
 
         let generation = 0;
         let timer;
+        // Native controls can wait indefinitely without an error or a retry click.
+        // Repeated waiting events must not postpone recovery or restart playback.
+        let bufferingTimer;
+        let bufferingHint = false;
+        function clearBuffering() {
+            clearTimeout(bufferingTimer);
+            bufferingTimer = undefined;
+            if (!bufferingHint) return;
+            bufferingHint = false;
+            if (document.activeElement === retry) video.focus({ preventScroll: true });
+            retry.hidden = true;
+            status.textContent = '';
+            status.hidden = true;
+        }
+        video.addEventListener('waiting', () => {
+            if (bufferingTimer !== undefined || !retry.hidden || video.paused || video.seeking) return;
+            const position = video.currentTime;
+            bufferingTimer = setTimeout(() => {
+                bufferingTimer = undefined;
+                if (!retry.hidden || video.currentTime !== position || video.paused || video.ended ||
+                        video.seeking || video.readyState >= 3) return;
+                bufferingHint = true;
+                status.textContent = 'Still buffering. Wait or choose Retry video to restart.';
+                status.hidden = false;
+                retry.hidden = false;
+            }, 10000);
+        });
+        for (const event of ['playing', 'pause', 'ended', 'emptied', 'seeking', 'canplay']) {
+            video.addEventListener(event, clearBuffering);
+        }
         function finishAttempt() {
             generation++;
             clearTimeout(timer);
@@ -33,6 +63,7 @@
         }
 
         function showFailure() {
+            clearBuffering();
             finishAttempt();
             status.hidden = false;
             const audio = player.querySelector('[data-site-play="manic"]');
@@ -53,6 +84,7 @@
         });
         retry.addEventListener('click', () => {
             if (retry.getAttribute('aria-disabled') === 'true') return;
+            bufferingHint = false;
             retry.setAttribute('aria-disabled', 'true');
             status.textContent = 'Opening the lyric video.';
             const attempt = ++generation;
