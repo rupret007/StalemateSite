@@ -27,9 +27,26 @@
             button.setAttribute('aria-pressed', playing ? 'true' : 'false');
         }
 
+        function showFailure(event) {
+            if (!status || !failed) return;
+            if (pref && !pref.isOn()) {
+                status.textContent = 'Music is off. Turn it on, then retry Manic.';
+                return;
+            }
+            if (event && event.type === 'online') {
+                status.textContent = 'Connection may be back. Tap Retry Manic to listen.';
+                return;
+            }
+            status.textContent = window.navigator.onLine === false
+                ? 'You may be offline. Reconnect, then retry Manic.'
+                : 'Can’t load Manic. Check your connection, then retry.';
+        }
+        window.addEventListener('offline', showFailure);
+        window.addEventListener('online', showFailure);
+
         function loadFailed() {
             failed = true;
-            if (status) status.textContent = 'Can’t load Manic. Check your connection, then retry.';
+            showFailure();
             render();
         }
 
@@ -94,6 +111,7 @@
 
         if (pref) {
             window.addEventListener('stalemate-music-change', function (event) {
+                showFailure();
                 if (event.detail && !event.detail.on) {
                     generation += 1;
                     audio.pause();
