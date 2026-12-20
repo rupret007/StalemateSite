@@ -102,9 +102,20 @@
             pick.querySelector('strong').textContent = title;
             if (slot.isConnected) slot.replaceWith(pick);
         }
-        choose();
-        window.addEventListener('pageshow', choose);
-        document.addEventListener('visibilitychange', choose);
+        // Chicago day boundaries fall on UTC hours, including on DST weekends.
+        // Recompute from wall time after sleep. Never change a focused destination.
+        let timer;
+        function schedulePick() {
+            clearTimeout(timer);
+            if (document.hidden) return;
+            choose();
+            timer = setTimeout(schedulePick, 3600000 - Date.now() % 3600000);
+        }
+        pick.addEventListener('blur', () => setTimeout(choose, 0));
+        window.addEventListener('pagehide', () => clearTimeout(timer));
+        window.addEventListener('pageshow', schedulePick);
+        document.addEventListener('visibilitychange', schedulePick);
+        schedulePick();
     }
 
     // Only fixed catalog IDs are stored. No playback, invite URL or visit history.
@@ -115,6 +126,16 @@
         const list = shelf?.querySelector('ul');
         const hint = shelf?.querySelector('[data-save-hint]');
         const emptyHint = hint?.textContent;
+        const finder = document.getElementById('song-finder');
+        const browse = document.createElement('a');
+        browse.href = '#song-finder';
+        browse.textContent = 'Browse songs';
+        browse.addEventListener('click', event => {
+            if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey ||
+                event.shiftKey || event.altKey) return;
+            finder.closest('details').open = true;
+            finder.focus({ preventScroll: true });
+        });
         const shortcut = document.querySelector('[data-saved-jump]');
         const prefix = 'stalemate.picks.v1.';
         let saved = new Set();
@@ -182,6 +203,15 @@
             }
             for (const sync of buttons) sync();
             list.hidden = !saved.size;
+            // Keep first-visit tab order unchanged. Offer a way back after the last
+            // removal or when a saved-songs bookmark opens in a different browser.
+            if (!saved.size && finder && (removed || browse.isConnected ||
+                location.hash === '#saved-songs' || document.activeElement === shelf || (shortcut && !shortcut.hidden))) {
+                if (!browse.isConnected) list.after(browse);
+            } else {
+                if (document.activeElement === browse) shelf.focus();
+                browse.remove();
+            }
             if (shortcut) {
                 if (!saved.size && document.activeElement === shortcut) shelf.focus();
                 shortcut.hidden = !saved.size;
@@ -191,7 +221,7 @@
                 : saved.size ? 'Only in this browser. Select a song to jump to it.' : emptyHint;
         }
 
-        function refresh() {
+        function refresh(storageEvent) {
             // Retry interrupted reads on return, but never overwrite unsaved edits.
             if (pageOnlyEdits) return;
             try {
@@ -201,7 +231,8 @@
                 }
                 saved = snapshot;
                 temporary = false;
-                if (saved.has(removed)) removed = null;
+                if (saved.has(removed) || storageEvent?.key === null ||
+                    storageEvent?.key === prefix + removed) removed = null;
             } catch { temporary = true; }
             draw();
         }
@@ -245,13 +276,17 @@
         if (shelf) {
             shelf.tabIndex = -1;
             shelf.hidden = false;
+            window.addEventListener('hashchange', () => {
+                if (location.hash === '#saved-songs') draw();
+            });
         }
         refresh();
         window.addEventListener('pageshow', refresh);
         window.addEventListener('storage', event => {
             if (pageOnlyEdits || (event.key !== null && !event.key.startsWith(prefix))) return;
-            if (event.key === null || event.key === prefix + removed) removed = null;
-            refresh();
+            // Only invalidate Undo after a complete read. A blocked read
+            // cannot tell us whether another tab actually restored the song.
+            refresh(event);
         });
         document.addEventListener('visibilitychange', () => {
             if (!document.hidden) refresh();
@@ -481,6 +516,7 @@
             const status = card.querySelector('[role="status"]');
             copy.hidden = false;
             let request = 0;
+            const owners = new WeakMap();
             card.addEventListener('click', async event => {
                 const button = event.target.closest('button[data-gig-copy], button[data-copy-address]');
                 if (!button || button.hasAttribute('aria-disabled')) return;
@@ -488,6 +524,7 @@
                 const value = address ? button.dataset.copyAddress : copy.dataset.gigCopy;
                 const focus = document.activeElement;
                 const token = ++request;
+                owners.set(button, token);
                 button.setAttribute('aria-disabled', 'true');
                 status.toggleAttribute('data-address-status', address);
                 status.textContent = address ? 'Copying address…' : 'Copying show link…';
@@ -502,14 +539,25 @@
                     field.value = value;
                     field.setAttribute('aria-label', (address ? 'Address' : 'Show link') + ' for ' + card.querySelector('h3').textContent);
                     field.addEventListener('focus', () => field.select());
+                    field.addEventListener('keydown', key => {
+                        if (key.key !== 'Escape') return;
+                        key.preventDefault();
+                        button.focus();
+                        status.replaceChildren();
+                    });
                     status.replaceChildren(address ? 'Select and copy the address. ' : 'Select and copy the show link. ', field);
                     if (document.activeElement === focus) field.focus();
                 } finally {
-                    button.removeAttribute('aria-disabled');
+                    if (owners.get(button) === token) button.removeAttribute('aria-disabled');
                 }
             });
             return { card, start: Date.parse(card.dataset.start), end: Date.parse(card.dataset.end),
-                state: card.dataset.status, template: card.querySelector('template'), copy };
+                state: card.dataset.status, template: card.querySelector('template'), copy,
+                clearCopy() {
+                    request++;
+                    copy.removeAttribute('aria-disabled');
+                    status.replaceChildren();
+                } };
         });
         let timer;
         function refresh() {
@@ -526,6 +574,7 @@
                 const phase = past ? 'past' : cancelled ? 'cancelled' : upcoming ? 'upcoming' : 'started';
                 if (phase !== show.phase) {
                     const hadFocus = card.contains(document.activeElement);
+                    if (past && show.phase !== undefined) show.clearCopy();
                     show.phase = phase;
                     const label = card.querySelector('[data-gig-phase]');
                     label.textContent = cancelled ? 'Cancelled' : past ? 'Past show' :
