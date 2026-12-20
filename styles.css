@@ -2839,3 +2839,15 @@ html:has(body.home-page) {
     .arcade-daily > :is(strong, span), .arcade-daily .arcade-daily__play { grid-column: 1 / -1; grid-row: auto; }
     .arcade-daily img { display: none; }
 }
+
+/* Keep long titles readable when large text leaves too little room beside Save. */
+.song-finder nav { container-type: inline-size; }
+@container (max-width: 15rem) {
+    .finder-track { grid-template-columns: minmax(0, 1fr); }
+    .finder-track button { margin-inline: .5rem; }
+    .finder-track .save-note:not(:empty), .finder-track .undo-song {
+        grid-column: 1;
+        grid-row: auto;
+        overflow-wrap: anywhere;
+    }
+}
