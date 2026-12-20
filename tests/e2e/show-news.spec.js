@@ -140,7 +140,15 @@ for (const [width, javaScriptEnabled] of [[320, false], [390, true], [1366, true
             const finder = page.locator('#song-finder');
             await expect(finder).toBeFocused();
             await expect(finder).toBeInViewport();
+            const list = page.locator('.song-finder');
+            await expect(list).toHaveJSProperty('open', javaScriptEnabled);
+            if (javaScriptEnabled) {
+                await expect(list.locator('nav a').first()).toBeVisible();
+                await page.keyboard.press('Enter');
+                await expect(list).toHaveJSProperty('open', false);
+            }
             await page.keyboard.press('Enter');
+            await expect(list).toHaveJSProperty('open', true);
             const songs = page.locator('.song-finder nav a');
             await expect(songs).toHaveCount(3);
             await expect(songs.first()).toBeVisible();
