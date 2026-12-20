@@ -70,3 +70,38 @@ for (const method of ['getItem', 'setItem']) {
         await expect(page.locator(save)).toHaveAttribute('aria-pressed', 'false');
     });
 }
+
+for (const width of [390, 1366]) {
+    test('QR Undo survives unrelated session storage cleanup at ' + width, async ({ page }) => {
+        await page.setViewportSize({ width, height: 844 });
+        await page.goto('/qr/');
+        const button = page.locator(save);
+        await button.press('Enter');
+        await button.press('Enter');
+        const undo = page.getByRole('button', { name: /^Undo removing / });
+        await undo.focus();
+        // A same-origin frame shares this tab's session area. Both storage
+        // areas emit null keys on clear, but only one owns the song list.
+        await page.evaluate(() => new Promise(resolve => {
+            const frame = document.createElement('iframe');
+            frame.hidden = true;
+            document.body.append(frame);
+            function onClear(event) {
+                if (event.key !== null || event.storageArea !== window.sessionStorage) return;
+                window.removeEventListener('storage', onClear);
+                frame.remove();
+                resolve();
+            }
+            window.addEventListener('storage', onClear);
+            frame.contentWindow.sessionStorage.setItem('fixture', '1');
+            frame.contentWindow.sessionStorage.clear();
+        }));
+        await expect(undo).toBeFocused();
+        expect((await undo.boundingBox()).height).toBeGreaterThanOrEqual(44);
+        await undo.press('Enter');
+        await expect(button).toBeFocused();
+        await expect(page.locator(jump)).toHaveText('View saved songs (1)');
+        expect(await page.evaluate(k => localStorage.getItem(k), key)).toBe('1');
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    });
+}

@@ -301,6 +301,9 @@
             // Retry interrupted reads on return, but never overwrite unsaved edits.
             if (pageOnlyEdits) return;
             try {
+                // A same-origin frame can clear sessionStorage with the same
+                // null key as a library clear. Only local changes retire Undo.
+                if (storageEvent?.storageArea && storageEvent.storageArea !== localStorage) return;
                 const snapshot = new Set();
                 for (const id of titles.keys()) {
                     if (localStorage.getItem(prefix + id) === '1') snapshot.add(id);
