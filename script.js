@@ -298,70 +298,83 @@
         for (const slot of document.querySelectorAll('[data-song-link]')) {
             const current = () => slot.dataset.songLink;
             const label = titles.get(current());
-            const button = document.createElement('button');
-            const status = document.createElement('span');
-            const manual = document.createElement('input');
-            const native = typeof navigator.share === 'function';
-            let revision = 0;
-            let copyTimer;
-            button.type = 'button';
-            button.textContent = native ? 'Share' : 'Copy link';
-            button.setAttribute('aria-label', button.textContent + (native ? ' ' : ' to ') + label);
-            status.setAttribute('aria-live', 'polite');
-            manual.readOnly = true;
-            manual.setAttribute('aria-label', 'Link to ' + label);
-            manual.addEventListener('focus', () => manual.select());
-            const reset = () => {
-                revision++;
-                clearTimeout(copyTimer);
-                button.removeAttribute('aria-disabled');
-                status.textContent = '';
-                manual.hidden = true;
-                manual.value = '';
-            };
-            reset();
-            slot.append(button, status, manual);
-            addSave?.(slot, current);
-            window.addEventListener('pagehide', reset);
-            button.addEventListener('click', async () => {
-                if (button.getAttribute('aria-disabled') === 'true') return;
+            const sharing = installPublicLink(slot, label, () => {
                 const id = current();
                 const qrManic = id === 'manic-video' && slot.closest('.qr-page #manic');
                 if (!titles.has(id) || (!qrManic && !document.getElementById(id))) return;
-                const url = root + '#' + id;
-                reset();
-                const token = revision;
-                const focus = document.activeElement;
-                button.setAttribute('aria-disabled', 'true');
-                try {
-                    if (native) await navigator.share({ title: titles.get(id) + ' · Stalemate', url });
-                    else {
-                        // Some browsers leave clipboard permission pending indefinitely.
-                        await Promise.race([
-                            navigator.clipboard.writeText(url),
-                            new Promise((_, reject) => {
-                                copyTimer = setTimeout(() => reject(new Error('Copy pending')), 4000);
-                            })
-                        ]);
-                        if (revision === token) status.textContent = 'Link copied.';
-                    }
-                } catch (error) {
-                    if (token !== revision || (native && error?.name === 'AbortError')) return;
-                    status.textContent = 'Select and copy the link.';
-                    manual.value = url;
-                    manual.hidden = false;
-                    if (document.activeElement === focus) {
-                        manual.focus();
-                        manual.select();
-                    }
-                } finally {
-                    if (revision === token) {
-                        clearTimeout(copyTimer);
-                        button.removeAttribute('aria-disabled');
-                    }
-                }
+                return { title: titles.get(id), url: root + '#' + id };
             });
+            addSave?.(slot, current);
         }
+    }
+
+    function installPublicLink(slot, label, resolveLink, game = false) {
+        const button = document.createElement('button');
+        const status = document.createElement('span');
+        const manual = document.createElement('input');
+        const native = typeof navigator.share === 'function';
+        let revision = 0;
+        let copyTimer;
+        button.type = 'button';
+        button.textContent = native ? 'Share' : 'Copy link';
+        if (game) button.textContent = native ? 'Share game' : 'Copy game link';
+        const describe = name => {
+            button.setAttribute('aria-label', button.textContent + (game ? ' · ' : native ? ' ' : ' to ') + name);
+            manual.setAttribute('aria-label', 'Link to ' + name);
+        };
+        describe(label);
+        status.setAttribute('aria-live', 'polite');
+        manual.readOnly = true;
+        manual.addEventListener('focus', () => manual.select());
+        const reset = () => {
+            revision++;
+            clearTimeout(copyTimer);
+            button.removeAttribute('aria-disabled');
+            status.textContent = '';
+            manual.hidden = true;
+            manual.value = '';
+        };
+        reset();
+        slot.append(button, status, manual);
+        window.addEventListener('pagehide', reset);
+        button.addEventListener('click', async () => {
+            if (button.getAttribute('aria-disabled') === 'true') return;
+            const payload = resolveLink();
+            if (!payload) return;
+            const { title, url } = payload;
+            reset();
+            const token = revision;
+            const focus = document.activeElement;
+            button.setAttribute('aria-disabled', 'true');
+            try {
+                if (native) await navigator.share({ title: title + ' · Stalemate', url });
+                else {
+                    // Some browsers leave clipboard permission pending indefinitely.
+                    await Promise.race([
+                        navigator.clipboard.writeText(url),
+                        new Promise((_, reject) => {
+                            copyTimer = setTimeout(() => reject(new Error('Copy pending')), 4000);
+                        })
+                    ]);
+                    if (revision === token) status.textContent = 'Link copied.';
+                }
+            } catch (error) {
+                if (token !== revision || (native && error?.name === 'AbortError')) return;
+                status.textContent = 'Select and copy the link.';
+                manual.value = url;
+                manual.hidden = false;
+                if (document.activeElement === focus) {
+                    manual.focus();
+                    manual.select();
+                }
+            } finally {
+                if (revision === token) {
+                    clearTimeout(copyTimer);
+                    button.removeAttribute('aria-disabled');
+                }
+            }
+        });
+        return { reset, describe };
     }
 
     // Public dates are generated at publish time. Only time-sensitive controls need a clock.
@@ -631,18 +644,36 @@
             });
         } catch { return; }
 
+        const panel = link.closest('.daily-feature');
+        const cover = link.querySelector('img');
+        cover.addEventListener('error', () => { cover.hidden = true; });
+        let current;
+        const sharing = document.body.hasAttribute('data-design-preview') ? null :
+            installPublicLink(panel.querySelector('.daily-share'), '', () => current, true);
+
         let lastDay;
         function refresh(force = false) {
             if (document.hidden) return;
             const parts = Object.fromEntries(dates.formatToParts(new Date()).map(p => [p.type, p.value]));
             const day = Date.UTC(+parts.year, parts.month - 1, +parts.day) / 86400000;
-            if (day !== lastDay && document.activeElement === link) return;
+            if (day !== lastDay && panel.contains(document.activeElement)) return;
             if (!force && day === lastDay) return;
+            const changed = day !== lastDay;
             lastDay = day;
             const goal = goals[((day % cycle.length) + cycle.length) % cycle.length];
             const game = core.GAMES.find(item => item.id === goal?.game);
             if (!game) { link.hidden = true; return; }
 
+            if (changed) {
+                sharing?.reset();
+                sharing?.describe(game.title);
+                current = { title: game.title, url: 'https://stalemate.band/play/' + game.href };
+                // Row order matches the Arcade preview atlas, independent of the daily cycle.
+                const rows = ['turdanoid', 'turdtris', 'turdjack', 'crapeights', 'turdrummy',
+                    'turdspades', 'turdomania', 'chess', 'turdrush'];
+                cover.style.objectPosition = 'center ' + (rows.indexOf(game.id) * 12.5) + '%';
+                cover.src = 'play/assets/arcade-previews.webp?v=b72091a4edd2ac77';
+            }
             let saved;
             try {
                 saved = core.parse(localStorage.getItem(core.KEY));
@@ -660,7 +691,7 @@
             link.hidden = false;
         }
         const sync = () => refresh(true);
-        link.addEventListener('blur', sync);
+        panel.addEventListener('focusout', () => queueMicrotask(sync));
         window.addEventListener('pageshow', sync);
         window.addEventListener('storage', event => {
             if (event.key === core.KEY || event.key === null) sync();
