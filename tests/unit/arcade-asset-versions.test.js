@@ -8,6 +8,7 @@ import versions from '../../scripts/lib/arcade-asset-versions.cjs';
 const { versionArcadeAssets } = versions;
 it('publishes the arcade hub stylesheet under the hash of its current bytes', () => {
     const css = readFileSync(new URL('../../play/assets/arcade-hub.css', import.meta.url));
+    expect(css).toEqual(readFileSync(new URL('../../scripts/arcade-hub.css', import.meta.url)));
     const html = readFileSync(new URL('../../play/index.html', import.meta.url), 'utf8');
     const stamp = createHash('sha256').update(css).digest('hex').slice(0, 16);
     expect(html).toContain(`href="assets/arcade-hub.css?v=${stamp}"`);
@@ -28,6 +29,13 @@ it('pins the shipped Stalemate music scripts to their current bytes', () => {
     }
     expect(read('play/index.html').toString('utf8'), 'play/index.html: site-player.js')
         .toContain('src="../js/site-player.js?v=' + stamp('js/site-player.js') + '"');
+});
+
+it('uses the current Turdanoid sprites in the brick sprite module', () => {
+    const sprites = readFileSync(new URL('../../play/games/turdanoid-sprites.js', import.meta.url));
+    const module = readFileSync(new URL('../../play/games/turdanoid-brick-sprite.js', import.meta.url), 'utf8');
+    const stamp = createHash('sha256').update(sprites).digest('hex').slice(0, 16);
+    expect(module).toContain(`import './turdanoid-sprites.js?v=${stamp}';`);
 });
 
 const roots = [];
