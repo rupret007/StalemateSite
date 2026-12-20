@@ -54,3 +54,28 @@ test.describe('without scripts', () => {
         await expect(page.locator('[data-concert] a, [data-concert] button:visible')).toHaveCount(0);
     });
 });
+
+for (const [width, path] of [[390, '/qr/'], [1366, '/']]) {
+    test('downloaded calendar keeps the new date and admission at ' + width, async ({ page }) => {
+        await page.setViewportSize({ width, height: 844 });
+        await page.clock.setFixedTime(new Date('2030-07-12T17:00:00-05:00'));
+        const show = { ...list[2], admission: 'All ages, free' };
+        await page.route(url => url.pathname === path, route => route.fulfill({ contentType: 'text/html',
+            body: render(fs.readFileSync('.' + path + 'index.html', 'utf8'), [show]) }));
+        await page.goto(path);
+        const link = page.getByRole('link', { name: /Add to calendar for New date/ });
+        await expect(link).toBeVisible();
+        expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(44);
+        const pending = page.waitForEvent('download');
+        await link.press('Enter');
+        const file = await pending;
+        expect(file.suggestedFilename()).toBe('fixture-three.ics');
+        const event = fs.readFileSync(await file.path(), 'utf8').replace(/\r\n /g, '');
+        expect(event).toContain('Admission: All ages\\, free');
+        expect(event).toMatch(/Rescheduled from .*Jul 10/);
+        expect(event).toContain('DTSTART:20300713T000000Z');
+        expect(event).toContain('DTEND:20300713T020000Z');
+        expect(event).not.toContain('tickets.invalid');
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    });
+}

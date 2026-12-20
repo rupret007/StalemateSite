@@ -83,8 +83,14 @@ function calendar(s) {
         'UID:' + s.id + '@' + host, 'SEQUENCE:' + s.revision, 'DTSTAMP:' + stamp(s.updated),
         'DTSTART:' + stamp(s.start), ...(s.end ? ['DTEND:' + stamp(s.end)] : []),
         'SUMMARY:' + text(band + ' — ' + s.title), 'LOCATION:' + text(s.venue + ', ' + s.address),
-        'DESCRIPTION:' + text('Set time. ' + (s.doors ? 'Doors: ' + pretty.format(instant(s.doors)) + '. ' : '') +
-            (s.end ? '' : 'End time unconfirmed. ') + 'Check for changes: ' + permalink(s)),
+        'DESCRIPTION:' + [
+            'Set time: ' + pretty.format(instant(s.start)),
+            s.doors ? 'Doors: ' + pretty.format(instant(s.doors)) : '',
+            s.admission ? 'Admission: ' + s.admission : '',
+            s.previousStart ? 'Rescheduled from ' + pretty.format(instant(s.previousStart)) : '',
+            s.end ? '' : 'End time unconfirmed.',
+            'Check for changes: ' + permalink(s)
+        ].filter(Boolean).map(text).join('\\n'),
         'URL:' + permalink(s), 'END:VEVENT','END:VCALENDAR',''
     ].map(fold).join('\r\n');
 }
