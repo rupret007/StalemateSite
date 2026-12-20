@@ -2704,6 +2704,11 @@ html:has(body.home-page) {
     min-width: 0;
 }
 .finder-track a { align-self: stretch; border: 0; padding-inline: .75rem .4rem; }
+.finder-track a:is([aria-current="location"], [data-last-song]) {
+    box-shadow: inset .25rem 0 var(--cue);
+    text-decoration: underline;
+    text-underline-offset: .2em;
+}
 .finder-track button, .saved-jump {
     min-height: 44px;
     min-width: 44px;

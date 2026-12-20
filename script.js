@@ -118,6 +118,55 @@
         schedulePick();
     }
 
+    function installSongNavigation(summary, titles) {
+        const list = summary.closest('details');
+        const songs = new Map();
+        for (const link of list.querySelectorAll('nav a[href^="#"]')) {
+            if (titles.has(link.hash.slice(1))) songs.set(link.hash, link);
+        }
+        // Only remember a catalog link for the lifetime of this document.
+        let previous;
+        function sync() {
+            const current = songs.get(location.hash);
+            const returning = location.hash === '#song-finder';
+            if (returning) list.open = true;
+            if (current) previous = current;
+            for (const link of songs.values()) {
+                if (link === current) link.setAttribute('aria-current', 'location');
+                else link.removeAttribute('aria-current');
+                const last = returning && link === previous;
+                link.toggleAttribute('data-last-song', last);
+                if (last) link.setAttribute('aria-description', 'Last visited song');
+                else link.removeAttribute('aria-description');
+            }
+        }
+        // A repeated fragment does not fire hashchange. Preserve the browser's
+        // normal scrolling, history and modified-click behavior.
+        document.addEventListener('click', event => {
+            if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey ||
+                event.shiftKey || event.altKey || !event.target.closest?.('a[href="#song-finder"]')) return;
+            list.open = true;
+            summary.focus({ preventScroll: true });
+        });
+        list.addEventListener('keydown', event => {
+            if (!list.open || event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
+            event.preventDefault();
+            list.open = false;
+            summary.focus();
+        });
+        window.addEventListener('hashchange', event => {
+            sync();
+            // History traversal can leave focus on the summary as the page
+            // returns to another section. Only follow known music destinations.
+            if (document.activeElement !== summary || !event.oldURL?.endsWith('#song-finder')) return;
+            const destination = [...document.querySelectorAll('.music-paths a'), ...songs.values()]
+                .find(link => link.hash === location.hash);
+            if (destination) document.getElementById(destination.hash.slice(1))?.focus({ preventScroll: true });
+        });
+        window.addEventListener('pageshow', sync);
+        sync();
+    }
+
     // Only fixed catalog IDs are stored. No playback, invite URL or visit history.
     function setupPicks(titles) {
         const shelf = document.querySelector('[data-fan-picks]');
@@ -130,12 +179,7 @@
         const browse = document.createElement('a');
         browse.href = '#song-finder';
         browse.textContent = 'Browse songs';
-        browse.addEventListener('click', event => {
-            if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey ||
-                event.shiftKey || event.altKey) return;
-            finder.closest('details').open = true;
-            finder.focus({ preventScroll: true });
-        });
+        if (finder) installSongNavigation(finder, titles);
         const shortcut = document.querySelector('[data-saved-jump]');
         const prefix = 'stalemate.picks.v1.';
         let saved = new Set();
@@ -391,6 +435,15 @@
         reset();
         slot.append(button, status, manual);
         window.addEventListener('pagehide', reset);
+        window.addEventListener('hashchange', reset);
+        manual.addEventListener('keydown', event => {
+            if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
+            // Dismiss the field first, leaving a surrounding performance dialog open.
+            event.preventDefault();
+            event.stopPropagation();
+            reset();
+            button.focus();
+        });
         button.addEventListener('click', async () => {
             if (button.getAttribute('aria-disabled') === 'true') return;
             const payload = resolveLink();
