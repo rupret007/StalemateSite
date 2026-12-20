@@ -24,8 +24,8 @@ function boot(playFirst, options = {}) {
         });
     }
     Object.defineProperty(w.document, 'readyState', { value: 'complete' });
-    if (options.musicPref === 'off') {
-        const store = new Map([['stalemate.music', 'off']]);
+    if (options.musicPref) {
+        const store = new Map([['stalemate.music', options.musicPref]]);
         Object.defineProperty(w, 'localStorage', {
             value: {
                 getItem: (k) => store.get(k) ?? null,
@@ -84,6 +84,15 @@ describe('QR audio recovery', () => {
         page.audio.play.mockResolvedValueOnce(); page.button.click(); await settle();
         expect(page.audio.play).toHaveBeenCalledTimes(2);
         expect(page.audio.load).not.toHaveBeenCalled();
+    });
+
+    it('keeps a muted visitor in control when a failed download comes back online', async () => {
+        const page = boot(() => Promise.reject(new Error('offline')), { musicPref: 'on' });
+        await settle();
+        page.w.StalemateMusicPref.write('off');
+        page.w.dispatchEvent(new page.w.Event('online'));
+        expect(page.status.textContent).toContain('Music is off');
+        expect(page.audio.play).toHaveBeenCalledTimes(1);
     });
 
     it('offers a deliberate reload and recovers after a media download failure', async () => {

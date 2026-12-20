@@ -4,8 +4,10 @@
 .qr-intro h1 { font-family: var(--display); font-size: clamp(2.6rem, 11vw, 5.5rem); line-height: 0.95; text-transform: uppercase; margin: 0.5rem 0 1rem; }
 .qr-intro h1 span { color: var(--lime); }
 .qr-intro p { max-width: 38rem; font-size: 1.15rem; }
-.qr-intro__actions { margin-block: 0; }
+.qr-intro__actions { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin-block: 0; }
 .qr-intro__actions a {
+    gap: .35em;
+    overflow-wrap: anywhere;
     display: inline-flex;
     align-items: center;
     min-height: 44px;
