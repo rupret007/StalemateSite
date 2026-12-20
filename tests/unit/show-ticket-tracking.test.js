@@ -21,15 +21,19 @@ describe('homepage ticket click tracking', () => {
         // External scripts/assets are not loaded; only the local sources below run.
         const dom = new JSDOM(html, {
             runScripts: 'outside-only',
+            pretendToBeVisual: true,
             url: 'https://rupret007.github.io/StalemateSite/'
         });
         window = dom.window;
         window.smTrack = vi.fn();
+        const startupErrors = [];
+        window.addEventListener('error', event => startupErrors.push(event.message));
         vi.spyOn(window.Date, 'now').mockReturnValue(BEFORE_SHOW);
         // Cancel navigation without stopping either analytics click listener.
         window.document.addEventListener('click', (event) => event.preventDefault(), true);
         sources.forEach((source) => window.eval(source));
         window.document.dispatchEvent(new window.Event('DOMContentLoaded'));
+        expect(startupErrors).toEqual([]);
         window.StalemateCountdown.stop();
     });
 

@@ -71,3 +71,8 @@
 }
 .qr-deck__links > a { min-height: 44px; }
 .qr-deck__links .song-link button { color: var(--blue-bright); }
+
+.qr-links .button { white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
+@media (max-width: 719px) and (orientation: portrait) {
+    .qr-games .qr-links { grid-template-columns: repeat(auto-fit, minmax(min(100%, max(8rem, 42%)), 1fr)); }
+}

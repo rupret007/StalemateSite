@@ -731,6 +731,7 @@
         function measureHeader() {
             const height = header?.getBoundingClientRect().height;
             if (height > 0) {
+                header.toggleAttribute('data-tall', height > window.innerHeight * 0.4);
                 const measured = getComputedStyle(header).position === 'static' ? '0px' : `${Math.ceil(height)}px`;
                 if (document.body.classList.contains('qr-page')) {
                     // QR intro spacing also uses the existing token. Measure only
