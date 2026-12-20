@@ -117,7 +117,8 @@
         const emptyHint = hint?.textContent;
         const shortcut = document.querySelector('[data-saved-jump]');
         const prefix = 'stalemate.picks.v1.';
-        const saved = new Set();
+        let saved = new Set();
+        let pageOnlyEdits = false;
         const controls = [];
         const buttons = [];
         let temporary = false;
@@ -191,12 +192,15 @@
         }
 
         function refresh() {
-            if (temporary) return;
+            // Retry interrupted reads on return, but never overwrite unsaved edits.
+            if (pageOnlyEdits) return;
             try {
+                const snapshot = new Set();
                 for (const id of titles.keys()) {
-                    if (localStorage.getItem(prefix + id) === '1') saved.add(id);
-                    else saved.delete(id);
+                    if (localStorage.getItem(prefix + id) === '1') snapshot.add(id);
                 }
+                saved = snapshot;
+                temporary = false;
                 if (saved.has(removed)) removed = null;
             } catch { temporary = true; }
             draw();
@@ -214,6 +218,7 @@
                     else localStorage.removeItem(prefix + id);
                 } catch { temporary = true; }
             }
+            if (temporary) pageOnlyEdits = true;
             draw();
         }
 
@@ -244,7 +249,7 @@
         refresh();
         window.addEventListener('pageshow', refresh);
         window.addEventListener('storage', event => {
-            if (temporary || (event.key !== null && !event.key.startsWith(prefix))) return;
+            if (pageOnlyEdits || (event.key !== null && !event.key.startsWith(prefix))) return;
             if (event.key === null || event.key === prefix + removed) removed = null;
             refresh();
         });
