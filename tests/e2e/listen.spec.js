@@ -237,9 +237,17 @@ test('leaving an opening on-site preview retires it before history return', asyn
 test('QR Listen clears the actual sticky header through phone rotation while keeping compact portrait spacing', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/qr/');
-    for (const viewport of [{ width: 320, height: 568 }, { width: 568, height: 320 }, { width: 1280, height: 900 }]) {
+    // A tall header scrolls away. Reserve space only when it stays pinned.
+    for (const viewport of [{ width: 320, height: 568 }, { width: 568, height: 320 }, { width: 568, height: 240 }, { width: 1280, height: 900 }]) {
         await page.setViewportSize(viewport);
-        await expect.poll(() => page.evaluate(() => Math.abs(parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) - document.querySelector('.site-header').getBoundingClientRect().height))).toBeLessThan(1);
+        await expect.poll(() => page.evaluate(() => {
+            const header = document.querySelector('.site-header');
+            const height = header.getBoundingClientRect().height;
+            const tall = height > innerHeight * 0.4;
+            const padding = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop);
+            return getComputedStyle(header).position === (tall ? 'static' : 'sticky')
+                && Math.abs(padding - (tall ? 0 : height)) < 1;
+        })).toBe(true);
         await page.locator('.site-nav a[href="#manic"]').click();
         await expect.poll(() => page.evaluate(() => document.querySelector('#manic').getBoundingClientRect().top - document.querySelector('.site-header').getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(-1);
         const introPadding = viewport.width < viewport.height ? '16px' : '112px';
