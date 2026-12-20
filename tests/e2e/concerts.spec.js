@@ -91,6 +91,11 @@ for (const [width, path] of [[390, '/qr/'], [1366, '/']]) {
             .toBe('LOCATION:' + show.venue + ', ' + address);
         expect(url).toBe(new URL('/#concert-' + show.id, 'https://stalemate.band').href);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        // Leave with interception still active so late page requests cannot
+        // race route teardown. The downloaded event must survive navigation.
+        await page.goto('about:blank');
+        expect(await file.failure()).toBeNull();
+        expect(fs.readFileSync(await file.path(), 'utf8').replace(/\r\n /g, '')).toBe(event);
     });
 }
 
