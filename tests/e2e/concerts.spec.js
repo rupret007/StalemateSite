@@ -153,3 +153,59 @@ test('late address rejection cannot replace newer show-link feedback', async ({ 
     await expect(card.getByRole('status')).toHaveText('Show link copied.');
     await expect(card.getByRole('textbox')).toHaveCount(0);
 });
+
+test('manual copy can be selected again and dismissed from the keyboard', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2030-07-12T18:00:00-05:00'));
+    await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
+    await visit(page, '/');
+    const card = page.locator('#concert-fixture-one');
+    for (const label of [/^Copy address/, /^Copy link/]) {
+        const button = card.getByRole('button', { name: label });
+        await button.press('Enter');
+        const field = card.getByRole('textbox');
+        await expect(field).toBeFocused();
+        await button.focus();
+        await field.focus();
+        expect(await field.evaluate(el => el.readOnly && el.selectionEnd - el.selectionStart === el.value.length)).toBe(true);
+        await field.press('Escape');
+        await expect(field).toHaveCount(0);
+        await expect(button).toBeFocused();
+    }
+});
+
+test('pending copy expires with a show and cannot override the archived copy', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2030-07-12T20:59:59-05:00'));
+    await page.addInitScript(() => {
+        window.pending = [];
+        Object.defineProperty(navigator, 'clipboard', { value: {
+            writeText: () => new Promise(resolve => window.pending.push(resolve))
+        } });
+    });
+    await visit(page, '/');
+    const card = page.locator('#concert-fixture-three');
+    const copy = card.getByRole('button', { name: /^Copy link/ });
+    await copy.press('Enter');
+    await page.clock.setFixedTime(new Date('2030-07-12T21:00:01-05:00'));
+    await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+    await expect(card.getByRole('status')).toBeEmpty();
+    await expect(copy).not.toHaveAttribute('aria-disabled', 'true');
+    await copy.press('Enter');
+    await page.evaluate(() => window.pending[0]());
+    await expect(copy).toHaveAttribute('aria-disabled', 'true');
+    await expect(card.getByRole('status')).toHaveText('Copying show link…');
+    await page.evaluate(() => window.pending[1]());
+    await expect(card.getByRole('status')).toHaveText('Show link copied.');
+});
+
+test('expiring a manual copy keeps keyboard focus on the archived show', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2030-07-12T20:59:59-05:00'));
+    await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
+    await visit(page, '/');
+    const card = page.locator('#concert-fixture-three');
+    await card.getByRole('button', { name: /^Copy link/ }).press('Enter');
+    await expect(card.getByRole('textbox')).toBeFocused();
+    await page.clock.setFixedTime(new Date('2030-07-12T21:00:01-05:00'));
+    await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+    await expect(card.getByRole('status')).toBeEmpty();
+    await expect(card).toBeFocused();
+});
