@@ -70,3 +70,9 @@ it('keeps local show details offline without changing the scheduled instant or e
     expect(ordinary).not.toMatch(/Admission:|Rescheduled from/);
     expect(() => calendar({ ...show, status: 'cancelled' })).toThrow(/Cancelled/);
 });
+
+it('keeps the concert publishing guide readable as Markdown', () => {
+    const guide = readFileSync('docs/concerts.md', 'utf8');
+    expect(guide).not.toContain('\\n');
+    expect(guide).toMatch(/\r?\n$/);
+});

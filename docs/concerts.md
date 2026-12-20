@@ -8,3 +8,7 @@ Edit the public array in `scripts/concerts.json` on a branch. Leave it empty unt
 4. Keep the same ID and increment the revision and updated time for edits. To move a date use `rescheduled`, the new times and `previousStart`. For `cancelled`, retain the affected set time, remove previousStart and sales details. Regenerate both pages. A downloaded calendar is a snapshot. Announce changes independently.
 5. Set start removes countdown and calendar. End moves the card into history and retires tickets and directions. Without an end the card stays through Chicago midnight. Keep entries for old links. This depends on the visitor clock. With scripts disabled the static schedule includes dates and changes without active purchase controls.
 6. For a rendering regression revert the release via a reviewed revert and verify the previous pages. For incorrect facts correct the source and regenerate immediately. Never undo a cancellation or restore stale sales links as part of rollback.
+
+## Overlapping sets
+
+Show details links to the latest set that has started and has not yet moved to history. If two sets start at the same instant, the first listed set wins. During the repeated fall hour, the UTC offset determines which set started later. Earlier cards keep their original archive times. Once all started sets have moved to history, the next upcoming date takes priority over cancellation notices.

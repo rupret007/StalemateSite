@@ -707,7 +707,13 @@
             }
             archive.hidden = !archive.querySelector('[data-concert]');
             list.hidden = !list.querySelector('[data-concert]');
-            const active = shows.find(show => show.phase === 'upcoming' || show.phase === 'started');
+            // A set without an end stays listed until Chicago midnight.
+            // Prefer the latest active instant, even across a repeated hour.
+            let active;
+            for (const show of shows) {
+                if (show.phase === 'started' && (!active || show.start > active.start)) active = show;
+            }
+            active ??= shows.find(show => show.phase === 'upcoming');
             updateNews(active || shows.find(show => show.phase === 'cancelled'));
             const label = active ? 'Live dates' : 'Show notices';
             const title = document.getElementById('gig-heading');
