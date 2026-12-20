@@ -394,6 +394,50 @@
     // Public dates are generated at publish time. Only time-sensitive controls need a clock.
     function installConcerts() {
         const list = document.querySelector('.gig-list');
+        const news = document.querySelector('#show-news');
+        const summary = news?.querySelector('p');
+        const follow = summary?.textContent;
+        const shortcut = document.createElement('a');
+        if (summary) {
+            const missing = document.createElement('strong');
+            missing.textContent = 'That show is no longer listed.';
+            function checkLink() {
+                const id = location.hash.slice(1);
+                if (!/^concert-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) || document.getElementById(id)) {
+                    missing.remove();
+                    return;
+                }
+                summary.before(missing);
+                news.focus({ preventScroll: true });
+                news.scrollIntoView({ block: 'center' });
+            }
+            // Let the rest of the page finish laying out before scrolling to a retired link.
+            if (document.readyState === 'complete') checkLink();
+            else window.addEventListener('load', () => {
+                if (document.activeElement === document.body) checkLink();
+            }, { once: true });
+            window.addEventListener('hashchange', checkLink);
+        }
+
+        function updateNews(show) {
+            if (!summary) return;
+            if (!show) {
+                if (summary.textContent !== follow) summary.textContent = follow;
+                if (document.activeElement === shortcut) news.focus({ preventScroll: true });
+                shortcut.remove();
+                return;
+            }
+            const { card, phase, state } = show;
+            const prefix = phase === 'cancelled' ? 'Cancelled' : phase === 'started' ? 'Set started' :
+                state === 'rescheduled' ? 'New date' : 'Next show';
+            const text = prefix + ' · ' + card.querySelector('time').textContent;
+            if (summary.textContent !== text) summary.textContent = text;
+            const label = phase === 'cancelled' ? 'View cancellation' : 'Show details';
+            if (shortcut.textContent !== label) shortcut.textContent = label;
+            if (shortcut.hash !== '#' + card.id) shortcut.href = '#' + card.id;
+            if (!shortcut.isConnected) news.querySelector('div').after(shortcut);
+        }
+
         if (!list) return;
         const archive = document.createElement('section');
         archive.className = 'page-shell gig-list';
@@ -509,10 +553,21 @@
             }
             archive.hidden = !archive.querySelector('[data-concert]');
             list.hidden = !list.querySelector('[data-concert]');
-            if (jump) (jump.closest('li') || jump).hidden = list.hidden;
+            const active = shows.find(show => show.phase === 'upcoming' || show.phase === 'started');
+            updateNews(active || shows.find(show => show.phase === 'cancelled'));
+            const label = active ? 'Live dates' : 'Show notices';
+            const title = document.getElementById('gig-heading');
+            if (title.textContent !== label) title.textContent = label;
+            if (jump) {
+                if (list.hidden && document.activeElement === jump) updates.focus({ preventScroll: true });
+                (jump.closest('li') || jump).hidden = list.hidden;
+                if (jump.textContent !== label) jump.textContent = label;
+            }
             if (contactDates) {
-                contactDates.href = list.hidden ? '#show-news' : '#gig-heading';
-                contactDates.textContent = list.hidden ? 'Follow for show updates' : 'See live dates';
+                const target = list.hidden ? '#show-news' : '#gig-heading';
+                const message = list.hidden ? 'Follow for show updates' : active ? 'See live dates' : 'See show notices';
+                if (contactDates.hash !== target) contactDates.href = target;
+                if (contactDates.textContent !== message) contactDates.textContent = message;
             }
             if (!list.hidden) timer = setTimeout(refresh, next);
         }
