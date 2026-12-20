@@ -361,8 +361,15 @@
             const focus = document.activeElement;
             button.setAttribute('aria-disabled', 'true');
             try {
-                if (native) await navigator.share({ title: title + ' · Stalemate', url });
-                else {
+                if (native) {
+                    const data = { title: title + ' · Stalemate', url };
+                    // Unsupported payloads need a manual link, not a clipboard write.
+                    if (typeof navigator.canShare === 'function' && !navigator.canShare(data)) {
+                        throw new Error('Sharing unavailable');
+                    }
+                    await navigator.share(data);
+                } else {
+                    status.textContent = 'Copying link…';
                     // Some browsers leave clipboard permission pending indefinitely.
                     await Promise.race([
                         navigator.clipboard.writeText(url),

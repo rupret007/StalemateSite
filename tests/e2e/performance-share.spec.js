@@ -57,3 +57,52 @@ test('finishing Manic offers Andrea without moving focus or autoplaying it', asy
     await expect(page.locator('#andrea')).toBeInViewport();
     await expect(page.locator('#andrea-sing-along')).toBeHidden();
 });
+
+for (const width of [390, 1366]) {
+    test('unsupported native sharing offers the public address at ' + width, async ({ page }) => {
+        await page.setViewportSize({ width, height: 844 });
+        await page.addInitScript(() => {
+            window.actions = [];
+            Object.defineProperty(navigator, 'canShare', { value: data => {
+                window.actions.push(data.url);
+                return false;
+            } });
+            Object.defineProperty(navigator, 'share', { value: async () => {
+                window.actions.push('share');
+                throw new DOMException('No targets', 'AbortError');
+            } });
+            Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => window.actions.push('copy') } });
+        });
+        await page.goto('/qr/?private=example#hidden');
+        const slot = page.locator('[data-song-link="manic-video"]');
+        const share = slot.getByRole('button', { name: /^Share / });
+        await share.press('Enter');
+        const address = slot.getByRole('textbox');
+        const url = 'https://stalemate.band/#manic-video';
+        expect(await page.evaluate(() => window.actions)).toEqual([url]);
+        await expect(address).toHaveValue(url);
+        await expect(address).toBeFocused();
+        await expect(address).toHaveAccessibleName(/^Link to /);
+        expect(await address.evaluate(el => el.readOnly && el.selectionEnd - el.selectionStart === el.value.length)).toBe(true);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    });
+}
+
+test('pending copy announces progress and respects focus changes', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'share', { value: undefined });
+        Object.defineProperty(navigator, 'clipboard', { value: {
+            writeText: () => new Promise((_, reject) => { window.deny = () => reject(new Error('denied')); })
+        } });
+    });
+    await page.goto('/qr/');
+    const slot = page.locator('[data-song-link="manic-video"]');
+    await slot.getByRole('button', { name: /^Copy link/ }).press('Enter');
+    await expect(slot.locator('[aria-live]').first()).toHaveText('Copying link…', { timeout: 2500 });
+    const save = slot.locator('.save-song');
+    await save.focus();
+    await page.evaluate(() => window.deny());
+    await expect(slot.getByRole('textbox')).toBeVisible();
+    await expect(save).toBeFocused();
+});
