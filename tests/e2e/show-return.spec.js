@@ -85,3 +85,46 @@ test('returning fans see Central dates, a stable calendar instant and the next v
     await expect(news).toContainText('Follow Stalemate for new dates.');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+for (const scenario of [
+    { width: 390, first: '2030-07-12T19:00-05:00', second: '2030-07-12T21:00-05:00',
+        later: '2030-07-12T22:00-05:00', end: '2030-07-13T01:00-05:00', label: '9:00 PM CDT' },
+    // The second set starts later even though its wall clock reads earlier.
+    { width: 1366, first: '2030-11-03T01:45-05:00', second: '2030-11-03T01:15-06:00',
+        later: '2030-11-03T02:00-06:00', end: '2030-11-04T00:15-06:00', label: '1:15 AM CST' }
+]) {
+    test('show details follows the latest started set at ' + scenario.width, async ({ page }) => {
+        await page.setViewportSize({ width: scenario.width, height: 844 });
+        await visit(page, [
+            { ...winter, id: 'encore', title: 'Encore', start: scenario.second, end: scenario.end },
+            { ...winter, id: 'same-time', title: 'Simultaneous set', start: scenario.second, end: scenario.end },
+            { ...cancelled, start: scenario.later },
+            { ...winter, id: 'opener', title: 'Opener', start: scenario.first }
+        ], 'show-news');
+        const news = page.locator('#show-news');
+        const jump = news.getByRole('link', { name: 'Show details' });
+        async function advance(ms) {
+            await page.clock.setFixedTime(new Date(ms));
+            await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+        }
+        await advance(Date.parse(scenario.second) - 1000);
+        await expect(jump).toHaveAttribute('href', '#concert-opener');
+        await jump.focus();
+        await advance(Date.parse(scenario.second));
+        await expect(jump).toHaveAttribute('href', '#concert-encore');
+        await expect(jump).toBeFocused();
+        await expect(news).toContainText(scenario.label);
+        await expect(page.locator('#concert-opener [data-gig-phase]')).toHaveText('Set started');
+        await advance(Date.parse(scenario.later));
+        await expect(page.locator('#concert-cancelled [data-gig-phase]')).toHaveText('Cancelled');
+        await expect(jump).toHaveAttribute('href', '#concert-encore');
+        await jump.press('Enter');
+        await expect(page.locator('#concert-encore')).toBeInViewport();
+        await advance(Date.parse(scenario.end) - 1000);
+        await expect(page.locator('#concert-opener [data-gig-phase]')).toHaveText('Past show');
+        await expect(jump).toHaveAttribute('href', '#concert-encore');
+        await advance(Date.parse(scenario.end));
+        await expect(jump).toHaveCount(0);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    });
+}
