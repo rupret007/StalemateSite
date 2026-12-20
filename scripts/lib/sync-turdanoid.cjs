@@ -243,6 +243,7 @@ function transform(stage) {
     <footer class="site-footer site-footer--play">
       <nav aria-label="Footer navigation">
         <a href="../">Band homepage</a>
+        <a href="../#song-finder">Browse songs</a>
         <a href="../#contact">Contact</a>
       </nav>
     </footer>`);
