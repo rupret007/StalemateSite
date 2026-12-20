@@ -60,6 +60,14 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Lint, typecheck and test release guardrails
+        if: matrix.group == 'desktop'
+        run: npm run check
+
+      - name: Check the public inventory before browser tests
+        if: matrix.group == 'desktop'
+        run: npm run package:pages && npm run check:artifact
+
       - name: Select official Ubuntu archive
         timeout-minutes: 1
         run: node scripts/ci-ubuntu-mirror.cjs
@@ -178,7 +186,7 @@ jobs:
         run: npm ci
 
       - name: Package the public site
-        run: npm run package:pages
+        run: npm run package:pages && npm run check:artifact
 
       - name: Configure Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0

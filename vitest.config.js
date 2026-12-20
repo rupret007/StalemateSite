@@ -7,6 +7,7 @@ const capacityFixtures = [
 
 module.exports = defineConfig({
     test: {
+        allowOnly: false,
         environment: 'jsdom',
         // Project include arrays merge with this one; keep the root empty so
         // the capacity project cannot inherit the ordinary project's globs.

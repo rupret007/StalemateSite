@@ -11,6 +11,7 @@ const phoneProject = (name, use) => ({
 });
 
 module.exports = defineConfig({
+    forbidOnly: true,
     testDir: './tests/e2e',
     timeout: 30000,
     expect: {

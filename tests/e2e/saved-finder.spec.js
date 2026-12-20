@@ -51,3 +51,61 @@ test('song list and card agree when storage is blocked, including undo', async (
     await page.reload();
     await expect(jump).toBeHidden();
 });
+
+for (const width of [390, 1366]) {
+    test('a partial read on return preserves a complete library at ' + width, async ({ page }) => {
+        await page.setViewportSize({ width, height: 844 });
+        await page.goto('/');
+        await page.locator('#song-finder').press('Enter');
+        const buttons = page.locator('.finder-track .save-song');
+        for (const button of await buttons.all()) await button.press('Enter');
+        const rows = page.locator('#saved-songs li:visible');
+        await expect(rows).toHaveCount(tracks.length);
+        const first = rows.first().locator('a');
+        await first.focus();
+        await page.evaluate(() => {
+            const get = Storage.prototype.getItem;
+            let reads = 0;
+            Storage.prototype.getItem = function (key) {
+                if (key.includes('.picks.v1.')) {
+                    if (++reads === 1) return null;
+                    throw new DOMException('Unavailable', 'SecurityError');
+                }
+                return get.call(this, key);
+            };
+            try { window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); }
+            finally { Storage.prototype.getItem = get; }
+        });
+        const hint = page.locator('[data-save-hint]');
+        await expect(hint).toContainText('Storage unavailable');
+        await expect(rows).toHaveCount(tracks.length);
+        await expect(first).toBeFocused();
+        await page.evaluate(() => {
+            const keys = Object.keys(localStorage).filter(k => k.includes('.picks.v1.'));
+            localStorage.removeItem(keys[0]);
+            window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+        });
+        await expect(rows).toHaveCount(tracks.length - 1);
+        await expect(hint).not.toContainText('Storage unavailable');
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    });
+}
+
+test('a failed write stays page-only after returning', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('#song-finder').press('Enter');
+    await page.evaluate(() => {
+        const set = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key, value) {
+            if (!key.includes('.picks.v1.')) return set.call(this, key, value);
+            Storage.prototype.setItem = set;
+            throw new DOMException('Full', 'QuotaExceededError');
+        };
+    });
+    const button = page.locator('.finder-track .save-song').first();
+    await button.press('Enter');
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('[data-save-hint]')).toContainText('Storage unavailable');
+    expect(await page.evaluate(() => Object.keys(localStorage).filter(k => k.includes('.picks.v1.')))).toEqual([]);
+});
