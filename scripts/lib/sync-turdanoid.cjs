@@ -5,6 +5,7 @@ const { createHash } = require('node:crypto');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const { gameCard } = require('./game-card.cjs');
 const { versionArcadeAssets } = require('./arcade-asset-versions.cjs');
 
 const ROOT = path.resolve(__dirname, '../..');
@@ -269,7 +270,8 @@ function transform(stage) {
             html = insert(html, '</head>', '<link rel="stylesheet" href="stalemate/stalemate-overlay.css">', filename);
             html = insert(html, '</body>', '<script src="../countdown.js"></script>\n<script src="stalemate/stalemate-overlay.js"></script>', filename);
         }
-        if (filename === 'index.html' || filename === 'TurdAnoid.html') {
+        html = gameCard(html, filename);
+        if (filename === 'index.html') {
             html = insert(html, '</head>', [
                 '<meta property="og:title" content="Stalemate Arcade">',
                 '<meta property="og:description" content="Nine free browser games, including chess. Music by Stalemate.">',
