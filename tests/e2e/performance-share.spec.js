@@ -19,7 +19,7 @@ test('QR sharing uses only public song links and does not start a player', async
         expect((await button.boundingBox()).height).toBeGreaterThanOrEqual(44);
         await expect(button).not.toHaveAttribute('aria-disabled', 'true');
         await expect(slot.locator('input')).toBeHidden();
-        await expect(slot.locator('[aria-live]')).toBeEmpty();
+        await expect(slot.locator('[aria-live]')).toHaveText(['', '']);
     }
     expect(await page.evaluate(() => window.outgoing.map(data => data.url)))
         .toEqual(ids.map(id => 'https://stalemate.band/#' + id));
