@@ -344,6 +344,11 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
             if (copy) {
                 Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });
                 Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: async url => {
+                    if (window.delayGameCopy) {
+                        window.delayGameCopy = false;
+                        await new Promise(resolve => { window.releaseGameCopy = resolve; });
+                        return;
+                    }
                     if (!window.allowTestGameInvitationCopy) throw new DOMException('Clipboard unavailable', 'NotAllowedError');
                     window.testGameInvitation = url;
                 } });
@@ -362,9 +367,20 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
             await expect(deliver).toBeFocused();
             await expect(host.locator('[data-game-invite-link-status]')).toContainText('This link is for one guest. Send it now while your table has a seat available.');
             await captureArcadeInvite(host, viewport, step);
+            if (useClipboard) {
+                await host.evaluate(() => { window.delayGameCopy = true; });
+                await deliver.click();
+                await host.waitForFunction(() => typeof window.releaseGameCopy === 'function');
+            }
             await deliver.click();
             if (useClipboard) {
                 const status = host.locator('[data-game-invite-link-status]');
+                await expect(status).toHaveText('Couldn’t copy the invitation. You can still use Email invite.');
+                await host.evaluate(() => {
+                    window.releaseGameCopy();
+                    delete window.releaseGameCopy;
+                    delete window.delayGameCopy;
+                });
                 await expect(status).toHaveText('Couldn’t copy the invitation. You can still use Email invite.');
                 await expect(host.getByRole('button', { name: 'Email invite' })).toBeVisible();
                 await host.evaluate(() => { window.allowTestGameInvitationCopy = true; });

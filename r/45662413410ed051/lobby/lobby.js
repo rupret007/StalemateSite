@@ -5702,36 +5702,18 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         guestLinkStatus.textContent = 'The table changed. Prepare a new invitation.';
     }
     createGuestLink.addEventListener('click', () => void prepareGuestLink(guestLinkTarget()));
-    async function deliverPreparedLink(request) {
-        const title = `${request.target.watch ? 'Watch' : 'Join me for'} ${gameLabel(request.target.game)}`;
-        if (typeof navigator.share === 'function') {
-            try {
-                await navigator.share({ title, url: request.link });
-                if (pendingGuestLink === request) closeInviteDialog();
-                return true;
-            } catch (error) {
-                if (pendingGuestLink !== request || error.name === 'AbortError') return true;
-                return false;
-            }
-        }
-        if (typeof navigator.clipboard?.writeText === 'function') {
-            try {
-                await navigator.clipboard.writeText(request.link);
-                if (pendingGuestLink === request) guestLinkStatus.textContent = 'Invitation copied. Send it to your friend in a message.';
-                return true;
-            } catch {
-                return false;
-            }
-        }
-        return false;
+    // Clipboard and share sheets can finish out of order for the same invitation.
+    function beginGuestDelivery(request) {
+        const action = ++request.action;
+        return () => pendingGuestLink === request && request.action === action && readyGuestLink() === request;
     }
-    async function prepareGuestLink(target, preferEmail = false, deliver = false) {
+    async function prepareGuestLink(target, preferEmail = false) {
         const room = inviteContext;
         if (!target || !room || room !== currentGameNight() || room.keepRef !== inviteInstance || !amOp(room)) {
             guestLinkStatus.textContent = 'Open a game table with a free seat first.';
             return;
         }
-        const request = { room, target, preferEmail };
+        const request = { room, target, preferEmail, action: 0 };
         pendingGuestLink = request;
         createGuestLink.disabled = true;
         guestLinkStatus.textContent = 'Preparing an invitation…';
@@ -5768,8 +5750,6 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
                 } else guestLinkStatus.textContent += ` Expires ${formatted}.`;
             }
             if (!readyGuestLink()) return;
-            if (deliver && await deliverPreparedLink(request)) return;
-            if (pendingGuestLink !== request) return;
             (sharePrimary ? shareGuestLink : copyGuestLink).focus();
         } catch (error) {
             if (pendingGuestLink !== request) return;
@@ -5781,16 +5761,18 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     copyGuestLink.addEventListener('click', async () => {
         const request = readyGuestLink();
         if (!request) return;
+        const current = beginGuestDelivery(request);
         try {
             await navigator.clipboard.writeText(request.link);
-            if (pendingGuestLink === request) guestLinkStatus.textContent = 'Invitation copied. Send it to your friend in a message.';
+            if (current()) guestLinkStatus.textContent = 'Invitation copied. Send it to your friend in a message.';
         } catch {
-            if (pendingGuestLink !== request) return;
+            if (!current()) return;
             const fallback = shareGuestLink.textContent;
             guestLinkStatus.textContent = `Couldn’t copy the invitation. You can still use ${fallback}.`;
         }
     });
     function emailPreparedInvite(request) {
+        request.action++;
         const watching = request.target.watch;
         const title = `${watching ? 'Watch' : 'Join me for'} ${gameLabel(request.target.game)}`;
         openEmailInvite($('[data-invite-dialog]'), title, `${watching ? 'Watch this table' : 'Take a seat at this table'} in Hang Out.`,
@@ -5808,11 +5790,12 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             emailPreparedInvite(request);
             return;
         }
+        const current = beginGuestDelivery(request);
         try {
             await navigator.share({ title, url: request.link });
-            if (pendingGuestLink === request) closeInviteDialog();
+            if (current()) closeInviteDialog();
         } catch (error) {
-            if (pendingGuestLink !== request || error.name === 'AbortError') return;
+            if (!current() || error.name === 'AbortError') return;
             shareGuestLink.textContent = 'Email invite';
             emailGuestLink.hidden = true;
             shareGuestLink.classList.toggle('btn--ghost', !request.preferEmail && !copyGuestLink.hidden);
