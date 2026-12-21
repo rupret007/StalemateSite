@@ -486,6 +486,8 @@ async function check(browser, phone, talkBrowser) {
         await otherAudio.evaluate(a => a.monitor.context.close());
         await talkAudio.evaluate(a => a.monitor.context.close());
         // Keep a live remote speaker while the companion loses its call socket.
+        await quiet.click();
+        await expect(talkAudio).toHaveJSProperty('muted', true);
         await phoneTalk.evaluate(() => window.cutCall());
         const rejoin = phoneTalk.locator(phone ? '[data-jam-talk]' : '[data-call-toggle]');
         await expect(rejoin).toHaveText('Rejoin mic only');
@@ -503,7 +505,26 @@ async function check(browser, phone, talkBrowser) {
         await expect(peerRow).toContainText('Mic off');
         await phoneTalk.locator('[data-call-mic]').click();
         await expect(peerRow).toContainText('Mic on');
+        await expect(talkAudio).toHaveJSProperty('muted', true);
+        await hear(otherAudio);
+        await peerRow.getByRole('button', { name: /^Unmute for me .*TalkOnly/ }).click();
         await hear(talkAudio);
+        await otherAudio.evaluate(a => a.monitor.context.close());
+        // Exercise the actual lobby and call listeners in browser event order.
+        const partnerRow = bandmate.locator('[data-call-peers] li').filter({ hasText: 'TalkOnly' });
+        await partnerRow.getByRole('button', { name: /^Mute for me .*TalkOnly/ }).click();
+        await bandmate.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+        await expect(returnRow).toHaveCount(0);
+        await bandmate.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+        assert.equal(await bandmate.evaluate(() => window.talkTrack.readyState), 'ended');
+        await bandmate.locator('[data-jam-talk]').click();
+        await expect(bandmate.locator('[data-call-mic]')).toHaveText('Unmute mic');
+        await expect(partnerRow).toContainText('Mic on');
+        await expect(otherAudio).toHaveJSProperty('muted', true);
+        await hear(talkAudio);
+        await partnerRow.getByRole('button', { name: /^Unmute for me .*TalkOnly/ }).click();
+        await hear(otherAudio);
+        await otherAudio.evaluate(a => a.monitor.context.close());
         await talkAudio.evaluate(a => a.monitor.context.close());
         await bandmate.locator('[data-call-leave]').click();
         await bandmate.close();
