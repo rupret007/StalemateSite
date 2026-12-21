@@ -663,6 +663,7 @@
                 if (phase !== show.phase) {
                     const hadFocus = card.contains(document.activeElement);
                     if (past && show.phase !== undefined) show.clearCopy();
+                    const setStarting = show.phase === 'upcoming' && phase === 'started';
                     show.phase = phase;
                     const label = card.querySelector('[data-gig-phase]');
                     label.textContent = cancelled ? 'Cancelled' : past ? 'Past show' :
@@ -680,7 +681,11 @@
                             .find(other => Date.parse(other.dataset.start) > start);
                         list.insertBefore(card, later || null);
                     }
-                    if (template) {
+                    if (setStarting) {
+                        // Fans may still be selecting the address or waiting on a clipboard request.
+                        card.querySelector('.gig-actions details')?.remove();
+                        card.querySelector('.gig-actions [download]')?.remove();
+                    } else if (template) {
                         const addressStatus = card.querySelector('[data-address-status]');
                         if (addressStatus) addressStatus.textContent = '';
                         for (const el of card.querySelectorAll('.gig-actions a, .gig-actions details, [data-copy-address]')) el.remove();

@@ -216,3 +216,52 @@ test('expiring a manual copy keeps keyboard focus on the archived show', async (
     await expect(card.getByRole('status')).toBeEmpty();
     await expect(card).toBeFocused();
 });
+
+for (const [width, path] of [[390, '/qr/'], [1366, '/']]) {
+    test('venue directions keep manual selection across set start at ' + width, async ({ page }) => {
+        await page.setViewportSize({ width, height: 844 });
+        await page.clock.setFixedTime(new Date('2030-07-12T18:59:59-05:00'));
+        await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
+        await visit(page, path);
+        const card = page.locator('#concert-fixture-three');
+        const copy = card.getByRole('button', { name: /^Copy address/ });
+        await copy.press('Enter');
+        const field = card.getByRole('textbox', { name: /Address for New date/ });
+        await expect(field).toBeFocused();
+        await page.clock.setFixedTime(new Date('2030-07-12T19:00:00-05:00'));
+        await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+        await expect(card.locator('[data-gig-phase]')).toHaveText('Set in progress');
+        await expect(card.locator('details, [download]')).toHaveCount(0);
+        await expect(field).toBeFocused();
+        await expect(field).toHaveValue(gig.address);
+        expect(await field.evaluate(el => [el.selectionStart, el.selectionEnd])).toEqual([0, gig.address.length]);
+        await field.press('Escape');
+        await expect(copy).toBeFocused();
+        const directions = card.getByRole('link', { name: /^Directions for New date/ });
+        const map = new URL(await directions.getAttribute('href'));
+        expect(map.searchParams.get('destination')).toBe(gig.venue + ', ' + gig.address);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        await page.goto('about:blank');
+    });
+}
+
+test('venue directions keep a pending copy across set start', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2030-07-12T18:59:59-05:00'));
+    await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: {
+        writeText: () => new Promise(resolve => { window.finishAddress = resolve; })
+    } }));
+    await visit(page, '/');
+    const card = page.locator('#concert-fixture-one');
+    const copy = card.getByRole('button', { name: /^Copy address/ });
+    await copy.press('Enter');
+    await expect(copy).toHaveAttribute('aria-disabled', 'true');
+    await page.clock.setFixedTime(new Date('2030-07-12T19:00:00-05:00'));
+    await page.evaluate(() => {
+        window.dispatchEvent(new Event('pageshow'));
+        window.finishAddress();
+    });
+    await expect(card.getByRole('status')).toHaveText('Address copied.');
+    await expect(copy).toBeFocused();
+    await expect(copy).not.toHaveAttribute('aria-disabled', 'true');
+    await page.goto('about:blank');
+});
