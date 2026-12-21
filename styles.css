@@ -2704,6 +2704,11 @@ html:has(body.home-page) {
     min-width: 0;
 }
 .finder-track a { align-self: stretch; border: 0; padding-inline: .75rem .4rem; }
+.finder-track a:is([aria-current="location"], [data-last-song]) {
+    box-shadow: inset .25rem 0 var(--cue);
+    text-decoration: underline;
+    text-underline-offset: .2em;
+}
 .finder-track button, .saved-jump {
     min-height: 44px;
     min-width: 44px;
@@ -2838,4 +2843,16 @@ html:has(body.home-page) {
     .arcade-daily strong { font-size: clamp(1rem, 10cqi, 1.65rem); }
     .arcade-daily > :is(strong, span), .arcade-daily .arcade-daily__play { grid-column: 1 / -1; grid-row: auto; }
     .arcade-daily img { display: none; }
+}
+
+/* Keep long titles readable when large text leaves too little room beside Save. */
+.song-finder nav { container-type: inline-size; }
+@container (max-width: 15rem) {
+    .finder-track { grid-template-columns: minmax(0, 1fr); }
+    .finder-track button { margin-inline: .5rem; }
+    .finder-track .save-note:not(:empty), .finder-track .undo-song {
+        grid-column: 1;
+        grid-row: auto;
+        overflow-wrap: anywhere;
+    }
 }

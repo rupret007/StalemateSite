@@ -103,7 +103,7 @@
 
         window.__lobbyRoom = { state, player }; // test hook
 
-        const actSend = (obj, onSent, expectedVideo) => send(Object.assign({ t: 'act', ch: state.ch }, obj), null, onSent, expectedVideo);
+        const actSend = (obj, onSent, options) => send(Object.assign({ t: 'act', ch: state.ch }, obj), null, onSent, options);
         const isOp = () => {
             const c = app.chans.get(state.ch);
             return app.band || (c && c.names && c.names.some((n) => n.nick === app.me && n.prefix === '@'));
@@ -197,12 +197,12 @@
             }
             if (activity.queue.length) activity.timer = window.setTimeout(flushActivity, 125);
         }
-        function send(frame, entry, onSent, expectedVideo) {
+        function send(frame, entry, onSent, { expectedVideo, fromPlayer = false } = {}) {
             if (frame.t !== 'act') return rawSend(frame) !== false;
             const raw = JSON.stringify(frame), bytes = new Blob([raw]).size;
             const ufrag = frame.ice?.usernameFragment || /(?:^|\s)ufrag\s+(\S+)/.exec(frame.ice?.candidate || '')?.[1] || '';
             const item = { raw, bytes, channel: frame.ch, generation: roomGeneration, kind: frame.kind,
-                entry, to: frame.to, sdp: frame.sdp, ufrag, onSent, expectedVideo,
+                entry, to: frame.to, sdp: frame.sdp, ufrag, onSent, expectedVideo, fromPlayer,
                 iceSelector: frame.ice ? { sdpMid: frame.ice.sdpMid, sdpMLineIndex: frame.ice.sdpMLineIndex } : null,
                 epoch: entry?.descriptionEpoch, iceGeneration: frame.ice ? iceGeneration(entry?.pc.localDescription, frame.ice, ufrag) : null,
                 priority: frame.kind === 'rtc' && !!frame.sdp };
@@ -404,14 +404,24 @@
                 const previous = state.room.video;
                 const applied = H.apply(state.room, { type: 'video', source: m.video.source, playing: m.video.playing, pos: m.video.pos }, { t: m.video.t });
                 if (applied) {
+                    // Discard stale player reports, including same-source seeks.
+                    // Keep later local controls across our own same-video echoes.
+                    if (m.by !== app.me || previous?.source.id !== m.video.source.id) {
+                        clearTimeout(videoPublishTimer);
+                        for (let i = activity.queue.length - 1; i >= 0; i--) {
+                            if (activity.queue[i].fromPlayer) removeActivity(i);
+                        }
+                    }
                     // Local player retries do not acknowledge a shared pause or resume.
                     pendingPlayback = null;
                     if (m.by === app.me && m.video.playing) confirmVideoSelection(m.video.source.id, m.video.pos);
                     const jump = pendingVideoJump;
-                    const jumpConfirmed = jump && m.by === app.me && jump.sourceId === m.video.source.id
+                    const jumpConfirmed = jump?.sent && m.by === app.me && jump.sourceId === m.video.source.id
                         && jump.pos === m.video.pos && jump.playing === m.video.playing;
                     if (jumpConfirmed) jump.video = state.room.video;
-                    else if (jump && (jump.video || jump.sourceId !== m.video.source.id)) pendingVideoJump = null;
+                    // A queued jump is tied to the old timeline. Once it changes,
+                    // currentActivity drops that frame, so no confirmation can arrive.
+                    else if (jump && (!jump.sent || jump.video || jump.sourceId !== m.video.source.id)) pendingVideoJump = null;
                     syncToState(m.by !== app.me || jumpConfirmed, false, previous);
                     drawLessonBar();
                 }
@@ -541,7 +551,12 @@
                 b.title = ep.blurb;
                 b.setAttribute('aria-pressed', 'false');
                 b.textContent = `${BOB.label(ep)} · ${ep.title}`;
-                b.addEventListener('click', () => chooseVideo(ep.id));
+                b.addEventListener('click', () => {
+                    // WebKit can focus the enclosing video panel on pointer activation.
+                    // Anchor the selection before waiting for the room confirmation.
+                    if (document.activeElement === ui.video) b.focus({ preventScroll: true });
+                    chooseVideo(ep.id);
+                });
                 ui.bobPicks.append(b);
             });
             ui.load.addEventListener('submit', (e) => {
@@ -753,7 +768,7 @@
 
         function sendRoomPlayback(video, pos) {
             clearTimeout(videoPublishTimer);
-            if (actSend({ kind: 'video', source: video.source, playing: !video.playing, pos }, null, video)) {
+            if (actSend({ kind: 'video', source: video.source, playing: !video.playing, pos }, null, { expectedVideo: video })) {
                 pendingPlayback = { video, at: performance.now() };
                 drawRoomPlayback();
             }
@@ -1032,24 +1047,25 @@
             videoSelectionTimer = setTimeout(clearVideoSelections, VIDEO_SELECTION_MS);
         }
 
-        function hostVideo(source, playing, pos, expectedVideo) {
+        function hostVideo(source, playing, pos, expectedVideo, jump) {
             if (!isOp()) return false;
             // The relay echoes every accepted video update. Room playback
             // timestamps must come from that echo: even a small positive
             // clock estimate can make the real source change look stale.
             clearTimeout(videoPublishTimer);
             return actSend({ kind: 'video', source, playing, pos }, () => {
+                if (jump) jump.sent = true;
                 const shared = state.room.video?.source;
                 if (shared?.id === source.id && player.failedKey === `${source.kind}:${source.id}`) {
                     syncToState(true, true);
                 }
-            }, expectedVideo);
+            }, { expectedVideo });
         }
 
         function requestVideoJump(source, playing, pos) {
             const previousJump = pendingVideoJump;
-            pendingVideoJump = { sourceId: source.id, playing, pos, requestedAt: performance.now(), video: null };
-            if (!hostVideo(source, playing, pos, state.room.video)) pendingVideoJump = previousJump;
+            pendingVideoJump = { sourceId: source.id, playing, pos, requestedAt: performance.now(), video: null, sent: false };
+            if (!hostVideo(source, playing, pos, state.room.video, pendingVideoJump)) pendingVideoJump = previousJump;
         }
 
         function clearBufferingRetry() {
@@ -1128,13 +1144,14 @@
                 // Opposite host controls still count during our own sync window.
                 if (fromEvent ? echoed : !H.needsCorrection(pos, want)) return;
             }
-            actSend({ kind: 'video', source: v.source, playing, pos });
+            actSend({ kind: 'video', source: v.source, playing, pos }, null, { fromPlayer: true });
         }
         function onYtState(ev) {
             if (!state.ch || ev.target !== player.yt || ev.data !== localState()) return;
             const video = state.room.video;
             const host = isOp();
-            const firstPlay = ev.data === YT.PLAYING && !player.seenPlaying;
+            // A programmatic resume can report the position from before a co-host's seek.
+            const followOnPlay = ev.data === YT.PLAYING && (!player.seenPlaying || player.playPending !== null);
             if (ev.data === YT.BUFFERING && player.bufferedAt === null && host && video?.playing
                 && player.lastPlaying && !player.seekPending) {
                 const pos = localTime();
@@ -1170,7 +1187,7 @@
             drawLessonBar();
             // A newly mounted host player can also be joining an in-progress
             // lesson. Follow the room before publishing any provider position.
-            if (firstPlay && video?.playing) {
+            if (followOnPlay && video?.playing) {
                 void syncToState(false);
                 return;
             }

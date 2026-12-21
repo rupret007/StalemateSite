@@ -549,6 +549,30 @@ describe('host YouTube control intent and initialization echoes', () => {
         control.click();
         expect(f.sent[1]).toMatchObject({ playing: true, pos: f.sent[0].pos });
     });
+    for (const change of ['none', 'own echo', 'seek', 'replace']) {
+        it(`checks the shared timeline before sending a queued player pause after ${change}`, async () => {
+            const f = await fixture();
+            const id = f.state.room.video.source.id;
+            for (let i = 0; i < 8; i++) {
+                f.select(id);
+                f.acknowledge(id);
+            }
+            f.player.pauseVideo();
+            f.flush();
+            expect(f.sent).toHaveLength(8);
+            if (change === 'own echo') f.acknowledge(id);
+            else if (change !== 'none') {
+                const source = { kind: 'yt', id: change === 'seek' ? id : 'sS-hNYgDUak' };
+                f.room.onAct({ ch: f.app.active, kind: 'video', by: 'Other', ts: 1020,
+                    video: { source, playing: true, pos: 30, t: 1020 } });
+            }
+            f.advance(1500);
+            const retained = change === 'none' || change === 'own echo';
+            expect(f.sent).toHaveLength(retained ? 9 : 8);
+            if (retained) expect(f.sent.at(-1)).toMatchObject({ kind: 'video', playing: false });
+            if (change === 'seek') expect(f.player.getCurrentTime()).toBeCloseTo(30, 0);
+        });
+    }
     it('drops a queued pause when another host has already replaced the video', async () => {
         const f = await fixture();
         const id = f.state.room.video.source.id;
@@ -713,6 +737,42 @@ describe('shared playback recovery and lesson controls', () => {
         doc.querySelector('[data-lesson-back]').click();
         doc.querySelector('[data-lesson-toggle]').click();
         expect(f.sent).toEqual([]);
+    });
+    for (const kind of ['bobross', 'watch']) {
+        it(`unlocks ${kind} controls when a co-host supersedes a queued rewind on the same video`, async () => {
+            const f = await fixture({ kind });
+            const id = f.state.room.video.source.id;
+            const back = f.w.document.querySelector('[data-lesson-back]');
+            const toggle = f.w.document.querySelector('[data-lesson-toggle]');
+            for (let i = 0; i < 8; i++) {
+                back.click();
+                f.acknowledge(id);
+            }
+            back.click();
+            expect(toggle.getAttribute('aria-disabled')).toBe('true');
+            f.room.onAct({ ch: f.app.active, kind: 'video', by: 'Other', ts: 1020,
+                video: { source: { kind: 'yt', id }, playing: false, pos: 45, t: 1020 } });
+            expect(toggle.textContent).toBe('Resume all');
+            expect(toggle.getAttribute('aria-disabled')).toBe('false');
+            toggle.click();
+            f.advance(1500);
+            expect(f.sent).toHaveLength(9);
+            expect(f.sent.at(-1)).toMatchObject({ kind: 'video', playing: true, pos: 45 });
+        });
+    }
+    it('still waits for a sent rewind when a co-host pauses the same lesson before the echo', async () => {
+        const f = await fixture({ kind: 'bobross' });
+        const id = f.state.room.video.source.id;
+        const toggle = f.w.document.querySelector('[data-lesson-toggle]');
+        f.w.document.querySelector('[data-lesson-back]').click();
+        expect(f.sent).toHaveLength(1);
+        f.room.onAct({ ch: f.app.active, kind: 'video', by: 'Other', ts: 1001,
+            video: { source: { kind: 'yt', id }, playing: false, pos: 45, t: 1001 } });
+        toggle.click();
+        expect(f.sent).toHaveLength(1);
+        f.setTime(1010);
+        f.acknowledge(id);
+        expect(toggle.getAttribute('aria-disabled')).toBe('false');
     });
     it('discards queued step controls after another host changes lessons', async () => {
         const f = await fixture({ kind: 'bobross' });

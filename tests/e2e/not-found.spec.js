@@ -100,6 +100,7 @@ test.describe('404 without JavaScript', () => {
             await expect(page.locator('#about-link')).toHaveAttribute('href', home + '#about');
             await expect(page.getByRole('link', { name: 'Open Stalemate Arcade' })).toHaveAttribute('href', home + 'play/');
 
+            await expect(page.getByRole('link', { name: 'Show updates', exact: true })).toHaveAttribute('href', home + '#show-news');
             const back = page.getByRole('link', { name: 'Back home', exact: true });
             await expect(back).toBeVisible();
             await back.click();
@@ -124,7 +125,7 @@ test('a stale room link offers clean music, show and activity paths on a phone',
         const response = await page.goto(root + 'old/room/expired?invite=private-test#secret');
         expect(response.status()).toBe(404);
         await expect(page.locator('meta[name=referrer]')).toHaveAttribute('content', 'no-referrer');
-        for (const hash of ['listen', 'shows', 'hang-out']) {
+        for (const hash of ['listen', 'show-news', 'hang-out']) {
             const link = page.locator('main a[href="./#' + hash + '"]');
             await expect(link).toBeVisible();
             expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(44);

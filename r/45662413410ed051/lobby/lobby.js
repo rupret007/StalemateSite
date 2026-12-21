@@ -1077,8 +1077,9 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     const GAME_GUEST_RETRY_DELAY_MS = 5_000;
     let cancelTransportAck = () => {};
     let cancelEntryCheck = () => {}, pageLeaving = false;
-    window.addEventListener('pagehide', () => {
+    window.addEventListener('pagehide', event => {
         pageLeaving = true;
+        arcadeMedia?.onPageHide(event.persisted);
         cancelEntryCheck();
         const channel = app.active;
         const active = app.chans.get(channel);
@@ -1089,7 +1090,6 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         closeCameraGate();
         dismissMediaJoin();
         roomApi?.onLeave();
-        arcadeMedia?.setRoom(null);
     });
     window.addEventListener('pageshow', event => {
         pageLeaving = false;
@@ -1348,6 +1348,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             : endedPmLabel?.key === app.active ? endedPmLabel : null;
         clearMessageRecovery(); messageResultsSupported = false;
         sessionEnded = true; networkRetryPaused = false; connectionAttempt++;
+        arcadeMedia?.forgetInterruption();
         cancelEntryCheck();
         clearTimeout(retryTimer); cancelTransportAck();
         // Keep the unsent text under its original channel/PM key. Never move a
@@ -1921,6 +1922,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         }
         case 'part': case 'closed': {
             clearRoomLinkDeparture(m.ch);
+            arcadeMedia?.forgetInterruption(m.ch);
             if (gameGuest && m.ch === gameGuest.room) {
                 leaveGameGuest(m.t === 'closed' ? 'closed' : gameGuestExit === 'removed' ? 'removed' : 'left');
                 break;
@@ -2006,6 +2008,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         case 'kicked': {
             clearRoomLinkDeparture(m.ch);
             if (gameGuest && m.ch === gameGuest.room) { gameGuestExit = 'removed'; break; }
+            arcadeMedia?.forgetInterruption(m.ch);
             forgetGameRoom(m.ch);
             app.kicked = m.ch === '#stalemate';
             toast(`${m.banned ? 'Banned' : 'Kicked'} from ${m.ch} by ${m.by}: ${m.reason}`);
@@ -3611,6 +3614,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         if (focusStayedWithCopy()) status.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     });
 
+    const browserMediaAvailable = () => !!(navigator.mediaDevices?.getUserMedia && window.RTCPeerConnection);
     function drawJamAudioMode(c, musicLinkReady = false) {
         const mode = $('[data-jam-audio-mode]');
         const visible = !!c && arcadeMediaSupported && !shieldActive && (!openDemo || jamCameraRoom(c));
@@ -3633,12 +3637,15 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         }
         // Keep the live message outside the stage so changing views cannot announce it again.
         const announcement = $('[data-jam-audio-announcement]');
+        const unavailable = 'Room calls aren’t supported in this browser. You can still use room chat.';
+        const unavailableStatus = music ? 'Room talk paused for music. ' + unavailable : unavailable;
+        const canTalk = browserMediaAvailable();
         const talkAvailable = 'Room talk is available.';
-        const spoken = !visible ? '' : music ? 'Room talk paused for music.' : talkAvailable;
+        const spoken = !visible ? '' : !canTalk ? unavailableStatus : music ? 'Room talk paused for music.' : talkAvailable;
         if (announcement.textContent !== spoken) announcement.textContent = spoken;
         if (!visible) return false;
         const native = !!c.jam?.nativeAddress;
-        const currentAudio = native
+        const currentAudio = !canTalk ? unavailableStatus : native
             ? music ? 'Room talk paused. Use Jamulus for music. Cameras can stay on.'
                 : talkAvailable
             : openDemo
@@ -4023,7 +4030,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const listening = !!c && inRoomMusic?.room === c;
         if (listening) dismissMediaJoin();
         drawMediaJoin(c);
-        const scope = c ? { actor: app.selfId, room: c.name, ref: c.keepRef,
+        const scope = c && (c.kind !== 'jam' || browserMediaAvailable()) ? { actor: app.selfId, room: c.name, ref: c.keepRef,
             jamTalk: roomMusic && c.kind === 'jam', listenOnly: listening,
             audioOnly: !callOwnsCamera(c), hangOut: c.kind === 'chat' } : null;
         if (arcadeMedia) {
@@ -4432,6 +4439,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         return !!(c && c === gameEditorRoom && amOp(c) && cmd(command, [value], c.name, c.keepRef));
     }
     $('[data-game-invite]').addEventListener('click', event => openInviteDialog(event.currentTarget));
+    let gameShareAction = 0;
     gameShareButton?.addEventListener('click', () => {
         const c = currentGameNight();
         if (!betaShell || !gameShareDialog || !c || !amOp(c)) return;
@@ -4445,6 +4453,8 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             ? publicRoom ? 'This link opens Game Night. It doesn’t reserve a seat. To invite someone to a specific table, use Invite players at that table.'
                 : 'Share this link in Discord. Anyone who already has access to this Hang Out can join the room.'
             : 'Players with a room invitation can use this address. Use Invite players to send a friend a game invitation.';
+        // Reopening the same room can reuse the URL while an earlier copy is pending.
+        gameShareAction++;
         gameShareValue.value = url.href + fragment;
         gameShareDialog.dataset.room = c.keepRef;
         $('[data-game-share-status]').textContent = '';
@@ -4454,11 +4464,14 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     $('[data-game-share-copy]')?.addEventListener('click', async () => {
         const link = gameShareValue.value;
         if (!gameShareDialog.open || !link) return;
+        const action = ++gameShareAction;
+        const current = () => action === gameShareAction && gameShareDialog.open && gameShareValue.value === link;
         try {
             await navigator.clipboard.writeText(link);
-            if (gameShareDialog.open && gameShareValue.value === link) $('[data-game-share-status]').textContent = 'Room address copied.';
+            if (current()) $('[data-game-share-status]').textContent = 'Room address copied.';
         } catch {
-            if (gameShareDialog.open && gameShareValue.value === link) {
+            if (current()) {
+                gameShareValue.focus({ preventScroll: true });
                 gameShareValue.select();
                 $('[data-game-share-status]').textContent = 'Select and copy the room address.';
             }
@@ -4516,7 +4529,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     }
     function openEmailInvite(parent, title, message, currentLink) {
         if (!parent.open || emailInvite.open) return;
-        emailDraft = { parent, title, message, currentLink };
+        emailDraft = { parent, title, message, currentLink, action: 0 };
         resetEmailForm();
         emailInvite.showModal();
     }
@@ -4528,6 +4541,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             emailStatus.textContent = 'This invitation is no longer available. Go back and open a fresh one.';
             return;
         }
+        draft.action++;
         const recipient = encodeURIComponent(emailAddress.value.trim()).replace('%40', '@');
         const subject = encodeURIComponent(draft.title);
         const body = encodeURIComponent(draft.message + '\r\n\r\n' + link);
@@ -4538,7 +4552,11 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     });
     emailCopy.addEventListener('click', async () => {
         const draft = emailDraft;
+        if (!draft || !emailInvite.open) return;
+        const action = ++draft.action;
         const link = currentEmailLink(draft);
+        const current = () => emailInvite.open && draft === emailDraft &&
+            action === draft.action && currentEmailLink(draft) === link;
         if (!link) {
             emailLink.hidden = true;
             emailLink.value = '';
@@ -4547,13 +4565,13 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         }
         try {
             await navigator.clipboard.writeText(link);
-            if (!emailInvite.open || draft !== emailDraft || currentEmailLink(draft) !== link) return;
+            if (!current()) return;
             if (document.activeElement === emailLink) emailCopy.focus({ preventScroll: true });
             emailLink.hidden = true;
             emailLink.value = '';
             emailStatus.textContent = 'Invite link copied.';
         } catch {
-            if (!emailInvite.open || draft !== emailDraft || currentEmailLink(draft) !== link) return;
+            if (!current()) return;
             emailLink.value = link;
             emailLink.hidden = false;
             emailLink.focus();
@@ -4575,6 +4593,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     $('[data-game-share-email]').addEventListener('click', () => {
         const room = currentGameNight();
         if (!room) return;
+        gameShareAction++;
         openEmailInvite(gameShareDialog, 'Join me for Game Night', 'Here’s the Hang Out room address for Game Night.',
             () => currentGameNight() === room && amOp(room) && gameShareDialog.dataset.room === room.keepRef
                 ? gameShareValue.value : '');
@@ -4829,10 +4848,15 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         shareRoomField.value = '';
         delete shareRoomDialog.dataset.room;
         drawRoomShare();
-        if (document.activeElement === document.body) {
-            const target = opener?.getClientRects().length ? opener : shareRoomButton;
-            if (target.getClientRects().length) target.focus({ preventScroll: true });
-            else if (connectionState !== 'connected') {
+        if (document.activeElement === document.body || shareRoomDialog.contains(document.activeElement)) {
+            // The People sidebar can disappear while the invite sheet is open.
+            for (const button of [opener, shareRoomButton, shareLobbyButton, sharePeopleButton]) {
+                if (!button?.getClientRects().length || button.matches(':disabled, [aria-disabled="true"]')) continue;
+                button.focus();
+                if (document.activeElement === button) return;
+            }
+            if (connectionState === 'connected') focusChannelTab(app.active, { preventScroll: false });
+            else {
                 const reconnect = $('[data-reconnect]');
                 (reconnect.hidden ? $('[data-connection]') : reconnect).focus({ preventScroll: true });
             }
@@ -4878,7 +4902,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
                 m.S && `Slow chat · ${m.S}s`, m.locked && 'Room locked'
             ].filter(Boolean).join(' · ');
             const cam = $('[data-cam]');
-            cam.hidden = app.localMediaPaused || ['chat', 'game'].includes(c.kind) || c.kind === 'jam' && !jamCameraRoom(c);
+            cam.hidden = app.localMediaPaused || (!c.myCam && !browserMediaAvailable()) || ['chat', 'game'].includes(c.kind) || c.kind === 'jam' && !jamCameraRoom(c);
             cam.setAttribute('aria-pressed', String(!!c.myCam));
             cam.textContent = c.myCam ? 'Turn off camera' : m.C ? 'Turn on camera' : 'Cameras off here';
             cam.disabled = !m.C && !c.myCam;
@@ -5699,36 +5723,18 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         guestLinkStatus.textContent = 'The table changed. Prepare a new invitation.';
     }
     createGuestLink.addEventListener('click', () => void prepareGuestLink(guestLinkTarget()));
-    async function deliverPreparedLink(request) {
-        const title = `${request.target.watch ? 'Watch' : 'Join me for'} ${gameLabel(request.target.game)}`;
-        if (typeof navigator.share === 'function') {
-            try {
-                await navigator.share({ title, url: request.link });
-                if (pendingGuestLink === request) closeInviteDialog();
-                return true;
-            } catch (error) {
-                if (pendingGuestLink !== request || error.name === 'AbortError') return true;
-                return false;
-            }
-        }
-        if (typeof navigator.clipboard?.writeText === 'function') {
-            try {
-                await navigator.clipboard.writeText(request.link);
-                if (pendingGuestLink === request) guestLinkStatus.textContent = 'Invitation copied. Send it to your friend in a message.';
-                return true;
-            } catch {
-                return false;
-            }
-        }
-        return false;
+    // Clipboard and share sheets can finish out of order for the same invitation.
+    function beginGuestDelivery(request) {
+        const action = ++request.action;
+        return () => pendingGuestLink === request && request.action === action && readyGuestLink() === request;
     }
-    async function prepareGuestLink(target, preferEmail = false, deliver = false) {
+    async function prepareGuestLink(target, preferEmail = false) {
         const room = inviteContext;
         if (!target || !room || room !== currentGameNight() || room.keepRef !== inviteInstance || !amOp(room)) {
             guestLinkStatus.textContent = 'Open a game table with a free seat first.';
             return;
         }
-        const request = { room, target, preferEmail };
+        const request = { room, target, preferEmail, action: 0 };
         pendingGuestLink = request;
         createGuestLink.disabled = true;
         guestLinkStatus.textContent = 'Preparing an invitation…';
@@ -5765,8 +5771,6 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
                 } else guestLinkStatus.textContent += ` Expires ${formatted}.`;
             }
             if (!readyGuestLink()) return;
-            if (deliver && await deliverPreparedLink(request)) return;
-            if (pendingGuestLink !== request) return;
             (sharePrimary ? shareGuestLink : copyGuestLink).focus();
         } catch (error) {
             if (pendingGuestLink !== request) return;
@@ -5778,16 +5782,18 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     copyGuestLink.addEventListener('click', async () => {
         const request = readyGuestLink();
         if (!request) return;
+        const current = beginGuestDelivery(request);
         try {
             await navigator.clipboard.writeText(request.link);
-            if (pendingGuestLink === request) guestLinkStatus.textContent = 'Invitation copied. Send it to your friend in a message.';
+            if (current()) guestLinkStatus.textContent = 'Invitation copied. Send it to your friend in a message.';
         } catch {
-            if (pendingGuestLink !== request) return;
+            if (!current()) return;
             const fallback = shareGuestLink.textContent;
             guestLinkStatus.textContent = `Couldn’t copy the invitation. You can still use ${fallback}.`;
         }
     });
     function emailPreparedInvite(request) {
+        request.action++;
         const watching = request.target.watch;
         const title = `${watching ? 'Watch' : 'Join me for'} ${gameLabel(request.target.game)}`;
         openEmailInvite($('[data-invite-dialog]'), title, `${watching ? 'Watch this table' : 'Take a seat at this table'} in Hang Out.`,
@@ -5805,11 +5811,12 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             emailPreparedInvite(request);
             return;
         }
+        const current = beginGuestDelivery(request);
         try {
             await navigator.share({ title, url: request.link });
-            if (pendingGuestLink === request) closeInviteDialog();
+            if (current()) closeInviteDialog();
         } catch (error) {
-            if (pendingGuestLink !== request || error.name === 'AbortError') return;
+            if (!current() || error.name === 'AbortError') return;
             shareGuestLink.textContent = 'Email invite';
             emailGuestLink.hidden = true;
             shareGuestLink.classList.toggle('btn--ghost', !request.preferEmail && !copyGuestLink.hidden);
@@ -5947,6 +5954,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     function leaveRoom(channel) {
         const leaving = app.chans.get(channel);
         if (!leaving || leaving.kind === 'lobby') return;
+        arcadeMedia?.forgetInterruption(channel);
         // Retire local media before the relay confirms room membership changed.
         if (!gameGuest && !arcadeOnly && app.chans.has('#stalemate')) {
             switchTo('#stalemate');

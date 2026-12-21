@@ -67,7 +67,7 @@ export function mountGameNightCall(container, toggle, { quickMic, jamTalk, jamPl
     const callWasInterrupted = () => !!scope && interruptedCall?.room === scope.room && interruptedCall?.ref === scope.ref;
     const resumeMicOnly = () => callWasInterrupted() && interruptedCall.micOnly && scope.jamTalk && !scope.listenOnly;
     function markInterrupted() {
-        if (joined && scope) interruptedCall = { room: scope.room, ref: scope.ref, micOnly };
+        if (joined && scope) interruptedCall = { room: scope.room, ref: scope.ref, micOnly, quiet: [...quietPeers] };
     }
     const blockedAudio = () => [...peers.values()].filter(peer => !peer.audio.muted && peer.needsPlayback);
     function draw() {
@@ -911,14 +911,19 @@ export function mountGameNightCall(container, toggle, { quickMic, jamTalk, jamPl
     for (const kind of types) buttons[kind].addEventListener('click', () => switchTrack(kind));
     quickMic?.addEventListener('click', () => switchTrack('audio'));
     cameraPolicy.addEventListener('click', () => send('camera-policy', { on: !canUseCamera }));
-    window.addEventListener('pagehide', () => {
-        quietPeers.clear();
-        interruptedCall = null;
-        stop();
-    });
     return {
         supported,
         markInterrupted,
+        onPageHide(persisted) {
+            // Snapshot before detaching, without relying on the order of two
+            // window listeners. Restoring the view must never reopen a device.
+            if (persisted) markInterrupted();
+            else interruptedCall = null;
+            this.setRoom(null);
+        },
+        forgetInterruption(room) {
+            if (room === undefined || interruptedCall?.room === room) interruptedCall = null;
+        },
         joinWithDevices(capturedTracks, { manageCamera = false, adult18 = false } = {}) {
             if (!scope || scope.listenOnly || socket || request || !supported) return false;
             const start = { tracks: [], ready: false, manageCamera, requestedCamera: false };
@@ -954,6 +959,11 @@ export function mountGameNightCall(container, toggle, { quickMic, jamTalk, jamPl
             if (!next || scope?.room !== next.room || scope?.ref !== next.ref || scope?.actor !== next.actor) quietPeers.clear();
             scope = next;
             if (scope && !callWasInterrupted()) interruptedCall = null;
+            // Our own ID may change on reconnect. Restore only exact remote
+            // member IDs from this room instance, before any track can play.
+            if (scope && interruptedCall) {
+                for (const id of interruptedCall.quiet) quietPeers.add(id);
+            }
             previousView = null;
             container.hidden = true;
             stop(next && !supported ? 'This browser doesn’t support calls here.' : '');

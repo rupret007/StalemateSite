@@ -13,9 +13,16 @@ const pretty = new Intl.DateTimeFormat('en-US', {
     timeZone: zone, year: 'numeric', month: 'short', day: 'numeric', weekday: 'short',
     hour: 'numeric', minute: '2-digit', timeZoneName: 'short'
 });
+/**
+ * @typedef {{id:string, title:string, venue:string, address:string, start:string,
+ *   updated:string, status:'confirmed'|'rescheduled'|'cancelled', revision:number,
+ *   end?:string, doors?:string, previousStart?:string, admission?:string, tickets?:string}} Concert
+ */
+/** @param {unknown} ok @param {string} message @returns {asserts ok} */
 function check(ok, message) {
     if (!ok) throw new Error(message);
 }
+/** @param {string} value */
 function instant(value) {
     check(typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d-0[56]:00$/.test(value),
         'Expected a Chicago date and time with an explicit offset');
@@ -26,6 +33,7 @@ function instant(value) {
         'Impossible Chicago time or wrong UTC offset: ' + value);
     return ms;
 }
+/** @param {unknown} shows @returns {Concert[]} */
 function validate(shows) {
     check(Array.isArray(shows), 'Expected an array');
     const ids = new Set();
@@ -59,10 +67,15 @@ function validate(shows) {
     return [...shows].sort((a,b) => instant(a.start) - instant(b.start));
 }
 
+/** @param {string} s */
 const esc = s => s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+/** @param {string} value */
 const stamp = value => new Date(instant(value)).toISOString().replace(/[-:]/g, '').replace('.000', '');
+/** @param {string} s */
 const text = s => s.replace(/[\\;,]/g, c => '\\' + c);
+/** @param {Concert} s */
 const permalink = s => 'https://' + host + '/#concert-' + s.id;
+/** @param {string} line */
 function fold(line) {
     let result = '', bytes = 0;
     for (const c of line) {
@@ -76,6 +89,7 @@ function fold(line) {
     }
     return result;
 }
+/** @param {Concert} s */
 function calendar(s) {
     check(s.status !== 'cancelled', 'Cancelled shows have no download');
     return [
@@ -83,22 +97,32 @@ function calendar(s) {
         'UID:' + s.id + '@' + host, 'SEQUENCE:' + s.revision, 'DTSTAMP:' + stamp(s.updated),
         'DTSTART:' + stamp(s.start), ...(s.end ? ['DTEND:' + stamp(s.end)] : []),
         'SUMMARY:' + text(band + ' — ' + s.title), 'LOCATION:' + text(s.venue + ', ' + s.address),
-        'DESCRIPTION:' + text('Set time. ' + (s.doors ? 'Doors: ' + pretty.format(instant(s.doors)) + '. ' : '') +
-            (s.end ? '' : 'End time unconfirmed. ') + 'Check for changes: ' + permalink(s)),
+        'DESCRIPTION:' + [
+            'Set time: ' + pretty.format(instant(s.start)),
+            s.doors ? 'Doors: ' + pretty.format(instant(s.doors)) : '',
+            s.admission ? 'Admission: ' + s.admission : '',
+            s.previousStart ? 'Rescheduled from ' + pretty.format(instant(s.previousStart)) : '',
+            s.end ? 'End time: ' + pretty.format(instant(s.end)) : 'End time unconfirmed.',
+            'Check for changes: ' + permalink(s)
+        ].filter(Boolean).map(text).join('\\n'),
         'URL:' + permalink(s), 'END:VEVENT','END:VCALENDAR',''
     ].map(fold).join('\r\n');
 }
 
+/** @param {Concert} s */
 function destinations(s) {
     return ['https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(s.venue + ', ' + s.address),
         ...(s.tickets ? [new URL(s.tickets).href] : [])];
 }
+/** @param {Concert} s */
 function card(s) {
     const cancelled = s.status === 'cancelled';
+    /** @param {string} value */
     const when = value => '<time datetime="' + value + '">' + pretty.format(instant(value)) + '</time>';
     const title = esc(s.title);
     const name = title + ', ' + pretty.format(instant(s.start)) + ', ' + esc(s.venue);
     const [map, tickets] = destinations(s);
+    /** @param {string} label @param {string} url */
     const link = (label, url) => '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer" aria-label="' +
         label + ' for ' + name + ' (new tab)">' + label + ' ↗</a>';
     const state = cancelled ? 'Cancelled' : s.previousStart ? 'Rescheduled' : 'Set time';
@@ -106,6 +130,7 @@ function card(s) {
         '<template data-gig-actions>',
         tickets ? link('Tickets', tickets) : '',
         link('Directions', map),
+        '<button type="button" data-copy-address="' + esc(s.address) + '" aria-label="Copy address for ' + name + '">Copy address</button>',
         '<a href="data:text/calendar;charset=utf-8,' + encodeURIComponent(calendar(s)) +
             '" download="' + s.id + '.ics" aria-label="Add to calendar for ' + name + '">Add to calendar</a>',
         '<details><summary aria-label="Countdown for ' + name + '">Countdown</summary><span role="timer"></span></details>',
@@ -127,6 +152,7 @@ function card(s) {
     ].filter(Boolean).join('\n');
 }
 
+/** @param {string} html @param {unknown} shows */
 function render(html, shows) {
     const list = validate(shows);
     const region = /<!-- concerts:start -->[\s\S]*?<!-- concerts:end -->/g;

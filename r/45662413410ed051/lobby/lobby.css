@@ -65,7 +65,7 @@ input::placeholder, textarea::placeholder { color: #8b958f; opacity: 1; }
 .connection::before { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 8px 1px 0; background: var(--amber); border-radius: 50%; }
 .connection[data-state=connected]::before { background: var(--lime); box-shadow: 0 0 0 3px #d1fa7810; }
 .connection[data-state=offline]::before { background: var(--pink); }
-.connection-tools button { min-height: 36px; background: transparent; border: 1px solid var(--line); color: var(--cream); font: 11px var(--mono); padding: 5px 9px; }
+.connection-tools button { min-height: 44px; background: transparent; border: 1px solid var(--line); color: var(--cream); font: 11px var(--mono); padding: 5px 9px; }
 .session-ended { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 12px 20px; background: #24291c; border-bottom: 1px solid var(--control-line); }
 .session-ended > div { flex: 1 1 250px; min-width: 0; }
 .session-ended h2 { margin: 0 0 4px; font-size: 16px; }
@@ -437,7 +437,7 @@ body:has(> [data-gate]:not([hidden])) .connection-tools [data-connection][data-s
 .jam-native .btn { min-height: 44px; }
 .jam-native-help-body a { display: inline-flex; align-items: center; min-height: 44px; }
 /* Leave room for live chat, but keep the next Jamulus step beside the copy action. */
-@media (min-width: 981px) and (min-height: 620px) {
+@media (min-width: 981px) and (min-height: 620px), (max-width: 980px) and (orientation: portrait) {
   .chat:has(> .jam:not([hidden])) > .roombar .btn,
   body:has(.jam:not([hidden])) .connection-tools button { min-height: 44px; min-width: 44px; }
 }
@@ -1470,7 +1470,8 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
 }
 @media (max-width: 900px),
        (max-width: 980px) and (max-height: 450px) and (orientation: landscape) {
-  .titlebar { min-height: 60px; padding: 10px 16px; }
+  /* Fit the 44px header actions without borrowing space from room cameras. */
+  .titlebar { min-height: 60px; padding: 7px 16px; }
   .title-extra { display: none; }
   .gate { padding: 32px 20px; }
   .gate-layout { max-width: 640px; gap: 26px; grid-template-columns: 1fr; }
@@ -1625,12 +1626,11 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
   /* Recovery/jump rows can exceed the short pane. Keep them and the composer
      reachable by vertical scrolling, including when keyboard focus moves. */
   .chat { overflow-y: auto; }
-  .titlebar { min-height: 35px; padding-block: 4px; gap: 8px; }
+  .titlebar { min-height: 35px; padding-block: 2px; gap: 8px; }
   .brand { flex: none; gap: 8px; }
   .brand b { font-size: 10px; white-space: nowrap; }
   .connection-tools { gap: 6px; }
-  .connection-tools button { min-height: 26px; padding: 3px 6px; font-size: 10px; }
-  .entry-return { min-height: 26px; }
+  .connection-tools button { padding: 3px 6px; font-size: 10px; }
   .brand-mark { width: 26px; height: 26px; font-size: 23px; }
   .brand-caption, .quick, .chat-status { display: none; }
   .tabs { min-height: 34px; padding-top: 2px; }
@@ -1848,6 +1848,12 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
   .open-demo #chat-pane[data-activity-view="stage"]:has(> [data-jam] > .jam-native:not([hidden])) > .room-media-join:has([data-entry-camera]:checked) .room-media-actions .btn {
     padding-inline: 8px;
   }
+}
+
+/* Preserve the address action below two rows of 44px controls on short phones. */
+@media (max-width: 480px) and (max-height: 620px) and (orientation: portrait) {
+  .chat:has(> .jam:not([hidden])) > .roombar { padding-block: 4px; }
+  .chat > .jam:has(.jam-native:not([hidden])) { padding-block-start: 4px; }
 }
 
 /* Keep the Jamulus address and primary action above short landscape navigation. */

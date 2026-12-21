@@ -11,9 +11,20 @@ for (const width of [320, 390, 1366]) {
         await page.keyboard.press('Enter');
         const links = page.getByRole('navigation', { name: 'Song shortcuts' }).getByRole('link');
         await expect(links).toHaveCount(tracks.length);
+        const channel = page.locator('.song-finder > a');
+        await expect(channel).toHaveAccessibleName('More videos on YouTube @stalemate.punkband (opens in a new tab)');
+        await expect(channel).toHaveAttribute('href', 'https://www.youtube.com/@stalemate.punkband');
+        await expect(channel).toHaveAttribute('target', '_blank');
+        await expect(channel).toHaveAttribute('rel', 'noopener noreferrer');
+        await expect(channel.locator('small')).toBeVisible();
+        await links.last().focus();
+        await page.keyboard.press('Tab');
+        await expect(page.locator('.finder-track .save-song').last()).toBeFocused();
+        await page.keyboard.press('Tab');
+        await expect(channel).toBeFocused();
         const paths = page.locator('.music-paths a');
         await expect(paths).toHaveCount(4);
-        for (const link of [summary, ...await links.all(), ...await paths.all()]) {
+        for (const link of [summary, channel, ...await links.all(), ...await paths.all()]) {
             const box = await link.boundingBox();
             expect(box.height).toBeGreaterThanOrEqual(44);
             expect(box.x).toBeGreaterThanOrEqual(0);
@@ -43,9 +54,27 @@ test.describe('script-free song list', () => {
     test('opens a song and returns without the player', async ({ page }) => {
         await page.goto('/');
         await page.locator('#song-finder').click();
+        await expect(page.locator('.song-finder > a')).toBeVisible();
         await page.locator('.song-finder a').first().click();
         await expect(page.locator('#' + tracks[0])).toBeInViewport();
         await page.locator('.music-paths a').first().click();
         await expect(page.locator('#song-finder')).toBeInViewport();
     });
+});
+
+test('large type keeps song titles usable beside the video link', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/');
+    await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+    await page.locator('#song-finder').press('Enter');
+    const last = page.locator('.finder-track').last();
+    const title = await last.locator('a').boundingBox();
+    const save = last.locator('.save-song');
+    expect((await save.boundingBox()).y).toBeGreaterThanOrEqual(title.y + title.height);
+    expect(title.height).toBeLessThan(568);
+    await save.press('Enter');
+    await save.press('Enter');
+    await last.locator('.undo-song').press('Enter');
+    await expect(save).toHaveAttribute('aria-pressed', 'true');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });

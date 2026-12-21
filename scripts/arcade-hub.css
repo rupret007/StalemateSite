@@ -241,7 +241,18 @@ body.arcade :is(.footer-note, .site-footer--play) a {
     width: 100%;
     aspect-ratio: 32 / 15;
     transform: translate(-50%, -50%);
-    background: url("arcade-previews.webp?v=b72091a4edd2ac77") no-repeat center var(--cover-y) / 100% 900%;
+    /* Leave a controller in the card colors if the opaque preview fails.
+       All fallback layers are local and share the preview's crop. */
+    background:
+      url("arcade-previews.webp?v=b72091a4edd2ac77") no-repeat center var(--cover-y) / 100% 900%,
+      linear-gradient(var(--c) 0 0) calc(50% - 16px) center / 14px 4px no-repeat,
+      linear-gradient(var(--c) 0 0) calc(50% - 16px) center / 4px 14px no-repeat,
+      radial-gradient(circle at calc(50% + 12px) calc(50% + 3px), var(--c2) 3px, transparent 3.5px),
+      radial-gradient(circle at calc(50% + 20px) calc(50% - 3px), var(--c) 3px, transparent 3.5px),
+      radial-gradient(circle at calc(50% - 16px) 50%, #1c2834 15px, transparent 16px),
+      radial-gradient(circle at calc(50% + 16px) 50%, #1c2834 15px, transparent 16px),
+      linear-gradient(#1c2834 0 0) center / 32px 24px no-repeat,
+      radial-gradient(ellipse at center, color-mix(in srgb, var(--c) 27%, #101820), #101820 72%);
   }
 }
 

@@ -26,6 +26,36 @@
 
         let generation = 0;
         let timer;
+        // Native controls can wait indefinitely without an error or a retry click.
+        // Repeated waiting events must not postpone recovery or restart playback.
+        let bufferingTimer;
+        let bufferingHint = false;
+        function clearBuffering() {
+            clearTimeout(bufferingTimer);
+            bufferingTimer = undefined;
+            if (!bufferingHint) return;
+            bufferingHint = false;
+            if (document.activeElement === retry) video.focus({ preventScroll: true });
+            retry.hidden = true;
+            status.textContent = '';
+            status.hidden = true;
+        }
+        video.addEventListener('waiting', () => {
+            if (bufferingTimer !== undefined || !retry.hidden || video.paused || video.seeking) return;
+            const position = video.currentTime;
+            bufferingTimer = setTimeout(() => {
+                bufferingTimer = undefined;
+                if (!retry.hidden || video.currentTime !== position || video.paused || video.ended ||
+                        video.seeking || video.readyState >= 3) return;
+                bufferingHint = true;
+                status.textContent = 'Still buffering. Wait or choose Retry video to restart.';
+                status.hidden = false;
+                retry.hidden = false;
+            }, 10000);
+        });
+        for (const event of ['playing', 'pause', 'ended', 'emptied', 'seeking', 'canplay']) {
+            video.addEventListener(event, clearBuffering);
+        }
         function finishAttempt() {
             generation++;
             clearTimeout(timer);
@@ -33,6 +63,7 @@
         }
 
         function showFailure() {
+            clearBuffering();
             finishAttempt();
             status.hidden = false;
             const audio = player.querySelector('[data-site-play="manic"]');
@@ -53,6 +84,7 @@
         });
         retry.addEventListener('click', () => {
             if (retry.getAttribute('aria-disabled') === 'true') return;
+            bufferingHint = false;
             retry.setAttribute('aria-disabled', 'true');
             status.textContent = 'Opening the lyric video.';
             const attempt = ++generation;
@@ -102,9 +134,69 @@
             pick.querySelector('strong').textContent = title;
             if (slot.isConnected) slot.replaceWith(pick);
         }
-        choose();
-        window.addEventListener('pageshow', choose);
-        document.addEventListener('visibilitychange', choose);
+        // Chicago day boundaries fall on UTC hours, including on DST weekends.
+        // Recompute from wall time after sleep. Never change a focused destination.
+        let timer;
+        function schedulePick() {
+            clearTimeout(timer);
+            if (document.hidden) return;
+            choose();
+            timer = setTimeout(schedulePick, 3600000 - Date.now() % 3600000);
+        }
+        pick.addEventListener('blur', () => setTimeout(choose, 0));
+        window.addEventListener('pagehide', () => clearTimeout(timer));
+        window.addEventListener('pageshow', schedulePick);
+        document.addEventListener('visibilitychange', schedulePick);
+        schedulePick();
+    }
+
+    function installSongNavigation(summary, titles) {
+        const list = summary.closest('details');
+        const songs = new Map();
+        for (const link of list.querySelectorAll('nav a[href^="#"]')) {
+            if (titles.has(link.hash.slice(1))) songs.set(link.hash, link);
+        }
+        // Only remember a catalog link for the lifetime of this document.
+        let previous;
+        function sync() {
+            const current = songs.get(location.hash);
+            const returning = location.hash === '#song-finder';
+            if (returning) list.open = true;
+            if (current) previous = current;
+            for (const link of songs.values()) {
+                if (link === current) link.setAttribute('aria-current', 'location');
+                else link.removeAttribute('aria-current');
+                const last = returning && link === previous;
+                link.toggleAttribute('data-last-song', last);
+                if (last) link.setAttribute('aria-description', 'Last visited song');
+                else link.removeAttribute('aria-description');
+            }
+        }
+        // A repeated fragment does not fire hashchange. Preserve the browser's
+        // normal scrolling, history and modified-click behavior.
+        document.addEventListener('click', event => {
+            if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey ||
+                event.shiftKey || event.altKey || !event.target.closest?.('a[href="#song-finder"]')) return;
+            list.open = true;
+            summary.focus({ preventScroll: true });
+        });
+        list.addEventListener('keydown', event => {
+            if (!list.open || event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
+            event.preventDefault();
+            list.open = false;
+            summary.focus();
+        });
+        window.addEventListener('hashchange', event => {
+            sync();
+            // History traversal can leave focus on the summary as the page
+            // returns to another section. Only follow known music destinations.
+            if (document.activeElement !== summary || !event.oldURL?.endsWith('#song-finder')) return;
+            const destination = [...document.querySelectorAll('.music-paths a'), ...songs.values()]
+                .find(link => link.hash === location.hash);
+            if (destination) document.getElementById(destination.hash.slice(1))?.focus({ preventScroll: true });
+        });
+        window.addEventListener('pageshow', sync);
+        sync();
     }
 
     // Only fixed catalog IDs are stored. No playback, invite URL or visit history.
@@ -115,9 +207,15 @@
         const list = shelf?.querySelector('ul');
         const hint = shelf?.querySelector('[data-save-hint]');
         const emptyHint = hint?.textContent;
+        const finder = document.getElementById('song-finder');
+        const browse = document.createElement('a');
+        browse.href = '#song-finder';
+        browse.textContent = 'Browse songs';
+        if (finder) installSongNavigation(finder, titles);
         const shortcut = document.querySelector('[data-saved-jump]');
         const prefix = 'stalemate.picks.v1.';
-        const saved = new Set();
+        let saved = new Set();
+        let pageOnlyEdits = false;
         const controls = [];
         const buttons = [];
         let temporary = false;
@@ -181,6 +279,15 @@
             }
             for (const sync of buttons) sync();
             list.hidden = !saved.size;
+            // Keep first-visit tab order unchanged. Offer a way back after the last
+            // removal or when a saved-songs bookmark opens in a different browser.
+            if (!saved.size && finder && (removed || browse.isConnected ||
+                location.hash === '#saved-songs' || document.activeElement === shelf || (shortcut && !shortcut.hidden))) {
+                if (!browse.isConnected) list.after(browse);
+            } else {
+                if (document.activeElement === browse) shelf.focus();
+                browse.remove();
+            }
             if (shortcut) {
                 if (!saved.size && document.activeElement === shortcut) shelf.focus();
                 shortcut.hidden = !saved.size;
@@ -190,14 +297,21 @@
                 : saved.size ? 'Only in this browser. Select a song to jump to it.' : emptyHint;
         }
 
-        function refresh() {
-            if (temporary) return;
+        function refresh(storageEvent) {
+            // Retry interrupted reads on return, but never overwrite unsaved edits.
+            if (pageOnlyEdits) return;
             try {
+                // A same-origin frame can clear sessionStorage with the same
+                // null key as a library clear. Only local changes retire Undo.
+                if (storageEvent?.storageArea && storageEvent.storageArea !== localStorage) return;
+                const snapshot = new Set();
                 for (const id of titles.keys()) {
-                    if (localStorage.getItem(prefix + id) === '1') saved.add(id);
-                    else saved.delete(id);
+                    if (localStorage.getItem(prefix + id) === '1') snapshot.add(id);
                 }
-                if (saved.has(removed)) removed = null;
+                saved = snapshot;
+                temporary = false;
+                if (saved.has(removed) || storageEvent?.key === null ||
+                    storageEvent?.key === prefix + removed) removed = null;
             } catch { temporary = true; }
             draw();
         }
@@ -214,6 +328,7 @@
                     else localStorage.removeItem(prefix + id);
                 } catch { temporary = true; }
             }
+            if (temporary) pageOnlyEdits = true;
             draw();
         }
 
@@ -240,13 +355,17 @@
         if (shelf) {
             shelf.tabIndex = -1;
             shelf.hidden = false;
+            window.addEventListener('hashchange', () => {
+                if (location.hash === '#saved-songs') draw();
+            });
         }
         refresh();
         window.addEventListener('pageshow', refresh);
         window.addEventListener('storage', event => {
-            if (temporary || (event.key !== null && !event.key.startsWith(prefix))) return;
-            if (event.key === null || event.key === prefix + removed) removed = null;
-            refresh();
+            if (pageOnlyEdits || (event.key !== null && !event.key.startsWith(prefix))) return;
+            // Only invalidate Undo after a complete read. A blocked read
+            // cannot tell us whether another tab actually restored the song.
+            refresh(event);
         });
         document.addEventListener('visibilitychange', () => {
             if (!document.hidden) refresh();
@@ -351,6 +470,15 @@
         reset();
         slot.append(button, status, manual);
         window.addEventListener('pagehide', reset);
+        window.addEventListener('hashchange', reset);
+        manual.addEventListener('keydown', event => {
+            if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
+            // Dismiss the field first, leaving a surrounding performance dialog open.
+            event.preventDefault();
+            event.stopPropagation();
+            reset();
+            button.focus();
+        });
         button.addEventListener('click', async () => {
             if (button.getAttribute('aria-disabled') === 'true') return;
             const payload = resolveLink();
@@ -361,8 +489,15 @@
             const focus = document.activeElement;
             button.setAttribute('aria-disabled', 'true');
             try {
-                if (native) await navigator.share({ title: title + ' · Stalemate', url });
-                else {
+                if (native) {
+                    const data = { title: title + ' · Stalemate', url };
+                    // Unsupported payloads need a manual link, not a clipboard write.
+                    if (typeof navigator.canShare === 'function' && !navigator.canShare(data)) {
+                        throw new Error('Sharing unavailable');
+                    }
+                    await navigator.share(data);
+                } else {
+                    status.textContent = 'Copying link…';
                     // Some browsers leave clipboard permission pending indefinitely.
                     await Promise.race([
                         navigator.clipboard.writeText(url),
@@ -394,6 +529,54 @@
     // Public dates are generated at publish time. Only time-sensitive controls need a clock.
     function installConcerts() {
         const list = document.querySelector('.gig-list');
+        const news = document.querySelector('#show-news');
+        const summary = news?.querySelector('p');
+        const follow = summary?.textContent;
+        const shortcut = document.createElement('a');
+        const updates = document.querySelector('a[href="#show-news"], a[href="../#show-news"]');
+        const fallback = news || updates;
+        function focusUpdates() {
+            fallback?.focus({ preventScroll: true });
+            fallback?.scrollIntoView({ block: 'center' });
+        }
+        if (fallback) {
+            const missing = document.createElement('strong');
+            missing.textContent = 'That show is no longer listed.';
+            function checkLink() {
+                const id = location.hash.slice(1);
+                const retired = /^concert-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) && !document.getElementById(id);
+                if (retired) summary?.before(missing);
+                else missing.remove();
+                if (retired || (id === 'gig-heading' && (!list || list.hidden))) focusUpdates();
+            }
+            // Let the rest of the page finish laying out before scrolling to a retired link.
+            function initialLink() {
+                if (document.activeElement === document.body) checkLink();
+            }
+            if (document.readyState === 'complete') queueMicrotask(initialLink);
+            else window.addEventListener('load', initialLink, { once: true });
+            window.addEventListener('hashchange', checkLink);
+        }
+
+        function updateNews(show) {
+            if (!summary) return;
+            if (!show) {
+                if (summary.textContent !== follow) summary.textContent = follow;
+                if (document.activeElement === shortcut) news.focus({ preventScroll: true });
+                shortcut.remove();
+                return;
+            }
+            const { card, phase, state } = show;
+            const prefix = phase === 'cancelled' ? 'Cancelled' : phase === 'started' ? 'Set started' :
+                state === 'rescheduled' ? 'New date' : 'Next show';
+            const text = prefix + ' · ' + card.querySelector('time').textContent;
+            if (summary.textContent !== text) summary.textContent = text;
+            const label = phase === 'cancelled' ? 'View cancellation' : 'Show details';
+            if (shortcut.textContent !== label) shortcut.textContent = label;
+            if (shortcut.hash !== '#' + card.id) shortcut.href = '#' + card.id;
+            if (!shortcut.isConnected) news.querySelector('div').after(shortcut);
+        }
+
         if (!list) return;
         const archive = document.createElement('section');
         archive.className = 'page-shell gig-list';
@@ -401,7 +584,6 @@
         const heading = document.createElement('h2');
         heading.textContent = 'Show history';
         archive.append(heading);
-        const updates = document.querySelector('a[href="#show-news"], a[href="../#show-news"]');
         const contactDates = document.querySelector('[data-contact-dates]');
         const jump = updates?.cloneNode(false);
         if (jump) {
@@ -424,33 +606,49 @@
             const copy = card.querySelector('[data-gig-copy]');
             const status = card.querySelector('[role="status"]');
             copy.hidden = false;
-            copy.addEventListener('click', async () => {
-                const url = copy.dataset.gigCopy;
+            let request = 0;
+            const owners = new WeakMap();
+            card.addEventListener('click', async event => {
+                const button = event.target.closest('button[data-gig-copy], button[data-copy-address]');
+                if (!button || button.hasAttribute('aria-disabled')) return;
+                const address = button.hasAttribute('data-copy-address');
+                const value = address ? button.dataset.copyAddress : copy.dataset.gigCopy;
                 const focus = document.activeElement;
-                if (copy.hasAttribute('aria-disabled')) return;
-                copy.setAttribute('aria-disabled', 'true');
-                let timeout;
+                const token = ++request;
+                owners.set(button, token);
+                button.setAttribute('aria-disabled', 'true');
+                status.toggleAttribute('data-address-status', address);
+                status.textContent = address ? 'Copying address…' : 'Copying show link…';
                 try {
-                    await Promise.race([
-                        navigator.clipboard.writeText(url),
-                        new Promise((_, reject) => { timeout = setTimeout(reject, 4000); })
-                    ]);
-                    status.textContent = 'Show link copied.';
+                    await copyWithDeadline(value);
+                    if (token !== request || !button.isConnected) return;
+                    status.textContent = address ? 'Address copied.' : 'Show link copied.';
                 } catch {
+                    if (token !== request || !button.isConnected) return;
                     const field = document.createElement('input');
                     field.readOnly = true;
-                    field.value = url;
-                    field.setAttribute('aria-label', 'Show link for ' + card.querySelector('h3').textContent);
+                    field.value = value;
+                    field.setAttribute('aria-label', (address ? 'Address' : 'Show link') + ' for ' + card.querySelector('h3').textContent);
                     field.addEventListener('focus', () => field.select());
-                    status.replaceChildren('Select and copy the show link. ', field);
+                    field.addEventListener('keydown', key => {
+                        if (key.key !== 'Escape') return;
+                        key.preventDefault();
+                        button.focus();
+                        status.replaceChildren();
+                    });
+                    status.replaceChildren(address ? 'Select and copy the address. ' : 'Select and copy the show link. ', field);
                     if (document.activeElement === focus) field.focus();
                 } finally {
-                    clearTimeout(timeout);
-                    copy.removeAttribute('aria-disabled');
+                    if (owners.get(button) === token) button.removeAttribute('aria-disabled');
                 }
             });
             return { card, start: Date.parse(card.dataset.start), end: Date.parse(card.dataset.end),
-                state: card.dataset.status, template: card.querySelector('template'), copy };
+                state: card.dataset.status, template: card.querySelector('template'), copy,
+                clearCopy() {
+                    request++;
+                    copy.removeAttribute('aria-disabled');
+                    status.replaceChildren();
+                } };
         });
         let timer;
         function refresh() {
@@ -467,6 +665,8 @@
                 const phase = past ? 'past' : cancelled ? 'cancelled' : upcoming ? 'upcoming' : 'started';
                 if (phase !== show.phase) {
                     const hadFocus = card.contains(document.activeElement);
+                    if (past && show.phase !== undefined) show.clearCopy();
+                    const setStarting = show.phase === 'upcoming' && phase === 'started';
                     show.phase = phase;
                     const label = card.querySelector('[data-gig-phase]');
                     label.textContent = cancelled ? 'Cancelled' : past ? 'Past show' :
@@ -484,8 +684,14 @@
                             .find(other => Date.parse(other.dataset.start) > start);
                         list.insertBefore(card, later || null);
                     }
-                    if (template) {
-                        for (const el of card.querySelectorAll('.gig-actions a, .gig-actions details')) el.remove();
+                    if (setStarting) {
+                        // Fans may still be selecting the address or waiting on a clipboard request.
+                        card.querySelector('.gig-actions details')?.remove();
+                        card.querySelector('.gig-actions [download]')?.remove();
+                    } else if (template) {
+                        const addressStatus = card.querySelector('[data-address-status]');
+                        if (addressStatus) addressStatus.textContent = '';
+                        for (const el of card.querySelectorAll('.gig-actions a, .gig-actions details, [data-copy-address]')) el.remove();
                         if (!past) {
                             const actions = template.content.cloneNode(true);
                             if (!upcoming) {
@@ -508,12 +714,31 @@
                 }
             }
             archive.hidden = !archive.querySelector('[data-concert]');
+            const title = document.getElementById('gig-heading');
+            const headingFocused = document.activeElement === title;
             list.hidden = !list.querySelector('[data-concert]');
-            if (jump) (jump.closest('li') || jump).hidden = list.hidden;
-            if (contactDates) {
-                contactDates.href = list.hidden ? '#show-news' : '#gig-heading';
-                contactDates.textContent = list.hidden ? 'Follow for show updates' : 'See live dates';
+            // A set without an end stays listed until Chicago midnight.
+            // Prefer the latest active instant, even across a repeated hour.
+            let active;
+            for (const show of shows) {
+                if (show.phase === 'started' && (!active || show.start > active.start)) active = show;
             }
+            active ??= shows.find(show => show.phase === 'upcoming');
+            updateNews(active || shows.find(show => show.phase === 'cancelled'));
+            const label = active ? 'Live dates' : 'Show notices';
+            if (title.textContent !== label) title.textContent = label;
+            if (jump) {
+                if (list.hidden && document.activeElement === jump) updates.focus({ preventScroll: true });
+                (jump.closest('li') || jump).hidden = list.hidden;
+                if (jump.textContent !== label) jump.textContent = label;
+            }
+            if (contactDates) {
+                const target = list.hidden ? '#show-news' : '#gig-heading';
+                const message = list.hidden ? 'Follow for show updates' : active ? 'See live dates' : 'See show notices';
+                if (contactDates.hash !== target) contactDates.href = target;
+                if (contactDates.textContent !== message) contactDates.textContent = message;
+            }
+            if (list.hidden && headingFocused) focusUpdates();
             if (!list.hidden) timer = setTimeout(refresh, next);
         }
         refresh();

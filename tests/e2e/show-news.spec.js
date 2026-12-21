@@ -10,7 +10,9 @@ test('show updates lead to the band and booking without repurposing archived sho
     await expect(page).toHaveURL(/#show-news$/);
     const news = page.getByRole('navigation', { name: 'Stalemate show updates' });
     await expect(news).toBeInViewport();
-    await expect(news.locator('a')).toHaveCount(3);
+    await expect(news.locator('a')).toHaveCount(4);
+    await expect(news.locator('a').nth(2)).toHaveAttribute('href', '#song-finder');
+    await expect(news.locator('a').nth(3)).toHaveAttribute('href', '#contact');
     await expect(news.locator('a').nth(0)).toHaveAttribute('href', 'https://www.instagram.com/stalemate.punk/');
     await expect(news.locator('a').nth(1)).toHaveAttribute('href', 'https://www.facebook.com/stalemate.band/');
     for (const link of await news.locator('a').all()) {
@@ -104,7 +106,13 @@ test('navigation follows a changed layout without measuring every section on eve
     await expect.poll(() => hangOut.evaluate(async el => {
         const top = () => el.getBoundingClientRect().top + window.scrollY;
         const before = top();
-        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        // Chromium can report the desktop width for two frames before the second reflow.
+        // Require continuous stability before issuing the single scroll under test.
+        const start = performance.now();
+        for (let frame = 0; frame < 3 || performance.now() - start < 150; frame++) {
+            await new Promise(resolve => requestAnimationFrame(resolve));
+            if (window.innerWidth !== 1366 || top() !== before) return false;
+        }
         const header = document.querySelector('.site-header');
         return before === top() && parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)
             === Math.ceil(header.getBoundingClientRect().height);
@@ -116,3 +124,37 @@ test('navigation follows a changed layout without measuring every section on eve
             - parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop))
     )).toBeLessThanOrEqual(1);
 });
+
+for (const [width, javaScriptEnabled] of [[320, false], [390, true], [1366, true]]) {
+    test.describe('post-show music at ' + width, () => {
+        test.use({ viewport: { width, height: 844 }, javaScriptEnabled, reducedMotion: 'reduce' });
+        test('keyboard users can return to songs without starting playback', async ({ page }) => {
+            await page.goto('/#show-news');
+            const back = page.locator('#show-news').getByRole('link', { name: 'Browse songs', exact: true });
+            await expect(back).toHaveAttribute('href', '#song-finder');
+            await back.focus();
+            await expect(back).toBeInViewport();
+            expect((await back.boundingBox()).height).toBeGreaterThanOrEqual(44);
+            await page.keyboard.press('Enter');
+            await expect(page).toHaveURL(/#song-finder$/);
+            const finder = page.locator('#song-finder');
+            await expect(finder).toBeFocused();
+            await expect(finder).toBeInViewport();
+            const list = page.locator('.song-finder');
+            await expect(list).toHaveJSProperty('open', javaScriptEnabled);
+            if (javaScriptEnabled) {
+                await expect(list.locator('nav a').first()).toBeVisible();
+                await page.keyboard.press('Enter');
+                await expect(list).toHaveJSProperty('open', false);
+            }
+            await page.keyboard.press('Enter');
+            await expect(list).toHaveJSProperty('open', true);
+            const songs = page.locator('.song-finder nav a');
+            await expect(songs).toHaveCount(3);
+            await expect(songs.first()).toBeVisible();
+            expect(await page.locator('audio,video').evaluateAll(items => items.every(item => item.paused))).toBe(true);
+            await expect(page.locator('dialog[open]')).toHaveCount(0);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        });
+    });
+}

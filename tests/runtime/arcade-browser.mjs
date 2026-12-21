@@ -344,6 +344,11 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
             if (copy) {
                 Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });
                 Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: async url => {
+                    if (window.delayGameCopy) {
+                        window.delayGameCopy = false;
+                        await new Promise(resolve => { window.releaseGameCopy = resolve; });
+                        return;
+                    }
                     if (!window.allowTestGameInvitationCopy) throw new DOMException('Clipboard unavailable', 'NotAllowedError');
                     window.testGameInvitation = url;
                 } });
@@ -362,9 +367,20 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
             await expect(deliver).toBeFocused();
             await expect(host.locator('[data-game-invite-link-status]')).toContainText('This link is for one guest. Send it now while your table has a seat available.');
             await captureArcadeInvite(host, viewport, step);
+            if (useClipboard) {
+                await host.evaluate(() => { window.delayGameCopy = true; });
+                await deliver.click();
+                await host.waitForFunction(() => typeof window.releaseGameCopy === 'function');
+            }
             await deliver.click();
             if (useClipboard) {
                 const status = host.locator('[data-game-invite-link-status]');
+                await expect(status).toHaveText('Couldn’t copy the invitation. You can still use Email invite.');
+                await host.evaluate(() => {
+                    window.releaseGameCopy();
+                    delete window.releaseGameCopy;
+                    delete window.delayGameCopy;
+                });
                 await expect(status).toHaveText('Couldn’t copy the invitation. You can still use Email invite.');
                 await expect(host.getByRole('button', { name: 'Email invite' })).toBeVisible();
                 await host.evaluate(() => { window.allowTestGameInvitationCopy = true; });
@@ -2410,7 +2426,15 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
         assert.deepEqual(views[1]().match.result, match.result);
         const winner = views.findIndex(read => read().seat === match.result.winner);
         await expect(players[winner].locator('[data-rummy-status]')).toHaveText('You won the match.');
-        await expect(players[1 - winner].locator('[data-rummy-status]')).toHaveText(/^Seat [12] won the match\.$/);
+        // Seated players see relative names. Only spectators see numbered seats.
+        await expect(players[1 - winner].locator('[data-rummy-status]')).toHaveText('Opponent won the match.');
+        for (const [index, player] of players.entries()) {
+            for (const seat of ['a', 'b']) {
+                const label = views[index]().seat === seat ? 'You' : 'Opponent';
+                await expect(player.locator(`[data-rummy-score="${seat}"]`))
+                    .toHaveText(`${label} · ${totals[seat]}/100 pts · ${match.counts[seat]} cards`);
+            }
+        }
         await expectOutcome('Request Rummy rematch');
         if (evidence) await players[1].screenshot({ path: join(evidence, `rummy-${engine}-score-finish.png`) });
         await players[winner].getByRole('button', { name: 'Request Rummy rematch' }).click();

@@ -649,6 +649,50 @@ for (const scenario of [
     });
 }
 
+for (const width of [390, 1366]) {
+    test(`Game Night room address ignores stale copy results across retries and reopen at ${width}px`, async ({ browser, baseURL }) => {
+        const fixture = await community(browser, baseURL, { openRooms: true });
+        try {
+            const host = await fixture.visitor('RoomHost', { width, height: 844 }, false, true);
+            await host.getByRole('button', { name: 'Multiplayer', exact: true }).click();
+            const open = host.getByRole('button', { name: 'Room address' });
+            await open.click();
+            const copy = host.getByRole('button', { name: 'Copy Hang Out link' });
+            const status = host.locator('[data-game-share-status]');
+            const field = host.getByLabel('Room address', { exact: true });
+            await host.evaluate(() => {
+                let count = 0;
+                Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+                    async writeText() {
+                        const attempt = ++count;
+                        if (attempt === 1 || attempt === 3) await new Promise(resolve => { window.finishRoomCopy = resolve; });
+                        if (attempt === 2) throw new DOMException('Refused', 'NotAllowedError');
+                    }
+                } });
+            });
+            const finish = () => host.evaluate(() => {
+                window.finishRoomCopy();
+                delete window.finishRoomCopy;
+                return new Promise(requestAnimationFrame);
+            });
+            await copy.click();
+            await copy.click();
+            await expect(status).toHaveText('Select and copy the room address.');
+            await finish();
+            await expect(status).toHaveText('Select and copy the room address.');
+            await expect(field).toBeFocused();
+            expect(await field.evaluate(input => input.selectionStart === 0 && input.selectionEnd === input.value.length)).toBe(true);
+            await copy.click();
+            await host.getByRole('button', { name: 'Done', exact: true }).click();
+            await open.click();
+            await finish();
+            await expect(status).toBeEmpty();
+            await copy.click();
+            await expect(status).toHaveText('Room address copied.');
+        } finally { await fixture.close(); }
+    });
+}
+
 test('two guests can discover Game Night and Paint Along and open separate game and Discord links', async ({ browser, baseURL }) => {
     const fixture = await community(browser, baseURL, { openRooms: true });
     try {
@@ -1134,6 +1178,45 @@ for (const width of [375, 390, 1280]) test(`a Jam room invitation stays actionab
         await fixture.close();
     }
 });
+
+for (const width of [390, 1366]) {
+    test(`a late email invitation copy preserves the latest fallback and draft at ${width}px`, async ({ browser, baseURL }) => {
+        const fixture = await community(browser, baseURL, { openRooms: true, roomShare: true });
+        try {
+            const page = await fixture.visitor('DraftGuest', { width, height: 844 });
+            await page.evaluate(() => {
+                let attempts = 0;
+                Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+                    async writeText() {
+                        attempts++;
+                        if (attempts === 1) await new Promise(resolve => { window.finishFirstCopy = resolve; });
+                        else if (attempts === 2) throw new DOMException('Refused', 'NotAllowedError');
+                    }
+                } });
+            });
+            await page.locator('[data-lobby-share]').click();
+            await page.locator('[data-room-share-email]').click();
+            const email = page.locator('[data-email-invite-address]');
+            await email.fill('guest@example.invalid');
+            const copy = page.getByRole('button', { name: 'Copy invite link', exact: true });
+            const manual = page.locator('[data-email-invite-link]');
+            await copy.click();
+            await page.waitForFunction(() => typeof window.finishFirstCopy === 'function');
+            await copy.click();
+            await expect(manual).toBeFocused();
+            await page.evaluate(() => { window.finishFirstCopy(); return new Promise(requestAnimationFrame); });
+            await expect(manual).toBeVisible();
+            await expect(manual).toBeFocused();
+            await expect(email).toHaveValue('guest@example.invalid');
+            await copy.click();
+            await expect(manual).toBeHidden();
+            await expect(page.locator('[data-email-invite-status]')).toHaveText('Invite link copied.');
+            await expect(email).toHaveValue('guest@example.invalid');
+            await page.getByRole('button', { name: 'Back', exact: true }).click();
+            await expect(page.locator('[data-email-invite]')).toBeHidden();
+        } finally { await fixture.close(); }
+    });
+}
 
 test('a stale device share cannot overwrite another room invite', async ({ browser, baseURL }) => {
     const fixture = await community(browser, baseURL, { openRooms: true, roomShare: true });
@@ -2465,5 +2548,56 @@ test('a cancelled key never sends a join and a fresh entry uses the selected roo
         await expect(visitor.locator('[data-chat-context]')).toHaveText('#sound-check');
         await expect(key).toHaveValue('');
         expect(joins()).toHaveLength(1);
+    } finally { await fixture.close(); }
+});
+
+test('lobby invite returns to a visible action when the People sidebar collapses', async ({ browser, baseURL }) => {
+    const fixture = await community(browser, baseURL, { openRooms: true, roomShare: true });
+    try {
+        const page = await fixture.visitor('SidebarGuest', { width: 1366, height: 844 });
+        const draft = page.locator('[data-text]');
+        await draft.fill('Unsent rehearsal idea');
+        const people = page.locator('[data-people-share]');
+        await people.focus();
+        await page.keyboard.press('Enter');
+        await page.locator('[data-room-share-close]').click();
+        await expect(people).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(page.locator('[data-room-share-dialog]')).toBeVisible();
+        await page.setViewportSize({ width: 390, height: 844 });
+        await expect(people).toBeHidden();
+        await page.keyboard.press('Escape');
+        await expect(page.locator('[data-lobby-share]')).toBeFocused();
+        await expect(page.locator('[data-lobby-share]')).toBeInViewport();
+        await expect(draft).toHaveValue('Unsent rehearsal idea');
+    } finally { await fixture.close(); }
+});
+
+test('invite dismissal skips inert actions and respects a newer focus choice', async ({ browser, baseURL }) => {
+    const fixture = await community(browser, baseURL, { openRooms: true, roomShare: true });
+    try {
+        const page = await fixture.visitor('InviteFocusGuest', { width: 1366, height: 844 });
+        const people = page.locator('[data-people-share]');
+        const link = page.locator('[data-lobby-share]');
+        const sheet = page.locator('[data-room-share-dialog]');
+        await people.click();
+        await expect(sheet).toBeVisible();
+        await people.evaluate(button => { button.inert = true; });
+        await page.keyboard.press('Escape');
+        await expect(link).toBeFocused();
+
+        await link.click();
+        await link.evaluate(button => { button.inert = true; });
+        await page.keyboard.press('Escape');
+        await expect(page.locator('[data-tabs] [data-channel-key]:focus')).toHaveCount(1);
+
+        await link.evaluate(button => { button.inert = false; });
+        await link.click();
+        await sheet.evaluate(dialog => new Promise(resolve => {
+            dialog.addEventListener('close', () => resolve(), { once: true });
+            dialog.close();
+            document.querySelector('[data-text]').focus();
+        }));
+        await expect(page.locator('[data-text]')).toBeFocused();
     } finally { await fixture.close(); }
 });
