@@ -612,6 +612,19 @@ async function check(browser, phone, talkBrowser) {
         await launch.click();
         await expect(client.locator('#status')).toContainText('Your host invited you');
         await client.locator('#headphones').check();
+        // A real lobby socket loss changes the listener's identity. The same
+        // phone remains in the room and must stay quiet when monitoring resumes.
+        await keeper.locator('[data-jam-talk]').click();
+        await keeper.evaluate(() => { window.testTalk = true; });
+        await keeper.locator('[data-call-mic]').click();
+        await talk.click();
+        const keeperRow = inline.locator('[data-call-peers] li').filter({ hasText: 'RoomKeeper' });
+        const keeperAudio = keeperRow.locator('audio');
+        await hear(keeperAudio);
+        await inline.locator('[data-call-toggle]').click();
+        await keeperRow.getByRole('button', { name: /^Mute for me .*RoomKeeper/ }).click();
+        await expect(keeperAudio).toHaveJSProperty('muted', true);
+        await keeperAudio.evaluate(a => a.monitor.context.close());
         await inline.evaluate(() => window.cutRoom());
         await expect(inline.locator('[data-music-client] iframe')).toHaveCount(0);
         const comeBack = inline.getByRole('button', { name: 'Return to Jam', exact: true });
@@ -626,6 +639,17 @@ async function check(browser, phone, talkBrowser) {
         await expect(client.locator('#join')).toBeDisabled();
         await expect(camera).toHaveAttribute('aria-pressed', 'false');
         await expect(keeper.locator('[data-chat-context]')).toHaveText(inlineRoom);
+        await expect(keeper.locator('[data-call-peers] li')).toHaveCount(0);
+        await client.locator('#headphones').check();
+        await talk.click();
+        await expect(keeperRow).toContainText('Mic on');
+        await expect(keeperAudio).toHaveJSProperty('muted', true);
+        await inline.locator('[data-call-toggle]').click();
+        await keeperRow.getByRole('button', { name: /^Unmute for me .*RoomKeeper/ }).click();
+        await hear(keeperAudio);
+        await keeperAudio.evaluate(a => a.monitor.context.close());
+        await keeper.locator('[data-call-leave]').click();
+        await keeper.evaluate(() => window.talkSource.close());
         assert.equal(issued.length, 7);
         assert.notEqual(issued[5].id, issued[6].id);
         assert.equal(issued[5].room, issued[6].room);

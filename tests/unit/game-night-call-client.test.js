@@ -532,6 +532,13 @@ it.each(['lobby reconnect', 'back navigation', 'ordinary navigation', 'new room 
         if (sameCall) {
             peers.querySelector('[aria-label="Unmute for me · Renamed"]').click();
             expect(nearby.muted).toBe(false);
+            const previous = f.socket();
+            f.mount.setRoom({ ...next, listenOnly: false });
+            f.mount.setRoom(next);
+            find('jam-talk').click();
+            await vi.waitFor(() => expect(f.socket()).not.toBe(previous));
+            f.roster({}, [phone]);
+            expect(peers.querySelector('audio').muted).toBe(false);
         }
     });
 
