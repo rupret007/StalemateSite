@@ -165,7 +165,9 @@ function multiplayerTable(params) {
     return gameNightEntry(entry)?.table;
 }
 
-function multiplayerPicker(source) {
+function multiplayerPicker(source, sites) {
+    const home = entryReturn(source, sites);
+    const back = home ? `<a class="arcade-back" href="${demoEscape(home.href)}">${demoEscape(home.label)}</a>` : '';
     const arcade = source === 'rad-dad' ? 'https://raddadband.com/play/' : 'https://stalemate.band/play/';
     const games = GAME_NIGHT_LOBBY_ORDER.map(game => {
         const query = new URLSearchParams({ table: game });
@@ -178,7 +180,7 @@ function multiplayerPicker(source) {
     }).join('');
     return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Multiplayer Arcade</title><link rel="stylesheet" href="/beta/style.css"></head><body>
-<main class="multiplayer-picker"><a class="arcade-back" href="${arcade}#hub-games"><span aria-hidden="true">←</span> Single-player games</a>
+<main class="multiplayer-picker"><div class="picker-exits">${back}<a class="arcade-back" href="${arcade}#hub-games">Single-player games</a></div>
 <h1>Multiplayer Arcade</h1><p class="lede">Choose a game to play with friends or computers.</p><ul role="list">${games}</ul>
 </main></body></html>`;
 }
@@ -224,6 +226,7 @@ const MULTIPLAYER_PICKER_STYLE = `
 .multiplayer-picker .game-card-description {
     grid-column: 1 / -1; color: #d0d4c9; font-size: .875rem; font-weight: 400; line-height: 1.35;
 }
+.multiplayer-picker .picker-exits { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: .75rem; }
 .multiplayer-picker .arcade-back {
     display: inline-flex; align-items: center; gap: .45rem; min-height: 2.75rem;
     color: #d6e1cf; text-underline-offset: .22em;
@@ -683,7 +686,7 @@ async function betaRequest(request, env, deps = {}) {
         if (env.HANGOUT_OPEN === '0' || !gameNightEnabled(env)) return reply('Multiplayer is temporarily unavailable.', 503);
         const sites = entrySitesFromConfig(env.HANGOUT_ENTRY_SITES);
         const source = entrySourceFromParams(url.searchParams, sites);
-        const page = multiplayerTable(url.searchParams) ? openDemoShell('multiplayer', source, sites) : multiplayerPicker(source);
+        const page = multiplayerTable(url.searchParams) ? openDemoShell('multiplayer', source, sites) : multiplayerPicker(source, sites);
         return reply(request.method === 'HEAD' ? null : page, 200, 'text/html; charset=utf-8');
     }
     if (openDemo && MULTIPLAYER_COVERS.has(url.pathname) && ['GET', 'HEAD'].includes(request.method)) {

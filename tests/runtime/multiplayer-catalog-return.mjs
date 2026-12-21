@@ -38,6 +38,14 @@ try {
             if (phone) await returnLink.tap();
             else await returnLink.press('Enter');
             await expect(page).toHaveURL(catalog);
+            const [band, home] = brand === 'rad-dad' ? ['Rad Dad', 'https://raddadband.com/'] : ['Stalemate', 'https://stalemate.band/'];
+            for (const [name, href] of [[`Back to ${band}`, home], ['Single-player games', home + 'play/#hub-games']]) {
+                const link = page.getByRole('link', { name, exact: true });
+                await expect(link).toHaveAttribute('href', href);
+                await expect(link).toBeInViewport({ ratio: 1 });
+                assert((await link.boundingBox()).height >= 44);
+            }
+            assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
             await expect(page.getByRole('heading', { name: 'Multiplayer Arcade', exact: true })).toBeVisible();
 
             await page.goBack({ waitUntil: 'domcontentloaded' });
