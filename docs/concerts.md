@@ -19,4 +19,4 @@ When a set starts, the countdown and calendar download disappear. Directions, ti
 
 ## Saved schedule links
 
-When no dates or notices remain, a saved `#gig-heading` link leads to Show updates on the homepage or the Show updates link on a QR page. A direct link to a show retained in history still opens that show. When the final notice expires, move focus from the departing heading only if it was focused.
+When no dates or notices remain, a saved `#gig-heading` link leads to Show updates on the homepage or the Shows link on a QR page. A direct link to a show retained in history still opens that show. When the final notice expires, move focus from the departing heading only if it was focused.

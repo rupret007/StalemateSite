@@ -149,6 +149,10 @@ for (const [width, path] of [[390, '/qr/'], [1366, '/']]) {
             await expect(updates(page)).toBeFocused();
             await expect(updates(page)).toBeInViewport();
             await expect(page.getByText('That show is no longer listed.')).toHaveCount(0);
+            if (path === '/qr/') {
+                await expect(updates(page)).toHaveAccessibleName('Shows');
+                await expect(updates(page)).toHaveAttribute('href', '../#show-news');
+            }
             await page.goto('about:blank');
         });
 
