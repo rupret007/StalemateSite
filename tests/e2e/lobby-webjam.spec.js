@@ -613,6 +613,8 @@ test('protected Jam hosts can share a server first on a short phone', async ({ b
         await host.locator('.phonetabs [data-show="rooms"]').click();
         await host.locator('[data-start="jam"]').click();
         const share = host.getByRole('button', { name: 'Share Jamulus address', exact: true });
+        await expect(host.locator('[data-report-room]')).toBeVisible();
+        expect((await host.locator('[data-report-room]').boundingBox()).height).toBeGreaterThanOrEqual(44);
         await expect(share).toBeInViewport({ ratio: 1 });
         await expect(host.locator('[data-jam-native-alternative]')).toHaveAttribute('open', '');
         await expect(host.locator('[data-jam-audio-current]')).not.toHaveText(/switches to WebJam/);
@@ -1191,18 +1193,54 @@ test('a phone guest sees Jamulus first when both music options are ready', async
     } finally { await f.close(); }
 });
 
+const withRoomAudio = page => page.routeWebSocket(url => url.pathname.endsWith('/lobby'), socket => {
+    const relay = socket.connectToServer();
+    relay.onMessage(raw => {
+        const frame = JSON.parse(String(raw));
+        socket.send(frame.t === 'hello'
+            ? JSON.stringify({ ...frame, features: { ...frame.features, arcadeMedia: 1 } })
+            : raw);
+    });
+});
+
+for (const missing of ['peer', 'capture']) test(`Jam keeps native music and chat available without ${missing} support`, async ({ browser, baseURL }) => {
+    const f = await browserRoom(browser, baseURL, true, { width: 1280, height: 800 });
+    try {
+        const host = await f.join('MusicHost', false, async page => {
+            await page.addInitScript(api => {
+                if (api === 'peer') Object.defineProperty(window, 'RTCPeerConnection', { value: undefined });
+                else Object.defineProperty(navigator, 'mediaDevices', { value: undefined });
+            }, missing);
+            await withRoomAudio(page);
+        });
+        await host.locator('[data-start="jam"]').click();
+        await expect(host.locator('[data-jam-audio-current]')).toContainText('Room calls aren’t supported');
+        await expect(host.locator('[data-jam-audio-announcement]')).toContainText('Room calls aren’t supported');
+        await expect(host.locator('[data-cam]')).toBeHidden();
+        await expect(host.locator('[data-call-toggle]')).toBeHidden();
+        await expect(host.locator('[data-room-media-join]')).toBeHidden();
+        await host.getByText('Jamulus setup', { exact: true }).click();
+        const share = host.getByRole('button', { name: 'Share Jamulus address' });
+        for (const width of [1280, 390, 320]) {
+            await host.setViewportSize({ width, height: 844 });
+            await expect(share).toBeVisible();
+            const report = host.locator('[data-report-room]');
+            await expect(report).toBeVisible();
+            for (const action of [share, report]) {
+                const box = await action.boundingBox();
+                expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+            }
+            expect(await host.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+        }
+        await host.locator('[data-room-chat-toggle]').click();
+        await expect(host.getByRole('textbox', { name: 'Message', exact: true })).toBeVisible();
+        expect(await host.evaluate(() => window.audioRequests)).toBe(0);
+    } finally { await f.close(); }
+});
+
 test('an expired browser invitation offers recovery while protected Jam music stays selected', async ({ browser, baseURL }) => {
     const f = await browserRoom(browser, baseURL, true, { width: 1280, height: 800 });
     try {
-        const withRoomAudio = page => page.routeWebSocket(url => url.pathname.endsWith('/lobby'), socket => {
-            const relay = socket.connectToServer();
-            relay.onMessage(raw => {
-                const frame = JSON.parse(String(raw));
-                socket.send(frame.t === 'hello'
-                    ? JSON.stringify({ ...frame, features: { ...frame.features, arcadeMedia: 1 } })
-                    : raw);
-            });
-        });
         const host = await f.join('ExpiryHost', false, withRoomAudio);
         const guest = await f.join('ExpiryGuest', false, withRoomAudio);
         await host.locator('[data-start="jam"]').click();
