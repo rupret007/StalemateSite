@@ -48,3 +48,16 @@ test('neither suite can silently select focused tests', () => {
     assert.equal(playwright.forbidOnly, true);
     assert.equal(vitest.test.allowOnly, false);
 });
+
+test('all locked parse5 copies include the GHSA-wp8c-jm64-5g84 fix', async () => {
+    const { readFile } = await import('node:fs/promises');
+    const { packages } = JSON.parse(await readFile(new URL('../../package-lock.json', import.meta.url), 'utf8'));
+    const copies = Object.entries(packages).filter(([path]) => /(^|\/)node_modules\/parse5$/.test(path));
+    assert.ok(copies.length, 'expected a locked HTML parser');
+    for (const [path, { version }] of copies) {
+        assert.match(version, /^\d+\.\d+\.\d+$/);
+        const [major, minor, patch] = version.split('.').map(Number);
+        assert.ok(major > 8 || (major === 8 && (minor > 1 || (minor === 1 && patch >= 1))),
+            path + ' needs parse5 8.1.1 or newer, got ' + version);
+    }
+});
