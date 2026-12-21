@@ -4850,10 +4850,13 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         drawRoomShare();
         if (document.activeElement === document.body || shareRoomDialog.contains(document.activeElement)) {
             // The People sidebar can disappear while the invite sheet is open.
-            const target = [opener, shareRoomButton, shareLobbyButton, sharePeopleButton]
-                .find(button => button?.getClientRects().length && !button.disabled);
-            if (target) target.focus();
-            else if (connectionState !== 'connected') {
+            for (const button of [opener, shareRoomButton, shareLobbyButton, sharePeopleButton]) {
+                if (!button?.getClientRects().length || button.matches(':disabled, [aria-disabled="true"]')) continue;
+                button.focus();
+                if (document.activeElement === button) return;
+            }
+            if (connectionState === 'connected') focusChannelTab(app.active, { preventScroll: false });
+            else {
                 const reconnect = $('[data-reconnect]');
                 (reconnect.hidden ? $('[data-connection]') : reconnect).focus({ preventScroll: true });
             }
