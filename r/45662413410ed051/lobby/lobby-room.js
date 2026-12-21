@@ -551,7 +551,12 @@
                 b.title = ep.blurb;
                 b.setAttribute('aria-pressed', 'false');
                 b.textContent = `${BOB.label(ep)} · ${ep.title}`;
-                b.addEventListener('click', () => chooseVideo(ep.id));
+                b.addEventListener('click', () => {
+                    // WebKit can focus the enclosing video panel on pointer activation.
+                    // Anchor the selection before waiting for the room confirmation.
+                    if (document.activeElement === ui.video) b.focus({ preventScroll: true });
+                    chooseVideo(ep.id);
+                });
                 ui.bobPicks.append(b);
             });
             ui.load.addEventListener('submit', (e) => {

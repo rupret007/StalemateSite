@@ -30,6 +30,19 @@ async function enter(browser, baseURL, relay, nick, device) {
     }
 }
 
+async function changeVisibility(page, hidden) {
+    await page.evaluate(hidden => {
+        if (hidden) {
+            Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+            Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+        } else {
+            delete document.visibilityState;
+            delete document.hidden;
+        }
+        document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+}
+
 async function showActivities(page) {
     const tab = page.locator('.phonetabs [data-show="rooms"]');
     if (await tab.isVisible()) await tab.click();
@@ -75,6 +88,7 @@ test('every Paint Along preset changes the shared lesson for a desktop host and 
         // Check the default via its own button after choosing the other
         // presets, so every click must change the source on both pages.
         const inOrder = [...STARTER_EPISODES.slice(1), DEFAULT_LESSON];
+        await changeVisibility(guest, true);
         for (const episode of inOrder) {
             await test.step(episode.title, async () => {
                 await picker.click();
@@ -85,6 +99,14 @@ test('every Paint Along preset changes the shared lesson for a desktop host and 
                 await Promise.all([expectLesson(host, episode.id), expectLesson(guest, episode.id)]);
                 await expect(choice).toBeHidden();
                 await expect(picker).toBeFocused();
+                if (episode === inOrder[0]) {
+                    // Exercise a rotated phone on return, then restore its original viewport.
+                    const { width, height } = guest.viewportSize();
+                    await guest.setViewportSize({ width: height, height: width });
+                    await changeVisibility(guest, false);
+                    await guest.setViewportSize({ width, height });
+                    await expectLesson(guest, episode.id);
+                }
                 console.log(`PAINT PRESET PASS ${browserName} ${browser.version()} ${episode.id} ${episode.title}`);
             });
         }
@@ -184,7 +206,14 @@ test('Watch Together starts at the chosen moment, admits a late guest and keeps 
         await expect(guest.locator('[data-lesson-state]')).toHaveText('Room paused');
         await expect(guest.locator('[data-act-url]')).toBeHidden();
         await expect(guest.locator('[data-lesson-toggle]')).toBeHidden();
+        await changeVisibility(guest, true);
         await host.locator('[data-lesson-back]').tap();
+        await expect.poll(() => position(host)).toBeCloseTo(paused - 10, 0);
+        await expect.poll(() => position(guest)).toBeCloseTo(paused - 10, 0);
+        // A suspended provider restores an old position after the room update.
+        await guest.evaluate(() => window.__ytLog.at(-1).seekTo(2, true));
+        expect(await position(guest)).toBe(2);
+        await changeVisibility(guest, false);
         await expect.poll(() => position(guest)).toBeCloseTo(paused - 10, 0);
         await guest.evaluate(() => window.__ytLog.at(-1).seekTo(2, true));
         await guest.locator('[data-follow-room]').click();
