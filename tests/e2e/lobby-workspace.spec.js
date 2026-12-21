@@ -333,10 +333,12 @@ for (const [via, band, home] of [
     const fullscreen = page.getByRole('button', { name: 'Full screen', exact: true });
     await expect(back).toHaveAttribute('href', home);
     await expect(fullscreen).toBeVisible();
-    for (const [width, height] of [[375, 667], [320, 667], [390, 844], [844, 390], [1366, 844]]) {
+    for (const [width, height] of [[375, 667], [320, 667], [375, 812], [390, 812], [390, 844], [844, 390], [568, 320], [1366, 844]]) {
         await page.setViewportSize({ width, height });
         const toolbar = await page.locator('.titlebar').boundingBox();
-        expect(toolbar.height).toBeLessThanOrEqual(width > 980 ? 76 : 68);
+        // Preserve the space needed for the camera strip and Jam address actions.
+        const headerLimit = height <= 450 ? 49 : width <= 900 ? 60 : 76;
+        expect(toolbar.height).toBeLessThanOrEqual(headerLimit);
         for (const control of [back, fullscreen]) {
             await expect(control).toBeInViewport({ ratio: 1 });
             const box = await control.boundingBox();

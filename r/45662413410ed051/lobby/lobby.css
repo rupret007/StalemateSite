@@ -1470,7 +1470,8 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
 }
 @media (max-width: 900px),
        (max-width: 980px) and (max-height: 450px) and (orientation: landscape) {
-  .titlebar { min-height: 60px; padding: 10px 16px; }
+  /* Fit the 44px header actions without borrowing space from room cameras. */
+  .titlebar { min-height: 60px; padding: 7px 16px; }
   .title-extra { display: none; }
   .gate { padding: 32px 20px; }
   .gate-layout { max-width: 640px; gap: 26px; grid-template-columns: 1fr; }
@@ -1625,7 +1626,7 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
   /* Recovery/jump rows can exceed the short pane. Keep them and the composer
      reachable by vertical scrolling, including when keyboard focus moves. */
   .chat { overflow-y: auto; }
-  .titlebar { min-height: 35px; padding-block: 4px; gap: 8px; }
+  .titlebar { min-height: 35px; padding-block: 2px; gap: 8px; }
   .brand { flex: none; gap: 8px; }
   .brand b { font-size: 10px; white-space: nowrap; }
   .connection-tools { gap: 6px; }
