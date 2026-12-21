@@ -416,10 +416,12 @@
                     pendingPlayback = null;
                     if (m.by === app.me && m.video.playing) confirmVideoSelection(m.video.source.id, m.video.pos);
                     const jump = pendingVideoJump;
-                    const jumpConfirmed = jump && m.by === app.me && jump.sourceId === m.video.source.id
+                    const jumpConfirmed = jump?.sent && m.by === app.me && jump.sourceId === m.video.source.id
                         && jump.pos === m.video.pos && jump.playing === m.video.playing;
                     if (jumpConfirmed) jump.video = state.room.video;
-                    else if (jump && (jump.video || jump.sourceId !== m.video.source.id)) pendingVideoJump = null;
+                    // A queued jump is tied to the old timeline. Once it changes,
+                    // currentActivity drops that frame, so no confirmation can arrive.
+                    else if (jump && (!jump.sent || jump.video || jump.sourceId !== m.video.source.id)) pendingVideoJump = null;
                     syncToState(m.by !== app.me || jumpConfirmed, false, previous);
                     drawLessonBar();
                 }
@@ -1040,13 +1042,14 @@
             videoSelectionTimer = setTimeout(clearVideoSelections, VIDEO_SELECTION_MS);
         }
 
-        function hostVideo(source, playing, pos, expectedVideo) {
+        function hostVideo(source, playing, pos, expectedVideo, jump) {
             if (!isOp()) return false;
             // The relay echoes every accepted video update. Room playback
             // timestamps must come from that echo: even a small positive
             // clock estimate can make the real source change look stale.
             clearTimeout(videoPublishTimer);
             return actSend({ kind: 'video', source, playing, pos }, () => {
+                if (jump) jump.sent = true;
                 const shared = state.room.video?.source;
                 if (shared?.id === source.id && player.failedKey === `${source.kind}:${source.id}`) {
                     syncToState(true, true);
@@ -1056,8 +1059,8 @@
 
         function requestVideoJump(source, playing, pos) {
             const previousJump = pendingVideoJump;
-            pendingVideoJump = { sourceId: source.id, playing, pos, requestedAt: performance.now(), video: null };
-            if (!hostVideo(source, playing, pos, state.room.video)) pendingVideoJump = previousJump;
+            pendingVideoJump = { sourceId: source.id, playing, pos, requestedAt: performance.now(), video: null, sent: false };
+            if (!hostVideo(source, playing, pos, state.room.video, pendingVideoJump)) pendingVideoJump = previousJump;
         }
 
         function clearBufferingRetry() {
