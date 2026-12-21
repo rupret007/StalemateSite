@@ -128,3 +128,62 @@ for (const scenario of [
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     });
 }
+
+for (const [width, path] of [[390, '/qr/'], [1366, '/']]) {
+    test.describe('saved schedule at ' + width, () => {
+        test.use({ viewport: { width, height: 844 } });
+
+        function updates(page) {
+            return page.locator(path === '/' ? '#show-news' : 'a[href="../#show-news"]').first();
+        }
+
+        async function schedule(page, shows, time) {
+            const body = render(fs.readFileSync('.' + path + 'index.html', 'utf8'), shows);
+            await page.route(url => url.pathname === path, route => route.fulfill({ contentType: 'text/html', body }));
+            await page.clock.setFixedTime(new Date(time));
+            await page.goto(path + '#gig-heading');
+        }
+
+        test('an empty schedule recovers without inventing a retired show', async ({ page }) => {
+            await schedule(page, [], '2030-01-10T20:00:00Z');
+            await expect(updates(page)).toBeFocused();
+            await expect(updates(page)).toBeInViewport();
+            await expect(page.getByText('That show is no longer listed.')).toHaveCount(0);
+            await page.goto('about:blank');
+        });
+
+        test('a saved schedule with only archived dates still reaches updates', async ({ page }) => {
+            await schedule(page, [cancelled], '2030-01-12T06:01:00Z');
+            await expect(page.locator('#gig-heading')).toBeHidden();
+            await expect(updates(page)).toBeFocused();
+            await expect(updates(page)).toBeInViewport();
+            const archived = page.locator('#concert-cancelled');
+            await archived.focus();
+            await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+            await expect(archived).toBeFocused();
+            await page.goto('about:blank');
+        });
+
+        test('focus follows the last cancellation only when its heading disappears', async ({ page }) => {
+            await schedule(page, [cancelled], '2030-01-12T05:59:59Z');
+            const title = page.locator('#gig-heading');
+            await expect(title).toHaveText('Show notices');
+            await title.focus();
+            await page.clock.setFixedTime(new Date('2030-01-12T06:00:00Z'));
+            await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+            await expect(title).toBeHidden();
+            await expect(updates(page)).toBeFocused();
+            await expect(updates(page)).toBeInViewport();
+            const archived = page.locator('#concert-cancelled');
+            await page.evaluate(() => { location.hash = 'concert-cancelled'; });
+            await expect(archived).toBeInViewport();
+            await expect(archived.locator('a')).toHaveCount(0);
+            await archived.focus();
+            await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+            await expect(archived).toBeFocused();
+            await page.evaluate(() => { location.hash = 'gig-heading'; });
+            await expect(updates(page)).toBeFocused();
+            await page.goto('about:blank');
+        });
+    });
+}
