@@ -605,7 +605,9 @@ async function check(browser, phone, talkBrowser) {
         await camera.click();
         await expect.poll(() => inline.evaluate(() => window.testCamera?.readyState)).toBe('ended');
         // Keep a second member so the original room survives the socket loss.
-        const keeper = await visit('RoomKeeper', 'stalemate');
+        // Use the same sender browser as the companion above so both socket
+        // interruptions exercise the requested sender → listener direction.
+        const keeper = await visit('RoomKeeper', 'stalemate', false, talkBrowser);
         await keeper.locator('[data-roomlist] button').filter({ hasText: inlineRoom }).click();
         await expect(keeper.locator('[data-chat-context]')).toHaveText(inlineRoom);
         await inline.waitForTimeout(6100);
