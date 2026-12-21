@@ -649,6 +649,50 @@ for (const scenario of [
     });
 }
 
+for (const width of [390, 1366]) {
+    test(`Game Night room address ignores stale copy results across retries and reopen at ${width}px`, async ({ browser, baseURL }) => {
+        const fixture = await community(browser, baseURL, { openRooms: true });
+        try {
+            const host = await fixture.visitor('RoomHost', { width, height: 844 }, false, true);
+            await host.getByRole('button', { name: 'Multiplayer', exact: true }).click();
+            const open = host.getByRole('button', { name: 'Room address' });
+            await open.click();
+            const copy = host.getByRole('button', { name: 'Copy Hang Out link' });
+            const status = host.locator('[data-game-share-status]');
+            const field = host.getByLabel('Room address', { exact: true });
+            await host.evaluate(() => {
+                let count = 0;
+                Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+                    async writeText() {
+                        const attempt = ++count;
+                        if (attempt === 1 || attempt === 3) await new Promise(resolve => { window.finishRoomCopy = resolve; });
+                        if (attempt === 2) throw new DOMException('Refused', 'NotAllowedError');
+                    }
+                } });
+            });
+            const finish = () => host.evaluate(() => {
+                window.finishRoomCopy();
+                delete window.finishRoomCopy;
+                return new Promise(requestAnimationFrame);
+            });
+            await copy.click();
+            await copy.click();
+            await expect(status).toHaveText('Select and copy the room address.');
+            await finish();
+            await expect(status).toHaveText('Select and copy the room address.');
+            await expect(field).toBeFocused();
+            expect(await field.evaluate(input => input.selectionStart === 0 && input.selectionEnd === input.value.length)).toBe(true);
+            await copy.click();
+            await host.getByRole('button', { name: 'Done', exact: true }).click();
+            await open.click();
+            await finish();
+            await expect(status).toBeEmpty();
+            await copy.click();
+            await expect(status).toHaveText('Room address copied.');
+        } finally { await fixture.close(); }
+    });
+}
+
 test('two guests can discover Game Night and Paint Along and open separate game and Discord links', async ({ browser, baseURL }) => {
     const fixture = await community(browser, baseURL, { openRooms: true });
     try {
