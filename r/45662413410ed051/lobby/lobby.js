@@ -1077,8 +1077,9 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     const GAME_GUEST_RETRY_DELAY_MS = 5_000;
     let cancelTransportAck = () => {};
     let cancelEntryCheck = () => {}, pageLeaving = false;
-    window.addEventListener('pagehide', () => {
+    window.addEventListener('pagehide', event => {
         pageLeaving = true;
+        arcadeMedia?.onPageHide(event.persisted);
         cancelEntryCheck();
         const channel = app.active;
         const active = app.chans.get(channel);
@@ -1089,7 +1090,6 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         closeCameraGate();
         dismissMediaJoin();
         roomApi?.onLeave();
-        arcadeMedia?.setRoom(null);
     });
     window.addEventListener('pageshow', event => {
         pageLeaving = false;

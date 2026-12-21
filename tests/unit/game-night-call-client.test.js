@@ -14,7 +14,7 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-function call({ hangOut = true, lobbyPageHide = false } = {}) {
+function call({ hangOut = true } = {}) {
     const dom = new JSDOM(html, { url: 'https://fixture.test/' });
     const { window } = dom;
     const { document } = window;
@@ -44,8 +44,6 @@ function call({ hangOut = true, lobbyPageHide = false } = {}) {
     const entryNotice = vi.fn();
     const toggle = document.querySelector('[data-call-toggle]');
     const quickMic = document.querySelector('[data-call-quick-mic]');
-    // The lobby registers its pagehide teardown before dynamically importing the call controller.
-    if (lobbyPageHide) window.addEventListener('pagehide', () => mount.setRoom(null));
     const mount = mountGameNightCall(document.querySelector('#game-night-call'), toggle, { entryNotice, quickMic, jamTalk: document.querySelector('[data-jam-talk]'),
         jamPlay: document.querySelector('[data-jam-play-talk]'),
         jamSendOnly: document.querySelector('[data-jam-send-only]'), dismissMediaJoin: vi.fn() });
@@ -493,7 +491,7 @@ describe('remote camera attachment', () => {
 
 it.each(['lobby reconnect', 'back navigation', 'ordinary navigation', 'new room instance', 'other room', 'leave room', 'end session'])(
     'scopes Mute for me on a monitoring computer after %s', async reason => {
-        const f = call({ hangOut: false, lobbyPageHide: true });
+        const f = call({ hangOut: false });
         const find = key => f.dom.window.document.querySelector('[data-' + key + ']');
         const scope = { room: '#jam-test', actor: 'computer', ref: 'a'.repeat(32), audioOnly: true, jamTalk: true, listenOnly: true };
         const phone = { id: 'a-phone', nick: 'Phone', audio: true };
@@ -506,7 +504,7 @@ it.each(['lobby reconnect', 'back navigation', 'ordinary navigation', 'new room 
         peers.querySelector('[aria-label="Mute for me · Phone"]').click();
         expect(peers.querySelector('audio').muted).toBe(true);
         if (reason.endsWith('navigation')) {
-            f.dom.window.dispatchEvent(new f.dom.window.PageTransitionEvent('pagehide', { persisted: reason === 'back navigation' }));
+            f.mount.onPageHide(reason === 'back navigation');
         } else {
             f.mount.markInterrupted();
             f.mount.setRoom(null);
@@ -538,7 +536,7 @@ it.each(['lobby reconnect', 'back navigation', 'ordinary navigation', 'new room 
     });
 
 it.each(['socket close', 'mute during disconnect', 'lobby reconnect', 'back navigation'])('keeps the companion phone silent after %s until explicit leave', async reason => {
-    const f = call({ hangOut: false, lobbyPageHide: true });
+    const f = call({ hangOut: false });
     const find = key => f.dom.window.document.querySelector('[data-' + key + ']');
     f.dom.window.HTMLElement.prototype.scrollIntoView = vi.fn();
     const scope = { room: '#jam-fixture', actor: 'phone', ref: 'a'.repeat(32), audioOnly: true, jamTalk: true };
@@ -559,7 +557,7 @@ it.each(['socket close', 'mute during disconnect', 'lobby reconnect', 'back navi
         find('call-mic').click();
         expect(mic.stop).toHaveBeenCalledOnce();
     } else if (reason === 'back navigation') {
-        f.dom.window.dispatchEvent(new f.dom.window.PageTransitionEvent('pagehide', { persisted: true }));
+        f.mount.onPageHide(true);
         f.mount.setRoom(scope);
     } else if (reason === 'lobby reconnect') {
         f.mount.markInterrupted();

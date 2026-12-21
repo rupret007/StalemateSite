@@ -510,7 +510,8 @@ async function check(browser, phone, talkBrowser) {
         await peerRow.getByRole('button', { name: /^Unmute for me .*TalkOnly/ }).click();
         await hear(talkAudio);
         await otherAudio.evaluate(a => a.monitor.context.close());
-        // Exercise the actual lobby and call listeners in browser event order.
+        // The third listener locally silences the phone, then returns from a
+        // cached page. The monitoring computer must still hear the same tone.
         const partnerRow = bandmate.locator('[data-call-peers] li').filter({ hasText: 'TalkOnly' });
         await partnerRow.getByRole('button', { name: /^Mute for me .*TalkOnly/ }).click();
         await bandmate.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));

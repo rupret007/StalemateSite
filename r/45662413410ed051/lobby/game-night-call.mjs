@@ -911,17 +911,16 @@ export function mountGameNightCall(container, toggle, { quickMic, jamTalk, jamPl
     for (const kind of types) buttons[kind].addEventListener('click', () => switchTrack(kind));
     quickMic?.addEventListener('click', () => switchTrack('audio'));
     cameraPolicy.addEventListener('click', () => send('camera-policy', { on: !canUseCamera }));
-    // Capture before the lobby's pagehide handler detaches the room. Back can
-    // restore playback preferences, never an open call or a live device.
-    window.addEventListener('pagehide', event => {
-        if (event.persisted) markInterrupted();
-        else interruptedCall = null;
-        quietPeers.clear();
-        stop();
-    }, { capture: true });
     return {
         supported,
         markInterrupted,
+        onPageHide(persisted) {
+            // Snapshot before detaching, without relying on the order of two
+            // window listeners. Restoring the view must never reopen a device.
+            if (persisted) markInterrupted();
+            else interruptedCall = null;
+            this.setRoom(null);
+        },
         forgetInterruption(room) {
             if (room === undefined || interruptedCall?.room === room) interruptedCall = null;
         },
