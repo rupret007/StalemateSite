@@ -437,7 +437,7 @@ body:has(> [data-gate]:not([hidden])) .connection-tools [data-connection][data-s
 .jam-native .btn { min-height: 44px; }
 .jam-native-help-body a { display: inline-flex; align-items: center; min-height: 44px; }
 /* Leave room for live chat, but keep the next Jamulus step beside the copy action. */
-@media (min-width: 981px) and (min-height: 620px) {
+@media (min-width: 981px) and (min-height: 620px), (max-width: 980px) and (orientation: portrait) {
   .chat:has(> .jam:not([hidden])) > .roombar .btn,
   body:has(.jam:not([hidden])) .connection-tools button { min-height: 44px; min-width: 44px; }
 }

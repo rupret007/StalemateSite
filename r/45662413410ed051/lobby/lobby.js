@@ -3614,6 +3614,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         if (focusStayedWithCopy()) status.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     });
 
+    const browserMediaAvailable = () => !!(navigator.mediaDevices?.getUserMedia && window.RTCPeerConnection);
     function drawJamAudioMode(c, musicLinkReady = false) {
         const mode = $('[data-jam-audio-mode]');
         const visible = !!c && arcadeMediaSupported && !shieldActive && (!openDemo || jamCameraRoom(c));
@@ -3636,12 +3637,15 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         }
         // Keep the live message outside the stage so changing views cannot announce it again.
         const announcement = $('[data-jam-audio-announcement]');
+        const unavailable = 'Room calls aren’t supported in this browser. You can still use room chat.';
+        const unavailableStatus = music ? 'Room talk paused for music. ' + unavailable : unavailable;
+        const canTalk = browserMediaAvailable();
         const talkAvailable = 'Room talk is available.';
-        const spoken = !visible ? '' : music ? 'Room talk paused for music.' : talkAvailable;
+        const spoken = !visible ? '' : !canTalk ? unavailableStatus : music ? 'Room talk paused for music.' : talkAvailable;
         if (announcement.textContent !== spoken) announcement.textContent = spoken;
         if (!visible) return false;
         const native = !!c.jam?.nativeAddress;
-        const currentAudio = native
+        const currentAudio = !canTalk ? unavailableStatus : native
             ? music ? 'Room talk paused. Use Jamulus for music. Cameras can stay on.'
                 : talkAvailable
             : openDemo
@@ -4026,7 +4030,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const listening = !!c && inRoomMusic?.room === c;
         if (listening) dismissMediaJoin();
         drawMediaJoin(c);
-        const scope = c ? { actor: app.selfId, room: c.name, ref: c.keepRef,
+        const scope = c && (c.kind !== 'jam' || browserMediaAvailable()) ? { actor: app.selfId, room: c.name, ref: c.keepRef,
             jamTalk: roomMusic && c.kind === 'jam', listenOnly: listening,
             audioOnly: !callOwnsCamera(c), hangOut: c.kind === 'chat' } : null;
         if (arcadeMedia) {
@@ -4893,7 +4897,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
                 m.S && `Slow chat · ${m.S}s`, m.locked && 'Room locked'
             ].filter(Boolean).join(' · ');
             const cam = $('[data-cam]');
-            cam.hidden = app.localMediaPaused || ['chat', 'game'].includes(c.kind) || c.kind === 'jam' && !jamCameraRoom(c);
+            cam.hidden = app.localMediaPaused || (!c.myCam && !browserMediaAvailable()) || ['chat', 'game'].includes(c.kind) || c.kind === 'jam' && !jamCameraRoom(c);
             cam.setAttribute('aria-pressed', String(!!c.myCam));
             cam.textContent = c.myCam ? 'Turn off camera' : m.C ? 'Turn on camera' : 'Cameras off here';
             cam.disabled = !m.C && !c.myCam;

@@ -75,6 +75,8 @@ describe('Jam camera capability changes', () => {
 
     it('stops an active Jam camera when the worker no longer advertises it and requires new consent when it returns', async () => {
         const { window, ws, welcome, join } = await visitor();
+        window.RTCPeerConnection = vi.fn();
+        Object.defineProperty(window.navigator, 'mediaDevices', { value: { getUserMedia: vi.fn() } });
         const renderer = { onJoin: vi.fn(), onCam: vi.fn(), onLeave: vi.fn(), onChan: vi.fn(), hasCameraIntent: vi.fn(() => false) };
         window.LobbyRoom = { attach: () => renderer };
         welcome(); join();
