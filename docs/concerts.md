@@ -12,3 +12,7 @@ Edit the public array in `scripts/concerts.json` on a branch. Leave it empty unt
 ## Overlapping sets
 
 Show details links to the latest set that has started and has not yet moved to history. If two sets start at the same instant, the first listed set wins. During the repeated fall hour, the UTC offset determines which set started later. Earlier cards keep their original archive times. Once all started sets have moved to history, the next upcoming date takes priority over cancellation notices.
+
+## Getting to a show
+
+When a set starts, the countdown and calendar download disappear. Directions, tickets and address copying stay available, including a selected address or a copy request still in progress. Confirm the street address and map destination again after a venue change.
