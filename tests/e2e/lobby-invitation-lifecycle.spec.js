@@ -2550,3 +2550,54 @@ test('a cancelled key never sends a join and a fresh entry uses the selected roo
         expect(joins()).toHaveLength(1);
     } finally { await fixture.close(); }
 });
+
+test('lobby invite returns to a visible action when the People sidebar collapses', async ({ browser, baseURL }) => {
+    const fixture = await community(browser, baseURL, { openRooms: true, roomShare: true });
+    try {
+        const page = await fixture.visitor('SidebarGuest', { width: 1366, height: 844 });
+        const draft = page.locator('[data-text]');
+        await draft.fill('Unsent rehearsal idea');
+        const people = page.locator('[data-people-share]');
+        await people.focus();
+        await page.keyboard.press('Enter');
+        await page.locator('[data-room-share-close]').click();
+        await expect(people).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(page.locator('[data-room-share-dialog]')).toBeVisible();
+        await page.setViewportSize({ width: 390, height: 844 });
+        await expect(people).toBeHidden();
+        await page.keyboard.press('Escape');
+        await expect(page.locator('[data-lobby-share]')).toBeFocused();
+        await expect(page.locator('[data-lobby-share]')).toBeInViewport();
+        await expect(draft).toHaveValue('Unsent rehearsal idea');
+    } finally { await fixture.close(); }
+});
+
+test('invite dismissal skips inert actions and respects a newer focus choice', async ({ browser, baseURL }) => {
+    const fixture = await community(browser, baseURL, { openRooms: true, roomShare: true });
+    try {
+        const page = await fixture.visitor('InviteFocusGuest', { width: 1366, height: 844 });
+        const people = page.locator('[data-people-share]');
+        const link = page.locator('[data-lobby-share]');
+        const sheet = page.locator('[data-room-share-dialog]');
+        await people.click();
+        await expect(sheet).toBeVisible();
+        await people.evaluate(button => { button.inert = true; });
+        await page.keyboard.press('Escape');
+        await expect(link).toBeFocused();
+
+        await link.click();
+        await link.evaluate(button => { button.inert = true; });
+        await page.keyboard.press('Escape');
+        await expect(page.locator('[data-tabs] [data-channel-key]:focus')).toHaveCount(1);
+
+        await link.evaluate(button => { button.inert = false; });
+        await link.click();
+        await sheet.evaluate(dialog => new Promise(resolve => {
+            dialog.addEventListener('close', () => resolve(), { once: true });
+            dialog.close();
+            document.querySelector('[data-text]').focus();
+        }));
+        await expect(page.locator('[data-text]')).toBeFocused();
+    } finally { await fixture.close(); }
+});
