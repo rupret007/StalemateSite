@@ -549,6 +549,30 @@ describe('host YouTube control intent and initialization echoes', () => {
         control.click();
         expect(f.sent[1]).toMatchObject({ playing: true, pos: f.sent[0].pos });
     });
+    for (const change of ['none', 'own echo', 'seek', 'replace']) {
+        it(`checks the shared timeline before sending a queued player pause after ${change}`, async () => {
+            const f = await fixture();
+            const id = f.state.room.video.source.id;
+            for (let i = 0; i < 8; i++) {
+                f.select(id);
+                f.acknowledge(id);
+            }
+            f.player.pauseVideo();
+            f.flush();
+            expect(f.sent).toHaveLength(8);
+            if (change === 'own echo') f.acknowledge(id);
+            else if (change !== 'none') {
+                const source = { kind: 'yt', id: change === 'seek' ? id : 'sS-hNYgDUak' };
+                f.room.onAct({ ch: f.app.active, kind: 'video', by: 'Other', ts: 1020,
+                    video: { source, playing: true, pos: 30, t: 1020 } });
+            }
+            f.advance(1500);
+            const retained = change === 'none' || change === 'own echo';
+            expect(f.sent).toHaveLength(retained ? 9 : 8);
+            if (retained) expect(f.sent.at(-1)).toMatchObject({ kind: 'video', playing: false });
+            if (change === 'seek') expect(f.player.getCurrentTime()).toBeCloseTo(30, 0);
+        });
+    }
     it('drops a queued pause when another host has already replaced the video', async () => {
         const f = await fixture();
         const id = f.state.room.video.source.id;

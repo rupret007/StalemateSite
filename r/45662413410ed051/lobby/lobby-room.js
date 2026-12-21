@@ -103,7 +103,7 @@
 
         window.__lobbyRoom = { state, player }; // test hook
 
-        const actSend = (obj, onSent, expectedVideo) => send(Object.assign({ t: 'act', ch: state.ch }, obj), null, onSent, expectedVideo);
+        const actSend = (obj, onSent, options) => send(Object.assign({ t: 'act', ch: state.ch }, obj), null, onSent, options);
         const isOp = () => {
             const c = app.chans.get(state.ch);
             return app.band || (c && c.names && c.names.some((n) => n.nick === app.me && n.prefix === '@'));
@@ -197,12 +197,12 @@
             }
             if (activity.queue.length) activity.timer = window.setTimeout(flushActivity, 125);
         }
-        function send(frame, entry, onSent, expectedVideo) {
+        function send(frame, entry, onSent, { expectedVideo, fromPlayer = false } = {}) {
             if (frame.t !== 'act') return rawSend(frame) !== false;
             const raw = JSON.stringify(frame), bytes = new Blob([raw]).size;
             const ufrag = frame.ice?.usernameFragment || /(?:^|\s)ufrag\s+(\S+)/.exec(frame.ice?.candidate || '')?.[1] || '';
             const item = { raw, bytes, channel: frame.ch, generation: roomGeneration, kind: frame.kind,
-                entry, to: frame.to, sdp: frame.sdp, ufrag, onSent, expectedVideo,
+                entry, to: frame.to, sdp: frame.sdp, ufrag, onSent, expectedVideo, fromPlayer,
                 iceSelector: frame.ice ? { sdpMid: frame.ice.sdpMid, sdpMLineIndex: frame.ice.sdpMLineIndex } : null,
                 epoch: entry?.descriptionEpoch, iceGeneration: frame.ice ? iceGeneration(entry?.pc.localDescription, frame.ice, ufrag) : null,
                 priority: frame.kind === 'rtc' && !!frame.sdp };
@@ -404,6 +404,14 @@
                 const previous = state.room.video;
                 const applied = H.apply(state.room, { type: 'video', source: m.video.source, playing: m.video.playing, pos: m.video.pos }, { t: m.video.t });
                 if (applied) {
+                    // Discard stale player reports, including same-source seeks.
+                    // Keep later local controls across our own same-video echoes.
+                    if (m.by !== app.me || previous?.source.id !== m.video.source.id) {
+                        clearTimeout(videoPublishTimer);
+                        for (let i = activity.queue.length - 1; i >= 0; i--) {
+                            if (activity.queue[i].fromPlayer) removeActivity(i);
+                        }
+                    }
                     // Local player retries do not acknowledge a shared pause or resume.
                     pendingPlayback = null;
                     if (m.by === app.me && m.video.playing) confirmVideoSelection(m.video.source.id, m.video.pos);
@@ -753,7 +761,7 @@
 
         function sendRoomPlayback(video, pos) {
             clearTimeout(videoPublishTimer);
-            if (actSend({ kind: 'video', source: video.source, playing: !video.playing, pos }, null, video)) {
+            if (actSend({ kind: 'video', source: video.source, playing: !video.playing, pos }, null, { expectedVideo: video })) {
                 pendingPlayback = { video, at: performance.now() };
                 drawRoomPlayback();
             }
@@ -1043,7 +1051,7 @@
                 if (shared?.id === source.id && player.failedKey === `${source.kind}:${source.id}`) {
                     syncToState(true, true);
                 }
-            }, expectedVideo);
+            }, { expectedVideo });
         }
 
         function requestVideoJump(source, playing, pos) {
@@ -1128,13 +1136,14 @@
                 // Opposite host controls still count during our own sync window.
                 if (fromEvent ? echoed : !H.needsCorrection(pos, want)) return;
             }
-            actSend({ kind: 'video', source: v.source, playing, pos });
+            actSend({ kind: 'video', source: v.source, playing, pos }, null, { fromPlayer: true });
         }
         function onYtState(ev) {
             if (!state.ch || ev.target !== player.yt || ev.data !== localState()) return;
             const video = state.room.video;
             const host = isOp();
-            const firstPlay = ev.data === YT.PLAYING && !player.seenPlaying;
+            // A programmatic resume can report the position from before a co-host's seek.
+            const followOnPlay = ev.data === YT.PLAYING && (!player.seenPlaying || player.playPending !== null);
             if (ev.data === YT.BUFFERING && player.bufferedAt === null && host && video?.playing
                 && player.lastPlaying && !player.seekPending) {
                 const pos = localTime();
@@ -1170,7 +1179,7 @@
             drawLessonBar();
             // A newly mounted host player can also be joining an in-progress
             // lesson. Follow the room before publishing any provider position.
-            if (firstPlay && video?.playing) {
+            if (followOnPlay && video?.playing) {
                 void syncToState(false);
                 return;
             }
