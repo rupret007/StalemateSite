@@ -7,9 +7,9 @@ const gig = { id: 'fixture-one', title: 'Test set', start: '2030-07-12T19:00-05:
 const list = [gig, { ...gig, id: 'fixture-two', status: 'cancelled', revision: 1, title: 'Cancelled set' },
     { ...gig, id: 'fixture-three', status: 'rescheduled', previousStart: '2030-07-10T19:00-05:00',
         end: '2030-07-12T21:00-05:00', revision: 2, title: 'New date' }];
-async function visit(page, path) {
+async function visit(page, path, shows = list) {
     await page.route(url => url.pathname === path, route => route.fulfill({ contentType: 'text/html',
-        body: render(fs.readFileSync('.' + path + 'index.html', 'utf8'), list) }));
+        body: render(fs.readFileSync('.' + path + 'index.html', 'utf8'), shows) }));
     await page.goto(path);
 }
 for (const path of ['/', '/qr/']) {
@@ -222,7 +222,8 @@ for (const [width, path] of [[390, '/qr/'], [1366, '/']]) {
         await page.setViewportSize({ width, height: 844 });
         await page.clock.setFixedTime(new Date('2030-07-12T18:59:59-05:00'));
         await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
-        await visit(page, path);
+        const moved = { ...list[2], venue: 'Hall & Stage', address: '220 Example Rd #4, Example, TX' };
+        await visit(page, path, [gig, moved]);
         const card = page.locator('#concert-fixture-three');
         const copy = card.getByRole('button', { name: /^Copy address/ });
         await copy.press('Enter');
@@ -233,13 +234,13 @@ for (const [width, path] of [[390, '/qr/'], [1366, '/']]) {
         await expect(card.locator('[data-gig-phase]')).toHaveText('Set in progress');
         await expect(card.locator('details, [download]')).toHaveCount(0);
         await expect(field).toBeFocused();
-        await expect(field).toHaveValue(gig.address);
-        expect(await field.evaluate(el => [el.selectionStart, el.selectionEnd])).toEqual([0, gig.address.length]);
+        await expect(field).toHaveValue(moved.address);
+        expect(await field.evaluate(el => [el.selectionStart, el.selectionEnd])).toEqual([0, moved.address.length]);
         await field.press('Escape');
         await expect(copy).toBeFocused();
         const directions = card.getByRole('link', { name: /^Directions for New date/ });
         const map = new URL(await directions.getAttribute('href'));
-        expect(map.searchParams.get('destination')).toBe(gig.venue + ', ' + gig.address);
+        expect(map.searchParams.get('destination')).toBe(moved.venue + ', ' + moved.address);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
         await page.goto('about:blank');
     });
