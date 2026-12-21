@@ -613,6 +613,8 @@ test('protected Jam hosts can share a server first on a short phone', async ({ b
         await host.locator('.phonetabs [data-show="rooms"]').click();
         await host.locator('[data-start="jam"]').click();
         const share = host.getByRole('button', { name: 'Share Jamulus address', exact: true });
+        await expect(host.locator('[data-report-room]')).toBeVisible();
+        expect((await host.locator('[data-report-room]').boundingBox()).height).toBeGreaterThanOrEqual(44);
         await expect(share).toBeInViewport({ ratio: 1 });
         await expect(host.locator('[data-jam-native-alternative]')).toHaveAttribute('open', '');
         await expect(host.locator('[data-jam-audio-current]')).not.toHaveText(/switches to WebJam/);
