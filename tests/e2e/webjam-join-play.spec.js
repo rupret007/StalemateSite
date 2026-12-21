@@ -174,7 +174,8 @@ test('leaving Web Join prevents that attempt from falling back to another microp
     expect(external).toEqual([]);
 });
 
-test('local microphone check recovers from denial and reuses its live input only after Join', async ({ page, baseURL }) => {
+for (const width of [390, 1366]) test(`local microphone check recovers from denial and reuses its live input only after Join at ${width}px`, async ({ page, baseURL }) => {
+    await page.setViewportSize({ width, height: 844 });
     const outside = [];
     await page.route('**/*', route => {
         const origin = new URL(route.request().url()).origin;
@@ -213,6 +214,22 @@ test('local microphone check recovers from denial and reuses its live input only
     await expect.poll(() => page.getByRole('meter', { name: 'Microphone input level' }).evaluate(el => el.value)).toBeGreaterThan(0);
     expect(outside).toEqual([]);
     const join = page.getByRole('button', { name: 'Join with microphone' });
+    const interrupt = muted => page.evaluate(value => {
+        const track = window.checkedTrack;
+        Object.defineProperty(track, 'muted', { configurable: true, value });
+        track.dispatchEvent(new Event(value ? 'mute' : 'unmute'));
+    }, muted);
+    await interrupt(true);
+    await expect(join).toBeDisabled();
+    await expect(page.locator('#mic-feedback')).toContainText('Microphone interrupted');
+    await expect(page.locator('#mic-level')).toHaveJSProperty('value', 0);
+    await expect(page.getByRole('button', { name: 'Stop microphone test' })).toBeEnabled();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    expect((await join.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await interrupt(false);
+    await expect(page.locator('#mic-feedback')).toContainText('Microphone detected');
+    expect(await page.evaluate(() => window.micRequests)).toBe(2);
+    await expect(join).toBeEnabled();
     await join.click();
     await expect(page.locator('#status')).toContainText('Web Join is unavailable');
     expect(await page.evaluate(() => [window.micRequests, window.checkedTrack.readyState])).toEqual([2, 'ended']);

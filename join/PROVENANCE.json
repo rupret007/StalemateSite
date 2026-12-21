@@ -5,7 +5,7 @@
   "license": "MIT",
   "modifications": {
     "index.html": "Add noindex metadata for the private beta. Include the optional microphone check. Lead with headphone confirmation and keep mic testing optional for room guests. Give Jam and direct guests visible instructions for a fresh invite. Use frame-specific help for the in-room view. Enable headphone consent only once the invite handler is ready. Offer a fresh in-room invitation without starting the microphone. Add music mute and separate signal indicators.",
-    "app.js": "Check expiry in an open tab, accept replacement invites with fresh consent, and keep microphone requests, diagnostics and connection updates with their original join attempt. Offer a local input meter and retry, guard input loss through handoff and reuse the checked stream when joining. Recover authorized audio across mobile app switches and offer tap-to-resume playback. Stop pending and active calls when headphone confirmation is withdrawn. Remove the capability from browser history before validation. Retire spent invites and explain microphone permission recovery. Enable the in-room view only inside the Hang Out frame. Enable headphone consent only once the invite handler is ready. Display input and mix activity independently with interruption controls.",
+    "app.js": "Check expiry in an open tab, accept replacement invites with fresh consent, and keep microphone requests, diagnostics and connection updates with their original join attempt. Reset the local meter during source interruptions. Offer a local input meter and retry, guard input loss through handoff and reuse the checked stream when joining. Recover authorized audio across mobile app switches and offer tap-to-resume playback. Stop pending and active calls when headphone confirmation is withdrawn. Remove the capability from browser history before validation. Retire spent invites and explain microphone permission recovery. Enable the in-room view only inside the Hang Out frame. Enable headphone consent only once the invite handler is ready. Display input and mix activity independently with interruption controls.",
     "session.js": "Check microphone availability through enrollment and close the call if the guest loses the input. Discard late authorization and stats after teardown. Backport bounded ICE gathering and offer-specific TURN allocation support for current and legacy hosts. Retire timed-out invitations and invitations used to send an answer and report connection interruptions and recovery. Latch music mute across interruptions and derive interval signal activity.",
     "audio.js": "Keep local microphone settings out of the browser console.",
     "style.css": "Style the local microphone check and wrap the buttons on small screens. Keep the primary action above the optional test on phones. Highlight the next step when a new invite is needed. Give Rejoin music scroll clearance in the embedded player and preserve the standalone layout. Lay out live input controls and signal indicators."
@@ -33,7 +33,7 @@
     "app.js": {
       "source": "web/join/app.js",
       "upstreamSha256": "bc58f36801524baa4928242f025e8fea0432d57c5c52b32b1879fb88c4da12f9",
-      "shippedSha256": "a0947a5289ab560597b2ac7f1ca4be8f6da3c6a1b22a1bf5187cf33044fe7217"
+      "shippedSha256": "9ad6c9fd5cf8405700e8eabbeb9a2244d554b69eb406afa5d355216f7f9e80d7"
     },
     "audio.js": {
       "source": "web/join/audio.js",
