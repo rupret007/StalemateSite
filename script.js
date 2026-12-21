@@ -533,24 +533,28 @@
         const summary = news?.querySelector('p');
         const follow = summary?.textContent;
         const shortcut = document.createElement('a');
-        if (summary) {
+        const updates = document.querySelector('a[href="#show-news"], a[href="../#show-news"]');
+        const fallback = news || updates;
+        function focusUpdates() {
+            fallback?.focus({ preventScroll: true });
+            fallback?.scrollIntoView({ block: 'center' });
+        }
+        if (fallback) {
             const missing = document.createElement('strong');
             missing.textContent = 'That show is no longer listed.';
             function checkLink() {
                 const id = location.hash.slice(1);
-                if (!/^concert-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) || document.getElementById(id)) {
-                    missing.remove();
-                    return;
-                }
-                summary.before(missing);
-                news.focus({ preventScroll: true });
-                news.scrollIntoView({ block: 'center' });
+                const retired = /^concert-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) && !document.getElementById(id);
+                if (retired) summary?.before(missing);
+                else missing.remove();
+                if (retired || (id === 'gig-heading' && (!list || list.hidden))) focusUpdates();
             }
             // Let the rest of the page finish laying out before scrolling to a retired link.
-            if (document.readyState === 'complete') checkLink();
-            else window.addEventListener('load', () => {
+            function initialLink() {
                 if (document.activeElement === document.body) checkLink();
-            }, { once: true });
+            }
+            if (document.readyState === 'complete') queueMicrotask(initialLink);
+            else window.addEventListener('load', initialLink, { once: true });
             window.addEventListener('hashchange', checkLink);
         }
 
@@ -580,7 +584,6 @@
         const heading = document.createElement('h2');
         heading.textContent = 'Show history';
         archive.append(heading);
-        const updates = document.querySelector('a[href="#show-news"], a[href="../#show-news"]');
         const contactDates = document.querySelector('[data-contact-dates]');
         const jump = updates?.cloneNode(false);
         if (jump) {
@@ -711,6 +714,8 @@
                 }
             }
             archive.hidden = !archive.querySelector('[data-concert]');
+            const title = document.getElementById('gig-heading');
+            const headingFocused = document.activeElement === title;
             list.hidden = !list.querySelector('[data-concert]');
             // A set without an end stays listed until Chicago midnight.
             // Prefer the latest active instant, even across a repeated hour.
@@ -721,7 +726,6 @@
             active ??= shows.find(show => show.phase === 'upcoming');
             updateNews(active || shows.find(show => show.phase === 'cancelled'));
             const label = active ? 'Live dates' : 'Show notices';
-            const title = document.getElementById('gig-heading');
             if (title.textContent !== label) title.textContent = label;
             if (jump) {
                 if (list.hidden && document.activeElement === jump) updates.focus({ preventScroll: true });
@@ -734,6 +738,7 @@
                 if (contactDates.hash !== target) contactDates.href = target;
                 if (contactDates.textContent !== message) contactDates.textContent = message;
             }
+            if (list.hidden && headingFocused) focusUpdates();
             if (!list.hidden) timer = setTimeout(refresh, next);
         }
         refresh();
