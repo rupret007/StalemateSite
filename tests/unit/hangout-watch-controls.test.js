@@ -738,6 +738,42 @@ describe('shared playback recovery and lesson controls', () => {
         doc.querySelector('[data-lesson-toggle]').click();
         expect(f.sent).toEqual([]);
     });
+    for (const kind of ['bobross', 'watch']) {
+        it(`unlocks ${kind} controls when a co-host supersedes a queued rewind on the same video`, async () => {
+            const f = await fixture({ kind });
+            const id = f.state.room.video.source.id;
+            const back = f.w.document.querySelector('[data-lesson-back]');
+            const toggle = f.w.document.querySelector('[data-lesson-toggle]');
+            for (let i = 0; i < 8; i++) {
+                back.click();
+                f.acknowledge(id);
+            }
+            back.click();
+            expect(toggle.getAttribute('aria-disabled')).toBe('true');
+            f.room.onAct({ ch: f.app.active, kind: 'video', by: 'Other', ts: 1020,
+                video: { source: { kind: 'yt', id }, playing: false, pos: 45, t: 1020 } });
+            expect(toggle.textContent).toBe('Resume all');
+            expect(toggle.getAttribute('aria-disabled')).toBe('false');
+            toggle.click();
+            f.advance(1500);
+            expect(f.sent).toHaveLength(9);
+            expect(f.sent.at(-1)).toMatchObject({ kind: 'video', playing: true, pos: 45 });
+        });
+    }
+    it('still waits for a sent rewind when a co-host pauses the same lesson before the echo', async () => {
+        const f = await fixture({ kind: 'bobross' });
+        const id = f.state.room.video.source.id;
+        const toggle = f.w.document.querySelector('[data-lesson-toggle]');
+        f.w.document.querySelector('[data-lesson-back]').click();
+        expect(f.sent).toHaveLength(1);
+        f.room.onAct({ ch: f.app.active, kind: 'video', by: 'Other', ts: 1001,
+            video: { source: { kind: 'yt', id }, playing: false, pos: 45, t: 1001 } });
+        toggle.click();
+        expect(f.sent).toHaveLength(1);
+        f.setTime(1010);
+        f.acknowledge(id);
+        expect(toggle.getAttribute('aria-disabled')).toBe('false');
+    });
     it('discards queued step controls after another host changes lessons', async () => {
         const f = await fixture({ kind: 'bobross' });
         const id = f.state.room.video.source.id;
