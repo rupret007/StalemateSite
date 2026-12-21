@@ -102,7 +102,7 @@ function calendar(s) {
             s.doors ? 'Doors: ' + pretty.format(instant(s.doors)) : '',
             s.admission ? 'Admission: ' + s.admission : '',
             s.previousStart ? 'Rescheduled from ' + pretty.format(instant(s.previousStart)) : '',
-            s.end ? '' : 'End time unconfirmed.',
+            s.end ? 'End time: ' + pretty.format(instant(s.end)) : 'End time unconfirmed.',
             'Check for changes: ' + permalink(s)
         ].filter(Boolean).map(text).join('\\n'),
         'URL:' + permalink(s), 'END:VEVENT','END:VCALENDAR',''
