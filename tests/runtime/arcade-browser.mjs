@@ -2426,7 +2426,15 @@ export async function runArcadeBrowser(engine, origin, invitation, evidence, ent
         assert.deepEqual(views[1]().match.result, match.result);
         const winner = views.findIndex(read => read().seat === match.result.winner);
         await expect(players[winner].locator('[data-rummy-status]')).toHaveText('You won the match.');
-        await expect(players[1 - winner].locator('[data-rummy-status]')).toHaveText(/^Seat [12] won the match\.$/);
+        // Seated players see relative names. Only spectators see numbered seats.
+        await expect(players[1 - winner].locator('[data-rummy-status]')).toHaveText('Opponent won the match.');
+        for (const [index, player] of players.entries()) {
+            for (const seat of ['a', 'b']) {
+                const label = views[index]().seat === seat ? 'You' : 'Opponent';
+                await expect(player.locator(`[data-rummy-score="${seat}"]`))
+                    .toHaveText(`${label} · ${totals[seat]}/100 pts · ${match.counts[seat]} cards`);
+            }
+        }
         await expectOutcome('Request Rummy rematch');
         if (evidence) await players[1].screenshot({ path: join(evidence, `rummy-${engine}-score-finish.png`) });
         await players[winner].getByRole('button', { name: 'Request Rummy rematch' }).click();
