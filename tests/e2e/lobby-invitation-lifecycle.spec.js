@@ -1135,6 +1135,45 @@ for (const width of [375, 390, 1280]) test(`a Jam room invitation stays actionab
     }
 });
 
+for (const width of [390, 1366]) {
+    test(`a late email invitation copy preserves the latest fallback and draft at ${width}px`, async ({ browser, baseURL }) => {
+        const fixture = await community(browser, baseURL, { openRooms: true, roomShare: true });
+        try {
+            const page = await fixture.visitor('DraftGuest', { width, height: 844 });
+            await page.evaluate(() => {
+                let attempts = 0;
+                Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+                    async writeText() {
+                        attempts++;
+                        if (attempts === 1) await new Promise(resolve => { window.finishFirstCopy = resolve; });
+                        else if (attempts === 2) throw new DOMException('Refused', 'NotAllowedError');
+                    }
+                } });
+            });
+            await page.locator('[data-lobby-share]').click();
+            await page.locator('[data-room-share-email]').click();
+            const email = page.locator('[data-email-invite-address]');
+            await email.fill('guest@example.invalid');
+            const copy = page.getByRole('button', { name: 'Copy invite link', exact: true });
+            const manual = page.locator('[data-email-invite-link]');
+            await copy.click();
+            await page.waitForFunction(() => typeof window.finishFirstCopy === 'function');
+            await copy.click();
+            await expect(manual).toBeFocused();
+            await page.evaluate(() => { window.finishFirstCopy(); return new Promise(requestAnimationFrame); });
+            await expect(manual).toBeVisible();
+            await expect(manual).toBeFocused();
+            await expect(email).toHaveValue('guest@example.invalid');
+            await copy.click();
+            await expect(manual).toBeHidden();
+            await expect(page.locator('[data-email-invite-status]')).toHaveText('Invite link copied.');
+            await expect(email).toHaveValue('guest@example.invalid');
+            await page.getByRole('button', { name: 'Back', exact: true }).click();
+            await expect(page.locator('[data-email-invite]')).toBeHidden();
+        } finally { await fixture.close(); }
+    });
+}
+
 test('a stale device share cannot overwrite another room invite', async ({ browser, baseURL }) => {
     const fixture = await community(browser, baseURL, { openRooms: true, roomShare: true });
     try {

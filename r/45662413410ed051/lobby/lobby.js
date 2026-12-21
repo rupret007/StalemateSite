@@ -4519,7 +4519,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     }
     function openEmailInvite(parent, title, message, currentLink) {
         if (!parent.open || emailInvite.open) return;
-        emailDraft = { parent, title, message, currentLink };
+        emailDraft = { parent, title, message, currentLink, action: 0 };
         resetEmailForm();
         emailInvite.showModal();
     }
@@ -4531,6 +4531,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             emailStatus.textContent = 'This invitation is no longer available. Go back and open a fresh one.';
             return;
         }
+        draft.action++;
         const recipient = encodeURIComponent(emailAddress.value.trim()).replace('%40', '@');
         const subject = encodeURIComponent(draft.title);
         const body = encodeURIComponent(draft.message + '\r\n\r\n' + link);
@@ -4541,7 +4542,11 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     });
     emailCopy.addEventListener('click', async () => {
         const draft = emailDraft;
+        if (!draft || !emailInvite.open) return;
+        const action = ++draft.action;
         const link = currentEmailLink(draft);
+        const current = () => emailInvite.open && draft === emailDraft &&
+            action === draft.action && currentEmailLink(draft) === link;
         if (!link) {
             emailLink.hidden = true;
             emailLink.value = '';
@@ -4550,13 +4555,13 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         }
         try {
             await navigator.clipboard.writeText(link);
-            if (!emailInvite.open || draft !== emailDraft || currentEmailLink(draft) !== link) return;
+            if (!current()) return;
             if (document.activeElement === emailLink) emailCopy.focus({ preventScroll: true });
             emailLink.hidden = true;
             emailLink.value = '';
             emailStatus.textContent = 'Invite link copied.';
         } catch {
-            if (!emailInvite.open || draft !== emailDraft || currentEmailLink(draft) !== link) return;
+            if (!current()) return;
             emailLink.value = link;
             emailLink.hidden = false;
             emailLink.focus();
