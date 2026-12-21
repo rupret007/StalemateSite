@@ -65,7 +65,7 @@ input::placeholder, textarea::placeholder { color: #8b958f; opacity: 1; }
 .connection::before { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 8px 1px 0; background: var(--amber); border-radius: 50%; }
 .connection[data-state=connected]::before { background: var(--lime); box-shadow: 0 0 0 3px #d1fa7810; }
 .connection[data-state=offline]::before { background: var(--pink); }
-.connection-tools button { min-height: 36px; background: transparent; border: 1px solid var(--line); color: var(--cream); font: 11px var(--mono); padding: 5px 9px; }
+.connection-tools button { min-height: 44px; background: transparent; border: 1px solid var(--line); color: var(--cream); font: 11px var(--mono); padding: 5px 9px; }
 .session-ended { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 12px 20px; background: #24291c; border-bottom: 1px solid var(--control-line); }
 .session-ended > div { flex: 1 1 250px; min-width: 0; }
 .session-ended h2 { margin: 0 0 4px; font-size: 16px; }
@@ -1629,8 +1629,7 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
   .brand { flex: none; gap: 8px; }
   .brand b { font-size: 10px; white-space: nowrap; }
   .connection-tools { gap: 6px; }
-  .connection-tools button { min-height: 26px; padding: 3px 6px; font-size: 10px; }
-  .entry-return { min-height: 26px; }
+  .connection-tools button { padding: 3px 6px; font-size: 10px; }
   .brand-mark { width: 26px; height: 26px; font-size: 23px; }
   .brand-caption, .quick, .chat-status { display: none; }
   .tabs { min-height: 34px; padding-top: 2px; }
