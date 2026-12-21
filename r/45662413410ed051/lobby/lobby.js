@@ -4435,6 +4435,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         return !!(c && c === gameEditorRoom && amOp(c) && cmd(command, [value], c.name, c.keepRef));
     }
     $('[data-game-invite]').addEventListener('click', event => openInviteDialog(event.currentTarget));
+    let gameShareAction = 0;
     gameShareButton?.addEventListener('click', () => {
         const c = currentGameNight();
         if (!betaShell || !gameShareDialog || !c || !amOp(c)) return;
@@ -4448,6 +4449,8 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             ? publicRoom ? 'This link opens Game Night. It doesn’t reserve a seat. To invite someone to a specific table, use Invite players at that table.'
                 : 'Share this link in Discord. Anyone who already has access to this Hang Out can join the room.'
             : 'Players with a room invitation can use this address. Use Invite players to send a friend a game invitation.';
+        // Reopening the same room can reuse the URL while an earlier copy is pending.
+        gameShareAction++;
         gameShareValue.value = url.href + fragment;
         gameShareDialog.dataset.room = c.keepRef;
         $('[data-game-share-status]').textContent = '';
@@ -4457,11 +4460,14 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     $('[data-game-share-copy]')?.addEventListener('click', async () => {
         const link = gameShareValue.value;
         if (!gameShareDialog.open || !link) return;
+        const action = ++gameShareAction;
+        const current = () => action === gameShareAction && gameShareDialog.open && gameShareValue.value === link;
         try {
             await navigator.clipboard.writeText(link);
-            if (gameShareDialog.open && gameShareValue.value === link) $('[data-game-share-status]').textContent = 'Room address copied.';
+            if (current()) $('[data-game-share-status]').textContent = 'Room address copied.';
         } catch {
-            if (gameShareDialog.open && gameShareValue.value === link) {
+            if (current()) {
+                gameShareValue.focus({ preventScroll: true });
                 gameShareValue.select();
                 $('[data-game-share-status]').textContent = 'Select and copy the room address.';
             }
@@ -4583,6 +4589,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     $('[data-game-share-email]').addEventListener('click', () => {
         const room = currentGameNight();
         if (!room) return;
+        gameShareAction++;
         openEmailInvite(gameShareDialog, 'Join me for Game Night', 'Here’s the Hang Out room address for Game Night.',
             () => currentGameNight() === room && amOp(room) && gameShareDialog.dataset.room === room.keepRef
                 ? gameShareValue.value : '');
