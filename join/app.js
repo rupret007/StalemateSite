@@ -144,12 +144,19 @@ function acceptInvite() {
   refresh();
   scheduleInviteExpiry();
 }
+function checkUnavailable() {
+  if (!micCheck) return false;
+  if (!micCheck.capture) return true;
+  // A stopped track can miss the ended event. Let Join run its disconnect cleanup.
+  const track = micCheck.capture.stream.getAudioTracks()[0];
+  return track?.readyState === "live" && track.muted;
+}
 const refresh = () => {
   const available = !!invite && !starting && !session;
   $("mic-check").hidden = !available;
   $("rejoin").hidden = !!invite || !!session;
   $("check-mic").disabled = !available || !$("headphones").checked;
-  $("join").disabled = !available || !$("headphones").checked || !!(micCheck && !micCheck.capture);
+  $("join").disabled = !available || !$("headphones").checked || checkUnavailable();
 };
 const inviteHasExpired = () => invite && Date.now() >= invite.expiresAt * 1000;
 function captureFor(isCurrent) {
@@ -206,14 +213,31 @@ $("check-mic").addEventListener("click", async () => {
     const disconnected = () => failed("Microphone disconnected. Reconnect it and try again.");
     if (track.readyState !== "live") { disconnected(); return; }
     track.addEventListener("ended", disconnected, { once: true, signal: check.controller.signal });
-    $("mic-level").hidden = false;
-    $("mic-feedback").textContent = "Speak or play a note. Only you can see this level.";
-    check.stopMeter = startMicLevelMonitor({
-      audioContext: check.context, stream: capture.stream, signal: check.controller.signal,
-      onLevel: level => { $("mic-level").value = Math.min(100, Math.round(level * 400)); },
-      onHeard: () => { $("mic-feedback").textContent = "Microphone detected. You're ready to join."; },
-    });
-    refresh();
+    const syncMeter = () => {
+      if (!isCurrent()) return;
+      check.stopMeter?.();
+      check.stopMeter = null;
+      $("mic-level").value = 0;
+      $("mic-level").hidden = track.muted;
+      refresh();
+      if (track.muted) {
+        $("mic-feedback").textContent = "Microphone interrupted. Wait for it to return or stop the test and try again.";
+        return;
+      }
+      $("mic-feedback").textContent = "Speak or play a note. Only you can see this level.";
+      try {
+        check.stopMeter = startMicLevelMonitor({
+          audioContext: check.context, stream: capture.stream, signal: check.controller.signal,
+          onLevel: level => { $("mic-level").value = Math.min(100, Math.round(level * 400)); },
+          onHeard: () => { $("mic-feedback").textContent = "Microphone detected. You're ready to join."; },
+        });
+      } catch (error) {
+        failed(micCheckFailure(error).message);
+      }
+    };
+    track.addEventListener("mute", syncMeter, { signal: check.controller.signal });
+    track.addEventListener("unmute", syncMeter, { signal: check.controller.signal });
+    syncMeter();
   } catch (error) {
     failed(micCheckFailure(error).message);
   }
@@ -253,7 +277,7 @@ function scheduleInviteExpiry() {
 }
 $("join").addEventListener("click", async () => {
   if (expireUnusedInvite() || !invite || !$("headphones").checked || starting || session) return;
-  if (micCheck && !micCheck.capture) return;
+  if (checkUnavailable()) return;
   const reuse = !!micCheck?.capture;
   const checked = stopMicCheck(reuse);
   resetSteps();
