@@ -81,6 +81,8 @@ for (const [width, path] of [[390, '/qr/'], [1366, '/']]) {
         expect(event).toMatch(/Rescheduled from .*Jul 10/);
         expect(event).toContain('DTSTART:20300713T000000Z');
         expect(event).toContain('DTEND:20300713T020000Z');
+        expect(event.split('DESCRIPTION:')[1].split('\r\n')[0].split('\\n'))
+            .toContainEqual(expect.stringMatching(/^End time: .*Jul 12.*9:00 PM CDT$/));
         expect(event).not.toContain('tickets.invalid');
         // The calendar, ride address and public link must all refer to this same rescheduled gig.
         await page.getByRole('button', { name: /^Copy address for New date/ }).press('Enter');
