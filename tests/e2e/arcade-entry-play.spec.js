@@ -272,8 +272,18 @@ for (const [width, javaScriptEnabled] of [[320, false], [390, true], [1366, true
             const summary = page.locator('#song-finder');
             await expect(summary).toBeInViewport();
             await expect(summary).toBeFocused();
-            await page.keyboard.press('Enter');
+            const list = page.locator('details.song-finder');
             const songs = page.locator('.song-finder nav a');
+            // The enhanced page opens a direct link. Without scripts the native summary opens it.
+            await expect(list).toHaveJSProperty('open', javaScriptEnabled);
+            if (javaScriptEnabled) {
+                await expect(songs.first()).toBeVisible();
+                await page.keyboard.press('Enter');
+                await expect(list).toHaveJSProperty('open', false);
+                await expect(summary).toBeFocused();
+            }
+            await page.keyboard.press('Enter');
+            await expect(list).toHaveJSProperty('open', true);
             await expect(songs).toHaveCount(3);
             await expect(songs.first()).toBeVisible();
             expect(await page.locator('audio,video').evaluateAll(items => items.every(el => el.paused))).toBe(true);
