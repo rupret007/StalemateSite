@@ -297,7 +297,10 @@ test('fullscreen uses the browser API when available and reflects exit', async (
     await expect(page.locator('[data-text]')).toHaveValue('Keep this draft through fullscreen');
 });
 
-test('open Hang Out keeps the band, status and fullscreen control on one row at compact phone widths', async ({ page, baseURL }) => {
+for (const [via, band, home] of [
+    ['stalemate', 'Stalemate', 'https://stalemate.band/'],
+    ['rad-dad', 'Rad Dad', 'https://raddadband.com/']
+]) test(band + ' open Hang Out keeps the band return and fullscreen controls reachable across rotation', async ({ page, baseURL }) => {
     await page.setViewportSize({ width: 375, height: 667 });
     await page.addInitScript(() => {
         // Exercise the full toolbar even in engines that hide native fullscreen.
@@ -321,22 +324,26 @@ test('open Hang Out keeps the band, status and fullscreen control on one row at 
     });
     const relay = hangoutRelayWsBase(baseURL, `compact-titlebar-${randomUUID()}`);
     const lobby = new URL(path, baseURL);
-    lobby.search = new URLSearchParams({ preview: 'local-preview-key-0001', relay, via: 'stalemate' });
+    lobby.search = new URLSearchParams({ preview: 'local-preview-key-0001', relay, via });
     await page.goto(lobby.href);
     await page.fill('[data-nick]', 'CompactTitleGuest');
     await page.click('[data-enter]');
     await expect(page.locator('[data-connection]')).toHaveText('Connected');
-    const back = page.getByRole('link', { name: 'Back to Stalemate', exact: true });
+    const back = page.getByRole('link', { name: 'Back to ' + band, exact: true });
     const fullscreen = page.getByRole('button', { name: 'Full screen', exact: true });
-    await expect(back).toHaveAttribute('href', 'https://stalemate.band/');
+    await expect(back).toHaveAttribute('href', home);
     await expect(fullscreen).toBeVisible();
-    for (const width of [375, 320]) {
-        await page.setViewportSize({ width, height: 667 });
+    for (const [width, height] of [[375, 667], [320, 667], [375, 812], [390, 812], [390, 844], [844, 390], [568, 320], [1366, 844]]) {
+        await page.setViewportSize({ width, height });
         const toolbar = await page.locator('.titlebar').boundingBox();
-        expect(toolbar.height).toBeLessThanOrEqual(68);
+        // Preserve the space needed for the camera strip and Jam address actions.
+        const headerLimit = height <= 450 ? 49 : width <= 900 ? 60 : 76;
+        expect(toolbar.height).toBeLessThanOrEqual(headerLimit);
         for (const control of [back, fullscreen]) {
             await expect(control).toBeInViewport({ ratio: 1 });
-            expect((await control.boundingBox()).height).toBeGreaterThanOrEqual(44);
+            const box = await control.boundingBox();
+            expect(box.height, control + " height at " + width).toBeGreaterThanOrEqual(44);
+            expect(box.width, control + " width at " + width).toBeGreaterThanOrEqual(44);
         }
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     }
