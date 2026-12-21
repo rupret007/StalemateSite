@@ -250,3 +250,46 @@ for (const [width, height, phone] of [[390, 844, true], [844, 390, true], [1366,
         expect(fonts.some(url => url.includes('barlow-condensed-600.woff2'))).toBe(false);
     });
 }
+
+for (const [width, javaScriptEnabled] of [[320, false], [390, true], [1366, true]]) {
+    test.describe('Arcade to music at ' + width, () => {
+        test.use({ viewport: { width, height: 844 }, javaScriptEnabled, reducedMotion: 'reduce' });
+        test('browse the band without forwarding game state or starting playback', async ({ page }) => {
+            await page.goto('/play/?src=fixture#hub-games');
+            const footer = page.locator('.site-footer--play');
+            const link = footer.getByRole('link', { name: 'Browse songs', exact: true });
+            await expect(link).toHaveAttribute('href', '../#song-finder');
+            expect(await footer.locator('a').evaluateAll(items => items.map(a => a.getAttribute('href'))))
+                .toEqual(['../', '../#song-finder', '../#contact']);
+            for (const item of await footer.locator('a').all()) {
+                const box = await item.boundingBox();
+                expect(box.height).toBeGreaterThanOrEqual(44);
+                expect(box.x).toBeGreaterThanOrEqual(0);
+                expect(box.x + box.width).toBeLessThanOrEqual(width);
+            }
+            await link.press('Enter');
+            await expect(page).toHaveURL('/#song-finder');
+            const summary = page.locator('#song-finder');
+            await expect(summary).toBeInViewport();
+            await expect(summary).toBeFocused();
+            const list = page.locator('details.song-finder');
+            const songs = page.locator('.song-finder nav a');
+            // The enhanced page opens a direct link. Without scripts the native summary opens it.
+            await expect(list).toHaveJSProperty('open', javaScriptEnabled);
+            if (javaScriptEnabled) {
+                await expect(songs.first()).toBeVisible();
+                await page.keyboard.press('Enter');
+                await expect(list).toHaveJSProperty('open', false);
+                await expect(summary).toBeFocused();
+            }
+            await page.keyboard.press('Enter');
+            await expect(list).toHaveJSProperty('open', true);
+            await expect(songs).toHaveCount(3);
+            await expect(songs.first()).toBeVisible();
+            expect(await page.locator('audio,video').evaluateAll(items => items.every(el => el.paused))).toBe(true);
+            await page.goBack();
+            await expect(page).toHaveURL('/play/?src=fixture#hub-games');
+            await expect(page.locator('#hub-games')).toBeVisible();
+        });
+    });
+}
