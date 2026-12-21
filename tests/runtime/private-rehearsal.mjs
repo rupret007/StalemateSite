@@ -486,6 +486,8 @@ async function check(browser, phone, talkBrowser) {
         await otherAudio.evaluate(a => a.monitor.context.close());
         await talkAudio.evaluate(a => a.monitor.context.close());
         // Keep a live remote speaker while the companion loses its call socket.
+        await quiet.click();
+        await expect(talkAudio).toHaveJSProperty('muted', true);
         await phoneTalk.evaluate(() => window.cutCall());
         const rejoin = phoneTalk.locator(phone ? '[data-jam-talk]' : '[data-call-toggle]');
         await expect(rejoin).toHaveText('Rejoin mic only');
@@ -503,7 +505,27 @@ async function check(browser, phone, talkBrowser) {
         await expect(peerRow).toContainText('Mic off');
         await phoneTalk.locator('[data-call-mic]').click();
         await expect(peerRow).toContainText('Mic on');
+        await expect(talkAudio).toHaveJSProperty('muted', true);
+        await hear(otherAudio);
+        await peerRow.getByRole('button', { name: /^Unmute for me .*TalkOnly/ }).click();
         await hear(talkAudio);
+        await otherAudio.evaluate(a => a.monitor.context.close());
+        // The third listener locally silences the phone, then returns from a
+        // cached page. The monitoring computer must still hear the same tone.
+        const partnerRow = bandmate.locator('[data-call-peers] li').filter({ hasText: 'TalkOnly' });
+        await partnerRow.getByRole('button', { name: /^Mute for me .*TalkOnly/ }).click();
+        await bandmate.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+        await expect(returnRow).toHaveCount(0);
+        await bandmate.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+        assert.equal(await bandmate.evaluate(() => window.talkTrack.readyState), 'ended');
+        await bandmate.locator('[data-jam-talk]').click();
+        await expect(bandmate.locator('[data-call-mic]')).toHaveText('Unmute mic');
+        await expect(partnerRow).toContainText('Mic on');
+        await expect(otherAudio).toHaveJSProperty('muted', true);
+        await hear(talkAudio);
+        await partnerRow.getByRole('button', { name: /^Unmute for me .*TalkOnly/ }).click();
+        await hear(otherAudio);
+        await otherAudio.evaluate(a => a.monitor.context.close());
         await talkAudio.evaluate(a => a.monitor.context.close());
         await bandmate.locator('[data-call-leave]').click();
         await bandmate.close();
@@ -583,13 +605,28 @@ async function check(browser, phone, talkBrowser) {
         await camera.click();
         await expect.poll(() => inline.evaluate(() => window.testCamera?.readyState)).toBe('ended');
         // Keep a second member so the original room survives the socket loss.
-        const keeper = await visit('RoomKeeper', 'stalemate');
+        // Use the same sender browser as the companion above so both socket
+        // interruptions exercise the requested sender → listener direction.
+        const keeper = await visit('RoomKeeper', 'stalemate', false, talkBrowser);
         await keeper.locator('[data-roomlist] button').filter({ hasText: inlineRoom }).click();
         await expect(keeper.locator('[data-chat-context]')).toHaveText(inlineRoom);
         await inline.waitForTimeout(6100);
         await launch.click();
         await expect(client.locator('#status')).toContainText('Your host invited you');
         await client.locator('#headphones').check();
+        // A real lobby socket loss changes the listener's identity. The same
+        // phone remains in the room and must stay quiet when monitoring resumes.
+        await keeper.locator('[data-jam-talk]').click();
+        await keeper.evaluate(() => { window.testTalk = true; });
+        await keeper.locator('[data-call-mic]').click();
+        await talk.click();
+        const keeperRow = inline.locator('[data-call-peers] li').filter({ hasText: 'RoomKeeper' });
+        const keeperAudio = keeperRow.locator('audio');
+        await hear(keeperAudio);
+        await inline.locator('[data-call-toggle]').click();
+        await keeperRow.getByRole('button', { name: /^Mute for me .*RoomKeeper/ }).click();
+        await expect(keeperAudio).toHaveJSProperty('muted', true);
+        await keeperAudio.evaluate(a => a.monitor.context.close());
         await inline.evaluate(() => window.cutRoom());
         await expect(inline.locator('[data-music-client] iframe')).toHaveCount(0);
         const comeBack = inline.getByRole('button', { name: 'Return to Jam', exact: true });
@@ -604,6 +641,17 @@ async function check(browser, phone, talkBrowser) {
         await expect(client.locator('#join')).toBeDisabled();
         await expect(camera).toHaveAttribute('aria-pressed', 'false');
         await expect(keeper.locator('[data-chat-context]')).toHaveText(inlineRoom);
+        await expect(keeper.locator('[data-call-peers] li')).toHaveCount(0);
+        await client.locator('#headphones').check();
+        await talk.click();
+        await expect(keeperRow).toContainText('Mic on');
+        await expect(keeperAudio).toHaveJSProperty('muted', true);
+        await inline.locator('[data-call-toggle]').click();
+        await keeperRow.getByRole('button', { name: /^Unmute for me .*RoomKeeper/ }).click();
+        await hear(keeperAudio);
+        await keeperAudio.evaluate(a => a.monitor.context.close());
+        await keeper.locator('[data-call-leave]').click();
+        await keeper.evaluate(() => window.talkSource.close());
         assert.equal(issued.length, 7);
         assert.notEqual(issued[5].id, issued[6].id);
         assert.equal(issued[5].room, issued[6].room);

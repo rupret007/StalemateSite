@@ -489,7 +489,60 @@ describe('remote camera attachment', () => {
     });
 });
 
-it.each(['socket close', 'mute during disconnect', 'lobby reconnect'])('keeps the companion phone silent after %s until explicit leave', async reason => {
+it.each(['lobby reconnect', 'back navigation', 'ordinary navigation', 'new room instance', 'other room', 'leave room', 'end session'])(
+    'scopes Mute for me on a monitoring computer after %s', async reason => {
+        const f = call({ hangOut: false });
+        const find = key => f.dom.window.document.querySelector('[data-' + key + ']');
+        const scope = { room: '#jam-test', actor: 'computer', ref: 'a'.repeat(32), audioOnly: true, jamTalk: true, listenOnly: true };
+        const phone = { id: 'a-phone', nick: 'Phone', audio: true };
+        f.mount.setRoom(scope);
+        find('jam-talk').click();
+        await vi.waitFor(() => expect(f.opened()).toBe(true));
+        const first = f.socket();
+        f.roster({}, [phone]);
+        const peers = find('call-peers');
+        peers.querySelector('[aria-label="Mute for me · Phone"]').click();
+        expect(peers.querySelector('audio').muted).toBe(true);
+        if (reason.endsWith('navigation')) {
+            f.mount.onPageHide(reason === 'back navigation');
+        } else {
+            f.mount.markInterrupted();
+            f.mount.setRoom(null);
+        }
+        expect(first.readyState).toBe(WebSocket.CLOSING);
+        if (reason === 'leave room') f.mount.forgetInterruption(scope.room);
+        else if (reason === 'end session') f.mount.forgetInterruption();
+        else f.mount.forgetInterruption('#unrelated');
+        // Room membership returns before the player resumes headphone monitoring.
+        const next = { ...scope, actor: 'returning-computer' };
+        if (reason === 'other room') next.room = '#another';
+        if (reason === 'new room instance') next.ref = 'b'.repeat(32);
+        f.mount.setRoom({ ...next, listenOnly: false });
+        const sameCall = reason === 'lobby reconnect' || reason === 'back navigation';
+        expect(find('call-toggle').textContent).toBe(sameCall ? 'Rejoin call' : 'Room call');
+        f.mount.setRoom(next);
+        expect(fetch).toHaveBeenCalledTimes(1);
+        find('jam-talk').click();
+        await vi.waitFor(() => expect(f.socket()).not.toBe(first));
+        f.roster({}, [{ ...phone, nick: 'Renamed' }, { ...phone, id: 'different-member' }]);
+        const [nearby, replacement] = peers.querySelectorAll('audio');
+        expect(nearby.muted).toBe(sameCall);
+        expect(replacement.muted).toBe(false);
+        expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
+        if (sameCall) {
+            peers.querySelector('[aria-label="Unmute for me · Renamed"]').click();
+            expect(nearby.muted).toBe(false);
+            const previous = f.socket();
+            f.mount.setRoom({ ...next, listenOnly: false });
+            f.mount.setRoom(next);
+            find('jam-talk').click();
+            await vi.waitFor(() => expect(f.socket()).not.toBe(previous));
+            f.roster({}, [phone]);
+            expect(peers.querySelector('audio').muted).toBe(false);
+        }
+    });
+
+it.each(['socket close', 'mute during disconnect', 'lobby reconnect', 'back navigation'])('keeps the companion phone silent after %s until explicit leave', async reason => {
     const f = call({ hangOut: false });
     const find = key => f.dom.window.document.querySelector('[data-' + key + ']');
     f.dom.window.HTMLElement.prototype.scrollIntoView = vi.fn();
@@ -510,6 +563,9 @@ it.each(['socket close', 'mute during disconnect', 'lobby reconnect'])('keeps th
         first.close();
         find('call-mic').click();
         expect(mic.stop).toHaveBeenCalledOnce();
+    } else if (reason === 'back navigation') {
+        f.mount.onPageHide(true);
+        f.mount.setRoom(scope);
     } else if (reason === 'lobby reconnect') {
         f.mount.markInterrupted();
         f.mount.setRoom(null);
@@ -518,7 +574,7 @@ it.each(['socket close', 'mute during disconnect', 'lobby reconnect'])('keeps th
     expect.soft(find('call-toggle').textContent).toBe('Rejoin mic only');
     const captures = navigator.mediaDevices.getUserMedia.mock.calls.length;
     if (reason === 'socket close') find('call-join').click();
-    else if (reason === 'lobby reconnect') find('jam-talk').click();
+    else if (reason === 'lobby reconnect' || reason === 'back navigation') find('jam-talk').click();
     else find('call-toggle').click();
     await vi.waitFor(() => expect(f.socket() !== first).toBe(true));
     f.roster({}, [peer]);

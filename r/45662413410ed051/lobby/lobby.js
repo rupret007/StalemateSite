@@ -1077,8 +1077,9 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     const GAME_GUEST_RETRY_DELAY_MS = 5_000;
     let cancelTransportAck = () => {};
     let cancelEntryCheck = () => {}, pageLeaving = false;
-    window.addEventListener('pagehide', () => {
+    window.addEventListener('pagehide', event => {
         pageLeaving = true;
+        arcadeMedia?.onPageHide(event.persisted);
         cancelEntryCheck();
         const channel = app.active;
         const active = app.chans.get(channel);
@@ -1089,7 +1090,6 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         closeCameraGate();
         dismissMediaJoin();
         roomApi?.onLeave();
-        arcadeMedia?.setRoom(null);
     });
     window.addEventListener('pageshow', event => {
         pageLeaving = false;
@@ -1348,6 +1348,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             : endedPmLabel?.key === app.active ? endedPmLabel : null;
         clearMessageRecovery(); messageResultsSupported = false;
         sessionEnded = true; networkRetryPaused = false; connectionAttempt++;
+        arcadeMedia?.forgetInterruption();
         cancelEntryCheck();
         clearTimeout(retryTimer); cancelTransportAck();
         // Keep the unsent text under its original channel/PM key. Never move a
@@ -1921,6 +1922,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         }
         case 'part': case 'closed': {
             clearRoomLinkDeparture(m.ch);
+            arcadeMedia?.forgetInterruption(m.ch);
             if (gameGuest && m.ch === gameGuest.room) {
                 leaveGameGuest(m.t === 'closed' ? 'closed' : gameGuestExit === 'removed' ? 'removed' : 'left');
                 break;
@@ -2006,6 +2008,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         case 'kicked': {
             clearRoomLinkDeparture(m.ch);
             if (gameGuest && m.ch === gameGuest.room) { gameGuestExit = 'removed'; break; }
+            arcadeMedia?.forgetInterruption(m.ch);
             forgetGameRoom(m.ch);
             app.kicked = m.ch === '#stalemate';
             toast(`${m.banned ? 'Banned' : 'Kicked'} from ${m.ch} by ${m.by}: ${m.reason}`);
@@ -5947,6 +5950,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     function leaveRoom(channel) {
         const leaving = app.chans.get(channel);
         if (!leaving || leaving.kind === 'lobby') return;
+        arcadeMedia?.forgetInterruption(channel);
         // Retire local media before the relay confirms room membership changed.
         if (!gameGuest && !arcadeOnly && app.chans.has('#stalemate')) {
             switchTo('#stalemate');
