@@ -61,6 +61,20 @@ async function unlock(config = env()) {
 }
 
 describe('isolated open guest demo', () => {
+    it('keeps both band and solo exits on the picker without reflecting untrusted destinations', async () => {
+        const config = { ...env(), HANGOUT_OPEN_GUEST_DEMO: '1', HANGOUT_OPEN_GAME_NIGHT: '1' };
+        for (const [via, home, band] of [['rad-dad', 'https://raddadband.com/', 'Rad Dad'], ['stalemate', 'https://stalemate.band/', 'Stalemate']]) {
+            const page = await (await betaFetch(request('/multiplayer/?via=' + via + '&from=home'), config, deps)).text();
+            expect(page).toContain(`href="${home}">Back to ${band}</a>`);
+            expect(page).toContain(`href="${home}play/#hub-games"`);
+        }
+        for (const query of ['via=rad-dad&via=stalemate', 'via=https://unknown.invalid', 'from=home']) {
+            const page = await (await betaFetch(request('/multiplayer/?' + query), config, deps)).text();
+            expect(page).not.toContain('unknown.invalid');
+            expect(page).not.toContain('>Back to ');
+        }
+    });
+
     it('serves a direct multiplayer pick list and keeps a valid choice through guest entry', async () => {
         const config = { ...env(), HANGOUT_OPEN_GUEST_DEMO: '1', HANGOUT_OPEN_GAME_NIGHT: '1' };
         const picker = await betaFetch(request('/multiplayer/?via=rad-dad'), config, deps);
