@@ -146,8 +146,10 @@ function acceptInvite() {
 }
 function checkUnavailable() {
   if (!micCheck) return false;
-  const track = micCheck.capture?.stream.getAudioTracks()[0];
-  return track?.readyState !== "live" || track.muted;
+  if (!micCheck.capture) return true;
+  // A stopped track can miss the ended event. Let Join run its disconnect cleanup.
+  const track = micCheck.capture.stream.getAudioTracks()[0];
+  return track?.readyState === "live" && track.muted;
 }
 const refresh = () => {
   const available = !!invite && !starting && !session;

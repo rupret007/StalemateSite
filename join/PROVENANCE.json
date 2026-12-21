@@ -33,7 +33,7 @@
     "app.js": {
       "source": "web/join/app.js",
       "upstreamSha256": "bc58f36801524baa4928242f025e8fea0432d57c5c52b32b1879fb88c4da12f9",
-      "shippedSha256": "9ad6c9fd5cf8405700e8eabbeb9a2244d554b69eb406afa5d355216f7f9e80d7"
+      "shippedSha256": "c5f6bdc304a1dd6fdb1927c99e383af1c66e0178e806a5863346ca9c7a89ddea"
     },
     "audio.js": {
       "source": "web/join/audio.js",

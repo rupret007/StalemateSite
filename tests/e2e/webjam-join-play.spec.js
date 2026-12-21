@@ -221,6 +221,7 @@ for (const width of [390, 1366]) test(`local microphone check recovers from deni
     }, muted);
     await interrupt(true);
     await expect(join).toBeDisabled();
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
     await expect(page.locator('#mic-feedback')).toContainText('Microphone interrupted');
     await expect(page.locator('#mic-level')).toHaveJSProperty('value', 0);
     await expect(page.getByRole('button', { name: 'Stop microphone test' })).toBeEnabled();
