@@ -867,7 +867,7 @@ test('a phone keeps Send full size when the keyboard shortens the chat viewport'
         const draft = 'Still easy to send on a shorter phone.';
         expect(await page.evaluate(() => matchMedia('(any-pointer: coarse)').matches)).toBe(true);
         await field.fill(draft);
-        for (const viewport of [{ width: 320, height: 400 }, { width: 390, height: 300 }]) {
+        for (const viewport of [{ width: 320, height: 400 }, { width: 320, height: 300 }, { width: 390, height: 300 }]) {
             await page.setViewportSize(viewport);
             await expect(field).toHaveValue(draft);
             await expect(button).toBeInViewport({ ratio: 1 });
@@ -878,6 +878,26 @@ test('a phone keeps Send full size when the keyboard shortens the chat viewport'
         await button.tap();
         await expect(page.locator('[data-buffer]')).toContainText(draft);
         expect(visitor.errors).toEqual([]);
+    } finally {
+        await visitor.close();
+    }
+});
+
+test('the public header stays on one row when a narrow keyboard viewport becomes landscape', async ({ browser, baseURL }) => {
+    const visitor = await guest(browser, baseURL, 'CompactHeader', { width: 320, height: 640, hasTouch: true });
+    const { page } = visitor;
+    try {
+        // Local preview lacks the public bootstrap. Exercise its layout class only.
+        await page.evaluate(() => document.body.classList.add('open-demo'));
+        const field = page.locator('[data-text]');
+        await field.fill('Keep this draft');
+        await page.setViewportSize({ width: 320, height: 300 });
+        const header = page.locator('.titlebar');
+        await expect(header).toBeInViewport({ ratio: 1 });
+        expect((await header.boundingBox()).height).toBeLessThanOrEqual(52);
+        await expect(page.getByRole('link', { name: 'Back to Rad Dad' })).toBeVisible();
+        await expect(page.locator('[data-send]')).toBeInViewport({ ratio: 1 });
+        await expect(field).toHaveValue('Keep this draft');
     } finally {
         await visitor.close();
     }

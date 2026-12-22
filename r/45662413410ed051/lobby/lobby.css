@@ -1378,16 +1378,19 @@ button.mania-tile { cursor: pointer; transition: transform 110ms ease-out; }
 .room-invite-people li .btn { min-width: 76px; flex-shrink: 0; }
 @media (max-width: 560px) and (orientation: portrait) {
   .open-demo .roombar .btn { min-height: 44px; }
+}
+/* A software keyboard can make a narrow phone viewport landscape. */
+@media (max-width: 560px) {
   .open-demo .connection-tools { gap: 6px; }
   .open-demo .connection-tools [data-fullscreen] { min-width: 44px; min-height: 44px; font-size: 0; }
   .open-demo .connection-tools [data-fullscreen]::before { content: "⛶"; font-size: 18px; }
 }
-@media (max-width: 420px) and (orientation: portrait) {
+@media (max-width: 420px) {
   .open-demo .titlebar { padding-inline: 12px; gap: 8px; }
   .open-demo .entry-return { min-width: 44px; }
   .open-demo .entry-return-prefix { display: none; }
 }
-@media (max-width: 350px) and (orientation: portrait) {
+@media (max-width: 350px) {
   .open-demo .titlebar:has([data-entry-return]:not([hidden])):has([data-fullscreen]:not([hidden])) .brand b {
     position: absolute;
     inline-size: 1px;
