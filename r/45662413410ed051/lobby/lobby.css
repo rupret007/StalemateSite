@@ -1627,6 +1627,11 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
   .quick { padding-top: 5px; }
   .buffer { min-height: 80px; }
 }
+@media (min-height: 451px) and (max-height: 620px) and (max-width: 900px) {
+  /* Long error messages can crowd the composer at intermediate zoom. */
+  .chat:not([data-activity-view]) { overflow-y: auto; }
+  .chat:not([data-activity-view]) > .say { position: sticky; bottom: 0; z-index: 1; }
+}
 @media (max-height: 450px) and (max-width: 980px) {
   /* At deep zoom, allow ordinary vertical page scrolling instead of clipping
      the conversation/composer below fixed workspace rows. */
