@@ -340,3 +340,53 @@ test('shows captured Chess pieces in play, review and a recovered game', async (
     await page.locator('#continue').click();
     await expect(shelf.locator('.capture-detail')).toHaveText('Captured: 2 pawns');
 });
+
+test('mobile Chess keeps shaded artwork without filtering every resting piece', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await start(page, 'local');
+    const pieces = page.locator('#board piece:not(.ghost)');
+    await expect(pieces).toHaveCount(32);
+    await expect.poll(() => pieces.evaluateAll(nodes => nodes.every(node => {
+        const style = getComputedStyle(node);
+        return style.filter === 'none' && style.backgroundImage.includes('royal-flush-pieces.webp')
+            && style.backgroundImage.includes('blob:');
+    }))).toBe(true);
+    // Each of the twelve cells must carry a visible shadow, even on WebKit.
+    const shaded = await page.evaluate(async () => {
+        const image = new Image();
+        image.src = document.body.style.getPropertyValue('--chess-rest-shadow').split('"')[1];
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(image, 0, 0);
+        return Array.from({ length: 12 }, (_, i) => {
+            const pixels = ctx.getImageData(i % 6 * 80, i < 6 ? 0 : 80, 80, 80).data;
+            return pixels.some((value, index) => index % 4 === 3 && value > 128
+                && (i < 6 ? pixels[index - 3] < 64 : pixels[index - 3] > 192));
+        });
+    });
+    expect(shaded).toEqual(Array(12).fill(true));
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(pieces.first()).toHaveCSS('filter', /drop-shadow/);
+});
+
+test('Chess retains both original outlines when shadow caching is unavailable', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() => {
+        const encode = HTMLCanvasElement.prototype.toBlob;
+        HTMLCanvasElement.prototype.toBlob = function (...args) {
+            if (this.width === 480 && this.height === 160) throw new Error('Canvas export unavailable');
+            return encode.apply(this, args);
+        };
+    });
+    await start(page, 'local');
+    for (const color of ['black', 'white']) {
+        const piece = page.locator('#board piece.' + color).first();
+        await expect(piece).toHaveCSS('background-image', /royal-flush-pieces\.webp/);
+        await expect(piece).toHaveCSS('filter', /drop-shadow.*drop-shadow/);
+    }
+    await expect(page.locator('body')).not.toHaveAttribute('data-chess-shadows', '');
+});
