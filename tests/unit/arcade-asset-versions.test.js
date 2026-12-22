@@ -246,9 +246,11 @@ describe('content-versioned arcade delivery', () => {
     });
 });
 
-it('keeps the shared room Chess imports pinned to the shipped artwork code', () => {
+it('keeps the shared room Chess and Turdtris imports pinned to the shipped artwork code', () => {
     const root = new URL('../../r/45662413410ed051/lobby/', import.meta.url);
     for (const [parent, file] of [
+        ['lobby.js', 'arcade-turdtris.mjs'],
+        ['arcade-turdtris.mjs', '../../../play/games/turdtris-art.js'],
         ['lobby.js', 'arcade-chess.mjs'],
         ['arcade-chess.mjs', '../../../play/games/chess-pieces.js']
     ]) {

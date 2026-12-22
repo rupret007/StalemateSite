@@ -895,7 +895,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         turdrummy: { label: 'TurdRummy', load: () => loadGameModule('./arcade-turdrummy.mjs?v=b1ba7a4870aacf65').then(module => module.mountArcadeTurdRummy) },
         turdspades: { label: 'TurdSpades', load: () => loadGameModule('./arcade-turdspades.mjs?v=7b27c7ac7a4c4d71').then(module => module.mountArcadeTurdSpades) },
         turdjack: { label: 'Crapjack 21', load: () => loadGameModule('./arcade-turdjack.mjs?v=c5df526cd94e8ca5').then(module => module.mountArcadeTurdJack) },
-        turdtris: { label: 'Turdtris Sprint', load: () => loadGameModule('./arcade-turdtris.mjs?v=bb1eacf7081bb1e0').then(module => module.mountArcadeTurdtris) },
+        turdtris: { label: 'Turdtris Sprint', load: () => loadGameModule('./arcade-turdtris.mjs?v=4789c5898f56d9a6').then(module => module.mountArcadeTurdtris) },
         turdomania: { label: 'Turdomania Duel', load: () => loadGameModule('./arcade-turdomania.mjs?v=73085013bea5c94d').then(module => module.mountArcadeTurdomania) },
         turdrush: { label: 'Turd Rush Race', load: () => loadGameModule('./arcade-turdrush.mjs?v=5e20039efb723299').then(module => module.mountArcadeTurdRush) },
         turdanoid: { label: 'Turdanoid Brick Race', load: () => loadGameModule('./arcade-turdanoid.mjs?v=257dcfc5b78811c3').then(module => module.mountArcadeTurdanoid) }
