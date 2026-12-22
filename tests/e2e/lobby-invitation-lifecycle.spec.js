@@ -2497,7 +2497,17 @@ test('a lobby guest discovers a named room on a phone, joins and returns to a dr
             await expect(control).toBeInViewport({ ratio: 1 });
             expect((await control.boundingBox()).height).toBeGreaterThanOrEqual(44);
         }
+        // The software keyboard can clip a wrapped row inside the topic scroller.
+        for (const [width, height] of [[320, 300], [568, 320], [390, 540], [390, 300]]) {
+            await guest.setViewportSize({ width, height });
+            for (const control of [shortcut, guest.locator('[data-lobby-share]'), guest.locator('[data-send]')]) {
+                await expect(control).toBeInViewport({ ratio: 1 });
+                expect((await control.boundingBox()).height).toBeGreaterThanOrEqual(44);
+            }
+            await expect(guest.locator('[data-text]')).toHaveValue('Still writing this');
+        }
         await shortcut.click();
+        await guest.setViewportSize({ width: 390, height: 844 });
         await expect(guest.locator('[data-room-directory-title]')).toBeFocused();
         const input = guest.locator('[data-room-search]');
         const row = guest.locator('[data-room="#night-owls"]');
