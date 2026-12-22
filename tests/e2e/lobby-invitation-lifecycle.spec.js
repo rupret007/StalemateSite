@@ -2192,6 +2192,13 @@ test('a disconnected phone host loses stale Jam talk controls and announcements 
         const announcement = host.locator('[data-jam-audio-announcement]');
         await expect(note).toBeVisible();
         await expect(announcement).toHaveText('Room talk paused for music.');
+        await host.setViewportSize({ width: 568, height: 250 });
+        const leave = host.locator('[data-leave]');
+        await expect(leave).toBeVisible();
+        const leaveBox = await leave.boundingBox();
+        expect(Math.min(leaveBox.width, leaveBox.height)).toBeGreaterThanOrEqual(44);
+        await leave.click({ trial: true });
+        await host.setViewportSize({ width: 390, height: 844 });
         await expect(resume).toBeVisible();
         await resume.focus();
         fixture.disconnect('PausedHost', 1000);
