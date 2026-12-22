@@ -634,6 +634,7 @@ for (const [width, height] of [[375, 667], [390, 667], [375, 812], [390, 812]]) 
             expect(geometry.pageWidth).toBeLessThanOrEqual(width + 1); expect(geometry.cameraFirst).toBe(true);
             expect(geometry.strip.height).toBeLessThanOrEqual(height === 667 ? 112 : 128);
             expect(geometry.conversation.height).toBeGreaterThanOrEqual(height === 667 ? 96 : 144);
+            expect(geometry.send.height).toBeGreaterThanOrEqual(44);
             expect(geometry.strip.left).toBeGreaterThanOrEqual(0); expect(geometry.strip.right).toBeLessThanOrEqual(width + 1);
             expect(geometry.strip.top).toBeLessThan(geometry.activityContent.top);
             for (const tile of geometry.figures.slice(0, 2)) {

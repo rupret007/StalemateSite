@@ -353,6 +353,7 @@ test('camera confirmation stays with the exact room even if an older prompt arri
 
 const viewports = [
     { label: 'phone375', width: 375, height: 844 }, { label: 'phone390', width: 390, height: 844 },
+    { label: 'short-keyboard', width: 600, height: 480 },
     { label: 'reflow200-equivalent', width: 640, height: 512 }, { label: 'reflow400-equivalent', width: 320, height: 256 }
 ];
 for (const viewport of viewports) test(`${viewport.label}: long chat, error and keyboard-focused composer stay contained`, async ({ browser, baseURL }, testInfo) => {
