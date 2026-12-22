@@ -104,5 +104,11 @@ body.chess-page #board .square.dark[data-move-origin]:not(.legal, .selected, .ch
   body.chess-page[data-chess-atlas] :is(#board piece, .chess-piece-figure) {
     background: var(--chess-atlas-image) var(--chess-piece-column) var(--chess-piece-row) / 600% 200% no-repeat;
   }
+  @media (max-width: 520px) {
+    html:not(.suite-colorblind) body.arcade.chess-page[data-chess-atlas][data-chess-shadows] #board piece:not(.anim, .dragging, .ghost) {
+      background-image: var(--chess-atlas-image), var(--chess-rest-shadow);
+      filter: none;
+    }
+  }
   body.chess-page[data-chess-atlas] .chess-piece-figure > image { opacity: 0; }
 }
