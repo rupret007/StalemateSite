@@ -51,11 +51,16 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     const stageMedia = $('[data-stage-media]');
     const stagePeople = $('[data-stage-people]');
     const cameraStrip = $('[data-act-camera-strip]');
+    function revealPlayback() {
+        // Keep the host's search and page, but clear the space above the player.
+        $('[data-paint-lessons]').open = false;
+        videoActivity.scrollTop = 0;
+    }
     function selectStage(people) {
         if (!expandedVideo) return;
         expandedVideo.people = people;
         reflectFullscreen();
-        videoActivity.scrollTop = 0;
+        revealPlayback();
         room()?.playCameras();
     }
     stageMedia.addEventListener('click', () => selectStage(false));
@@ -151,7 +156,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             if (video) {
                 expandedVideo = { room: video, scrollTop: videoActivity.scrollTop };
                 reflectFullscreen();
-                videoActivity.scrollTop = 0;
+                revealPlayback();
                 fullscreenButton.focus({ preventScroll: true });
                 return;
             }
@@ -2464,7 +2469,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             const buffer = $('[data-buffer]');
             buffer.scrollTop = buffer.scrollHeight;
         } else {
-            activityPanel.scrollTop = 0;
+            revealPlayback();
             const jam = $('[data-jam]');
             if (!jam.hidden) jam.scrollTop = 0;
             room()?.playCameras();
