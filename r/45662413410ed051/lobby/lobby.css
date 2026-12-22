@@ -1512,12 +1512,11 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
   .ts { font-size: 9px; }
   .flag { min-width: 44px; min-height: 44px; margin-block: -7px; opacity: .75; }
   .quick { padding: 7px 12px 0; }
-  .quick button { min-height: 34px; font-size: 10px; padding-inline: 9px; }
+  .quick button { font-size: 10px; padding-inline: 9px; }
   .quick .startroom { display: inline-block; }
   .say { margin: 8px 12px 0; }
   .say input { min-height: 48px; font-size: 16px; }
   .say .btn { min-width: 58px; min-height: 36px; padding: 7px 10px; margin: 5px; }
-  .slash { min-width: 33px; }
   .chat-status { padding: 6px 14px 9px; font-size: 8px; }
   .rooms { padding: 18px; }
   .presence { padding: 10px 0 12px; margin-bottom: 14px; }
@@ -1647,7 +1646,6 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
   .brand-caption, .quick, .chat-status { display: none; }
   .tabs { min-height: 34px; padding-top: 2px; }
   .tabs button { min-height: 31px; padding-block: 5px; }
-  .channel-roster-open { min-height: 30px; }
   .channel-roster-names li { padding-block: 2px; }
   .topic { max-height: 32px; min-height: 0; padding: 5px 12px; font-size: 9px; }
   .roombar { padding: 4px 12px; }
@@ -1671,9 +1669,10 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
   .phonetabs { min-height: 44px; }
   .phonetabs button { min-height: 44px; }
 }
-/* Keep Send tappable when orientation or the on-screen keyboard shrinks the viewport. */
-@media (any-pointer: coarse) {
+/* Keep chat actions tappable when rotation or the keyboard shrinks the viewport. */
+@media (max-width: 900px), (any-pointer: coarse) {
   .say [data-send] { min-height: 44px; }
+  .say .slash, .quick button, .roombar [data-leave] { min-width: 44px; min-height: 44px; }
 }
 @media (max-height: 450px) and (max-width: 980px) and (orientation: landscape) {
   /* Keep each board within one scroll pane so the composer cannot cover it. */

@@ -446,3 +446,28 @@ test('hidden mobile room chat marks incoming messages until the guest opens chat
         await desktop.close();
     }
 });
+
+test('phone chat controls remain finger-sized through keyboard resizing', async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enter(page, baseURL);
+    const input = page.locator('[data-say] [data-text]');
+    await input.fill('Practice draft');
+    for (const [width, height] of [[390, 844], [320, 340], [568, 250], [390, 844]]) {
+        await page.setViewportSize({ width, height });
+        const controls = ['[data-palette-open]', '[data-channel-roster-open]', '[data-say] [data-send]'];
+        if (height === 844) controls.push('[data-quick-line]', '[data-quick-me]');
+        for (const selector of controls) {
+            const buttons = page.locator(selector);
+            await expect(buttons.first()).toBeVisible();
+            for (const button of await buttons.all()) {
+                const box = await button.boundingBox();
+                expect(Math.min(box.width, box.height), selector + ' at ' + width).toBeGreaterThanOrEqual(44);
+            }
+        }
+        await expect(input).toBeFocused();
+        await expect(input).toHaveValue('Practice draft');
+        await expect(input).toBeInViewport({ ratio: 0.95 });
+        await expect(page.locator('[data-say] [data-send]')).toBeInViewport({ ratio: 0.95 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+});
