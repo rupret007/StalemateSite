@@ -245,3 +245,16 @@ describe('content-versioned arcade delivery', () => {
         expect(files.map(f.read)).toEqual(after);
     });
 });
+
+it('keeps the shared room Chess imports pinned to the shipped artwork code', () => {
+    const root = new URL('../../r/45662413410ed051/lobby/', import.meta.url);
+    for (const [parent, file] of [
+        ['lobby.js', 'arcade-chess.mjs'],
+        ['arcade-chess.mjs', '../../../play/games/chess-pieces.js']
+    ]) {
+        const bytes = readFileSync(new URL(file, root));
+        const version = createHash('sha256').update(bytes).digest('hex').slice(0, 16);
+        const source = readFileSync(new URL(parent, root), 'utf8');
+        expect(source, parent).toContain(file.split('/').pop() + '?v=' + version);
+    }
+});
