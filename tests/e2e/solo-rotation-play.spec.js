@@ -170,6 +170,29 @@ test('Spades keeps all thirteen cards usable before and after rotation', async (
     await expectHand();
 });
 
+test('Turdtris landscape menu receives taps through the paused dock', async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.addInitScript(() => {
+        localStorage.setItem('turdsuite_guides_seen_v1', JSON.stringify({ 'turdtris.html': true }));
+    });
+    await page.goto('/play/turdtris.html');
+    const play = page.locator('#attractPlay');
+    if (await play.isVisible()) await play.click();
+    const menu = page.locator('.mobile-menu summary');
+    await menu.click();
+    for (const id of ['mobileControls', 'touchButtonsMain', 'touchButtonsMeta']) {
+        await expect(page.locator('#' + id)).toHaveCSS('pointer-events', 'none');
+    }
+    await page.locator('#touchButtonsToggle').click();
+    await menu.click();
+    await expect(page.locator('#touchButtonsMain')).toBeHidden();
+    await menu.click();
+    await page.locator('#touchButtonsToggle').click();
+    await menu.click();
+    await expect(page.locator('#touchButtonsMain button').first()).toBeVisible();
+    await page.locator('#touchButtonsMain button').first().click({ trial: true });
+});
+
 test('Turdtris avoids costly blur layers over the active phone board', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.addInitScript(() => {

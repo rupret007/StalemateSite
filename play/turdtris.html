@@ -1893,7 +1893,9 @@ html[data-mobile-game="turdtris"] .mobile-menu-actions > .run-settings {
     overflow: visible;
   }
   .mobile-menu details[open] summary { padding-inline: 0; }
-  body:has(.mobile-menu details[open]) .mobile-controls .control-btn {
+  /* The dock reserves space while paused, but its wrappers must not intercept menu taps. */
+  body:has(.mobile-menu details[open]) .mobile-controls,
+  body:has(.mobile-menu details[open]) .mobile-controls * {
     visibility: hidden;
     pointer-events: none !important;
   }
