@@ -3330,7 +3330,7 @@ body[data-video-expanded] > .irc {
 body[data-video-expanded] > .irc > #chat-pane { grid-area: 1 / 1; }
 body[data-video-expanded] > .irc > :is(#rooms-pane, #people-pane, .phonetabs),
 body[data-video-expanded] #chat-pane > :not(.activity),
-body[data-video-expanded] .activity :is(.activity-heading, .act-camera-strip, .act-paint, .room-media-join) { display: none; }
+body[data-video-expanded] .activity :is(.activity-heading, .act-paint, .room-media-join) { display: none; }
 body[data-video-expanded] #chat-pane > .activity {
   flex: 1 1 0;
   min-block-size: 0;
@@ -3462,4 +3462,75 @@ body[data-video-expanded] .yt-wrap > :is(div, iframe) { position: absolute; inse
   }
   .jam-music-actions .btn { flex: 1 1 120px; padding-inline: 6px; }
   [data-jam-cameras] .camera-tile:only-child video { height: clamp(124px, 23dvh, 210px); }
+}
+
+.lesson-filters, .lesson-pages { display: flex; gap: 8px; align-items: center; margin-block: 8px; }
+.lesson-filters { flex-wrap: wrap; }
+.lesson-filters :is(input, select) {
+  flex: 1 1 8rem; min-width: 0; min-height: 44px; padding-inline: 8px;
+  font: 1rem system-ui; background: #151a1a; color: var(--cream); border: 1px solid var(--control-line); border-radius: 6px;
+}
+.lesson-pages { justify-content: space-between; font-size: .85rem; }
+.lesson-pages button, .bob-picks button { min-width: 44px; min-height: 44px; }
+.paint-lessons[open] { flex: 1 0 100%; min-width: 0; }
+.paint-lessons summary[data-count]::after { content: " (" attr(data-count) ")"; color: var(--cream); font-size: .88em; }
+
+.stage-switch { display: flex; gap: 3px; }
+.stage-switch button {
+  min-height: 44px; padding: 0 10px; border-radius: 6px; font: 600 .9rem system-ui;
+  border: 1px solid var(--control-line); background: transparent; color: var(--cream); cursor: pointer;
+}
+.stage-switch button[aria-pressed=true] { color: #121712; background: var(--lime); }
+body[data-video-expanded] .titlebar:has(.stage-switch:not([hidden])) { flex-wrap: wrap; gap: 4px; }
+@media (max-width: 680px) {
+  body[data-video-expanded] .titlebar:has(.stage-switch:not([hidden])) :is(.brand, .connection[data-state=connected]) { display: none; }
+  body[data-video-expanded] .stage-switch button { padding-inline: 7px; }
+}
+
+/* Keep the live camera elements and YouTube iframe mounted across both views. */
+body[data-video-expanded] #chat-pane .act-stage:has(.act-camera-strip:not([hidden])) {
+  --strip-height: clamp(68px, 14cqh, 130px);
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding-inline: 6px;
+}
+body[data-video-expanded] #chat-pane .act-stage > :is(.act-camera-strip, .act-video) { grid-column: auto; min-width: 0; }
+body[data-video-expanded] #chat-pane .act-stage .camera-heading { display: none; }
+body[data-video-expanded] #chat-pane .act-stage .act-cams { justify-content: safe center; }
+body[data-video-expanded] #chat-pane .act-stage .act-cams .camera-tile {
+  flex-basis: min(45%, calc(var(--strip-height) * 1.65)); justify-items: stretch;
+}
+body[data-video-expanded] #chat-pane .act-stage .camera-tile .camera-picture { width: 100%; }
+body[data-video-expanded] #chat-pane .act-stage .camera-tile video { height: var(--strip-height); max-height: none; object-fit: contain; }
+body[data-video-expanded] #chat-pane .act-stage .camera-tile .camera-picture .camera-expand { inset-inline: auto 2px; }
+body[data-video-expanded] #chat-pane .act-stage:has(.act-camera-strip:not([hidden])) .yt-wrap {
+  width: 100%; margin-inline: auto; min-height: 200px;
+}
+body[data-video-expanded][data-people-view] #chat-pane .act-stage .act-cams {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: 65cqh; overflow: auto;
+}
+body[data-video-expanded][data-people-view] #chat-pane .act-stage .camera-tile video { height: clamp(120px, 28cqh, 350px); }
+body[data-video-expanded][data-people-view] #chat-pane .act-cams .camera-tile:only-child { grid-column: 1 / -1; }
+body[data-video-expanded][data-people-view] #chat-pane .act-stage .camera-tile:only-child video { height: 52cqh; }
+body[data-video-expanded][data-people-view] #chat-pane .act-stage .act-video .yt-wrap { max-width: 356px; }
+@media (orientation: landscape) and (min-width: 560px) {
+  body[data-video-expanded] #chat-pane .act-stage:has(.act-camera-strip:not([hidden])) {
+    grid-template-columns: clamp(120px, 19vw, 280px) minmax(0, 1fr);
+  }
+  body[data-video-expanded] #chat-pane .act-stage .act-cams {
+    display: grid; grid-template-columns: minmax(0, 1fr); max-height: 94cqh; overflow: auto;
+  }
+  body[data-video-expanded][data-people-view] #chat-pane .act-stage:has(.act-camera-strip:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) max(212px, 30vw);
+  }
+  body[data-video-expanded] #chat-pane .act-stage:has(.act-camera-strip:not([hidden])) .yt-wrap {
+    max-width: max(200px, calc((100cqh - 20px - var(--video-actions-height, 0px)) * 16 / 9));
+  }
+}
+
+@media (orientation: portrait) {
+  body[data-video-expanded]:not([data-people-view]) #chat-pane .act-stage:has(.act-camera-strip:not([hidden])) .yt-wrap {
+    aspect-ratio: 4 / 3;
+  }
+  body[data-video-expanded][data-people-view] #chat-pane .act-stage .act-cams:has(> :nth-child(2):last-child) {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

@@ -63,3 +63,13 @@ describe('Bob Ross Paint-Along data', () => {
         }
     });
 });
+it('keeps the complete lesson library unique, searchable and playable by ID', () => {
+    expect(B.LESSONS.length).toBeGreaterThanOrEqual(387);
+    expect(new Set(B.LESSONS.map(B.label)).size).toBe(B.LESSONS.length);
+    expect(new Set(B.LESSONS.map(ep => ep.s).filter(Boolean)).size).toBe(31);
+    for (const ep of [...B.LESSONS, ...B.STARTER_EPISODES, ...B.EPISODES]) {
+        expect(ep.id).toMatch(/^[\w-]{11}$/);
+        expect(ep.title.trim()).toBeTruthy();
+        expect(B.findEpisode(ep.id)).toBe(ep);
+    }
+});

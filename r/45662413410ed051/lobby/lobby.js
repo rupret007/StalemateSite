@@ -47,8 +47,30 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         return app.chans.get(app.active) || null;
     }
 
+    const stageSwitch = $('.stage-switch');
+    const stageMedia = $('[data-stage-media]');
+    const stagePeople = $('[data-stage-people]');
+    const cameraStrip = $('[data-act-camera-strip]');
+    function revealPlayback() {
+        // Keep the host's search and page, but clear the space above the player.
+        $('[data-paint-lessons]').open = false;
+        videoActivity.scrollTop = 0;
+    }
+    function selectStage(people) {
+        if (!expandedVideo) return;
+        expandedVideo.people = people;
+        reflectFullscreen();
+        revealPlayback();
+        room()?.playCameras();
+    }
+    stageMedia.addEventListener('click', () => selectStage(false));
+    stagePeople.addEventListener('click', () => selectStage(true));
+    new MutationObserver(reflectFullscreen).observe(cameraStrip, { attributes: true, attributeFilter: ['hidden'] });
+
     function expandableVideoRoom() {
-        const room = compactVideoScreen?.matches && currentVideoRoom();
+        const room = currentVideoRoom();
+        if (!cameraStrip.hidden && room) return room;
+        if (!compactVideoScreen?.matches) return null;
         if (!room || videoStatus.textContent) return null;
         const { width, height } = videoPlayer.getBoundingClientRect();
         // The YouTube controls need a player viewport of at least 200 × 200.
@@ -68,6 +90,15 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const videoButtonFocused = videoClosed && document.activeElement === fullscreenButton;
         if (videoClosed) expandedVideo = null;
         const videoExpanded = Boolean(expandedVideo);
+        const restoreFocus = stageSwitch.contains(document.activeElement);
+        stageSwitch.hidden = !videoExpanded || cameraStrip.hidden;
+        if (stageSwitch.hidden && expandedVideo) expandedVideo.people = false;
+        const people = Boolean(expandedVideo?.people);
+        document.body.toggleAttribute('data-people-view', people);
+        stageMedia.textContent = expandedVideo?.room.kind === 'bobross' ? 'Lesson' : 'Video';
+        stageMedia.setAttribute('aria-pressed', String(!people));
+        stagePeople.setAttribute('aria-pressed', String(people));
+        if (restoreFocus && stageSwitch.hidden && videoExpanded) fullscreenButton.focus({ preventScroll: true });
         document.body.toggleAttribute('data-video-expanded', videoExpanded);
         const video = !native && !board && !videoExpanded && expandableVideoRoom();
         const active = native || gameFullscreen === 'expanded' || videoExpanded;
@@ -125,7 +156,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             if (video) {
                 expandedVideo = { room: video, scrollTop: videoActivity.scrollTop };
                 reflectFullscreen();
-                videoActivity.scrollTop = 0;
+                revealPlayback();
                 fullscreenButton.focus({ preventScroll: true });
                 return;
             }
@@ -2345,7 +2376,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
     });
 
     const activityPanel = videoActivity;
-    const roomCameras = $('[data-act-camera-strip]');
+    const roomCameras = cameraStrip;
     const activityCameraSlot = roomCameras.parentElement;
     const jamCameraSlot = $('[data-jam-cameras]');
     const roomChatToggle = $('[data-room-chat-toggle]');
@@ -2438,7 +2469,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             const buffer = $('[data-buffer]');
             buffer.scrollTop = buffer.scrollHeight;
         } else {
-            activityPanel.scrollTop = 0;
+            revealPlayback();
             const jam = $('[data-jam]');
             if (!jam.hidden) jam.scrollTop = 0;
             room()?.playCameras();

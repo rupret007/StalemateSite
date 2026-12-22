@@ -398,7 +398,9 @@ for (const width of [375, 390]) {
         expect(send.y + send.height).toBeLessThanOrEqual(844);
         expect(await page.locator('[data-text]').evaluate(input => getComputedStyle(input).fontSize)).toBe('16px');
         await page.locator('[data-text]').fill('Keep my painting note');
+        await expect(page.locator('[data-paint-lessons]')).toHaveJSProperty('open', true);
         await page.getByRole('button', { name: 'Back to lesson', exact: true }).click();
+        await expect(page.locator('[data-paint-lessons]')).toHaveJSProperty('open', false);
         await expect(page.locator('[data-act-player]')).toBeInViewport();
         await expect(inlinePeople).toBeHidden();
         await expect(page.locator('[data-say]')).toBeHidden();

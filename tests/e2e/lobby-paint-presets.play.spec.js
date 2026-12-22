@@ -232,3 +232,71 @@ test('Watch Together starts at the chosen moment, admits a late guest and keeps 
         await host.context().close();
     }
 });
+
+test('host browses the catalog while each visitor chooses their own camera view', async ({ browser, baseURL }) => {
+    const relay = hangoutRelayWsBase(baseURL, 'catalog-' + randomUUID());
+    const host = await enter(browser, baseURL, relay, 'PaintHost', { viewport: { width: 390, height: 844 } });
+    let guest;
+    try {
+        await showActivities(host);
+        await host.locator('[data-start="bobross"]').click();
+        await expectLesson(host, DEFAULT_LESSON.id);
+        guest = await enter(browser, baseURL, relay, 'PaintGuest');
+        await joinRoom(guest, await host.evaluate(() => window.__lobby.active));
+        await expectLesson(guest, DEFAULT_LESSON.id);
+        await expect(guest.locator('[data-paint-lessons]')).toBeHidden();
+        await host.getByText('Choose a lesson', { exact: true }).click();
+        const search = host.locator('[data-lesson-search]');
+        await search.fill('zzz');
+        await expect(host.locator('[data-lesson-results]')).toContainText('No matches');
+        await search.clear();
+        await host.locator('[data-lesson-next]').click();
+        await expect(host.locator('[data-lesson-results]')).toContainText('13–24');
+        await host.locator('[data-lesson-season]').selectOption('31');
+        await search.fill('wilderness way');
+        await host.locator('[data-lesson="nJGCVFn57U8"]').click();
+        for (const page of [host, guest]) await expectLesson(page, 'nJGCVFn57U8');
+        // Isolate the view from device permissions and network timing.
+        await host.evaluate(() => {
+            const strip = document.querySelector('[data-act-camera-strip]');
+            const tiles = strip.querySelector('[data-act-tiles]');
+            for (const name of ['You', 'Guest']) {
+                const tile = document.createElement('figure');
+                tile.className = 'camera-tile';
+                tile.innerHTML = '<div class="camera-picture"><video muted playsinline></video></div><figcaption>' + name + '</figcaption>';
+                tiles.append(tile);
+            }
+            strip.hidden = false;
+            window.testPlayer = window.__ytLog.at(-1);
+            window.testCamera = tiles.querySelector('video');
+        });
+        await host.getByRole('button', { name: 'Expand lesson' }).click();
+        const people = host.locator('[data-stage-people]');
+        const player = host.locator('[data-act-player]');
+        const cam = host.locator('[data-act-tiles] video').first();
+        for (const [width, height] of [[390, 844], [320, 568], [844, 390], [1280, 800]]) {
+            await host.setViewportSize({ width, height });
+            await expect(people).toBeVisible();
+            expect((await people.boundingBox()).height).toBeGreaterThanOrEqual(44);
+            expect((await player.boundingBox()).width).toBeGreaterThanOrEqual(200);
+            const before = await cam.boundingBox();
+            await people.click();
+            await expect(people).toHaveAttribute('aria-pressed', 'true');
+            expect((await cam.boundingBox()).height).toBeGreaterThan(before.height);
+            expect(await host.evaluate(() => window.testPlayer === window.__ytLog.at(-1)
+                && window.testCamera === document.querySelector('[data-act-tiles] video')
+                && document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+            await host.locator('[data-stage-media]').click();
+        }
+        await expect(guest.locator('.stage-switch')).toBeHidden();
+        await people.click();
+        await host.locator('[data-act-camera-strip]').evaluate(el => { el.hidden = true; });
+        await expect(people).toBeHidden();
+        await expect(player).toBeVisible();
+        await host.keyboard.press('Escape');
+        await expect(host.locator('body')).not.toHaveAttribute('data-video-expanded', '');
+    } finally {
+        await guest?.context().close();
+        await host.context().close();
+    }
+});

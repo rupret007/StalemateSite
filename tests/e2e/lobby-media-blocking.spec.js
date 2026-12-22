@@ -20,7 +20,7 @@ async function scenario(browser, baseURL, width, { heldCaptureFor = null } = {})
         if (!existingContext) {
             contexts.push(context);
             await context.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort());
-            if (diagnostic) await context.route('**/lobby-room.js', async route => {
+            if (diagnostic) await context.route('**/lobby-room.js*', async route => {
                 const response = await route.fetch(), original = await response.text();
                 const marker = 'window.__lobbyRoom = { state, player }; // test hook';
                 expect(original.split(marker)).toHaveLength(2);
@@ -1013,5 +1013,38 @@ test('switching between room tabs retires the camera locally and for other guest
         await camera(owner);
         await expect.poll(() => remoteVideo.evaluate(video => video.videoWidth > 0 && video.currentTime > 0)).toBe(true);
         expect(await owner.evaluate(() => __captureCalls)).toBe(2);
+    } finally { await app.close(); }
+});
+
+test('Paint Along switches between decoded cameras and the lesson without recapture across brands', async ({ browser, baseURL }) => {
+    const app = await scenario(browser, baseURL, 390);
+    try {
+        const host = await app.guest('rad-dad', 'LessonCamera');
+        const guest = await app.guest('stalemate', 'LessonVisitor');
+        for (const page of [host, guest]) {
+            await page.route('https://www.youtube.com/iframe_api', route => route.fulfill({
+                path: require('node:path').join(__dirname, 'support/fake-youtube.js'), contentType: 'text/javascript'
+            }));
+        }
+        await host.click('nav [data-show="rooms"]');
+        await host.click('[data-start="bobross"]');
+        await expect(host.locator('[data-act-video]')).toBeVisible();
+        await command(guest, '/join ' + await host.locator('[data-chat-context]').innerText());
+        await expect(guest.locator('[data-act-video]')).toBeVisible();
+        for (const page of [host, guest]) await camera(page);
+        await expect.poll(async () => (await peerState(host))[0]?.decoded || 0).toBeGreaterThan(0);
+        await host.getByRole('button', { name: 'Expand lesson' }).click();
+        await expect(host.locator('[data-act-tiles] video')).toHaveCount(2);
+        await host.evaluate(() => { window.originalTrack = window.__lobbyRoom.state.stream.getVideoTracks()[0]; });
+        const before = (await peerState(host))[0].decoded;
+        await host.locator('[data-stage-people]').click();
+        await expect.poll(async () => (await peerState(host))[0].decoded).toBeGreaterThan(before);
+        await host.locator('[data-stage-media]').click();
+        await expect(host.locator('[data-act-player]')).toBeInViewport();
+        await expect(guest.locator('.stage-switch')).toBeHidden();
+        await host.getByRole('button', { name: 'Back to room', exact: true }).click();
+        expect(await host.evaluate(() => window.originalTrack === window.__lobbyRoom.state.stream.getVideoTracks()[0]
+            && window.originalTrack.readyState === 'live')).toBe(true);
+        expect(app.errors).toEqual([]);
     } finally { await app.close(); }
 });
