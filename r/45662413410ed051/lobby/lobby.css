@@ -1672,7 +1672,7 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
 /* Keep chat actions tappable when rotation or the keyboard shrinks the viewport. */
 @media (max-width: 900px), (any-pointer: coarse) {
   .say [data-send] { min-height: 44px; }
-  .say .slash, .quick button, .roombar [data-leave] { min-width: 44px; min-height: 44px; }
+  .say .slash, .quick button, .chat:not([data-activity-view]) > .roombar [data-leave] { min-width: 44px; min-height: 44px; }
 }
 @media (max-height: 450px) and (max-width: 980px) and (orientation: landscape) {
   /* Keep each board within one scroll pane so the composer cannot cover it. */
