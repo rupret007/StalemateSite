@@ -1337,6 +1337,17 @@ body.desktop-cabinet .status {
     padding-bottom: calc(220px + env(safe-area-inset-bottom));
     align-items: flex-start;
   }
+  /* Keep gradients and shadows without filtering the moving board on every frame. */
+  body.board-focus::before,
+  body.board-focus::after,
+  body.board-focus .topbar h1 {
+    filter: none;
+  }
+  body.board-focus .layout,
+  body.board-focus .suite-back-pill {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
   body.board-focus .layout {
     margin-top: 2px;
   }

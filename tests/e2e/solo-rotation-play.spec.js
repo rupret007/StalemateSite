@@ -170,6 +170,27 @@ test('Spades keeps all thirteen cards usable before and after rotation', async (
     await expectHand();
 });
 
+test('Turdtris avoids costly blur layers over the active phone board', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() => {
+        localStorage.setItem('turdsuite_guides_seen_v1', JSON.stringify({ 'turdtris.html': true }));
+    });
+    await page.goto('/play/turdtris.html');
+    const play = page.locator('#attractPlay');
+    if (await play.isVisible()) await play.click();
+    await expect(page.locator('body')).toHaveClass(/board-focus/);
+    const filters = await page.evaluate(() => [
+        getComputedStyle(document.body, '::before').filter,
+        getComputedStyle(document.body, '::after').filter,
+        getComputedStyle(document.querySelector('.topbar h1')).filter,
+        ...['.layout', '.suite-back-pill'].map(selector => {
+            const style = getComputedStyle(document.querySelector(selector));
+            return style.backdropFilter || style.webkitBackdropFilter;
+        })
+    ]);
+    expect(filters).toEqual(Array(5).fill('none'));
+});
+
 test('Turdtris gives the short portrait playfield room without covering controls', async ({ page, hasTouch }) => {
     test.skip(!hasTouch, 'This layout is for phones with touch controls.');
     await page.setViewportSize({ width: 393, height: 660 });
