@@ -4470,6 +4470,26 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         return !!(c && c === gameEditorRoom && amOp(c) && cmd(command, [value], c.name, c.keepRef));
     }
     $('[data-game-invite]').addEventListener('click', event => openInviteDialog(event.currentTarget));
+    // Clipboard permission can resolve after the visitor tabs to another action.
+    // Keep manual copy available without redirecting a later keyboard choice.
+    async function copyInvitation(link, field, notice, current, success, fallback) {
+        const focus = document.activeElement;
+        notice.textContent = '';
+        try {
+            await navigator.clipboard.writeText(link);
+            if (current()) notice.textContent = success;
+        } catch {
+            if (!current()) return;
+            if (document.activeElement !== focus) {
+                notice.textContent = 'Copy unavailable. Select the link to copy it manually.';
+                return;
+            }
+            field.focus();
+            field.select();
+            notice.textContent = fallback;
+        }
+    }
+
     let gameShareAction = 0;
     gameShareButton?.addEventListener('click', () => {
         const c = currentGameNight();
@@ -4497,16 +4517,8 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         if (!gameShareDialog.open || !link) return;
         const action = ++gameShareAction;
         const current = () => action === gameShareAction && gameShareDialog.open && gameShareValue.value === link;
-        try {
-            await navigator.clipboard.writeText(link);
-            if (current()) $('[data-game-share-status]').textContent = 'Room address copied.';
-        } catch {
-            if (current()) {
-                gameShareValue.focus({ preventScroll: true });
-                gameShareValue.select();
-                $('[data-game-share-status]').textContent = 'Select and copy the room address.';
-            }
-        }
+        await copyInvitation(link, gameShareValue, $('[data-game-share-status]'), current,
+            'Room address copied.', 'Select and copy the room address.');
     });
     $('[data-game-share-close]')?.addEventListener('click', () => gameShareDialog.close());
     gameShareDialog?.addEventListener('close', () => {
@@ -4802,7 +4814,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         shareRoomNotice.textContent = '';
         shareRoomDialog.dataset.room = shareReference(c);
         shareRoomNative.hidden = typeof navigator.share !== 'function';
-        shareRoomNative.disabled = nativeSharePending;
+        shareRoomNative.setAttribute('aria-disabled', String(nativeSharePending));
         shareRoomDialog.showModal();
         drawRoomShare();
         shareRoomBody.scrollTop = 0;
@@ -4841,27 +4853,24 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const view = roomShareView;
         if (!shareRoomDialog.open || !view) return;
         const action = ++view.action;
-        try {
-            await navigator.clipboard.writeText(view.url);
-            if (currentRoomShare(view, action)) shareRoomNotice.textContent = 'Link copied.';
-        } catch {
-            if (!currentRoomShare(view, action)) return;
-            shareRoomField.focus();
-            shareRoomField.select();
-            shareRoomNotice.textContent = 'Copy the selected link.';
-        }
+        await copyInvitation(view.url, shareRoomField, shareRoomNotice,
+            () => currentRoomShare(view, action), 'Link copied.', 'Copy the selected link.');
     });
     shareRoomNative.addEventListener('click', async () => {
         const view = roomShareView;
         if (!shareRoomDialog.open || !view || nativeSharePending) return;
         const action = ++view.action;
-        nativeSharePending = shareRoomNative.disabled = true;
+        shareRoomNotice.textContent = '';
+        // The pending guard blocks duplicate requests without blurring Share.
+        nativeSharePending = true;
+        shareRoomNative.setAttribute('aria-disabled', 'true');
         try {
             await navigator.share({ title: 'Join my Hang Out room', url: view.url });
         } catch (error) {
             if (error.name !== 'AbortError' && currentRoomShare(view, action)) shareRoomNotice.textContent = 'Use Copy link to share it.';
         } finally {
-            nativeSharePending = shareRoomNative.disabled = false;
+            nativeSharePending = false;
+            shareRoomNative.setAttribute('aria-disabled', 'false');
         }
     });
     $('[data-room-share-close]').addEventListener('click', () => shareRoomDialog.close());
