@@ -284,3 +284,44 @@ test('a provider error leaves Back to room available in expanded Paint Along', a
         await context.close();
     }
 });
+
+test('compact landscape hosts see the whole lesson and Watch input at double text size', async ({ browser, browserName, baseURL }) => {
+    const relay = hangoutRelayWsBase(baseURL, 'compact-video-' + randomUUID());
+    const phone = browserName === 'webkit' ? devices['iPhone SE (3rd gen)'] : devices['Pixel 5'];
+    const context = await browser.newContext({ ...phone, viewport: { width: 568, height: 320 } });
+    try {
+        const page = await visitor(context, baseURL, relay, 'LandscapeHost');
+        await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+        for (const kind of ['bobross', 'watch']) {
+            await page.locator('.phonetabs [data-show="rooms"]').click();
+            await page.locator('[data-start="' + kind + '"]').click();
+            const stage = page.locator('[data-activity]');
+            if (kind === 'watch') {
+                const url = stage.getByRole('textbox', { name: 'YouTube URL' });
+                await expect(url).toBeInViewport({ ratio: 1 });
+                await expect(stage.locator('[data-act-submit]')).toBeInViewport({ ratio: 1 });
+                await url.focus();
+                await page.setViewportSize({ width: 568, height: 264 });
+                await expect(url).toBeFocused();
+                await url.fill('https://youtu.be/oh5p5f5_-7A');
+                await expect(url).toBeInViewport({ ratio: 1 });
+                await url.press('Enter');
+                await page.setViewportSize({ width: 568, height: 320 });
+            }
+            await expect(page.locator(frameSelector)).toHaveAttribute('data-state', 'playing');
+            const player = stage.locator('[data-act-player]');
+            for (const height of [320, 324, 330]) {
+                await page.setViewportSize({ width: 568, height });
+                await expect(player).toBeInViewport({ ratio: 1 });
+                const bounds = await player.boundingBox();
+                expect(bounds.width).toBeGreaterThanOrEqual(128);
+                expect(bounds.height).toBeGreaterThanOrEqual(72);
+            }
+            await page.setViewportSize({ width: 568, height: 320 });
+            await page.locator('[data-leave]').click();
+            await expect(stage).toBeHidden();
+        }
+    } finally {
+        await context.close();
+    }
+});

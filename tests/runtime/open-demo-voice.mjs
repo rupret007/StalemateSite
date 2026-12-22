@@ -221,6 +221,11 @@ try {
             const choose = activity.locator('[data-paint-lessons] > summary');
             await expect(choose).toBeInViewport({ ratio: 1 });
             await expect(lesson).toBeInViewport({ ratio: 1 });
+            // Fitting the player by shrinking it below the compact landscape minimum is not a fix.
+            if (viewport.width > viewport.height) {
+                const bounds = await lesson.boundingBox();
+                assert.ok(bounds.width >= 128 && bounds.height >= 72, JSON.stringify(bounds));
+            }
 
             await choose.press('Enter');
             await activity.getByRole('button', { name: 'S7 E11 · Grey Winter', exact: true }).press('Enter');
@@ -248,6 +253,7 @@ try {
         const watchActivity = videoPhone.locator('[data-activity]');
         const url = watchActivity.getByRole('textbox', { name: 'YouTube URL', exact: true });
         await expect(url).toBeInViewport({ ratio: 1 });
+        await expect(watchActivity.locator('[data-act-submit]')).toBeInViewport({ ratio: 1 });
         await url.fill('https://www.youtube.com/watch?v=sS-hNYgDUak');
         await url.press('Enter');
         await expect(watchActivity.locator('[data-fake-yt]')).toHaveAttribute('data-video-id', 'sS-hNYgDUak');
