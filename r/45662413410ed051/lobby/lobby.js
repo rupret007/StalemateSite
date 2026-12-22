@@ -890,7 +890,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         }
     }
     const arcadeTableDefs = {
-        chess: { label: 'Royal Flush Chess', load: () => loadGameModule('./arcade-chess.mjs?v=b3b4304caaf25c58').then(module => module.mountArcadeChess) },
+        chess: { label: 'Royal Flush Chess', load: () => loadGameModule('./arcade-chess.mjs?v=b6fcf17f2c040ac7').then(module => module.mountArcadeChess) },
         crapeights: { label: 'Crappy Eights', load: () => loadGameModule('./arcade-crapeights.mjs?v=67221bb13e6cdef8').then(module => module.mountArcadeCrapeights) },
         turdrummy: { label: 'TurdRummy', load: () => loadGameModule('./arcade-turdrummy.mjs?v=b1ba7a4870aacf65').then(module => module.mountArcadeTurdRummy) },
         turdspades: { label: 'TurdSpades', load: () => loadGameModule('./arcade-turdspades.mjs?v=7b27c7ac7a4c4d71').then(module => module.mountArcadeTurdSpades) },

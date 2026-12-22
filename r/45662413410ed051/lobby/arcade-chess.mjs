@@ -1,5 +1,5 @@
 import { gameNightCue } from './game-night-audio.mjs';
-import { chessPiecePosition, preferChessArtwork } from '/play/games/chess-pieces.js?v=62ba3b9e72e76102';
+import { chessPiecePosition, preferChessArtwork } from '/play/games/chess-pieces.js?v=6f68830f23c501c2';
 import { Chess, claimReason, colorName, intendedClaims, pieceName } from '/play/games/chess-core.js';
 import { canReplayWithComputers, createGameNightMatchClient, matchConnectionErrors, matchHiddenText, matchUnavailableText } from './game-night-match-client.mjs';
 

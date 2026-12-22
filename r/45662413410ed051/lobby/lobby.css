@@ -337,7 +337,7 @@ body:has(> [data-gate]:not([hidden])) .connection-tools [data-connection][data-s
 #chat-pane[data-activity-view="chat"] .jam-chat-audio-note:not([hidden]) { display: inline; }
 #chat-pane:not([data-activity-view="chat"]) .jam-chat-audio-resume { display: none; }
 .roombar .btn.jam-chat-audio-resume { min-height: 44px; }
-.roombar .btn:is(.room-camera, .call-mic-shortcut) { min-height: 44px; min-width: 44px; }
+.roombar .btn:is(.room-camera, .call-mic-shortcut, [data-room-share]) { min-height: 44px; min-width: 44px; }
 .roombar [data-room-chat-toggle][data-unread] { position: relative; }
 .roombar [data-room-chat-toggle][data-unread]::after {
   content: ""; position: absolute; inset-block-start: 4px; inset-inline-end: 4px;
@@ -523,12 +523,11 @@ body:has(> [data-gate]:not([hidden])) .connection-tools [data-connection][data-s
 .game-night [data-game-error]:empty { display: none; }
 .game-offer { display: flex; flex: none; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 6px 12px; border-block-end: 1px solid var(--line); background: var(--raised); }
 .game-offer p { flex: 1 1 180px; margin: 0; overflow-wrap: anywhere; color: var(--cream); font-size: 13px; }
-.game-offer .btn { flex: none; }
+.game-offer .btn { flex: none; min-height: 44px; }
 /* Leave recovery in chat and the lobby while another activity needs the phone screen.
    Keep incoming invitations, active joins and focused controls available. */
 .irc:has(> #chat-pane:is([data-activity-view="video"], [data-activity-view="stage"]))
   > .irc-notices > [data-game-offer][data-passive-return]:not(:focus-within) { display: none; }
-.game-offer :is([data-game-offer-join], [data-room-link-try], [data-room-link-browse], [data-room-link-dismiss]) { min-height: 44px; }
 /* A pending offer stays until answered. Let the transcript give up height so
    the composer and Send remain visible above it on a phone. */
 @media (min-height: 451px) { .irc:has(.game-offer:not([hidden])) .buffer { min-height: 48px; } }

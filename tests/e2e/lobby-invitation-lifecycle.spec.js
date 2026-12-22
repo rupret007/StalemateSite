@@ -958,8 +958,14 @@ test('a saved open-room return cannot enter a replacement with the same name', a
 
         const offer = guest.locator('[data-game-offer]');
         const returnButton = offer.getByRole('button', { name: 'Return to room', exact: true });
+        const previousViewport = guest.viewportSize();
+        await guest.setViewportSize({ width: 667, height: 375 });
         await expect(returnButton).toBeVisible();
         await expect(guest.locator('[data-connection]')).toHaveText('Connected');
+        const dismiss = offer.locator('[data-game-offer-dismiss]');
+        await expect(dismiss).toBeVisible();
+        expect((await dismiss.boundingBox()).height).toBeGreaterThanOrEqual(44);
+        await guest.setViewportSize(previousViewport);
         await command(host, 'close', [], room);
         await expect(host.locator('[data-chat-context]')).toHaveText('#lobby');
         await create(host, room);
