@@ -641,6 +641,12 @@ try {
     const capturesBeforeRemoval = await Promise.all(jamPeers.map(page => page.evaluate(() => window.testMediaCaptures)));
     const cameraTimeBeforeRemoval = await hostJamVideo.evaluate(video => video.currentTime);
     await pauseTalk.click();
+    const jamViewport = guest.page.viewportSize();
+    await guest.page.setViewportSize({ width: 568, height: 320 });
+    const jamInvite = guest.page.locator('[data-room-share]');
+    await expect(jamInvite).toBeVisible();
+    assert.ok((await jamInvite.boundingBox()).height >= 44, 'Jam invite stays tappable in landscape');
+    await guest.page.setViewportSize(jamViewport);
     for (const page of jamPeers) await expect(page.locator('[data-call-toggle]')).toBeHidden();
     await host.page.getByRole('button', { name: 'Remove address', exact: true }).click();
     for (const page of jamPeers) await expect(page.locator('[data-call-toggle]')).toHaveText('Room call');
