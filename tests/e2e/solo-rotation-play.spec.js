@@ -202,6 +202,9 @@ test('Turdtris avoids costly blur layers over the active phone board', async ({ 
     const play = page.locator('#attractPlay');
     if (await play.isVisible()) await play.click();
     await expect(page.locator('body')).toHaveClass(/board-focus/);
+    const backdrop = page.locator('.suite-bg');
+    await expect(backdrop.locator('.suite-bg-wisp').first()).toBeAttached();
+    expect(await backdrop.evaluate(layer => layer.getAnimations({ subtree: true }).length)).toBe(0);
     const filters = await page.evaluate(() => [
         getComputedStyle(document.body, '::before').filter,
         getComputedStyle(document.body, '::after').filter,

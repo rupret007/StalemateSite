@@ -1337,6 +1337,10 @@ body.desktop-cabinet .status {
     padding-bottom: calc(220px + env(safe-area-inset-bottom));
     align-items: flex-start;
   }
+  /* Keep the decorative backdrop static behind the animating phone board. */
+  body.board-focus .suite-bg * {
+    animation: none !important;
+  }
   /* Keep gradients and shadows without filtering the moving board on every frame. */
   body.board-focus::before,
   body.board-focus::after,
