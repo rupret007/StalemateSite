@@ -2601,3 +2601,70 @@ test('invite dismissal skips inert actions and respects a newer focus choice', a
         await expect(page.locator('[data-text]')).toBeFocused();
     } finally { await fixture.close(); }
 });
+
+for (const kind of ['game', 'room']) {
+    test(kind + ' sharing keeps later focus on late denial and recovers on retry', async ({ browser, baseURL }) => {
+        const fixture = await community(browser, baseURL, { openRooms: true, roomShare: kind === 'room' });
+        try {
+            const game = kind === 'game';
+            const page = await fixture.visitor('FocusHost', { width: game ? 390 : 1366, height: 844 }, false, game);
+            if (game) await page.getByRole('button', { name: 'Multiplayer', exact: true }).click();
+            const opener = page.locator(game ? '[data-game-share]' : '[data-lobby-share]');
+            await expect(opener).toBeVisible();
+            await opener.focus();
+            await opener.press('Enter');
+            const copy = page.locator('[data-' + kind + '-share-copy]');
+            const status = page.locator('[data-' + kind + '-share-status]');
+            const field = page.locator('[data-' + kind + '-share-value]');
+            const done = page.locator('[data-' + kind + '-share-close]');
+            await page.evaluate(() => { window.clipboardMode = 'delayed'; });
+            await expect(copy).toBeVisible();
+            await copy.press('Enter');
+            await expect.poll(() => page.evaluate(() => typeof window.rejectClipboard)).toBe('function');
+            await done.focus();
+            await page.evaluate(() => window.rejectClipboard());
+            await expect(status).toContainText(/copy/i);
+            await expect(done).toBeFocused({ timeout: 1000 });
+            await page.evaluate(() => { window.clipboardMode = 'blocked'; });
+            await copy.press('Enter');
+            await expect(field).toBeFocused();
+            expect(await field.evaluate(el => el.selectionStart === 0 && el.selectionEnd === el.value.length && el.value.length > 0)).toBe(true);
+            await page.evaluate(() => { window.clipboardMode = 'ok'; });
+            await copy.press('Enter');
+            await expect(status).toContainText('copied.');
+            await page.keyboard.press('Escape');
+            await expect(opener).toBeFocused();
+        } finally { await fixture.close(); }
+    });
+}
+
+test('native cancellation preserves focus and allows retry without a false success', async ({ browser, baseURL }) => {
+    const fixture = await community(browser, baseURL, { openRooms: true, roomShare: true });
+    try {
+        const page = await fixture.visitor('CancelHost', { width: 390, height: 844 });
+        await page.evaluate(() => {
+            window.attempts = 0;
+            Object.defineProperty(navigator, 'share', { configurable: true, value: () => {
+                window.attempts++;
+                return new Promise((resolve, reject) => {
+                    window.cancelSharing = () => reject(new DOMException('Cancelled', 'AbortError'));
+                });
+            } });
+        });
+        await page.locator('[data-lobby-share]').click();
+        const share = page.locator('[data-room-share-native]');
+        const notice = page.locator('[data-room-share-status]');
+        await page.locator('[data-room-share-copy]').click();
+        await expect(notice).toHaveText('Link copied.');
+        await share.press('Enter');
+        await page.keyboard.press('Enter');
+        expect(await page.evaluate(() => window.attempts)).toBe(1);
+        await page.evaluate(() => window.cancelSharing());
+        await expect(share).toBeEnabled();
+        await expect(share).toBeFocused({ timeout: 1000 });
+        await expect(notice).toBeEmpty();
+        await share.press('Enter');
+        expect(await page.evaluate(() => window.attempts)).toBe(2);
+        await page.evaluate(() => window.cancelSharing());
+    } finally { await fixture.close(); }
+});
