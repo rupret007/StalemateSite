@@ -314,6 +314,7 @@
             ui.source.open = !paintAlong;
             ui.watchGuide.hidden = paintAlong;
             ui.source.querySelector('summary').hidden = !paintAlong;
+            resetLessons?.();
             ui.lessonPicker.hidden = !paintAlong;
             ui.lessonPicker.open = false;
             ui.paintStart.hidden = chan.kind !== 'bobross';
@@ -540,16 +541,58 @@
         }
 
         /* ---- synced video ---- */
+        let resetLessons;
         function setupVideoUi() {
             if (ui.bobPicks.dataset.ready) return;
             ui.bobPicks.dataset.ready = '1';
-            BOB.STARTER_EPISODES.forEach((ep) => {
+            const search = $('[data-lesson-search]');
+            const season = $('[data-lesson-season]');
+            const prev = $('[data-lesson-prev]');
+            const next = $('[data-lesson-next]');
+            const pageSize = BOB.STARTER_EPISODES.length;
+            let offset = 0;
+            const summary = ui.lessonPicker.querySelector('summary');
+            summary.dataset.count = BOB.LESSONS.length;
+            summary.setAttribute('aria-label', 'Choose a lesson (' + BOB.LESSONS.length + ')');
+            for (const s of new Set(BOB.LESSONS.map(ep => ep.s).filter(Boolean))) {
+                season.add(new Option('Season ' + s, String(s)));
+            }
+            function renderLessons(start = 0) {
+                const query = search.value.trim().toLowerCase();
+                if (query && season.value === 'picks') season.value = 'all';
+                const matches = season.value === 'picks' ? BOB.STARTER_EPISODES : BOB.LESSONS.filter(ep =>
+                    (season.value === 'all' || ep.s === Number(season.value)) && ep.title.toLowerCase().includes(query));
+                offset = start;
+                const end = Math.min(start + pageSize, matches.length);
+                prev.disabled = start === 0;
+                next.disabled = end >= matches.length;
+                prev.hidden = next.hidden = matches.length <= pageSize;
+                $('[data-lesson-results]').textContent = matches.length
+                    ? (start + 1) + '–' + end + ' of ' + matches.length
+                    : 'No matches. Try another title or season.';
+                ui.bobPicks.replaceChildren();
+                matches.slice(start, end).forEach(addLesson);
+            }
+            resetLessons = () => {
+                search.value = '';
+                season.value = 'picks';
+                renderLessons();
+            };
+            search.addEventListener('input', () => renderLessons());
+            season.addEventListener('change', () => {
+                if (season.value === 'picks') search.value = '';
+                renderLessons();
+            });
+            prev.addEventListener('click', () => renderLessons(offset - pageSize));
+            next.addEventListener('click', () => renderLessons(offset + pageSize));
+            renderLessons();
+            function addLesson(ep) {
                 const b = document.createElement('button');
                 b.type = 'button';
                 b.className = 'btn btn--small btn--ghost';
                 b.dataset.lesson = ep.id;
-                b.title = ep.blurb;
-                b.setAttribute('aria-pressed', 'false');
+                if (ep.blurb) b.title = ep.blurb;
+                b.setAttribute('aria-pressed', String(ui.bobPicks.dataset.current === ep.id));
                 b.textContent = `${BOB.label(ep)} · ${ep.title}`;
                 b.addEventListener('click', () => {
                     // WebKit can focus the enclosing video panel on pointer activation.
@@ -558,7 +601,7 @@
                     chooseVideo(ep.id);
                 });
                 ui.bobPicks.append(b);
-            });
+            }
             ui.load.addEventListener('submit', (e) => {
                 e.preventDefault();
                 const id = H.parseYouTubeId(ui.url.value);
@@ -866,6 +909,7 @@
             }
             ui.jump.hidden = true;
             clearWatchLink();
+            ui.bobPicks.dataset.current = source.id;
             for (const lesson of ui.bobPicks.querySelectorAll('[data-lesson]')) {
                 lesson.setAttribute('aria-pressed', String(lesson.dataset.lesson === source.id));
             }

@@ -13,7 +13,7 @@
     <meta name="hangout-turnstile" content="">
     <title>#lobby · Hang Out</title>
     <link rel="icon" href="../../../assets/favicon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="lobby.css?v=af687119686efd31">
+    <link rel="stylesheet" href="lobby.css?v=feb7747e3dff4abf">
     <link rel="stylesheet" href="arcade-cards.css?v=a6c9dca4360b205e">
     <link rel="stylesheet" href="arcade-realtime-art.css?v=3f8cfc543674ef59">
 </head>
@@ -198,7 +198,12 @@
         <div class="sheet-buttons" data-palette-buttons></div>
         <button class="btn btn--ghost" type="button" data-palette-close>Close</button>
     </dialog>
-    <header class="titlebar"><div class="brand"><span class="brand-mark" aria-hidden="true">#</span><span><b>HANG OUT</b><span class="brand-caption">IRC / COMMUNITY</span></span><span class="title-extra">A place to hang out.</span></div><div class="connection-tools"><a class="entry-return" data-entry-return hidden></a><span class="connection" data-connection role="status" tabindex="-1" data-state="offline">Not connected</span><button type="button" data-fullscreen aria-label="Full screen" aria-pressed="false" hidden>Full screen</button><button type="button" data-reconnect hidden>Try again</button></div></header>
+    <header class="titlebar"><div class="brand"><span class="brand-mark" aria-hidden="true">#</span><span><b>HANG OUT</b><span class="brand-caption">IRC / COMMUNITY</span></span><span class="title-extra">A place to hang out.</span></div>
+        <div class="stage-switch" role="group" aria-label="Main view" hidden>
+            <button type="button" data-stage-media aria-pressed="true">Lesson</button>
+            <button type="button" data-stage-people aria-pressed="false">People</button>
+        </div>
+        <div class="connection-tools"><a class="entry-return" data-entry-return hidden></a><span class="connection" data-connection role="status" tabindex="-1" data-state="offline">Not connected</span><button type="button" data-fullscreen aria-label="Full screen" aria-pressed="false" hidden>Full screen</button><button type="button" data-reconnect hidden>Try again</button></div></header>
 
     <section class="session-ended" data-session-ended hidden aria-labelledby="session-ended-title">
         <div><h2 id="session-ended-title" tabindex="-1">Session ended</h2><p data-session-reason role="status"></p><p class="small">Copy your unsent draft below before leaving.</p>
@@ -629,6 +634,18 @@
                             <button class="btn btn--small btn--ghost" type="button" data-act-sound hidden>Unmute video</button>
                             <details class="paint-lessons op-only" data-paint-lessons hidden>
                                 <summary>Choose a lesson</summary>
+                                <div class="lesson-filters">
+                                    <input type="search" data-lesson-search placeholder="Search lessons" aria-label="Search lessons by title">
+                                    <select data-lesson-season aria-label="Browse lessons">
+                                        <option value="picks">Starter picks</option>
+                                        <option value="all">All lessons</option>
+                                    </select>
+                                </div>
+                                <div class="lesson-pages">
+                                    <button type="button" class="btn btn--ghost" data-lesson-prev aria-label="Previous lessons">←</button>
+                                    <span role="status" data-lesson-results></span>
+                                    <button type="button" class="btn btn--ghost" data-lesson-next aria-label="Next lessons">→</button>
+                                </div>
                                 <p class="small">New to painting? Try Grey Winter or Quiet Pond.</p>
                                 <div class="bob-picks" data-bob-picks role="group" aria-label="Paint Along lessons"></div>
                             </details>
@@ -756,11 +773,11 @@
     <script src="../video-core.js"></script>
     <script src="../youtube-player.js"></script>
     <script src="../turn-client.js"></script>
-    <script src="../bob-ross.js"></script>
+    <script src="../bob-ross.js?v=e72bf72034f02b3b"></script>
     <script src="discovery-core.js"></script>
     <script src="lobby-camera.js"></script>
-    <script src="lobby-room.js"></script>
+    <script src="lobby-room.js?v=e6b0dd58b0bf52f6"></script>
     <script src="qr-lite.js"></script>
-    <script type="module" src="lobby.js?v=caeb1c10cbb917a0"></script>
+    <script type="module" src="lobby.js?v=7cc27791d7e0a886"></script>
 </body>
 </html>
