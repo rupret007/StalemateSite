@@ -671,9 +671,6 @@ export function createTurdtrisArt(canvasFactory = () => document.createElement('
     ctx.lineWidth = 12; ctx.strokeStyle = '#062127'; ctx.stroke();
     ctx.lineWidth = 7; ctx.strokeStyle = '#a5fff1'; ctx.stroke();
   });
-  for (const theme of THEMES) {
-    backgrounds[theme.index] = makeCanvas(320, 640, (ctx) => paintBackground(ctx, theme));
-  }
   const dangerVignette = makeCanvas(320, 640, (ctx) => {
     const glow = ctx.createLinearGradient(0, 0, 0, 320);
     glow.addColorStop(0, '#ff555a'); glow.addColorStop(1, 'rgba(255,40,55,0)');
@@ -720,6 +717,10 @@ export function createTurdtrisArt(canvasFactory = () => document.createElement('
 
   function drawBackground(ctx, { level = 1, time = 0, danger = 0, reducedMotion = false, width = 320, height = 640 } = EMPTY_OPTIONS) {
     const theme = themeForLevel(level), moving = !motionIsReduced(reducedMotion);
+    // A sprint may never leave the first theme. Keep one full-size layer per visited theme.
+    if (!backgrounds[theme.index]) {
+      backgrounds[theme.index] = makeCanvas(320, 640, layer => paintBackground(layer, theme));
+    }
     ctx.drawImage(backgrounds[theme.index], 0, 0, width, height);
     if (moving) {
       const count = Math.min(14, 5 + Math.floor(level / 2));

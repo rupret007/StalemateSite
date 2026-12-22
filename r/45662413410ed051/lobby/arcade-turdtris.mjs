@@ -1,6 +1,6 @@
 import { gameNightCue } from './game-night-audio.mjs';
 import { canReplayWithComputers, createGameNightMatchClient, matchConnectionErrors, matchHiddenText, matchUnavailableText } from './game-night-match-client.mjs';
-import { createTurdtrisArt } from '/play/games/turdtris-art.js?v=d105d103db28bbcd';
+import { createTurdtrisArt } from '/play/games/turdtris-art.js?v=9e0c8a69e9b72161';
 import { classifyGesture } from '/play/games/turdtris-presentation.js';
 import { formatRunTime } from '/play/games/turdtris-modes.js';
 import { SPRINT_TICK_MS, advanceSprint, applySprintInput, sprintCells, sprintGhost, sprintNext } from '/play/games/turdtris-sprint.js';
