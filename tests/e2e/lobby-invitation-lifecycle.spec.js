@@ -2505,6 +2505,7 @@ test('a lobby guest discovers a named room on a phone, joins and returns to a dr
                 expect((await control.boundingBox()).height).toBeGreaterThanOrEqual(44);
             }
             await expect(guest.locator('[data-text]')).toHaveValue('Still writing this');
+            expect(await guest.locator('[data-topic]').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
         }
         await shortcut.click();
         await guest.setViewportSize({ width: 390, height: 844 });

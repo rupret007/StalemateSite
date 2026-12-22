@@ -1613,10 +1613,10 @@ body:has(> [data-game-guest-connecting]:not([hidden])) > .titlebar { display: no
   /* A room appearing while typing must not put both lobby actions inside
      the short, scrollable topic. Keep the greeting accessible offscreen. */
   .topic:has(:is(.lobby-rooms, .lobby-share):not([hidden])) {
-    max-height: none; padding-block: 0; overflow: visible;
+    position: relative; max-height: none; padding-block: 0; overflow: visible;
   }
   .topic:has(:is(.lobby-rooms, .lobby-share):not([hidden])) [data-topic] {
-    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+    position: absolute; inset-inline: 0; height: 1px; overflow: hidden; clip-path: inset(50%);
   }
 }
 @media (max-height: 620px) and (max-width: 900px) {
