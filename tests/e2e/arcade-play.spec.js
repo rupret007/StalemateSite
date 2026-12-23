@@ -193,6 +193,7 @@ test('Crapjack keyboard users can skip the cabinet controls to the table', async
     await page.goto('/play/turdjack.html');
     await expect(page.locator('#welcomeGuide')).toBeHidden();
     const skip = page.getByRole('link', { name: 'Skip to blackjack table', exact: true });
+    await expect(skip).toHaveAttribute('tabindex', '0');
     await page.keyboard.press('Tab');
     await expect(skip).toBeFocused();
     await expect(skip).toBeInViewport();
