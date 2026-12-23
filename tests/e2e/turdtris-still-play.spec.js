@@ -62,6 +62,8 @@ test('Turdtris reuses only still reduced-motion frames and keeps simulation runn
     expect(result).toEqual({ still: 1, elapsed: 80, changed: true, matches: true,
         restored: 1, settled: 1, rotation: true, stack: true, theme: true, meter: 1 });
     await page.emulateMedia({ reducedMotion: 'no-preference' });
+    // WebKit may return from emulateMedia before its existing query has updated.
+    await page.waitForFunction(() => !reducedMotion.matches);
     expect(await page.evaluate(() => {
         tetromino.row = 4;
         const paint = TurdtrisArt.drawBackground;
