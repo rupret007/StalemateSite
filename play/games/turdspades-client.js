@@ -254,9 +254,8 @@ function mountBidChips() {
       if (typeof globalThis.chooseBid === 'function') globalThis.chooseBid(n);
       else st.bidChoice = n;
       window.dispatchEvent(new CustomEvent('turdspades:bid-tick'));
-      if (typeof globalThis.render === 'function') {
-        globalThis.render();
-      }
+      if (typeof globalThis.renderBidChoice === 'function') globalThis.renderBidChoice();
+      else globalThis.render?.();
     });
     row.appendChild(btn);
   }
@@ -271,6 +270,7 @@ function syncBidChips() {
   row.querySelectorAll('.ts-bid-chip').forEach((btn) => {
     const v = Number(btn.dataset.bid);
     btn.classList.toggle('active', st.bidChoice === v);
+    btn.setAttribute('aria-pressed', String(st.bidChoice === v));
     btn.classList.toggle('nil-chip', v === 0);
   });
 }
@@ -330,6 +330,8 @@ export function mountTurdspadesEnhancements() {
 
   mountAvatars();
   mountBidChips();
+  window.__tsSyncBidChips = syncBidChips;
+  syncBidChips();
   mountDifficultySelect();
 
   window.__tsPickAiCard = (player) => {

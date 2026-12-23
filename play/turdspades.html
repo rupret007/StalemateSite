@@ -2152,7 +2152,9 @@ body.arcade[data-arcade-game="turdspades"] #trickPile[data-trick-view="last"] .e
       }).join('');
     }
 
+    let syncBagWarning;
     function renderStats() {
+      syncBagWarning?.();
       const bidA = teamBidLabel(TEAM[0]);
       const bidB = teamBidLabel(TEAM[1]);
       const trickA = state.tricks[0] + state.tricks[2];
@@ -2436,13 +2438,20 @@ body.arcade[data-arcade-game="turdspades"] #trickPile[data-trick-view="last"] .e
       if (!focusSuspendedPlay) scheduleAiIfNeeded(220);
     }
 
+    // A pending bid doesn't change the deal, tricks, scores or opponents.
+    function renderBidChoice() {
+      renderControls();
+      window.__tsSyncBidChips?.();
+      persistTable();
+    }
+
     function chooseBid(bid) {
       const previous = state.bidChoice;
       state.bidChoice = bid;
       if (bid === 0) {
         if (previous > 0) state.bidBeforeNil = previous;
         setMessage('Nil selected. Lock it when ready.', 'Take zero tricks for +100; one or more is -100.');
-      } else if (previous === 0) {
+      } else {
         setMessage(`Bid ${bid} selected. Lock it when ready.`, '');
       }
     }
@@ -2463,12 +2472,12 @@ body.arcade[data-arcade-game="turdspades"] #trickPile[data-trick-view="last"] .e
         state.selected = (state.selected === btn.dataset.id) ? null : btn.dataset.id;
         render();
       });
-      el.bidDown.addEventListener('click', () => { chooseBid(Math.max(1, state.bidChoice - 1)); tsEvent('bid-tick'); render(); });
-      el.bidUp.addEventListener('click', () => { chooseBid(Math.min(13, state.bidChoice + 1)); tsEvent('bid-tick'); render(); });
+      el.bidDown.addEventListener('click', () => { chooseBid(Math.max(1, state.bidChoice - 1)); tsEvent('bid-tick'); renderBidChoice(); });
+      el.bidUp.addEventListener('click', () => { chooseBid(Math.min(13, state.bidChoice + 1)); tsEvent('bid-tick'); renderBidChoice(); });
       el.bidNil.addEventListener('click', () => {
         if (state.phase !== 'bidding' || state.bidTurn !== 0) return;
         chooseBid(state.bidChoice === 0 ? state.bidBeforeNil : 0);
-        render();
+        renderBidChoice();
       });
       el.lockBid.addEventListener('click', () => {
         if (state.phase !== 'bidding' || state.bidTurn !== 0) return;
@@ -2568,7 +2577,7 @@ body.arcade[data-arcade-game="turdspades"] #trickPile[data-trick-view="last"] .e
     window.SuiteLoading?.ready();
 
     if (!/jsdom/i.test(navigator.userAgent)) {
-      import('./games/turdspades-client.js?v=ebdafdc3d81bd5c3').catch(function () {});
+      import('./games/turdspades-client.js?v=ded5a373ff2f63dd').catch(function () {});
       import('./games/turdspades-phone-hand.js?v=9c2c226a8e57c262').then(({ layoutPhoneHand }) => {
         window.__tsPhoneHand = layoutPhoneHand;
         layoutPhoneCards();
@@ -2639,7 +2648,7 @@ body.arcade[data-arcade-game="turdspades"] #trickPile[data-trick-view="last"] .e
         const t = tier(them); if (t) { html += t + ' THEY: ' + them; }
       }
       if (html) {
-        _bag.innerHTML = html;
+        if (_bag.innerHTML !== html) _bag.innerHTML = html;
         _bag.classList.add('show');
         _bag.classList.toggle('alarm', alarm);
       } else {
@@ -2647,11 +2656,8 @@ body.arcade[data-arcade-game="turdspades"] #trickPile[data-trick-view="last"] .e
       }
     } catch (e) {}
   }
-  if (!/jsdom/i.test(navigator.userAgent)) {
-    setInterval(updateBags, 900);
-  } else {
-    updateBags();
-  }
+  syncBagWarning = updateBags;
+  syncBagWarning();
 
   const QUIPS = {
     bid_low:    ["Soft bid. Coward.", "Bid bigger, wuss.", "Playing safe? Boring."],
