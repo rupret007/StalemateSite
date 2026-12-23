@@ -3892,8 +3892,9 @@ body.arcade[data-arcade-game="turdrummy"] .table-stage[data-action="discard"] #d
       const focusedId = el.playerHand.contains(document.activeElement)
         ? document.activeElement.getAttribute("data-card-id")
         : null;
+      const analysis = analyzeHand(state.playerHand);
       const groups = Meld
-        ? Meld.groupHandForDisplay(analyzeHand(state.playerHand))
+        ? Meld.groupHandForDisplay(analysis)
         : [{ kind: "deadwood", label: "Deadwood", cards: state.playerHand.slice() }];
       const count = state.playerHand.length;
       const narrowPhone = window.matchMedia && window.matchMedia("(max-width: 360px)").matches;
@@ -3919,6 +3920,7 @@ body.arcade[data-arcade-game="turdrummy"] .table-stage[data-action="discard"] #d
       }
       decoratePlayerHand();
       layoutHand();
+      return analysis;
     }
 
     function formatMeld(meld) {
@@ -3932,10 +3934,11 @@ body.arcade[data-arcade-game="turdrummy"] .table-stage[data-action="discard"] #d
       return analyzeHand(handAfterDiscard(state.playerHand, selected.id));
     }
 
-    function renderMeldPreview(selectedAnalysis, refreshHandMarks = true) {
-      const analysis = analyzeHand(state.playerHand);
+    let syncDeadwoodMeter;
+    function renderMeldPreview(selectedAnalysis, refreshHandMarks = true, analysis = analyzeHand(state.playerHand)) {
       const selected = getSelectedCard();
       setCounter(el.deadwoodValue, analysis.deadwoodScore);
+      syncDeadwoodMeter?.(analysis.deadwoodScore);
       const lines = [];
       if (analysis.melds.length > 0) {
         lines.push('<span class="meld-label">Best melds</span>' + analysis.melds.map(formatMeldChip).join(""));
@@ -4058,9 +4061,9 @@ body.arcade[data-arcade-game="turdrummy"] .table-stage[data-action="discard"] #d
       renderStatus();
       renderOpponentCards();
       renderPiles();
-      renderPlayerHand();
+      const analysis = renderPlayerHand();
       const selectedAnalysis = getAnalysisWithSelectedDiscard();
-      renderMeldPreview(selectedAnalysis);
+      renderMeldPreview(selectedAnalysis, true, analysis);
       updateActionButtons(selectedAnalysis);
       syncTableStage();
       setMessage(state.message, state.roundSummary);
@@ -4903,60 +4906,41 @@ body.arcade[data-arcade-game="turdrummy"] .table-stage[data-action="discard"] #d
   _meter.innerHTML = '<div class="label">Your deadwood</div><div class="bar"><div class="fill" id="trDeadwoodFill" style="width:0%"></div></div><div id="trDeadwoodValue">—</div>';
   (document.querySelector('.zone--hand .zone-header') || document.body).appendChild(_meter);
 
-  function updateDeadwood() {
-    try {
-      // Look for state.playerDeadwood or computeDeadwood functions
-      let dw = null;
-      if (typeof state !== 'undefined' && state.playerDeadwood !== undefined) dw = state.playerDeadwood;
-      else if (typeof computeDeadwood === 'function' && typeof state !== 'undefined' && state.playerHand) {
-        try { dw = computeDeadwood(state.playerHand); } catch (e) {}
-      }
-      // Cosmetic fallback: mirror the "Your Deadwood" HUD tile the game already renders.
-      const live = typeof state !== 'undefined' && state.initialized && Array.isArray(state.playerHand) && state.playerHand.length > 0;
-      const hudTile = document.getElementById('deadwoodValue');
-      if (typeof dw !== 'number' && live && hudTile) {
-        const mirrored = Number(hudTile.textContent);
-        if (Number.isFinite(mirrored)) dw = mirrored;
-      }
-      const hudStat = hudTile ? hudTile.closest('.stat') : null;
-      if (hudStat) {
-        const inPlay = live && !state.roundOver && typeof dw === 'number';
-        hudStat.classList.toggle('gin', inPlay && dw === 0);
-        hudStat.classList.toggle('hot', inPlay && dw > 0 && dw <= 10);
-      }
-      if (typeof dw !== 'number') {
-        if (!live) {
-          const idleFill = document.getElementById('trDeadwoodFill');
-          const idleVal = document.getElementById('trDeadwoodValue');
-          if (idleFill) idleFill.style.width = '0%';
-          if (idleVal) idleVal.textContent = '—';
-        }
-        return;
-      }
-      const fill = document.getElementById('trDeadwoodFill');
-      const val = document.getElementById('trDeadwoodValue');
-      if (!fill || !val) return;
-      // 100 = max, 0 = perfect (gin)
-      const pct = Math.max(0, Math.min(100, dw));
-      fill.style.width = (100 - pct) + '%';  // higher fill = lower deadwood = better
-      fill.classList.toggle('warn', pct >= 30 && pct < 60);
-      fill.classList.toggle('danger', pct >= 60);
-      val.textContent = dw + ' pts';
-    } catch (e) {}
-  }
-  setInterval(updateDeadwood, 700);
+  // Read the actual score, never a frame of the animated counter.
+  const fill = _meter.querySelector('#trDeadwoodFill');
+  const value = _meter.querySelector('#trDeadwoodValue');
+  const hudStat = el.deadwoodValue?.closest('.stat');
+  syncDeadwoodMeter = score => {
+    const live = state.initialized && state.playerHand.length > 0 && Number.isFinite(score);
+    const inPlay = live && !state.roundOver;
+    hudStat?.classList.toggle('gin', inPlay && score === 0);
+    hudStat?.classList.toggle('hot', inPlay && score > 0 && score <= 10);
+    const pct = live ? Math.max(0, Math.min(100, score)) : 100;
+    fill.style.width = (100 - pct) + '%';
+    fill.classList.toggle('warn', live && pct >= 30 && pct < 60);
+    fill.classList.toggle('danger', live && pct >= 60);
+    const text = live ? score + ' pts' : '—';
+    if (value.textContent !== text) value.textContent = text;
+  };
+  // The initial deal or restored table can precede the optional meter.
+  syncDeadwoodMeter(Number(el.deadwoodValue?.dataset.counter));
 
   // ---- HUD stat flash (cosmetic): re-pop a stat number when its text actually changes ----
   try {
     const _statFlash = new MutationObserver((muts) => {
+      const changed = new Set();
       muts.forEach((m) => {
         const v = m.target;
         if (!v || !v.classList || !v.classList.contains('stat-value')) return;
         const before = m.removedNodes.length ? m.removedNodes[0].textContent : null;
         const after = m.addedNodes.length ? m.addedNodes[0].textContent : null;
         if (before === after) return;
-        v.classList.remove('flash'); void v.offsetWidth; v.classList.add('flash');
+        changed.add(v);
       });
+      if (!changed.size) return;
+      for (const node of changed) node.classList.remove('flash');
+      void document.body.offsetWidth; // Restart the whole batch in one layout.
+      for (const node of changed) node.classList.add('flash');
     });
     document.querySelectorAll('.stat-value').forEach((v) => _statFlash.observe(v, { childList: true }));
   } catch (e) {}
