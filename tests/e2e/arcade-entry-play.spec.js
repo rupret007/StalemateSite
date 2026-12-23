@@ -35,6 +35,7 @@ test('Arcade keyboard entry reaches multiplayer and then the first solo game', a
     await page.goto('/play/');
     const skip = page.locator('.suite-skip-link');
     await expect(skip).toHaveCount(1);
+    await expect(skip).toHaveAttribute('tabindex', '0');
     await page.keyboard.press('Tab');
     await expect(skip).toBeFocused();
     await page.keyboard.press('Enter');

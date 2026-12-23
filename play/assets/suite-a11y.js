@@ -14,6 +14,8 @@ export function injectSkipLink(doc, targetId = 'hub-games', label = 'Skip to gam
   if (!target) return null;
   const a = doc.createElement('a');
   a.className = SKIP_LINK_CLASS;
+  // Keep the bypass reachable when WebKit skips ordinary links during Tab navigation.
+  a.tabIndex = 0;
   a.href = `#${targetId}`;
   a.textContent = label;
   doc.body.insertBefore(a, doc.body.firstChild);
