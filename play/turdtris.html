@@ -3544,7 +3544,38 @@ function drawLandingColumns(piece, ghostRow) {
   }
 }
 
+// In reduced motion a falling piece often stays put for many simulation ticks.
+// Reuse the existing bitmap only while the entire scene is still. Explicit
+// redraws (including a resize that cleared the canvas) always bypass reuse.
+let stillFrame = null;
+canvas?.addEventListener('contextrestored', () => { stillFrame = null; });
+function drawSimulationFrame() {
+  const piece = tetromino;
+  if (!reducedMotion?.matches || !piece || !canvas || !context || !window.TurdtrisArt ||
+      document.readyState !== 'complete' || paused || gameOver || isGrounded(piece) ||
+      sceneShake || levelFlash || takeover || lockFlashes.length || clearEffects.length ||
+      clearSparks.length || dropTrails.length || floatTexts.length) {
+    drawPlayfield();
+    return;
+  }
+
+  // Rotations replace the matrix. Stack cells can change in place.
+  // At 180ms the renderer switches to its settled sprite path.
+  const settled = spawnAge >= 180;
+  const last = stillFrame;
+  if (last && last.settled === settled && last.piece === piece && last.matrix === piece.matrix &&
+      last.row === piece.row && last.col === piece.col && last.level === level &&
+      last.art === window.TurdtrisArt && last.width === canvas.width && last.height === canvas.height &&
+      playfield.every((line, y) => line.every((cell, x) => cell === last.stack[y][x]))) return;
+
+  drawPlayfield();
+  stillFrame = { settled, piece, matrix: piece.matrix, row: piece.row, col: piece.col, level,
+    art: window.TurdtrisArt, width: canvas.width, height: canvas.height,
+    stack: copyMatrix(playfield) };
+}
+
 function drawPlayfield() {
+  stillFrame = null;
   if (!context || !canvas) return;
 
   const scale = canvas.width / BOARD_W;
@@ -4282,7 +4313,7 @@ function loop(timestamp) {
 
   updateMusic();
   updateSceneFx();
-  drawPlayfield();
+  drawSimulationFrame();
   if (gameOver || paused) return;
   rAF = requestAnimationFrame(loop);
 }
