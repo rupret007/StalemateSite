@@ -48,6 +48,8 @@ test('Arcade keyboard entry reaches multiplayer and then the first solo game', a
     await expect(page.locator('a[href*="/multiplayer/"]')).toHaveCount(1);
     await expect(hangout).toHaveAttribute('href', 'https://stalemate-hangout-demo.jeffstory007.workers.dev/multiplayer/?via=stalemate');
     await expect(hangout).toHaveAccessibleDescription('Choose a game and invite friends or add computer players.');
+    await expect(multiplayer.locator('a[tabindex="0"]')).toHaveCount(1);
+    await expect(page.locator('a.game-card[tabindex="0"]')).toHaveCount(9);
     await expect(hangout).toBeFocused();
     await page.keyboard.press('Tab');
     const games = page.getByRole('region', { name: 'Single-player games', exact: true });
@@ -187,6 +189,7 @@ test.describe('Arcade navigation with JavaScript disabled', () => {
                 await expect(page.getByRole('heading', { level: 1 })).toContainText(/JavaScript/);
                 await page.keyboard.press('Tab');
                 const back = page.getByRole('link', { name: 'Back to Arcade', exact: true });
+                await expect(back).toHaveAttribute('tabindex', '0');
                 await expect(back).toBeFocused();
                 await expect(back).toBeInViewport({ ratio: 1 });
                 expect((await back.boundingBox()).height).toBeGreaterThanOrEqual(44);
