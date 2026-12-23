@@ -500,3 +500,47 @@ test('reading older chat stays put until the guest chooses to jump to new messag
         await expect(reader.locator('[data-new-messages]')).toBeHidden();
     } finally { await writer.context().close(); await reader.context().close(); }
 });
+
+test('a draft returns to the same room but stays out of a recreated room with the same name', async ({ browser }) => {
+    const host = await guest(browser, 'OriginalHost');
+    let visitor, newHost;
+    const name = '#rehearsal-notes';
+    const composer = page => page.locator('[data-text]');
+    const context = page => page.locator('[data-chat-context]');
+    const roomCard = page => page.locator('[data-roomlist] button').filter({ hasText: name });
+    async function hostRoom(page) {
+        await composer(page).fill('/join ' + name);
+        await composer(page).press('Enter');
+        await expect(context(page)).toHaveText(name);
+    }
+    try {
+        await hostRoom(host);
+        visitor = await guest(browser, 'DraftGuest');
+        await composer(visitor).fill('Draft for the lobby');
+        await roomCard(visitor).click();
+        await expect(context(visitor)).toHaveText(name);
+        await composer(visitor).fill('Draft for the original room');
+        await visitor.locator('[data-leave]').click();
+        await expect(context(visitor)).toHaveText('#lobby');
+        await expect(composer(visitor)).toHaveValue('Draft for the lobby');
+        await roomCard(visitor).click();
+        await expect(context(visitor)).toHaveText(name);
+        await expect(composer(visitor)).toHaveValue('Draft for the original room');
+
+        await composer(host).fill('/close');
+        await composer(host).press('Enter');
+        await expect(context(visitor)).toHaveText('#lobby');
+        await expect(roomCard(visitor)).toHaveCount(0);
+        await expect(composer(visitor)).toHaveValue('Draft for the lobby');
+        newHost = await guest(browser, 'NewHost');
+        await hostRoom(newHost);
+        await roomCard(visitor).click();
+        await expect(context(visitor)).toHaveText(name);
+        await expect(composer(visitor)).toHaveValue('');
+        await expect(visitor.locator('[data-buffer]')).not.toContainText('Draft for the original room');
+    } finally {
+        await newHost?.context().close();
+        await visitor?.context().close();
+        await host.context().close();
+    }
+});
