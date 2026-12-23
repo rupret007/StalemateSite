@@ -28,8 +28,8 @@ async function sample(page, { text = [], fields = [], placeholders = [] }) {
         }
         function target(selector) {
             const node = document.querySelector(selector);
-            if (!node || !node.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true }) || node.matches(':disabled'))
-                throw Error(`Requested active visible sample is missing: ${selector}`);
+            if (!node || !node.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true }) || (node.matches(':disabled') && selector !== '[data-buffer] .who:disabled'))
+                throw Error(`Requested visible sample is missing: ${selector}`);
             for (let ancestor = node; ancestor; ancestor = ancestor.parentElement)
                 if (Number(getComputedStyle(ancestor).opacity) !== 1) throw Error('Opacity group needs separate qualification');
             return node;
@@ -81,6 +81,10 @@ for (const width of [375, 390, 1280]) test(`active lobby text and authored field
         await page.click('[data-enter]'); await expect(page.locator('[data-connection]')).toHaveText('Connected');
         await page.fill('[data-text]', 'Readable local chat in the shared community'); await page.press('[data-text]', 'Enter');
         await expect(page.locator('[data-buffer]')).toContainText('Readable local chat');
+        const ownAuthor = page.locator('[data-buffer] .who:disabled');
+        await expect(ownAuthor).toHaveText('<ContrastVisitor>');
+        await expect(ownAuthor).toBeDisabled();
+        await expect(ownAuthor).toHaveCSS('opacity', '1');
         // Own-author controls are intentionally disabled. Use another real live
         // endpoint to qualify an active author button and its server correlation.
         const peer = await context.newPage();
@@ -94,7 +98,7 @@ for (const width of [375, 390, 1280]) test(`active lobby text and authored field
         await expect(page.locator('[data-buffer] .who:not(:disabled)')).toBeEnabled();
         await page.locator('[data-text]').blur();
         await check(page, testInfo, 'chat', {
-            text: ['[data-topic]', '[data-buffer] .ts', '[data-buffer] .who:not(:disabled)', '[data-buffer] .entry-badge', '[data-connection]', '[data-send]', '.chat-status'],
+            text: ['[data-topic]', '[data-buffer] .ts', '[data-buffer] .who:not(:disabled)', '[data-buffer] .who:disabled', '[data-buffer] .entry-badge', '[data-connection]', '[data-send]', '.chat-status'],
             fields: ['[data-say]'], placeholders: ['[data-text]']
         });
         await page.screenshot({ path: testInfo.outputPath(`chat-${width}.png`), fullPage: true });
