@@ -19,13 +19,13 @@ test('the Arcade playlist and Listen to Manic never play over each other', async
     await next.click();
     await expect.poll(playing).toEqual({ arcade: true, site: false });
     await manic.click();
-    await expect(manic).toHaveAttribute('aria-pressed', 'true');
+    await expect(manic).toHaveAccessibleName('Pause Manic');
     await expect.poll(playing).toEqual({ arcade: false, site: true });
     await manic.click();
-    await expect(manic).toHaveAttribute('aria-pressed', 'false');
+    await expect(manic).toHaveAccessibleName('Listen to Manic');
     await expect.poll(playing).toEqual({ arcade: false, site: false });
     await manic.click();
-    await expect(manic).toHaveAttribute('aria-pressed', 'true');
+    await expect(manic).toHaveAccessibleName('Pause Manic');
     await next.click();
     await expect.poll(playing).toEqual({ arcade: true, site: false });
 });
@@ -44,7 +44,7 @@ test('/play/ is discoverable and hosts same-origin games that remain noindex', a
         const el = document.getElementById('stalemate-site-player');
         return el && el.src.includes('/play/stalemate/manic.m4a');
     })).toBe(true);
-    await expect(strip.locator('button.sm-listen')).toHaveAttribute('aria-pressed', 'true');
+    await expect(strip.locator('button.sm-listen')).toHaveAccessibleName('Pause Manic');
     expect(await page.evaluate(() => localStorage.getItem('stalemate.music'))).toBeNull();
     const card = page.locator('a.game-card[href="TurdAnoid.html"]');
     await expect(card).toBeVisible();
@@ -369,7 +369,7 @@ test('the branded Arcade puts one music control row above the games without cove
     const home = strip.getByRole('link', { name: 'Stalemate', exact: true });
     const contact = strip.getByRole('link', { name: 'Contact', exact: true });
     const music = strip.getByRole('button', { name: 'Site music on or off', exact: true });
-    const manic = strip.getByRole('button', { name: 'Play Manic here', exact: true });
+    const manic = strip.getByRole('button', { name: 'Listen to Manic', exact: true });
     await expect(strip).toHaveCSS('position', 'static');
     await expect(strip).toBeInViewport({ ratio: 1 });
     const navBox = await strip.boundingBox();

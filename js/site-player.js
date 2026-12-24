@@ -137,9 +137,9 @@
             var track = TRACKS[button.getAttribute('data-site-play')];
             button.textContent = 'Reload player';
             button.setAttribute('data-site-play-reload', 'true');
-            button.setAttribute('aria-label', track ? ('Reload ' + track.title + ' here') : 'Reload player');
+            if (!button.hasAttribute('data-site-play-command')) button.setAttribute('aria-label', track ? ('Reload ' + track.title + ' here') : 'Reload player');
             button.removeAttribute('aria-disabled');
-            button.setAttribute('aria-pressed', 'false');
+            if (!button.hasAttribute('data-site-play-command')) button.setAttribute('aria-pressed', 'false');
         }
         var status = button ? getRowStatus(button) : getStatusEl();
         status.textContent = message;
@@ -185,7 +185,7 @@
             if (!playButtonNames.has(button)) playButtonNames.set(button, button.getAttribute('aria-label'));
             button.setAttribute('aria-disabled', 'true');
             button.textContent = 'Opening\u2026';
-            button.setAttribute('aria-label', 'Opening ' + (TRACKS[id] ? TRACKS[id].title : 'track'));
+            if (!button.hasAttribute('data-site-play-command')) button.setAttribute('aria-label', 'Opening ' + (TRACKS[id] ? TRACKS[id].title : 'track'));
         }
         status.hidden = false;
         status.textContent = 'Opening the player. You can also use the streaming links.';
@@ -228,7 +228,7 @@
         if (!global.document) return;
         global.document.querySelectorAll('[data-site-play]').forEach(function (button) {
             if (button.getAttribute('data-site-play-reload') === 'true') {
-                button.setAttribute('aria-pressed', 'false');
+                if (!button.hasAttribute('data-site-play-command')) button.setAttribute('aria-pressed', 'false');
                 return;
             }
             if (button.getAttribute('aria-disabled') === 'true') return;
@@ -239,7 +239,7 @@
             }
             var id = button.getAttribute('data-site-play');
             var active = playing() && currentId === id;
-            button.setAttribute('aria-pressed', active ? 'true' : 'false');
+            if (!button.hasAttribute('data-site-play-command')) button.setAttribute('aria-pressed', active ? 'true' : 'false');
             var label = button.getAttribute('data-site-play-label');
             if (label) {
                 var pauseLabel = button.getAttribute('data-site-pause-label');

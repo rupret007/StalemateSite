@@ -106,6 +106,8 @@ describe('committed Turdanoid synchronization', () => {
         expect(hub.match(/http-equiv="Content-Security-Policy"/g)).toHaveLength(1);
         expect(hub).toContain("default-src 'self'");
         expect(hub).toContain('Stalemate Arcade');
+        expect(hub).toContain('data-site-play-command data-site-play-label="Listen to Manic" data-site-pause-label="Pause Manic"');
+        expect(hub).not.toContain('aria-label="Play Manic here"');
         expect(hub).toContain('https://stalemate.band/play/stalemate/og-play.png');
         expect(readFileSync(join(play, 'chess.html'), 'utf8')).toContain('Royal Flush Chess | Stalemate Arcade');
         const overlayVersion = createHash('sha256').update(readFileSync(join(play, 'stalemate/stalemate-overlay.js'))).digest('hex').slice(0, 16);
