@@ -33,7 +33,9 @@
   /* Crapjack: live money stays above the felt; session stats remain in Table Menu. */
   html[data-mobile-game="turdjack"] .shell { display:flex; flex-direction:column; width:100%; height:100%; min-height:0; padding:4px!important; }
   html[data-mobile-game="turdjack"] .shell>.hud { display:flex!important; flex:none; gap:6px; padding:2px 0!important; margin:2px 0!important; }
-  html[data-mobile-game="turdjack"] .shell>.hud>[data-jack-stat-tier="session"], html[data-mobile-game="turdjack"] .jack-difficulty-bar { display:none!important; }
+  html[data-mobile-game="turdjack"] .shell>.hud>[data-jack-stat-tier="session"] { display:none!important; }
+  html[data-mobile-game="turdjack"] .shell>.jack-difficulty-bar { display:none!important; }
+  html[data-mobile-game="turdjack"] .mobile-menu-actions>#suite-difficulty-mount { display:flex!important; grid-column:1/-1; justify-self:stretch; }
   html[data-mobile-game="turdjack"] .shell>.hud>.card-stat { flex:1; min-height:0!important; padding:3px!important; }
   html[data-mobile-game="turdjack"] .shell>.hud .k { font-size:9px!important; }
   html[data-mobile-game="turdjack"] .shell>.hud .v { font-size:15px!important; }

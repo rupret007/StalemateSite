@@ -44,6 +44,28 @@ describe('Spades phone hand', () => {
     });
 });
 
+describe('Crapjack phone difficulty', () => {
+    it('parks Easy, Normal, and Hard in the Crapjack menu', () => {
+        const fit = read('play/assets/mobile-fit.js');
+        const css = read('play/assets/mobile-fit.css');
+        expect(fit).toContain("game === 'turdjack' ? ['.mobile-pit-extra', '#suite-difficulty-mount']");
+        expect(css).toContain('html[data-mobile-game="turdjack"] .shell>.jack-difficulty-bar { display:none!important; }');
+        expect(css).toContain('html[data-mobile-game="turdjack"] .mobile-menu-actions>#suite-difficulty-mount { display:flex!important; grid-column:1/-1; justify-self:stretch; }');
+        expect(css).not.toContain('html[data-mobile-game="turdjack"] .jack-difficulty-bar { display:none!important; }');
+    });
+
+    it('retunes only an unused Crapjack bank and resets to the difficulty default', () => {
+        const html = read('play/turdjack.html');
+        expect(html).toContain('function suiteBankrollFromTuning(tuning)');
+        expect(html).toContain('return [1, 0, -1].some((lives) => amount === suiteBankrollFromTuning({ lives: lives }));');
+        expect(html).toContain('if (roundActive || (stats.hands || 0) !== 0) return;');
+        expect(html).toContain('if (bankroll === next || !unusedDifficultyBankroll(bankroll)) return;');
+        expect(html).toContain("freshTable(suiteDefaultBankroll(), 'Bankroll and stats reset. Start a fresh stink streak.');");
+        expect(html).toContain('applyFreshDifficultyBankroll();');
+        expect(html).not.toContain('amount === 800 || amount === 1000 || amount === 1200');
+    });
+});
+
 describe('action games pause when the screen turns', () => {
     it('Turdtris and Turdanoid reuse their existing pause overlays', () => {
         const tris = read('play/turdtris.html').replace(/\r\n/g, '\n');
