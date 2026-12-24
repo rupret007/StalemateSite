@@ -523,10 +523,12 @@ test('the Arcade music button shows Pause Manic while the track is playing', asy
     const control = page.locator('.stalemate-strip [data-site-play="manic"]');
     await expect(control).toHaveText('Listen to Manic');
     await control.click();
-    await expect(control).toHaveAttribute('aria-pressed', 'true');
+    await expect(control).toHaveAccessibleName('Pause Manic');
+    await expect(control).not.toHaveAttribute('aria-pressed');
     await expect(control).toHaveText('Pause Manic');
     await control.click();
-    await expect(control).toHaveAttribute('aria-pressed', 'false');
+    await expect(control).toHaveAccessibleName('Listen to Manic');
+    await expect(control).not.toHaveAttribute('aria-pressed');
     await expect(control).toHaveText('Listen to Manic');
 });
 
