@@ -238,7 +238,7 @@ function transform(stage) {
             }
             if (/changelog/i.test(html)) throw new Error('Hub changelog strip failed');
             html = insert(html, '</head>', '<link rel="stylesheet" href="stalemate-strip.css">', filename);
-            html = html.replace(/<body\b[^>]*>/i, '$&\n<nav class="stalemate-strip" aria-label="Stalemate"><a href="../" class="sm-home"><img src="../assets/mark.svg" alt="" width="22" height="22">Stalemate</a><a href="../#contact" class="sm-contact">Contact</a><button type="button" class="stalemate-music-toggle" data-music-toggle aria-label="Site music on or off" aria-pressed="false">Music off</button><button type="button" class="sm-listen" data-site-play="manic" data-site-play-label="Listen to Manic" aria-label="Play Manic here">Listen to Manic</button></nav>');
+            html = html.replace(/<body\b[^>]*>/i, '$&\n<nav class="stalemate-strip" aria-label="Stalemate"><a href="../" class="sm-home"><img src="../assets/mark.svg" alt="" width="22" height="22">Stalemate</a><a href="../#contact" class="sm-contact">Contact</a><button type="button" class="stalemate-music-toggle" data-music-toggle aria-label="Site music on or off" aria-pressed="false">Music off</button><button type="button" class="sm-listen" data-site-play="manic" data-site-play-command data-site-play-label="Listen to Manic" data-site-pause-label="Pause Manic">Listen to Manic</button></nav>');
             html = html.replace(/<p class="footer-note">[^\r\n]+<\/p>/, `$&
     <footer class="site-footer site-footer--play">
       <nav aria-label="Footer navigation">
