@@ -4017,11 +4017,11 @@ body.arcade[data-arcade-game="turdrummy"] .table-stage[data-action="discard"] #d
     }
 
     function isPlayerDrawPhase() {
-      return state.turn === "player" && state.phase === "draw" && !state.roundOver;
+      return state.initialized && state.turn === "player" && state.phase === "draw" && !state.roundOver;
     }
 
     function isPlayerDiscardPhase() {
-      return state.turn === "player" && state.phase === "discard" && !state.roundOver;
+      return state.initialized && state.turn === "player" && state.phase === "discard" && !state.roundOver;
     }
 
     // Cosmetic only: the felt marks which step of your turn is open.
@@ -4626,6 +4626,7 @@ body.arcade[data-arcade-game="turdrummy"] .table-stage[data-action="discard"] #d
       el.guideOverlay.classList.remove("show");
       window.SuiteDialogFocus?.close(el.guideOverlay);
       if (window.Suite && Suite.guide) Suite.guide.mark("turdrummy.html");
+      if (!state.initialized) startFirstRoundIfNeeded();
       syncCoach();
       if (!state.roundOver && state.turn === "ai") {
         queueAiTurn(180);
@@ -4805,7 +4806,10 @@ body.arcade[data-arcade-game="turdrummy"] .table-stage[data-action="discard"] #d
       if (!restoredTable) renderAll();
       const skipGuide = restoredTable || (window.Suite && Suite.guide && Suite.guide.hasSeen("turdrummy.html"));
       if (!skipGuide) openGuide();
-      else el.guideOverlay.classList.remove("show");
+      else {
+        el.guideOverlay.classList.remove("show");
+        if (!restoredTable) startFirstRoundIfNeeded();
+      }
       syncCoach();
       const momentParam = new URLSearchParams(window.location.search).get("moment");
       if (momentParam) playMoment(momentParam);

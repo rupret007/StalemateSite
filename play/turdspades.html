@@ -707,7 +707,8 @@
     .guide-card {
       width: min(760px, 96vw);
       max-height: 90vh;
-      overflow: auto;
+      overflow-x: hidden;
+      overflow-y: auto;
       border: 1px solid rgba(255,215,106,.5);
       border-radius: 18px;
       background: linear-gradient(180deg, rgba(7,20,14,.5), rgba(7,20,14,.7)), var(--suite-tiles), linear-gradient(180deg, rgba(255,255,255,.05), transparent 30%), rgba(7,20,14,.97);
@@ -725,7 +726,7 @@
       content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(120deg,rgba(255,255,255,.07),transparent 24%,transparent 72%,rgba(255,255,255,.04)),radial-gradient(circle at 12% 18%,rgba(255,215,132,.08),transparent 28%);pointer-events:none;
     }
     .guide-card::after{
-      content:"\2660";position:absolute;right:-6px;top:-22px;font-size:8rem;line-height:1;color:rgba(255,255,255,.045);pointer-events:none;transform:rotate(12deg);
+      content:"\2660";position:absolute;right:0;top:-22px;font-size:8rem;line-height:1;color:rgba(255,255,255,.045);pointer-events:none;transform:rotate(12deg);
     }
     .guide-card h2 { color: var(--accent); margin-bottom: 8px; text-transform: uppercase; letter-spacing: .08em; font-size: 1.4rem; display: flex; align-items: center; gap: 8px; text-shadow: 0 0 18px rgba(158,255,200,.25); }
     .guide-card h2::before { content: "\2660"; color: var(--gold); text-shadow: 0 0 14px rgba(255,215,106,.55); }
@@ -766,6 +767,7 @@
     @media (max-width: 640px) {
       body { padding: 6px; overflow-x: hidden; }
       .app { overflow-x: hidden; }
+      .guide-card::after { content: none; }
       body[data-turn="bid"] { padding-bottom: 204px; }
       .app { min-height: calc(100vh - 12px); border-radius: 14px; }
       .topbar { padding: 10px; }
@@ -2515,6 +2517,17 @@ body.arcade[data-arcade-game="turdspades"] #trickPile[data-trick-view="last"] .e
         if (e.target.closest('summary, select, .actions')) return;
         if (e.code === 'Enter') {
           e.preventDefault();
+          const focusedCard = e.target.closest?.('#youCards button[data-id]');
+          if (focusedCard) {
+            // A key press on a hand card must never lock a bid, and must never
+            // play a previously selected card after Tab moved focus elsewhere.
+            if (state.phase === 'bidding') return;
+            if (state.phase === 'play' && state.currentPlayer === 0 && !focusedCard.disabled) {
+              state.selected = focusedCard.dataset.id;
+              playSelected();
+            }
+            return;
+          }
           if (state.phase === 'bidding' && state.bidTurn === 0) el.lockBid.click();
           else if (state.phase === 'roundEnd') el.nextRoundDock.click();
           else playSelected();

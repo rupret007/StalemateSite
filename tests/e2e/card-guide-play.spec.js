@@ -279,3 +279,32 @@ test.describe('Crappy Eights opening hand', () => {
         });
     }
 });
+
+test.describe('Rummy first deal after the guide', () => {
+    test.use({
+        viewport: { width: 390, height: 844 },
+        hasTouch: true,
+        isMobile: true,
+        reducedMotion: 'reduce'
+    });
+
+    test('closing or skipping the guide deals a hand instead of a false stock draw', async ({ page }) => {
+        await page.goto('/play/turdrummy.html');
+        await page.locator('#closeGuideBtn').tap();
+        await expect(page.locator('#guideOverlay')).toBeHidden();
+        await expect(page.locator('#playerHand .card-button')).toHaveCount(10);
+        await expect(page.locator('#drawStockBtn')).toBeEnabled();
+        await page.locator('#drawStockBtn').tap();
+        await expect(page.locator('#playerHand .card-button')).toHaveCount(11);
+        await expect(page.locator('#messageBox')).not.toContainText('Stock exhausted');
+
+        await page.evaluate(() => {
+            localStorage.removeItem('turdsuite_continue_v1');
+            localStorage.setItem('turdsuite_guides_seen_v1', JSON.stringify({ 'turdrummy.html': true }));
+        });
+        await page.goto('/play/turdrummy.html');
+        await expect(page.locator('#guideOverlay')).toBeHidden();
+        await expect(page.locator('#playerHand .card-button')).toHaveCount(10);
+        await expect(page.locator('#messageBox')).not.toContainText('Press Start Round to begin');
+    });
+});
