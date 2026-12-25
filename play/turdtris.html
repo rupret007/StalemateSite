@@ -4042,7 +4042,7 @@ function showGameOver(won) {
   if (runMode !== 'classic') {
     endTitleEl.textContent = runMode === 'sprint' ? (isWin ? '40 lines. Flushed!' : 'Sprint stopped') : (isWin ? 'Time’s up!' : 'Ultra overflow');
     endKickerEl.textContent = runMode === 'sprint' ? 'Sprint 40L' : 'Ultra · 2 minutes';
-    endFlavorEl.textContent = runMode === 'sprint' ? (isWin ? 'Forty rows down the drain. Can you flush faster?' : 'Reach 40 lines to set a time. Keep the stack low.') : 'Two minutes. One bowl. Every point counts.';
+    endFlavorEl.textContent = runMode === 'sprint' ? (isWin ? 'Forty rows down the drain. Can you flush faster?' : 'Reach 40 lines to set a time. Keep the stack low.') : (isWin ? 'Two minutes. One bowl. Every point counts.' : 'The stack overflowed before the two minutes were up.');
   }
   if (overlayCardEl) overlayCardEl.classList.toggle('is-record', isNewBest);
   document.getElementById('finalCombo').textContent = String(runStats.maxCombo);
@@ -4218,6 +4218,11 @@ function startSelectedMode() {
   document.getElementById('levelLabel').textContent = runMode === 'classic' ? 'Level' : runMode === 'sprint' ? 'Sprint' : 'Ultra';
   document.getElementById('highLabel').textContent = runMode === 'sprint' ? 'Best time' : 'High';
   document.getElementById('modeBadge').textContent = `● ${definition.name.toUpperCase()}`;
+  try {
+    const url = new URL(location.href);
+    url.searchParams.set('mode', runMode);
+    history.replaceState(null, '', url.pathname + url.search + url.hash);
+  } catch (e) {}
   hideWelcomeGuide();
   restartGame();
   document.getElementById('modeSetting').blur();
@@ -4664,12 +4669,7 @@ updateSoundButtons();
 syncTouchButtons();
 restartGame();
 document.getElementById('attractPlay').disabled = !window.TurdtrisModes;
-if (!(window.Suite && Suite.guide && Suite.guide.hasSeen('turdtris.html'))) {
-  showWelcomeGuide();
-} else {
-  hasStartedRun = true;
-  refreshAttractBest();
-}
+showWelcomeGuide();
 
 
 // ============================================================
