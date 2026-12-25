@@ -132,7 +132,7 @@ test('blocked on-site audio keeps focused manual reload and the existing streami
     await page.keyboard.press('Enter');
     await expect.poll(() => attempts).toBe(2);
     await expect(button).toHaveAttribute('aria-pressed', 'true');
-    await expect(button).toHaveAccessibleName('Play Andrea here');
+    await expect(button).toHaveAccessibleName('▶ PLAY HERE. Play Andrea here');
     expect(await row.locator('a').evaluateAll(links => links.map(link => link.href))).toEqual(destinations);
 });
 
@@ -154,7 +154,7 @@ test('turning off music during a stalled load keeps the play control ready', asy
         await expect(play).toHaveAccessibleName('Opening Andrea');
         await music.click();
         await expect(music).toHaveAttribute('aria-pressed', 'false');
-        await expect(play).toHaveAccessibleName('Play Andrea here');
+        await expect(play).toHaveAccessibleName('▶ PLAY HERE. Play Andrea here');
         await expect(play).not.toHaveAttribute('data-site-play-reload', 'true');
         await expect(row.getByRole('status', { includeHidden: true })).toBeHidden();
         await music.click();
