@@ -7,6 +7,14 @@ export const MUSIC_PREF_KEY = 'stalemate.music';
 export const TRACK_INDEX_KEY = 'turdsuite_music_track_v1';
 export const PLAYBACK_KEY = 'turdsuite_music_playback_v1';
 
+/**
+ * How long a play request may receive nothing at all before it is started over.
+ * A request that never answers leaves the controls on "Loading" with no way
+ * back, so it is fetched again once; a load that has reached metadata is
+ * never interrupted.
+ */
+export const STALL_RESTART_MS = 2500;
+
 const LEGACY_MUSIC_OFF = [
   ['turdtrisMusic_v1', (v) => v === '0']
 ];
@@ -119,6 +127,8 @@ export function createSuiteMusic(opts) {
   let pendingPlay = 0;
   let observedTime = 0;
   let seeking = false;
+  let stallTimer = 0;
+  let stallRestarts = 0;
   try {
     const saved = JSON.parse(storage?.getItem(PLAYBACK_KEY) || 'null');
     if (saved?.v === 1 && saved.track === playlist[index]?.path && Number.isFinite(saved.seconds)
@@ -168,6 +178,7 @@ export function createSuiteMusic(opts) {
     pendingPlay = 0;
     observedTime = 0;
     seeking = false;
+    clearStallWatch();
     failure = '';
     phase = 'paused';
     pendingResume = resume;
@@ -190,8 +201,53 @@ export function createSuiteMusic(opts) {
     phase = 'paused';
     generation += 1;
     pendingPlay = 0;
+    clearStallWatch();
     audio.pause();
     publishState();
+  }
+
+  function clearStallWatch() {
+    if (!stallTimer) return;
+    clearTimeout(stallTimer);
+    stallTimer = 0;
+  }
+
+  function startRequest() {
+    const request = ++generation;
+    pendingPlay = request;
+    phase = 'loading';
+    publishState();
+    try {
+      Promise.resolve(audio.play()).then(() => {
+        if (request !== generation) return;
+        pendingPlay = 0;
+        clearStallWatch();
+        if (blocked() || audio.paused || failure) return;
+        phase = 'playing';
+        publishState();
+      }, error => {
+        if (request !== generation) return;
+        pendingPlay = 0;
+        clearStallWatch();
+        if (!blocked()) failed(error);
+      });
+    } catch (error) {
+      if (request === generation && !blocked()) failed(error);
+    }
+    if (stallRestarts) return; // One restart per play() keeps a dead network from looping.
+    stallTimer = setTimeout(() => {
+      stallTimer = 0;
+      if (request !== generation || pendingPlay !== request) return;
+      if (!armed || blocked() || failure || audio.error) return;
+      // Only a load that has received nothing can be started over without losing progress.
+      if (Number(audio.readyState) > 0 || Number(audio.networkState) === 0) return;
+      if (typeof audio.load !== 'function') return;
+      stallRestarts += 1;
+      generation += 1; // The abandoned play() request must not settle this load.
+      pendingPlay = 0;
+      try { audio.load(); } catch (error) { failed(error); return; }
+      startRequest();
+    }, STALL_RESTART_MS);
   }
 
   function play() {
@@ -201,25 +257,8 @@ export function createSuiteMusic(opts) {
       publishState();
       return;
     }
-    const request = ++generation;
-    pendingPlay = request;
-    phase = 'loading';
-    publishState();
-    try {
-      Promise.resolve(audio.play()).then(() => {
-        if (request !== generation) return;
-        pendingPlay = 0;
-        if (blocked() || audio.paused || failure) return;
-        phase = 'playing';
-        publishState();
-      }, error => {
-        if (request !== generation) return;
-        pendingPlay = 0;
-        if (!blocked()) failed(error);
-      });
-    } catch (error) {
-      if (request === generation && !blocked()) failed(error);
-    }
+    stallRestarts = 0;
+    startRequest();
   }
 
   function onEnded() {
@@ -229,6 +268,7 @@ export function createSuiteMusic(opts) {
 
   audio.addEventListener('playing', () => {
     if (failure || blocked() || !armed) return;
+    clearStallWatch();
     observedTime = Number(audio.currentTime);
     phase = 'playing'; publishState();
   });
@@ -240,7 +280,12 @@ export function createSuiteMusic(opts) {
     phase = 'loading'; publishState();
   });
   audio.addEventListener('error', () => { if (audio.error) failed(audio.error); });
-  audio.addEventListener('pause', () => { phase = 'paused'; savePosition(); publishState(); });
+  audio.addEventListener('pause', () => {
+    // A pause queued before the current play request (a quick off then on, or a
+    // restarted load) must not mark that request paused.
+    if (pendingPlay && !audio.paused) return;
+    phase = 'paused'; savePosition(); publishState();
+  });
   audio.addEventListener('loadedmetadata', restorePosition);
   audio.addEventListener('canplay', restorePosition);
   audio.addEventListener('seeking', () => { seeking = true; });
@@ -270,6 +315,7 @@ export function createSuiteMusic(opts) {
     if (!armed || blocked()) {
       generation += 1;
       pendingPlay = 0;
+      clearStallWatch();
       audio.pause();
       publishState();
       return;
@@ -328,6 +374,7 @@ export function createSuiteMusic(opts) {
     pause() {
       generation += 1;
       pendingPlay = 0;
+      clearStallWatch();
       audio.pause();
       publishState();
     },

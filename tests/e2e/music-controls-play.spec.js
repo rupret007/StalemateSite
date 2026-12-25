@@ -113,3 +113,20 @@ test('slow audio reports Loading until it actually starts', async ({ page }) => 
         await expect.poll(() => page.evaluate(async () => (await Suite.music()).audioElement.currentTime)).toBeGreaterThan(0.25);
     } finally { release(); }
 });
+
+test('a music load that never answers is restarted once', async ({ page }) => {
+    let requests = 0;
+    await page.route('**/assets/stalemate/manic.m4a', async route => {
+        requests += 1;
+        if (requests === 1) return; // The first load is never answered, like a wedged or stalled request.
+        await route.continue();
+    });
+    await page.goto('/play/turdomania.html?seed=42');
+    await page.evaluate(() => document.fonts.ready);
+    await activate(page, page.locator('#newBtn'));
+    const label = page.locator('.suite-music-title');
+    await expect(label).toHaveText('Loading: Manic');
+    await expect.poll(() => requests).toBe(2);
+    await expect(label).toHaveText('Now playing: Manic');
+    await expect.poll(() => page.evaluate(async () => (await Suite.music()).audioElement.currentTime)).toBeGreaterThan(0.25);
+});
