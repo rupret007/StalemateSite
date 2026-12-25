@@ -547,6 +547,26 @@
     return breakable > 0 && breakable <= ENDGAME_MAX_BRICKS && idleFrames >= ENDGAME_IDLE_FRAMES;
   }
 
+  function steelNeighbor(bricks, brick, dy) {
+    const cx = brick.x + brick.w / 2;
+    const cy = brick.y + brick.h / 2 + dy;
+    return (bricks || []).some((other) => other && other.indestructible
+      && cx >= other.x && cx <= other.x + other.w
+      && cy >= other.y && cy <= other.y + other.h);
+  }
+
+  function openFaceTarget(ball, brick, bricks) {
+    const reach = (brick.h || 0) + 8;
+    const sandwiched = steelNeighbor(bricks, brick, -reach) && steelNeighbor(bricks, brick, reach);
+    if (!sandwiched) return null;
+    const radius = ball.r || 8;
+    const openRight = brick.x + brick.w / 2 < 160;
+    return {
+      tx: openRight ? brick.x + brick.w + radius + 4 : brick.x - radius - 4,
+      ty: brick.y + brick.h / 2
+    };
+  }
+
   function endgameSteer(ball, bricks, idleFrames, ts = 1) {
     if (!ball || ball.stuck || !(ball.vy < 0)) {
       return null;
@@ -557,6 +577,7 @@
     }
     let best = null;
     let bestD = Infinity;
+    let bestBrick = null;
     for (const br of live) {
       const tx = br.x + br.w / 2;
       const ty = br.y + br.h / 2;
@@ -564,7 +585,12 @@
       if (d < bestD) {
         bestD = d;
         best = { tx, ty };
+        bestBrick = br;
       }
+    }
+    if (bestBrick) {
+      const open = openFaceTarget(ball, bestBrick, bricks);
+      if (open) best = open;
     }
     const speed = Math.hypot(ball.vx, ball.vy);
     if (!best || !speed) {
