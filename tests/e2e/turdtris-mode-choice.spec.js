@@ -50,3 +50,23 @@ test('Ultra overflow does not claim the two-minute run finished', async ({ page 
     await expect(page.locator('#endTitle')).toHaveText('Ultra overflow');
     await expect(page.locator('#endFlavor')).not.toHaveText('Two minutes. One bowl. Every point counts.');
 });
+
+test('a returning player can still start Classic when the modes script fails to load', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('turdsuite_guides_seen_v1', JSON.stringify({ 'turdtris.html': true })));
+    await page.route('**/play/games/turdtris-modes.js', route => route.abort());
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto('/play/turdtris.html');
+    await expect(page.locator('#welcomeGuide')).toBeVisible();
+    await expect(page.locator('#attractModeNote')).toBeVisible();
+    await expect(page.locator('#attractModeSetting option[value="sprint"]')).toHaveAttribute('disabled', '');
+    await expect(page.locator('#attractModeSetting option[value="ultra"]')).toHaveAttribute('disabled', '');
+    await expect(page.locator('#attractModeSetting')).toHaveValue('classic');
+    const play = page.locator('#attractPlay');
+    await expect(play).toBeEnabled();
+    await play.click();
+    await expect(page.locator('#welcomeGuide')).toBeHidden();
+    await expect.poll(() => page.evaluate(() => hasStartedRun && !!tetromino && !onboardingOpen && !paused && runMode === 'classic')).toBe(true);
+    await expect(page.locator('.hud')).toHaveAttribute('data-mode', 'classic');
+    expect(errors).toEqual([]);
+});

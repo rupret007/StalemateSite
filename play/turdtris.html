@@ -1934,6 +1934,8 @@ html[data-mobile-game="turdtris"] .mobile-menu-actions > .run-settings {
           <option value="ultra">Ultra · 2 minutes</option>
         </select>
       </label>
+      <!-- Kept inside .attract-modes: on phones the other card children fold into Rules & tips. -->
+      <p id="attractModeNote" hidden>Sprint and Ultra could not be loaded. Classic is ready to play.</p>
     </div>
     <h2 class="sr-live" style="position:absolute;width:1px;height:1px;overflow:hidden">Turdtris</h2>
     <p>Stack clean, survive level modifiers, and score big with combos and back-to-back clears.</p>
@@ -2497,7 +2499,7 @@ function showWelcomeGuide() {
 }
 
 function focusOpenWelcomeGuide(guide) {
-  if (!guide?.classList.contains('is-open') || !window.TurdtrisModes ||
+  if (!guide?.classList.contains('is-open') ||
       (window.SuiteLoading && window.SuiteLoading.state !== 'ready')) return;
   window.SuiteDialogFocus?.open(guide, {
     initialFocus: guide,
@@ -2527,7 +2529,6 @@ function hideWelcomeGuide() {
 }
 
 function startAttractMode() {
-  if (!window.TurdtrisModes) return;
   const attractMode = document.getElementById('attractModeSetting');
   const modeSetting = document.getElementById('modeSetting');
   if (attractMode && modeSetting) modeSetting.value = attractMode.value;
@@ -4208,12 +4209,15 @@ function restartGame() {
 }
 
 function startSelectedMode() {
-  if (!window.TurdtrisModes) return;
-  const definition = window.TurdtrisModes.modeDefinition(document.getElementById('modeSetting').value);
+  const modes = window.TurdtrisModes;
+  const modeSetting = document.getElementById('modeSetting');
+  // Without the modes module only Classic exists; never trust a stale pick.
+  if (!modes) modeSetting.value = 'classic';
+  const definition = modes ? modes.modeDefinition(modeSetting.value) : { id: 'classic', name: 'Classic' };
   runMode = definition.id;
   hasStartedRun = true;
   modeBest = 0;
-  try { modeBest = window.TurdtrisModes.readModeBest(localStorage, runMode); } catch (e) {}
+  if (modes) { try { modeBest = modes.readModeBest(localStorage, runMode); } catch (e) {} }
   document.querySelector('.hud').dataset.mode = runMode;
   document.getElementById('levelLabel').textContent = runMode === 'classic' ? 'Level' : runMode === 'sprint' ? 'Sprint' : 'Ultra';
   document.getElementById('highLabel').textContent = runMode === 'sprint' ? 'Best time' : 'High';
@@ -4822,7 +4826,6 @@ window.turdtrisRuntime = {
 <script type="module" data-game-required>
 import * as TurdtrisFx from './games/turdtris-fx.js';
 import * as TurdtrisPresentation from './games/turdtris-presentation.js';
-import * as TurdtrisModes from './games/turdtris-modes.js';
 import { createTurdtrisArt, themeForLevel } from './games/turdtris-art.js?v=9e0c8a69e9b72161';
 import { createTurdtrisAudioPlayer, playTurdtrisSfx } from './games/turdtris-audio.js?v=48556fe58f015741';
 import { shouldUseBoardFocusLayout, boardCanvasCssWidth } from './games/turdtris-layout.js?v=6ffc0556076eb145';
@@ -4831,10 +4834,34 @@ import { createAttractField } from './games/turdtris-attract.js';
 
 window.TurdtrisFx = TurdtrisFx;
 window.TurdtrisQueue = TurdtrisQueue;
+// Sprint and Ultra live in the modes module; Classic needs none of it. A failed
+// download of that one module must not leave the guide open with a dead Play
+// button, so it is loaded on its own and the rest of the game still boots.
+let TurdtrisModes = null;
+try {
+  TurdtrisModes = await import('./games/turdtris-modes.js');
+} catch (error) {
+  TurdtrisModes = null;
+}
 window.TurdtrisModes = TurdtrisModes;
 // Allow only existing modes; a hub shortcut selects the real mode and its records.
 const linkedMode = new URLSearchParams(location.search).get('mode');
-if (Object.hasOwn(TurdtrisModes.MODES, linkedMode)) {
+const unfulfilledChallengeLink = !TurdtrisModes && (linkedMode === 'sprint' || linkedMode === 'ultra');
+if (unfulfilledChallengeLink) {
+  // A challenge link cannot be honoured without its module. Report it the same
+  // way as any other failed required script: the loader's retry dialog, which
+  // must stay up, so this boot must not report the game as ready.
+  document.querySelector('script[data-game-required]')?.dispatchEvent(new Event('error'));
+}
+if (!TurdtrisModes) {
+  for (const select of document.querySelectorAll('#attractModeSetting, #modeSetting')) {
+    select.value = 'classic';
+    for (const option of select.options) option.disabled = option.value !== 'classic';
+  }
+  const note = document.getElementById('attractModeNote');
+  if (note) note.hidden = false;
+}
+if (TurdtrisModes && Object.hasOwn(TurdtrisModes.MODES, linkedMode)) {
   const guideWasOpen = document.getElementById('welcomeGuide').classList.contains('is-open');
   document.getElementById('modeSetting').value = linkedMode;
   startSelectedMode();
@@ -4978,7 +5005,7 @@ runMenu.addEventListener('toggle', () => {
 });
 window.addEventListener('storage', updateMusic);
 document.getElementById('attractPlay').disabled = false;
-window.SuiteLoading?.ready();
+if (!unfulfilledChallengeLink) window.SuiteLoading?.ready();
 focusOpenWelcomeGuide(openGuide);
 </script>
 <script data-goatcounter="https://stalemate.goatcounter.com/count" async src="../js/count.js"></script>
