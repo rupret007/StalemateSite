@@ -94,6 +94,12 @@ jobs:
           node --test tests/ci/browser-runtime.test.cjs
           node scripts/verify-ci-browsers.cjs
 
+      - name: Validate Apache package and rehearse isolated publication
+        if: matrix.group == 'desktop'
+        run: |
+          npm run package:pages
+          node scripts/test-public.cjs
+
       - name: Run unit tests
         if: matrix.group == 'desktop'
         run: npm run test:unit
@@ -219,3 +225,26 @@ jobs:
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         with:
           artifact_name: ${{ env.PAGES_ARTIFACT_NAME }}
+
+  publish-apache:
+    name: Publish clean branch for Apache
+    needs: deploy-pages
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-prod
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      # All packaging and publication scripts use only Node built-ins and Git.
+      - name: Rebuild verified source and publish only the public tree
+        run: |
+          npm run package:pages
+          node scripts/publish-public.cjs --publish
