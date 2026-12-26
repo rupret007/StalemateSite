@@ -2529,6 +2529,7 @@ function hideWelcomeGuide() {
 }
 
 function startAttractMode() {
+  if (!modesBootSettled) return;
   const attractMode = document.getElementById('attractModeSetting');
   const modeSetting = document.getElementById('modeSetting');
   if (attractMode && modeSetting) modeSetting.value = attractMode.value;
@@ -4208,7 +4209,12 @@ function restartGame() {
   }
 }
 
+// The boot script loads the modes module after this one. Until that settles, a
+// start would trade a Sprint or Ultra link for Classic and rewrite the URL, so
+// no start may run yet: the link keeps its mode and its retry dialog.
+let modesBootSettled = false;
 function startSelectedMode() {
+  if (!modesBootSettled) return false;
   const modes = window.TurdtrisModes;
   const modeSetting = document.getElementById('modeSetting');
   // Without the modes module only Classic exists; never trust a stale pick.
@@ -4844,6 +4850,7 @@ try {
   TurdtrisModes = null;
 }
 window.TurdtrisModes = TurdtrisModes;
+modesBootSettled = true;
 // Allow only existing modes; a hub shortcut selects the real mode and its records.
 const linkedMode = new URLSearchParams(location.search).get('mode');
 const unfulfilledChallengeLink = !TurdtrisModes && (linkedMode === 'sprint' || linkedMode === 'ultra');

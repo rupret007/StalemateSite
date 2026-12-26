@@ -70,3 +70,22 @@ test('a returning player can still start Classic when the modes script fails to 
     await expect(page.locator('.hud')).toHaveAttribute('data-mode', 'classic');
     expect(errors).toEqual([]);
 });
+
+test('a keypress while a challenge link is still loading cannot trade it for Classic', async ({ page }) => {
+    await page.route('**/play/games/turdtris-modes.js', async route => {
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        await route.abort();
+    });
+    await page.goto('/play/turdtris.html?mode=sprint', { waitUntil: 'commit' });
+    // Boot has not settled: the modes module is still in flight and Play is disabled.
+    await expect(page.locator('#attractPlay')).toBeDisabled();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Space');
+    // The Run Menu's start button sits outside the guide and is not disabled.
+    await page.evaluate(() => document.querySelector('.run-settings button').click());
+    expect(await page.evaluate(() => ({ started: hasStartedRun, guideOpen: onboardingOpen, mode: runMode })))
+        .toEqual({ started: false, guideOpen: true, mode: 'classic' });
+    // The failed module still owes the link its retry dialog, and the link is intact.
+    await expect(page.locator('#suite-load-state')).toBeVisible();
+    expect(new URL(page.url()).searchParams.get('mode')).toBe('sprint');
+});
