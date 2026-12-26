@@ -7,6 +7,14 @@ export const MUSIC_PREF_KEY = 'stalemate.music';
 export const TRACK_INDEX_KEY = 'turdsuite_music_track_v1';
 export const PLAYBACK_KEY = 'turdsuite_music_playback_v1';
 
+/**
+ * A play request that receives no media data at all (the fetch hangs before any
+ * response) is restarted once on a fresh load, then reported as a retryable error.
+ */
+export const STALL_RESTART_MS = 2000;
+export const STALL_GIVE_UP_MS = 8000;
+export const MAX_LOAD_RESTARTS = 1;
+
 const LEGACY_MUSIC_OFF = [
   ['turdtrisMusic_v1', (v) => v === '0']
 ];
@@ -91,6 +99,8 @@ export function readTrackIndex(storage, length) {
  * @param {(path: string) => string} opts.resolveSrc
  * @param {Storage|null} [opts.storage]
  * @param {typeof Audio} [opts.AudioCtor]
+ * @param {number} [opts.stallRestartMs] Restart a play request that has received no media data after this long.
+ * @param {number} [opts.stallGiveUpMs] Report a retryable error when the restarted request still has no data after this long.
  * @param {(state: { paused: boolean, title: string, listenUrl: string, index: number, status: string, canRetry: boolean }) => void} [opts.onStateChange]
  */
 export function createSuiteMusic(opts) {
@@ -102,6 +112,8 @@ export function createSuiteMusic(opts) {
   const storage = opts.storage || null;
   const AudioCtor = opts.AudioCtor || globalThis.Audio;
   const onStateChange = opts.onStateChange || (() => {});
+  const stallRestartMs = Number.isFinite(opts.stallRestartMs) ? opts.stallRestartMs : STALL_RESTART_MS;
+  const stallGiveUpMs = Number.isFinite(opts.stallGiveUpMs) ? opts.stallGiveUpMs : STALL_GIVE_UP_MS;
 
   const audio = new AudioCtor();
   audio.loop = false;
@@ -119,6 +131,8 @@ export function createSuiteMusic(opts) {
   let pendingPlay = 0;
   let observedTime = 0;
   let seeking = false;
+  let stallTimer = 0;
+  let loadRestarts = 0;
   try {
     const saved = JSON.parse(storage?.getItem(PLAYBACK_KEY) || 'null');
     if (saved?.v === 1 && saved.track === playlist[index]?.path && Number.isFinite(saved.seconds)
@@ -163,9 +177,37 @@ export function createSuiteMusic(opts) {
     });
   }
 
+  function clearStallWatchdog() {
+    if (!stallTimer) return;
+    clearTimeout(stallTimer);
+    stallTimer = 0;
+  }
+
+  function armStallWatchdog(request) {
+    clearStallWatchdog();
+    const deadline = loadRestarts >= MAX_LOAD_RESTARTS ? stallGiveUpMs : stallRestartMs;
+    if (!(deadline > 0) || typeof setTimeout !== 'function') return;
+    stallTimer = setTimeout(() => {
+      stallTimer = 0;
+      // Only the request that still owns playback can be stalled, and only while
+      // no media data has arrived; a slow but progressing download is left alone.
+      if (request !== generation || pendingPlay !== request || failure || blocked()) return;
+      if (Number(audio.readyState) > 0) return;
+      if (loadRestarts >= MAX_LOAD_RESTARTS) { failed(new Error('music load timed out')); return; }
+      loadRestarts += 1;
+      generation += 1; // The request aborted by load() must not report its own failure.
+      pendingPlay = 0;
+      try { if (typeof audio.load === 'function') audio.load(); }
+      catch { return; }
+      play();
+    }, deadline);
+  }
+
   function loadIndex(nextIndex, resume = 0) {
     generation += 1;
     pendingPlay = 0;
+    clearStallWatchdog();
+    loadRestarts = 0;
     observedTime = 0;
     seeking = false;
     failure = '';
@@ -190,6 +232,7 @@ export function createSuiteMusic(opts) {
     phase = 'paused';
     generation += 1;
     pendingPlay = 0;
+    clearStallWatchdog();
     audio.pause();
     publishState();
   }
@@ -205,16 +248,19 @@ export function createSuiteMusic(opts) {
     pendingPlay = request;
     phase = 'loading';
     publishState();
+    armStallWatchdog(request);
     try {
       Promise.resolve(audio.play()).then(() => {
         if (request !== generation) return;
         pendingPlay = 0;
+        clearStallWatchdog();
         if (blocked() || audio.paused || failure) return;
         phase = 'playing';
         publishState();
       }, error => {
         if (request !== generation) return;
         pendingPlay = 0;
+        clearStallWatchdog();
         if (!blocked()) failed(error);
       });
     } catch (error) {
@@ -240,7 +286,10 @@ export function createSuiteMusic(opts) {
     phase = 'loading'; publishState();
   });
   audio.addEventListener('error', () => { if (audio.error) failed(audio.error); });
-  audio.addEventListener('pause', () => { phase = 'paused'; savePosition(); publishState(); });
+  audio.addEventListener('pause', () => {
+    if (!audio.paused) return; // A pause queued before a later play() must not relabel playback.
+    phase = 'paused'; savePosition(); publishState();
+  });
   audio.addEventListener('loadedmetadata', restorePosition);
   audio.addEventListener('canplay', restorePosition);
   audio.addEventListener('seeking', () => { seeking = true; });
@@ -270,6 +319,7 @@ export function createSuiteMusic(opts) {
     if (!armed || blocked()) {
       generation += 1;
       pendingPlay = 0;
+      clearStallWatchdog();
       audio.pause();
       publishState();
       return;
@@ -328,6 +378,7 @@ export function createSuiteMusic(opts) {
     pause() {
       generation += 1;
       pendingPlay = 0;
+      clearStallWatchdog();
       audio.pause();
       publishState();
     },
