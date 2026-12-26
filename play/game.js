@@ -1207,12 +1207,17 @@ class Game {
     handleBallBlockCollision(ball) {
         const canPierce = this.activePowerUps.fireBall || (this.activePowerUps.ghostBall && this.ghostCharges > 0);
 
-        for (let i = this.blocks.length - 1; i >= 0; i--) {
-            const block = this.blocks[i];
+        // A piercing hit can trigger a chain that removes other targets.
+        // Ordinary hits stop at the first brick and need no snapshot.
+        const targets = canPierce ? this.blocks.slice() : this.blocks;
+        for (let i = targets.length - 1; i >= 0; i--) {
+            const block = targets[i];
             if (!this.circleRectCollision(ball, block)) continue;
+            const index = canPierce ? this.blocks.indexOf(block) : i;
+            if (index < 0) continue;
 
             const damage = this.activePowerUps.fireBall ? 999 : 1;
-            this.damageBlock(i, 'ball', damage);
+            this.damageBlock(index, 'ball', damage);
 
             if (this.activePowerUps.ghostBall && this.ghostCharges > 0) {
                 this.ghostCharges--;
@@ -1331,8 +1336,9 @@ class Game {
 
         this.setStatus(isWin ? `Victory! You conquered level ${this.config.maxLevel}.` : 'Run ended. Hit restart to run it back.');
         this.checkAchievements();
-        this.savePersistentData();
+        // Include the last hit and level bonuses in the records before saving.
         this.updateUI();
+        this.savePersistentData();
     }
 
     restart() {
@@ -1428,12 +1434,15 @@ class Game {
     }
 
     applySplashDamage(centerX, centerY, radius, damage) {
-        for (let i = this.blocks.length - 1; i >= 0; i--) {
-            const block = this.blocks[i];
+        // Nested explosions splice the live wall. Visit each original target
+        // once per blast, skipping bricks already destroyed by another blast.
+        for (const block of this.blocks.slice().reverse()) {
             const bx = block.x + block.width / 2;
             const by = block.y + block.height / 2;
             const distance = Math.hypot(centerX - bx, centerY - by);
-            if (distance <= radius) this.damageBlock(i, 'explosion', damage);
+            if (distance > radius) continue;
+            const index = this.blocks.indexOf(block);
+            if (index >= 0) this.damageBlock(index, 'explosion', damage);
         }
     }
 
