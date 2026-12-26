@@ -1,6 +1,7 @@
 const { test, expect } = require('./fixtures');
+const { tapVisible } = require('../helpers/tap-visible');
 
-test.use({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } });
+test.use({ reducedMotion: 'reduce', isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } });
 
 function trackErrors(page) {
     const errors = [];
@@ -52,5 +53,70 @@ test('Turd Rush scores a crash, starts a fresh run and keeps the best on return'
     await expect(page.locator('#rush-start')).toBeEnabled();
     await expect(page.locator('#rush-score')).toHaveText('0');
     await expect(page.locator('#rush-best')).toHaveText(score);
+    expect(errors).toEqual([]);
+});
+
+async function playAgain(page, score) {
+    await expect(page.locator('#finalScore')).toBeVisible();
+    await expect(page.locator('#finalScore')).toHaveText(String(score));
+    await expect(page.locator('#score')).toHaveText(String(score));
+    await expect(page.locator('#highScore')).toHaveText(String(score));
+    await page.getByRole('button', { name: 'Play Again' }).tap();
+    await expect(page.locator('#gameOver')).toBeHidden();
+    await expect(page.locator('#score')).toHaveText('0');
+    await expect(page.locator('#lives')).toHaveText('3');
+    await expect(page.locator('#level')).toHaveText('1/69');
+    expect(await page.evaluate(() => ({
+        waiting: gameInstance.awaitingLaunch, won: gameInstance.gameWon,
+        balls: gameInstance.balls.length, combo: gameInstance.combo
+    }))).toEqual({ waiting: true, won: false, balls: 1, combo: 0 });
+    await page.locator('[data-action=launch]').tap();
+    await expect.poll(() => page.evaluate(() => gameInstance.mainBall.dy)).toBeLessThan(0);
+    await page.reload();
+    await expect(page.locator('#highScore')).toHaveText(String(score));
+}
+
+test('Neon Arkanoid runs out of lives and can play again from the direct link', async ({ page }) => {
+    const errors = trackErrors(page);
+    test.setTimeout(60000);
+    // Repeatable opening with ordinary 12-point bricks, no drops or bonus target.
+    await page.addInitScript(() => { Math.random = () => 0.91; });
+    await page.goto('/play/neon-arkanoid.html');
+    await page.getByRole('button', { name: 'Quick Start' }).tap();
+    const court = await page.locator('#gameCanvas').boundingBox();
+    // Park at the left edge to miss each return. A tap also serves the next ball.
+    for (const lives of [2, 1, 0]) {
+        await page.touchscreen.tap(court.x + 5, court.y + court.height / 2);
+        await expect(page.locator('#lives')).toHaveText(String(lives), { timeout: 10000 });
+    }
+    await expect(page.locator('#endTitle')).toHaveText('Run Over');
+    expect(await page.evaluate(() => gameInstance.totalBlocksBroken)).toBe(3);
+    await playAgain(page, 3 * Math.floor(12 * 1.12));
+    await tapVisible(page, page.getByRole('button', { name: 'Quick Start' }));
+    await tapVisible(page, page.locator('.mobile-menu summary'));
+    await tapVisible(page, page.locator('.mobile-menu').getByRole('button', { name: /Pause/ }));
+    await tapVisible(page, page.locator('.mobile-menu summary'));
+    await page.getByRole('button', { name: 'Resume', exact: true }).tap();
+    expect(errors).toEqual([]);
+});
+
+test('Neon Arkanoid counts the last brick and level bonuses in the saved winning score', async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.addInitScript(() => { Math.random = () => 0.91; });
+    await page.goto('/play/neon-arkanoid.html');
+    // Resume at the last hit of a perfect final wave. Launch, collision,
+    // completion, the victory overlay and persistence all use the game loop.
+    await page.evaluate(() => {
+        const game = window.gameInstance;
+        game.level = 69;
+        game.setupLevel();
+        const brick = game.blocks.find(block => block.x === 552 && block.y === 340);
+        brick.health = 1;
+        game.blocks = [brick];
+    });
+    await page.getByRole('button', { name: 'Quick Start' }).tap();
+    await expect(page.locator('#endTitle')).toHaveText('Level 69 Cleared');
+    await expect(page.locator('#level')).toHaveText('69/69');
+    await playAgain(page, Math.floor(54 * 1.12) + 69 * 120 + 180);
     expect(errors).toEqual([]);
 });

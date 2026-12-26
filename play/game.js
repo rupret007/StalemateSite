@@ -1331,8 +1331,9 @@ class Game {
 
         this.setStatus(isWin ? `Victory! You conquered level ${this.config.maxLevel}.` : 'Run ended. Hit restart to run it back.');
         this.checkAchievements();
-        this.savePersistentData();
+        // Include the last hit and level bonuses in the records before saving.
         this.updateUI();
+        this.savePersistentData();
     }
 
     restart() {
