@@ -2098,6 +2098,8 @@ body.arcade[data-arcade-game="crapeights"] #suitChooser .suit-name {
       if (isPlayable(drawn)) {
         selectedCardId = drawn.id;
         setStatus(`You drew ${label}. Play it or pass.`, true);
+      } else if (getPlayableCards(player.hand).length) {
+        setStatus(`You drew ${label}. Play a matching card or pass.`, true);
       } else {
         setStatus(`You drew ${label}. No play available, turn passes.`, true);
         addHistory('You drew and passed.');
