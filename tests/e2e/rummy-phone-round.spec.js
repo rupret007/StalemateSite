@@ -19,3 +19,17 @@ test('the phone shows the bot fan during play and all ten cards at settlement', 
     await expect(cards).toHaveCount(10);
     for (const card of await cards.all()) await expect(card).toBeInViewport({ ratio: 0.95, timeout: 1000 });
 });
+
+test('confirming Reset Match deals a playable first round on the phone', async ({ page }) => {
+    await start(page);
+    await page.locator('#drawStockBtn').tap();
+    await expect(page.locator('#playerHand button')).toHaveCount(11);
+    await page.locator('.mobile-settings summary').tap();
+    page.once('dialog', dialog => dialog.accept());
+    await page.locator('#resetMatchBtn').tap();
+    await expect(page.locator('#roundValue')).toHaveText('1');
+    await expect(page.locator('#drawStockBtn')).toBeEnabled();
+    await expect(page.locator('#playerHand button')).toHaveCount(10);
+    await page.locator('#drawStockBtn').tap();
+    await expect(page.locator('#playerHand button')).toHaveCount(11);
+});

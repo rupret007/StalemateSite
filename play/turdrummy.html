@@ -4628,6 +4628,7 @@ body.arcade[data-arcade-game="turdrummy"] .table-stage[data-action="discard"] #d
         || state.stats.roundsPlayed > 0;
       if (hasProgress && !confirm("Reset the whole match and clear the current round?")) return;
       resetMatch();
+      startFirstRoundIfNeeded();
     }
 
     function openGuide() {
