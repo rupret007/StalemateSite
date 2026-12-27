@@ -813,6 +813,47 @@ describe('explicit recovery and lifecycle fencing in the served invitation porta
         expect(doc.activeElement).toBe(doc.body);
     }
 
+    it('keeps a rejected invitation error by the field and clears it during correction', async () => {
+        const h = await portal(() => Response.json({}, { status: 401 }));
+        try {
+            const { document: doc, Event } = h.dom.window;
+            const code = doc.querySelector('#code');
+            await vi.waitFor(() => expect(doc.querySelector('#login').hidden).toBe(false));
+            code.value = 'rejected';
+            code.focus();
+            doc.querySelector('#unlock button').click();
+            await vi.waitFor(() => expect(code.getAttribute('aria-invalid')).toBe('true'));
+            expect(doc.activeElement).toBe(code);
+            const error = doc.querySelector('#unlock #code-error');
+            expect(error.textContent).toContain('not accepted');
+            expect(code.getAttribute('aria-describedby')).toBe(error.id);
+            code.dispatchEvent(new Event('input'));
+            expect(code.hasAttribute('aria-invalid')).toBe(false);
+            expect(code.hasAttribute('aria-describedby')).toBe(false);
+            expect(error.textContent).toBe('');
+        } finally { h.dom.window.close(); }
+    });
+
+    it('returns from an unlock outage to the saved code without automatically resending it', async () => {
+        const h = await portal(path => Response.json({}, { status: path === '/beta/state' ? 401 : 503 }));
+        try {
+            const doc = h.dom.window.document;
+            const code = doc.querySelector('#code'), retry = doc.querySelector('#retry');
+            await vi.waitFor(() => expect(doc.querySelector('#login').hidden).toBe(false));
+            code.value = 'typed draft';
+            code.focus();
+            doc.querySelector('#unlock button').click();
+            await vi.waitFor(() => expect(retry.hidden).toBe(false));
+            expect(doc.activeElement).toBe(retry);
+            retry.click();
+            await vi.waitFor(() => expect(doc.querySelector('#login').hidden).toBe(false));
+            expect(doc.activeElement).toBe(code);
+            expect(code.value).toBe('typed draft');
+            expect(doc.querySelector('#status').textContent).toContain('Submit it again');
+            expect(h.calls.map(call => call.method)).toEqual(['GET', 'POST', 'GET']);
+        } finally { h.dom.window.close(); }
+    });
+
     it.each(['#retry', '#retry-leave'])('recovers keyboard focus on %s only if the page lost it', async selector => {
         const leaving = selector === '#retry-leave';
         const failure = () => Response.json({}, { status: 503 });
