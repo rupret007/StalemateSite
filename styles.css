@@ -2489,7 +2489,8 @@ html:has(body.home-page) {
     body.printing-kit #about::before { content: "Stalemate"; display: block; font-size: 24pt; font-weight: bold; }
     body.printing-kit #about .venue-tools, body.printing-kit #about .band-members { display: block; }
     body.printing-kit #about a { display: block; text-align: left; padding: 0; border: 0; margin: .7rem 0; }
-    body.printing-kit #about a::after { content: "https://stalemate.band/" attr(href); display: block; font: 11pt sans-serif; }
+    body.printing-kit #about a::after { content: attr(href); display: block; font: 11pt sans-serif; }
+    body.printing-kit #about a[href^="#"]::after { content: "https://stalemate.band/" attr(href); }
 }
 
 /* In-page track index. Keep all destinations reachable without a player or scripts. */
