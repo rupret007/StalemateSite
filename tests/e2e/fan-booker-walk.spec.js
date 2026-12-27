@@ -58,7 +58,7 @@ function scanPage() {
             const cs = getComputedStyle(node);
             if (cs.position !== 'absolute') continue;
             const r = node.getBoundingClientRect();
-            if ((cs.clip && cs.clip !== 'auto') || /inset/.test(cs.clipPath) || (r.width <= 1 && r.height <= 1)) return true;
+            if ((cs.clip && cs.clip !== 'auto') || /inset/.test(cs.clipPath) || (r.width <= 1 || r.height <= 1)) return true;
         }
         return false;
     };
