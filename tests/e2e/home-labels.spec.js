@@ -61,3 +61,13 @@ test('home page accessible names include the visible words', async ({ page }) =>
     const issues = await homeLabelIssues(page);
     expect(issues.mismatches, 'accessible names missing visible words').toEqual([]);
 });
+
+for (const route of ['/', '/qr/']) {
+    test('the brand link keeps its visible phrase together on ' + route, async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.goto(route);
+        const brand = page.locator('.site-header .brand');
+        await expect(brand.locator('.brand__text')).toBeVisible();
+        await expect(brand).toHaveAccessibleName('Stalemate Punk rock home');
+    });
+}
