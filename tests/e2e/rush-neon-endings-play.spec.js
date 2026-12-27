@@ -76,24 +76,27 @@ test.describe('Phone arcade endings', () => {
         await expect.poll(() => page.evaluate(() => gameInstance.awaitingLaunch)).toBe(false);
         // Jump to the last level and clear its wall through the game's own
         // block damage, so the real completion and win path runs.
-        const expected = await page.evaluate(() => {
+        const cleared = await page.evaluate(() => {
             const game = gameInstance;
             game.level = game.config.maxLevel;
             game.setupLevel();
             game.launchBall();
-            const before = game.score;
             for (let index = game.blocks.length - 1; index >= 0; index--) {
                 game.damageBlock(index, 'ball', 99999);
             }
-            return { blocks: game.blocks.length, before, bonus: 120 * game.config.maxLevel + (game.levelMistakes === 0 ? 180 : 0) };
+            // Read the brick points before the next frame awards the level bonuses.
+            return { blocks: game.blocks.length, score: game.score, mistakes: game.levelMistakes };
         });
-        expect(expected.blocks).toBe(0);
+        expect(cleared.blocks).toBe(0);
+        expect(cleared.mistakes).toBe(0);
+        expect(cleared.score).toBeGreaterThan(0);
         await expect(page.locator('#endTitle')).toHaveText('Level 69 Cleared');
         await expect(page.locator('#gameOver')).toBeVisible();
         const score = await page.evaluate(() => gameInstance.score);
-        expect(score).toBeGreaterThanOrEqual(expected.before + expected.bonus);
+        expect(score - cleared.score).toBe(69 * 120 + 180);
         expect(await page.evaluate(() => gameInstance.gameWon)).toBe(true);
         await expect(page.locator('#finalScore')).toHaveText(String(score));
+        await expect(page.locator('#score')).toHaveText(String(score));
         await expect(page.locator('#endSubtitle')).toHaveText('You beat the full chaos ladder. Toilet throne secured.');
         await tapVisible(page, page.getByRole('button', { name: 'Play Again' }));
         await expect(page.locator('#gameOver')).toBeHidden();
