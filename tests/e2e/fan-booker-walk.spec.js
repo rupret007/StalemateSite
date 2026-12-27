@@ -33,7 +33,14 @@ function scanPage() {
         unnamed: [],
         images: [],
         unlabeled: [],
-        smallText: []
+        smallText: [],
+        page: [],
+        deadAnchors: [],
+        emptyHref: [],
+        brokenImages: [],
+        clipped: [],
+        badRefs: [],
+        duplicateIds: []
     };
     const visible = (el) => {
         const r = el.getBoundingClientRect();
@@ -43,6 +50,17 @@ function scanPage() {
             return el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
         }
         return cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) > 0;
+    };
+    // Text that exists only for screen readers is clipped to a 1px box. It is
+    // not read on the screen, so it is neither small text nor cut-off text.
+    const srOnly = (el) => {
+        for (let node = el; node && node !== document.body; node = node.parentElement) {
+            const cs = getComputedStyle(node);
+            if (cs.position !== 'absolute') continue;
+            const r = node.getBoundingClientRect();
+            if ((cs.clip && cs.clip !== 'auto') || /inset/.test(cs.clipPath) || (r.width <= 1 && r.height <= 1)) return true;
+        }
+        return false;
     };
     const labelText = (el) => (el.labels && el.labels.length ? [...el.labels].map((label) => label.innerText).join(' ') : '');
     const name = (el) => (el.getAttribute('aria-label') || el.getAttribute('title') || el.innerText || el.textContent || labelText(el) || el.getAttribute('alt') || '')
@@ -80,12 +98,74 @@ function scanPage() {
         if (!labelled) out.unlabeled.push(`${tag(el)}[${el.getAttribute('type') || ''}] ${el.getAttribute('name') || el.getAttribute('id') || ''}`);
     }
 
+    // Page level: the things a reader cannot see but gets stuck on.
+    const viewport = document.querySelector('meta[name="viewport"]');
+    const viewportContent = viewport ? viewport.getAttribute('content') || '' : '';
+    if (/user-scalable\s*=\s*no/i.test(viewportContent) || /maximum-scale\s*=\s*1(\.0)?\b/i.test(viewportContent)) {
+        out.page.push('zoom is blocked by the viewport meta tag');
+    }
+    if (!document.documentElement.getAttribute('lang')) out.page.push('html has no lang');
+    if (!document.title.trim()) out.page.push('page has no title');
+    if (!document.querySelector('h1')) out.page.push('page has no h1 heading');
+
+    // In-page links: a link that points at a section that is not on the page
+    // looks fine and does nothing when it is used.
+    for (const el of document.querySelectorAll('a[href]')) {
+        const href = el.getAttribute('href');
+        if (href === '' || href === '#' || /^javascript:/i.test(href)) {
+            if (visible(el)) out.emptyHref.push(`"${name(el) || '(no name)'}" href="${href}"`);
+            continue;
+        }
+        if (!href.startsWith('#')) continue;
+        const id = decodeURIComponent(href.slice(1));
+        if (id && !document.getElementById(id)) out.deadAnchors.push(`${href} "${name(el)}"`);
+    }
+
+    // Two elements with the same id: only the first one can be jumped to.
+    const anchorTargets = new Set([...document.querySelectorAll('a[href^="#"]')]
+        .map((el) => decodeURIComponent(el.getAttribute('href').slice(1)))
+        .filter(Boolean));
+    const idCounts = new Map();
+    for (const el of document.querySelectorAll('[id]')) {
+        idCounts.set(el.id, (idCounts.get(el.id) || 0) + 1);
+    }
+    for (const id of anchorTargets) {
+        if (idCounts.get(id) > 1) out.duplicateIds.push(`#${id} is used ${idCounts.get(id)} times`);
+    }
+
+    // Labels and references that point at an element that is not there.
+    for (const el of document.querySelectorAll('[aria-labelledby], [aria-describedby], label[for]')) {
+        const attr = el.hasAttribute('for') ? 'for' : (el.hasAttribute('aria-labelledby') ? 'aria-labelledby' : 'aria-describedby');
+        for (const id of (el.getAttribute(attr) || '').split(/\s+/).filter(Boolean)) {
+            if (!document.getElementById(id)) out.badRefs.push(`${tag(el)} ${attr}="${id}"`);
+        }
+    }
+
+    // Images from this site that finished loading with no pixels. Images from
+    // other sites are stubbed by the walk, so they are left out.
+    for (const img of document.querySelectorAll('img')) {
+        if (!visible(img) || !img.src.startsWith(location.origin)) continue;
+        if (img.complete && img.naturalWidth === 0) out.brokenImages.push(img.getAttribute('src') || img.src);
+    }
+
+    // Text that is cut off by its own box, with no way to read the rest.
+    for (const el of document.querySelectorAll('body *')) {
+        if (!visible(el) || srOnly(el)) continue;
+        const cs = getComputedStyle(el);
+        if (cs.overflowX !== 'hidden' && cs.overflowX !== 'clip') continue;
+        if (cs.textOverflow === 'ellipsis' || el.getAttribute('title') !== null) continue;
+        const ownText = [...el.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim());
+        if (ownText && el.scrollWidth > el.clientWidth + 1) {
+            out.clipped.push(`${tag(el)} "${(el.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 40)}" ${el.scrollWidth}px of text in ${el.clientWidth}px`);
+        }
+    }
+
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     const seen = new Set();
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
         if (!node.textContent.trim()) continue;
         const el = node.parentElement;
-        if (!el || seen.has(el) || !visible(el)) continue;
+        if (!el || seen.has(el) || !visible(el) || srOnly(el)) continue;
         seen.add(el);
         const size = parseFloat(getComputedStyle(el).fontSize);
         if (size < 12) out.smallText.push(`${tag(el)} ${size}px "${node.textContent.trim().slice(0, 40)}"`);
@@ -159,6 +239,16 @@ for (const person of PERSONS) {
                 expect(response.status(), `${path} loads`).toBeLessThan(400);
                 await page.waitForTimeout(300);
 
+                // Some pages hand the reader to another site. The walk stubs
+                // every other site, so there is nothing real to read there.
+                if (!page.url().startsWith(origin)) {
+                    passed.push(`${person.id} ${path} hands off to ${page.url()} (not walked)`);
+                    page.off('console', onConsole);
+                    page.off('pageerror', onPageError);
+                    page.off('response', onResponse);
+                    continue;
+                }
+
                 const scan = await page.evaluate(scanPage);
                 const where = (detail) => `${path} ${detail}`;
                 if (scan.overflow > 1) add('sideways scroll', where(`${scan.overflow}px wider than the viewport`));
@@ -168,6 +258,13 @@ for (const person of PERSONS) {
                 for (const item of scan.images) add('image', where(item));
                 for (const item of scan.unlabeled) add('input with no label', where(item));
                 for (const item of scan.smallText.slice(0, 4)) add('text under 12 px', where(item));
+                for (const item of scan.page) add('page', where(item));
+                for (const item of scan.deadAnchors) add('link to a section that is not on the page', where(item));
+                for (const item of scan.emptyHref) add('link that goes nowhere', where(item));
+                for (const item of scan.duplicateIds) add('section id used twice', where(item));
+                for (const item of scan.badRefs) add('label pointing at nothing', where(item));
+                for (const item of scan.brokenImages) add('image that did not load', where(item));
+                for (const item of scan.clipped.slice(0, 4)) add('text cut off', where(item));
                 for (const item of errors) add('console error', where(item));
                 for (const item of badResponses) add('failed request', where(item));
 
