@@ -10,7 +10,7 @@ Fan (phone, simulated), path `/` -> `/play/chess.html` -> `/play/assets/chess/cr
 
 1. `/` find the next show: the only show on the page is dated 2026-10-24, before 2026-12-26, so there is no upcoming show to find. Reproduced. Not fixed: this is a content gap and needs a real date from the owner. The show is labeled "Past show · Rockin' October" and the page offers "Follow Stalemate for new dates", so the fan is not left guessing.
 
-Passed: the song finder opens and its 4 links resolve; the first listen control changes from "PLAY MANIC" to "PAUSE MANIC" with `aria-pressed="true"` and back again; the chess credits links are at least 24 px high; no control or link on `/`, `/play/chess.html` or the credits page is under 24 px in either direction; no sideways scrolling; no console errors; no failed requests; every in-page link resolves.
+Passed: the song finder opens and its 4 links resolve; the first listen control changes from "PLAY MANIC" to "PAUSE MANIC" with `aria-pressed="true"` and back again; the chess credits links are at least 24 px high; no control or link on `/`, `/play/`, `/play/chess.html`, `/qr/`, `/tap/` or the credits page is under 24 px in either direction; no sideways scrolling; no console errors; no failed requests; every in-page link resolves.
 
 Booker (desktop, simulated), path `/` -> `#about` -> `#contact` -> `/play/assets/chess/credits.html`:
 
