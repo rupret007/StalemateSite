@@ -130,11 +130,26 @@ try {
     // 2. Turdanoid Brick Race: both players launch their balls and the race runs to its end.
     await seatGuest('turdanoid', () => host.locator('[data-brick-main]').click());
     await expect(host.locator('[data-brick-match]')).toBeVisible();
-    await expect(guest.locator('[data-brick-match]')).toBeVisible();
-    // The guest steers the paddle to the left so the two runs are not identical.
-    await expect(guest.locator('[data-brick-match][data-phase="play"]')).toBeVisible();
+    const guestMatch = guest.locator('[data-brick-match]');
+    await expect(guestMatch).toBeVisible();
+    // The card labels differ even when the two runs are identical.
+    const brickRun = seat => host.locator(`[data-brick-score="${seat}"]`).evaluate(card => ({
+        bricks: card.querySelector('[data-brick-broken]').textContent,
+        points: card.querySelector('[data-brick-points]').textContent,
+        balls: card.querySelector('[data-brick-balls]').textContent
+    }));
+    assert.deepEqual(await brickRun('a'), await brickRun('b'), 'turdanoid: both runs start equal before either player launches');
+    // Different paddle positions can still produce identical scores (e.g. seed 7).
+    await expect(guestMatch).toHaveAttribute('data-phase', 'play');
+    const paddleX = () => guestMatch.evaluate(table => Number(table.dataset.paddle));
+    const startX = await paddleX();
     await guest.locator('[data-brick-board]').focus();
-    for (let press = 0; press < 15; press++) await guest.keyboard.press('ArrowLeft');
+    await guest.keyboard.down('ArrowLeft');
+    await expect.poll(paddleX, 'turdanoid: guest paddle moves left before launch').toBeLessThan(startX);
+    await expect(guestMatch).toHaveAttribute('data-sequence', /^[1-9]\d*$/);
+    await guest.keyboard.up('ArrowLeft');
+    await expect(guestMatch).toHaveAttribute('data-stuck', 'true');
+    await expect(host.locator('[data-brick-match]')).toHaveAttribute('data-paddle', String(startX));
     const race = await untilSettled('[data-brick-status]', value => /(wall cleared|time limit|out of balls|forfeit)$/.test(value), async page => {
         const launch = page.locator('[data-brick-serve]');
         if (await live(launch)) return tap(launch);
