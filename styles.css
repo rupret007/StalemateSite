@@ -1537,7 +1537,7 @@ textarea:focus-visible {
     .site-nav a {
         flex-shrink: 0;
         padding-inline: 0.42rem;
-        font-size: 0.72rem;
+        font-size: 0.75rem;
         letter-spacing: 0.06em;
     }
 
