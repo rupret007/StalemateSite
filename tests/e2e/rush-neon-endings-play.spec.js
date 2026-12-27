@@ -1,11 +1,16 @@
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./fixtures');
 const { tapVisible } = require('../helpers/tap-visible');
 
-// Both arcade games must reach their real end screen on a phone-sized
-// viewport and start over from there without leftover state.
-// Run with `npx playwright test tests/e2e/rush-neon-endings-play.spec.js
-// --browser=chromium` and again with `--browser=webkit`.
-test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+// Run all phone sizes and engines with `npx playwright test tests/e2e/rush-neon-endings-play.spec.js`.
+test.use({ hasTouch: true, isMobile: true });
+
+test.describe('Phone arcade endings', () => {
+    test.beforeEach(async ({ page }, testInfo) => {
+        // Keep each phone project's own viewport.
+        if (testInfo.project.name === 'chromium') {
+            await page.setViewportSize({ width: 390, height: 844 });
+        }
+    });
 
     test('Turd Rush run ends on its crash results with the right score and restarts clean', async ({ page }) => {
         const errors = [];
@@ -97,3 +102,4 @@ test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 }
         await expect(page.locator('#level')).toHaveText('1/69');
         await expect.poll(() => page.evaluate(() => gameInstance.awaitingLaunch)).toBe(true);
     });
+});
