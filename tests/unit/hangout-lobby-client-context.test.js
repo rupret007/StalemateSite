@@ -444,7 +444,10 @@ describe('private entry recovery after a rejected socket admission', () => {
         const link = window.document.querySelector('[data-gate-private-entry]');
         expect(link?.hidden).toBe(false);
         expect(link.getAttribute('href')).toBe('/beta/');
-        expect(window.document.querySelector('[data-gate-status]').textContent).toContain('private access');
+        const status = window.document.querySelector('[data-gate-status]');
+        expect(status.textContent).toContain('private access');
+        expect(link.previousElementSibling).toBe(status);
+        expect(link.getAttribute('aria-describedby')).toBe(status.id);
         expect(window.document.querySelector('[data-nick]').value).toBe('Viewer');
         expect(window.document.querySelector('[data-gate]').hidden).toBe(false);
         expect(fetch).toHaveBeenCalledTimes(1);
@@ -526,6 +529,8 @@ describe('private entry recovery after a rejected socket admission', () => {
         expect(window.document.querySelector('[data-session-ended]').hidden).toBe(false);
         expect(window.document.querySelector('[data-session-reason]').textContent).toContain('private community access needs renewal');
         expect(window.document.querySelector('[data-session-reentry]').hidden).toBe(false);
+        expect(window.document.querySelector('[data-session-draft]').hidden).toBe(false);
+        expect(window.document.querySelector('[data-network-note]').hidden).toBe(false);
         expect(window.document.querySelector('[data-text]').value).toBe('Keep this unsent rehearsal note');
         expect(window.document.querySelector('[data-text]').readOnly).toBe(true);
         expect(fetch).toHaveBeenCalledTimes(1);
@@ -880,6 +885,27 @@ describe('browser client privacy and bounded delivery wiring', () => {
 });
 
 describe('shared lobby discovery', () => {
+    it('announces filtered results and live count changes only while searching', async () => {
+        const { window, ws, welcome, join } = await visitor();
+        welcome(); join();
+        const doc = window.document;
+        const search = doc.querySelector('[data-room-search]');
+        const status = doc.querySelector('[data-room-search-status]');
+        const room = { name: '#night', title: 'Chat', kind: 'chat', count: 1, max: 8, locked: false, key: false };
+        const rooms = [room, { ...room, name: '#night-owls' }];
+        ws.receive({ t: 'list', rooms });
+        expect(status.textContent).toBe('');
+        search.focus();
+        search.value = 'night';
+        search.dispatchEvent(new window.Event('input'));
+        expect(status.textContent).toBe('2 rooms shown.');
+        ws.receive({ t: 'list', rooms: [room] });
+        expect(status.textContent).toBe('1 room shown.');
+        doc.querySelector('[data-text]').focus();
+        ws.receive({ t: 'list', rooms });
+        expect(status.textContent).toBe('');
+    });
+
     it('keeps the active count independent of typed filters and clears it for an empty directory', async () => {
         const { window, ws, welcome, join } = await visitor('', undefined, { beta: true, openDemo: true });
         welcome();
@@ -935,4 +961,50 @@ it('admits guests with cached markup missing the directory shortcut and key dial
     expect(window.document.querySelector('[data-chat-context]').textContent).toBe('#lobby');
     expect(window.document.querySelector('[data-lobby-rooms]').textContent).toBe('1 active room');
     expect(window.document.querySelectorAll('[data-lobby-rooms]')).toHaveLength(1);
+});
+
+describe('chat recovery', () => {
+    it('hides both copy hints when a closed session has no draft', async () => {
+        const { window, ws, welcome, join } = await visitor('', undefined, { beta: true });
+        welcome(); join();
+        await ws.close(4401);
+        expect(window.document.querySelector('[data-session-ended]').hidden).toBe(false);
+        expect(window.document.querySelector('[data-session-draft]').hidden).toBe(true);
+        expect(window.document.querySelector('[data-network-note]').hidden).toBe(true);
+    });
+
+    it('starts the shortcut row at the first action on a room switch', async () => {
+        const { window, welcome, join } = await visitor();
+        welcome(); join();
+        const row = window.document.querySelector('[data-quick]');
+        row.scrollLeft = 120;
+        join('#other');
+        expect(row.scrollLeft).toBe(0);
+    });
+
+    it.each([
+        ['[data-say]', 'Couldn’t send your message.', { t: 'say', text: 'Draft' }],
+        ['[data-quick-line]', 'Couldn’t send that shortcut.', { t: 'say', text: '🤘 SHRED' }],
+        ['[data-quick-cmd="away"]', 'Couldn’t change your away status.', { t: 'cmd', name: 'away', args: ['grabbing', 'a', 'snack'] }]
+    ])('keeps the intended action after a failed send from %s', async (selector, error, expected) => {
+        const { window, ws, welcome, join } = await visitor();
+        welcome(); join();
+        const doc = window.document;
+        const input = doc.querySelector('[data-text]');
+        const status = doc.querySelector('[data-toast]');
+        const control = doc.querySelector(selector);
+        const submit = () => control === input.form ? control.requestSubmit() : control.click();
+        input.value = 'Draft';
+        const send = ws.send;
+        ws.send = () => { throw Error('Synthetic socket failure'); };
+        submit();
+        expect(input.value).toBe('Draft');
+        expect(status.textContent).toContain(error);
+        expect(status.hidden).toBe(false);
+        ws.send = send;
+        submit();
+        expect(ws.sent.at(-1)).toMatchObject(expected);
+        expect(status.hidden).toBe(true);
+        expect(input.value).toBe(control === input.form ? '' : 'Draft');
+    });
 });

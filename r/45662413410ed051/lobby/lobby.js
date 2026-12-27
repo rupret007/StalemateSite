@@ -184,7 +184,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             if (board && openGameBoard()) gameFullscreen = nativeFullscreen() ? 'native' : 'expanded';
         } catch {
             if (board && openGameBoard() && !nativeFullscreen()) gameFullscreen = 'expanded';
-            else toast('Full screen is unavailable here. Maximize this browser window to use more space.');
+            else toast('Full screen is unavailable here. You can keep chatting in this window.');
         } finally {
             fullscreenPending = false;
             reflectFullscreen();
@@ -1415,6 +1415,8 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         announcements.replace(() => $('[data-chat-lines]').replaceChildren());
         setConnection('ended'); drawTabs(); drawChan();
         $('[data-text]').readOnly = true;
+        const draftHint = $('[data-session-draft]');
+        if (draftHint) draftHint.hidden = !$('[data-text]').value.trim();
         const ended = reason === 'private-access' ? 'Your private community access needs renewal.'
             : reason === 'removed' ? 'You were removed from this session.'
             : reason === 'left' ? 'You left this chat. Your sign-in and any recorded sharing withdrawal have not been changed.' : reason === 'admission'
@@ -1464,7 +1466,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             retry.hidden = false;
         }
     }
-    const send = (obj) => {
+    const send = (obj, onTransportFailure) => {
         const commandName = obj.t === 'cmd' ? String(obj.name || '').toLowerCase()
             : obj.t === 'say' && /^\/(?!\/)/.test(obj.text || '') ? obj.text.slice(1).split(/\s/, 1)[0].toLowerCase() : '';
         if (arcadeOnly && (['quit', 'exit', 'bye'].includes(commandName)
@@ -1473,8 +1475,10 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         if (app.sharingStopped || app.localMediaPaused) {
             if (obj.t !== 'report' && !safeCommand) return false;
         }
-        if (!app.ws || app.ws.readyState !== 1) return false;
-        if (obj.t !== 'hello' && connectionState !== 'connected') return false;
+        if (!app.ws || app.ws.readyState !== 1 || (obj.t !== 'hello' && connectionState !== 'connected')) {
+            onTransportFailure?.();
+            return false;
+        }
         if (typeof obj.ch === 'string' && obj.ch.startsWith('pm:')) {
             const text = typeof obj.text === 'string' ? obj.text : '';
             const name = obj.t === 'cmd' ? String(obj.name || '').toLowerCase()
@@ -1502,6 +1506,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const payload = JSON.stringify(obj);
         if (Number.isFinite(app.ws.bufferedAmount) && app.ws.bufferedAmount + new Blob([payload]).size > 2 * 1024 * 1024) {
             app.ws.close(4413, 'outgoing connection fell behind');
+            onTransportFailure?.();
             return false;
         }
         try {
@@ -1517,19 +1522,22 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             }
             if (['quit', 'exit', 'bye'].includes(commandName)) clearMessageRecovery();
             return true;
-        } catch { return false; }
+        } catch {
+            onTransportFailure?.();
+            return false;
+        }
     };
-    const cmd = (name, args = [], ch = app.active, roomInstance) => send({ t: 'cmd', name, args, ch, ...(['msg', 'm'].includes(name) ? { pmExplicit: true } : {}), ...(roomInstance === undefined ? {} : { roomInstance }) });
+    const cmd = (name, args = [], ch = app.active, roomInstance, onTransportFailure) => send({ t: 'cmd', name, args, ch, ...(['msg', 'm'].includes(name) ? { pmExplicit: true } : {}), ...(roomInstance === undefined ? {} : { roomInstance }) }, onTransportFailure);
     // Named intent is explicit at prompt/API call sites, never added by the
     // generic command wrapper used by selected-person controls.
     const namedPersonCommands = new Set(['query', 'q', 'whois', 'w', 'ignore', 'unignore', 'block', 'unblock', 'accept', 'decline', 'deny', 'slap', 'invite', 'kick', 'ban', 'gban', 'mute', 'purge', 'op', 'deop', 'voice', 'devoice', 'cohost', 'transfer', 'report']);
-    const namedCmd = (name, args = [], ch = app.active, roomInstance) => {
+    const namedCmd = (name, args = [], ch = app.active, roomInstance, onTransportFailure) => {
         const command = String(name).toLowerCase();
-        if (ch.startsWith('pm:') && command === 'slap') return send({ t: 'say', ch, text: `/slap ${args.join(' ')}` });
+        if (ch.startsWith('pm:') && command === 'slap') return send({ t: 'say', ch, text: `/slap ${args.join(' ')}` }, onTransportFailure);
         const rankMode = command === 'mode' && /[ov]/.test(String(/^#/.test(args[0] || '') ? args[1] || '' : args[0] || ''));
         return namedPersonCommands.has(command) || rankMode
-            ? send({ t: 'cmd', name, args, ch, personNamed: true, ...(roomInstance === undefined ? {} : { roomInstance }) })
-            : cmd(name, args, ch, roomInstance);
+            ? send({ t: 'cmd', name, args, ch, personNamed: true, ...(roomInstance === undefined ? {} : { roomInstance }) }, onTransportFailure)
+            : cmd(name, args, ch, roomInstance, onTransportFailure);
     };
     app.cmd = namedCmd;
     const personId = value => typeof value === 'string' && value.length > 0 && value.length <= 160 && !/\s|[\u0000-\u001f\u007f]/.test(value);
@@ -1576,6 +1584,17 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         }
         const ignore = $('[data-sheet] [data-person-ignore]');
         if (ignore && personSheetSelection) ignore.textContent = app.peerIgnores.has(personSheetSelection.peer) ? 'Unignore' : 'Ignore';
+    }
+
+    function updateAway(away) {
+        app.away = away;
+        const shortcut = $('[data-quick-cmd="away"]');
+        shortcut.textContent = away ? '↩ Back' : '💤 Away';
+        shortcut.setAttribute('aria-label', away ? 'Mark yourself back' : 'Mark yourself away');
+    }
+    function syncOwnPresence(names) {
+        const self = app.selfId && Array.isArray(names) && names.find(member => member.id === app.selfId);
+        if (typeof self?.away === 'boolean') updateAway(self.away);
     }
 
     function handle(m, nick) {
@@ -1709,7 +1728,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
                     recoveryContexts.delete(view);
                 }
                 app.rooms = []; app.active = '#stalemate';
-                app.away = false; app.ignores.clear(); app.peerIgnores.clear();
+                updateAway(false); app.ignores.clear(); app.peerIgnores.clear();
                 app.restorePmOff = $('[data-pm-off]').checked;
                 $('[data-pmreqs]').replaceChildren();
                 $('[data-text]').value = drafts.get('#stalemate')?.text || '';
@@ -1874,6 +1893,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
                 drafts.delete(c.name);
             }
             app.chans.set(m.ch.name, c);
+            syncOwnPresence(c.names);
             if (invitedArcade) {
                 if (arcadeReturning?.room === c.name && arcadeReturning.ref === c.keepRef) arcadeReturning = null;
                 beginArcadeInvitation(c, invitedArcade);
@@ -1923,6 +1943,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             if (c) {
                 const hadJamCamera = jamCameraRoom(c);
                 Object.assign(c, m.ch);
+                syncOwnPresence(m.ch.names);
                 const jamDraft = confirmJamShare(c);
                 if (app.active === c.name) {
                     const hasJamCamera = jamCameraRoom(c);
@@ -2163,7 +2184,25 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             revealFocusedChatAction(button);
         }
     }
-    function resetPendingReports() { for (const id of [...pendingReports.keys()]) finishReport(id, false); }
+    const pmReportDialog = $('[data-pm-report-dialog]');
+    let pmReportIntent = null;
+    pmReportDialog?.querySelector('[data-pm-report-cancel]').addEventListener('click', () => pmReportDialog.close());
+    pmReportDialog?.addEventListener('close', () => {
+        if (!pmReportDialog.open) pmReportIntent = null;
+    });
+    pmReportDialog?.querySelector('[data-pm-report-send]').addEventListener('click', () => {
+        const intent = pmReportIntent;
+        pmReportIntent = null;
+        pmReportDialog.close();
+        if (!intent?.button.isConnected || intent.line.reported || pendingReports.has(intent.line.id)) return;
+        const { line, button } = intent;
+        if (!sendReport({ t: 'report', id: line.id, text: line.text }, button)) toast('You are offline. Reconnect before reporting this message.');
+    });
+    function resetPendingReports() {
+        pmReportIntent = null;
+        if (pmReportDialog?.open) pmReportDialog.close();
+        for (const id of [...pendingReports.keys()]) finishReport(id, false);
+    }
     function sendReport(frame, button, fromForm = false) {
         if (pendingReports.has(frame.id) || !send(frame)) return false;
         if (button) { button.setAttribute('aria-disabled', 'true'); button.textContent = '…'; }
@@ -2328,13 +2367,19 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             if (l.band) { const s = document.createElement('span'); s.className = 'badge'; s.textContent = '⭐ BAND'; li.append(' ', s); }
             li.append(' ', l.text);
             if (l.id && (l.t === 'pm' ? l.self !== true : l.personSelf !== true)) {
-                const r = document.createElement('button'); r.type = 'button'; r.className = 'flag'; r.textContent = '🚩'; r.setAttribute('aria-label', `Report this message from ${l.from}`);
+                const r = document.createElement('button'); r.type = 'button'; r.className = 'flag'; r.textContent = '🚩'; r.setAttribute('aria-label', `Report this ${l.t === 'pm' ? 'private ' : ''}message from ${l.from}`);
                 if (l.reported) { r.setAttribute('aria-disabled', 'true'); r.tabIndex = -1; r.textContent = '✓'; r.title = REPORT_QUEUED_LABEL; r.setAttribute('aria-label', REPORT_QUEUED_LABEL); }
                 else if (pendingReports.has(l.id)) { r.setAttribute('aria-disabled', 'true'); r.textContent = '…'; pendingReports.get(l.id).button = r; }
                 r.addEventListener('focus', () => revealFocusedChatAction(r));
                 r.addEventListener('click', () => {
                     if (l.reported || pendingReports.has(l.id)) return;
                     if (guestReportForm) return openGuestReport({ id: l.id, line: l, button: r });
+                    if (l.t === 'pm') {
+                        if (!pmReportDialog) return toast('Reload Hang Out before reporting a private message.');
+                        if (pmReportDialog.open) return;
+                        pmReportIntent = { line: l, button: r };
+                        return pmReportDialog.showModal();
+                    }
                     if (!sendReport({ t: 'report', id: l.id, text: l.text }, r)) return toast('You are offline. Reconnect before reporting this message.');
                 });
                 li.append(r);
@@ -2536,6 +2581,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             && document.activeElement?.closest(roomChatContent);
         if (prev !== key) {
             if (focusActivityRoom) document.activeElement.blur();
+            $('[data-quick]').scrollLeft = 0;
             saveDraft(prev, $('[data-text]').value);
             $('[data-text]').value = drafts.get(key)?.text || '';
             roomChatOpen = null;
@@ -5166,7 +5212,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             !app.chans.has(name) && app.rooms.some(r => r.name === name && r.key && r.count < r.max);
     }
 
-    function drawRooms() {
+    function drawRooms(announce = false) {
         const ul = $('[data-roomlist]');
         const focusedRoom = ul.contains(document.activeElement) && document.activeElement.matches('button.room, [data-report-listing]') ? document.activeElement : null;
         const focusedName = focusedRoom?.closest('[data-room-key]')?.dataset.roomKey;
@@ -5193,6 +5239,13 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             return terms.every(term => words.includes(term));
         });
         $('[data-room-count]').textContent = String(rooms.length);
+        const status = $('[data-room-search-status]');
+        if (status) {
+            // Empty results have their own live message. Keep background updates quiet during chat.
+            const reading = announce === true || document.activeElement?.matches('[data-room-search], [data-room-filter]');
+            const message = reading && rooms.length ? `${rooms.length} ${rooms.length === 1 ? 'room' : 'rooms'} shown.` : '';
+            if (status.textContent !== message) status.textContent = message;
+        }
         $('[data-rooms-empty]').hidden = rooms.length > 0;
         $('[data-room-search-clear]').hidden = !query;
         if (rooms.length === 0) {
@@ -5253,8 +5306,8 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         }
     }
 
-    $('[data-room-filter]').addEventListener('change', drawRooms);
-    $('[data-room-search]').addEventListener('input', drawRooms);
+    $('[data-room-filter]').addEventListener('change', () => drawRooms(true));
+    $('[data-room-search]').addEventListener('input', () => drawRooms(true));
     $('[data-room-search-clear]').addEventListener('click', () => {
         const search = $('[data-room-search]');
         search.value = '';
@@ -5315,7 +5368,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         $('[data-creation-detail]').textContent = view.creationDetail || view.creationMissing;
         const paused = !app.band && (app.netLock === 'readonly' || app.budget === 'readonly');
         const note = $('[data-network-note]');
-        note.hidden = !paused && connected;
+        note.hidden = sessionEnded ? !$('[data-text]').value.trim() : !paused && connected;
         note.textContent = sessionEnded ? 'This session is closed. Your unsent message is available to copy.'
             : !connected ? 'You’re offline. Your draft stays here until you reconnect.' : 'Chat is read-only for now. Your unsent draft stays here.';
     }
@@ -5562,7 +5615,7 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         if (origin && amOp(origin)) {
             act('Kick', () => peerCommand('kick', [nick, 'take a breather']), 'btn--danger');
             act('Ban', () => { const why = prompt(`Ban ${personLabel(selected)}. Reason?`); return why?.trim() ? peerCommand('ban', [nick, ...why.trim().split(' ')]) : false; }, 'btn--danger');
-            if (origin.kind !== 'lobby') { act('Make @', () => peerCommand('op', [nick])); act('Give voice', () => peerCommand('voice', [nick])); act('Invite here', () => peerCommand('invite', [nick, origin.name])); }
+            if (origin.kind !== 'lobby') { act('Add guest co-host', () => peerCommand('op', [nick])); act('Give voice', () => peerCommand('voice', [nick])); act('Invite here', () => peerCommand('invite', [nick, origin.name])); }
             if (app.band) act('Mute 10m', () => peerCommand('mute', [nick, '10m']), 'btn--danger');
         }
         sheet.showModal();
@@ -5637,7 +5690,20 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             (box.querySelector('button') || $('[data-palette-close]')).focus();
     }
     function openPalette(ops) {
+        const dialog = $('[data-palette]'), status = $('[data-palette-status]');
         const box = $('[data-palette-buttons]');
+        if (status) status.textContent = '';
+        const submit = (command, args) => {
+            if (!status) {
+                dialog.close();
+                return command(...args);
+            }
+            status.textContent = '';
+            let transportFailed = false;
+            command(...args, () => { transportFailed = true; });
+            if (transportFailed) status.textContent = 'Couldn’t send that command. Check your connection and try again.';
+            else dialog.close();
+        };
         const current = store(app.active);
         const origin = paletteContext = { channel: app.active, instance: current?.keepRef, ops };
         const owner = current?.names?.find((n) => n.nick === app.me)?.owner;
@@ -5652,21 +5718,23 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
             if (openDemo && (name === 'lock' || name === 'mode' && ['+i', '-i', '+k', '-k'].includes(fixed?.[0]))) continue;
             const b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn--small'; b.textContent = label;
             b.addEventListener('click', () => {
-                $('[data-palette]').close();
-                if (ops && (!roomNonce(origin.instance) || app.chans.get(origin.channel)?.keepRef !== origin.instance)) return toast('That room changed. Choose current Host tools before trying again.');
+                if (ops && (!roomNonce(origin.instance) || app.chans.get(origin.channel)?.keepRef !== origin.instance)) {
+                    dialog.close();
+                    return toast('That room changed. Reopen Host tools to try again.');
+                }
                 const channel = ops ? origin.channel : app.active, instance = ops ? origin.instance : undefined;
-                if (name === 'invite-guest') return openInviteDialog();
-                if (['deop', 'unregister', 'transfer', 'close'].includes(name) && !confirm(current?.persistent && ['close', 'unregister'].includes(name) ? `Permanently delete ${app.active} and release its registered name?` : `${label} in ${app.active}?`)) return;
-                if (name === 'register' && !app.verified) { if (prepareOwnerSignin(current)) location.assign($('[data-owner-signin]').href); return; }
-                if (name === 'register' && current?.keepRef) return cmd(name, [], origin.channel, origin.instance);
-                if (name === 'cohost') { const who = prompt(`${label}: nickname`); if (!who) return; if (label.startsWith('Remove') && !confirm(`Remove ${who} as co-host?`)) return; return namedCmd(name, [label.startsWith('Remove') ? 'remove' : 'add', who.trim()], channel, instance); }
-                if (fixed) return cmd(name, fixed, channel, instance);
-                if (ask) { const v = prompt(`${label}: ${ask}`); if (v === null) return undefined; return namedCmd(name, paletteArgs(name, v), channel, instance); }
-                return cmd(name, [], channel, instance);
+                if (name === 'invite-guest') { dialog.close(); return openInviteDialog(); }
+                if (['deop', 'unregister', 'transfer', 'close'].includes(name) && !confirm(current?.persistent && ['close', 'unregister'].includes(name) ? `Permanently delete ${app.active} and release its registered name?` : `${label} in ${app.active}?`)) return dialog.close();
+                if (name === 'register' && !app.verified) { dialog.close(); if (prepareOwnerSignin(current)) location.assign($('[data-owner-signin]').href); return; }
+                if (name === 'register' && current?.keepRef) return submit(cmd, [name, [], origin.channel, origin.instance]);
+                if (name === 'cohost') { const who = prompt(`${label}: nickname`); if (!who) return dialog.close(); if (label.startsWith('Remove') && !confirm(`Remove ${who} as co-host?`)) return dialog.close(); return submit(namedCmd, [name, [label.startsWith('Remove') ? 'remove' : 'add', who.trim()], channel, instance]); }
+                if (fixed) return submit(cmd, [name, fixed, channel, instance]);
+                if (ask) { const v = prompt(`${label}: ${ask}`); if (v === null) return dialog.close(); return submit(namedCmd, [name, paletteArgs(name, v), channel, instance]); }
+                return submit(cmd, [name, [], channel, instance]);
             });
             box.append(b);
         }
-        $('[data-palette]').showModal();
+        dialog.showModal();
         refreshPaletteCohosts();
     }
     $('[data-palette-open]').addEventListener('click', () => openPalette(false));
@@ -5695,6 +5763,9 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         const roster = $('[data-game-invite-people]');
         roster.replaceChildren();
         $('[data-invite-explainer]').hidden = isGame;
+        const dialog = $('[data-invite-dialog]');
+        if (isGame) dialog.removeAttribute('aria-describedby');
+        else dialog.setAttribute('aria-describedby', 'invite-dialog-intro');
         $('[data-invite-form]').hidden = isGame;
         $('[data-game-invite-picker]').hidden = !isGame;
         const placeholder = document.createElement('option'); placeholder.value = ''; placeholder.textContent = 'Choose a current person'; $('[data-invite-options]').append(placeholder);
@@ -5992,16 +6063,34 @@ import { discordCallLink, externalGameLink, gameInviteCode, GAME_NIGHT_LOBBY_ORD
         if (ordinary && !record) return;
         const frame = { t: 'say', ch: app.active, text };
         if (record && !record.legacy) frame.clientMessageId = record.id;
-        const sent = send(frame);
+        const sent = sendWithFeedback(frame, 'Couldn’t send your message. Your draft is still here. Try sending it again.');
         if (sent) { input.value = ''; drafts.delete(app.active); drawMessageRecovery(); }
         else if (record) forgetSavedMessage(record);
     });
-    $$('[data-quick-line]').forEach((b) => b.addEventListener('click', () => send({ t: 'say', ch: app.active, text: b.dataset.quickLine })));
+    function sendWithFeedback(frame, failure) {
+        const sent = send(frame, () => toast(failure));
+        // A successful retry must not dismiss a different notice or its actions.
+        if (sent && toastRegion.textContent === failure) {
+            clearTimeout(toastTimer);
+            toastRegion.hidden = true;
+            toastRegion.replaceChildren();
+        }
+        return sent;
+    }
+    $$('[data-quick-line]').forEach((b) => b.addEventListener('click', () =>
+        sendWithFeedback({ t: 'say', ch: app.active, text: b.dataset.quickLine }, 'Couldn’t send that shortcut. Try it again.')));
     $$('[data-quick-me]').forEach((b) => b.addEventListener('click', () => cmd('me', [b.dataset.quickMe])));
     $$('[data-quick-cmd]').forEach((b) => b.addEventListener('click', () => {
         const name = b.dataset.quickCmd;
         if (name === 'slap') { if (app.active.startsWith('pm:')) return cmd('slap'); const c = store(app.active); const others = (c && c.names || []).filter((n) => n.nick !== app.me); const who = others.length ? pick(others) : null; return who ? personCommand(personContext(who.id, c.name, c.keepRef, who.nick), 'slap', [who.nick]) : toast('Nobody here to slap. Yet.'); }
-        if (name === 'away') { app.away = !app.away; return cmd('away', app.away ? ['grabbing', 'a', 'snack'] : []); }
+        if (name === 'away') {
+            const away = !app.away;
+            const args = away ? ['grabbing', 'a', 'snack'] : [];
+            const sent = sendWithFeedback({ t: 'cmd', name, args, ch: app.active }, 'Couldn’t change your away status. Try again.');
+            // Only a legacy server without a self ID needs a local fallback.
+            if (sent && !app.selfId) updateAway(away);
+            return;
+        }
         return cmd(name, []);
     }));
     $('[data-report-room]').addEventListener('click', () => {

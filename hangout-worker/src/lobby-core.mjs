@@ -2113,7 +2113,7 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
                     const context = roomLink.roomLinkRetry ? { roomLinkUnavailable: roomLink.roomLinkRetry } : undefined;
                     return bot(c, 'This room link is no longer available.', 'error', context);
                 }
-                return bot(c, 'That room changed or closed while you signed in. Choose a room to continue.', 'error');
+                return bot(c, 'That room changed or closed. Choose a room to continue.', 'error');
             }
             if (name === LOBBY_LABEL && existing?.kind === 'lobby' && c.channels.has(LOBBY)) {
                 return bot(c, 'Select the shared lobby tab at the top of Chat to return.');
@@ -2347,7 +2347,8 @@ export function createLobby({ now = () => Date.now(), send: sendImpl = () => {},
             roomBanAlert = alertEvent('ban-issued', t.entrySource || c.entrySource);
             for (const person of membersOf(chan)) if (!isStaff(person) && !owns(person, chan) && banned(chan.bans, person)) {
                 if (boundPeer) personDependency(person, chan);
-                out(person, { t: 'kicked', ch: chan.name, by: c.nick, reason }); leave(person, chan, 'banned');
+                out(person, { t: 'kicked', ch: chan.name, by: c.nick, reason, banned: true });
+                leave(person, chan, 'banned');
             }
             return undefined;
         },

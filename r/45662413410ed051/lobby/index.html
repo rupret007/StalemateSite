@@ -56,6 +56,14 @@
         <p class="small">Select and copy this text yourself. Nothing is sent again.</p>
         <button class="btn" type="button" data-message-copy-close>Done</button>
     </dialog>
+    <dialog class="sheet" data-pm-report-dialog aria-labelledby="pm-report-title" aria-describedby="pm-report-description">
+        <h3 id="pm-report-title">Report a private message?</h3>
+        <p id="pm-report-description">Send only this message to moderators for review.</p>
+        <div class="sheet-buttons">
+            <button class="btn btn--ghost" type="button" data-pm-report-cancel autofocus>Cancel</button>
+            <button class="btn" type="button" data-pm-report-send>Send report</button>
+        </div>
+    </dialog>
     <dialog class="sheet" data-sheet aria-labelledby="person-dialog-title">
         <h3 id="person-dialog-title" data-sheet-title></h3>
         <div class="sheet-buttons" data-sheet-buttons></div>
@@ -152,7 +160,7 @@
     </dialog>
     <dialog class="sheet" data-invite-dialog aria-labelledby="invite-dialog-title">
         <h3 id="invite-dialog-title">Invite a guest</h3>
-        <p data-invite-explainer>Invite someone to <b data-invite-room></b>. They choose whether to join.</p>
+        <p id="invite-dialog-intro" data-invite-explainer>Invite someone to <b data-invite-room></b>. They choose whether to join.</p>
         <div data-game-invite-picker hidden>
             <div data-game-invite-link hidden>
                 <h4 class="game-invite-heading">Share an invite link</h4>
@@ -196,6 +204,7 @@
         <h3 id="commands-dialog-title">Commands</h3>
         <p class="small">Tap one. Typing them works too.</p>
         <div class="sheet-buttons" data-palette-buttons></div>
+        <p class="status" data-palette-status role="status"></p>
         <button class="btn btn--ghost" type="button" data-palette-close>Close</button>
     </dialog>
     <header class="titlebar"><div class="brand"><span class="brand-mark" aria-hidden="true">#</span><span><b>HANG OUT</b><span class="brand-caption">IRC / COMMUNITY</span></span><span class="title-extra">A place to hang out.</span></div>
@@ -206,7 +215,7 @@
         <div class="connection-tools"><a class="entry-return" data-entry-return hidden></a><span class="connection" data-connection role="status" tabindex="-1" data-state="offline">Not connected</span><button type="button" data-fullscreen aria-label="Full screen" aria-pressed="false" hidden>Full screen</button><button type="button" data-reconnect hidden>Try again</button></div></header>
 
     <section class="session-ended" data-session-ended hidden aria-labelledby="session-ended-title">
-        <div><h2 id="session-ended-title" tabindex="-1">Session ended</h2><p data-session-reason role="status"></p><p class="small">Copy your unsent draft below before leaving.</p>
+        <div><h2 id="session-ended-title" tabindex="-1">Session ended</h2><p data-session-reason role="status"></p><p class="small" data-session-draft hidden>Copy your unsent draft below before leaving.</p>
             <p class="small"><a href="../terms/#contact-details">Moderation contact</a></p>
         </div>
         <a class="btn" data-session-reentry href="/beta/" hidden>Return to invitation</a>
@@ -233,13 +242,13 @@
             <p class="small" data-entry-unavailable hidden>Entry-site badges aren’t available on this server. Your return link still works.</p>
             <div class="gate-action">
                 <button class="btn btn--big" type="button" data-enter disabled>I’m 13+ · Agree and join</button>
-                <p class="status" data-gate-status role="status"></p>
+                <p class="status" id="gate-status" data-gate-status role="status"></p>
+                <a class="btn btn--ghost" data-gate-private-entry href="/beta/" aria-describedby="gate-status" hidden>Open private entry</a>
             </div>
             <p class="rules">By joining, you agree to the <a href="../terms/" data-terms>house rules and privacy terms</a>. Your camera and mic stay off until you turn them on.</p>
             <details class="entry-details"><summary>About chat and nicknames</summary><p class="small">Chat starts when you join. Scrollback stays in this tab for your connected session. Your browser remembers your nickname for your next visit.</p></details>
             <p class="small gate-disclosure" data-ai-disclosure>When AI review is enabled, eligible public messages may go to OpenAI after posting to flag content for moderator review. Private messages, invite links, text from invite-only, key-protected, or locked rooms, live audio and video, and encrypted private rooms stay outside AI review. Flagged, reported, or held evidence may stay in active review for up to 24 hours.</p>
             <button class="btn btn--ghost" data-gate-guest hidden>Continue as guest</button>
-            <a class="btn btn--ghost" data-gate-private-entry href="/beta/" hidden>Open private entry</a>
           </div>
         </div>
     </main>
@@ -308,6 +317,7 @@
             </div>
             <a class="private" data-owner-signin href="#">Sign in with email to keep a room</a>
             <button class="btn btn--small btn--ghost" data-owner-signout hidden>Continue as guest</button>
+            <p class="sr-only" data-room-search-status role="status" aria-atomic="true"></p>
             <ul class="roomlist" data-roomlist></ul>
             <div class="empty" data-rooms-empty>
                 <p data-room-empty-message role="status">No rooms open right now.</p>
@@ -691,7 +701,7 @@
                 </div>
             </details>
             <p class="small" data-act-relay-status role="status"></p>
-            <div class="buffer" id="room-conversation" data-buffer role="log" aria-label="Conversation" aria-live="polite" aria-relevant="additions" aria-atomic="false"><ol class="buffer-lines" data-chat-lines role="list" aria-label="Messages"></ol></div>
+            <div class="buffer" id="room-conversation" data-buffer role="log" tabindex="0" aria-label="Conversation" aria-live="polite" aria-relevant="additions" aria-atomic="false"><ol class="buffer-lines" data-chat-lines role="list" aria-label="Messages"></ol></div>
             <button class="jump-new" data-new-messages type="button" hidden>New messages ↓</button>
             <div class="pmreq" data-pmreqs></div>
             <div class="quick" data-quick>
@@ -700,7 +710,7 @@
                 <button type="button" data-quick-line="happy little tree 🌲" aria-label="Send happy little tree 🌲" title="Send happy little tree 🌲">🌲</button>
                 <button type="button" data-quick-me="moshes">/me mosh</button>
                 <button type="button" data-quick-cmd="slap">🐟 slap</button>
-                <button type="button" data-quick-cmd="away">💤 away</button>
+                <button type="button" data-quick-cmd="away" aria-label="Mark yourself away">💤 Away</button>
                 <button type="button" data-quick-cmd="help">? help</button>
             </div>
             <section class="message-recovery" data-message-recovery hidden aria-label="Saved message copies">
@@ -751,10 +761,10 @@
                 <button class="btn btn--small btn--ghost" type="button" data-room-link-dismiss>Not now</button>
             </section>
             <div class="game-offer" data-game-offer hidden>
-                <p data-game-offer-status role="status"></p>
-                <button class="btn btn--small" type="button" data-game-offer-join></button>
+                <p id="game-offer-status" data-game-offer-status role="status"></p>
+                <button class="btn btn--small" type="button" data-game-offer-join aria-describedby="game-offer-status"></button>
                 <button class="btn btn--small btn--ghost" type="button" data-game-offer-alternate hidden>See invitation</button>
-                <button class="btn btn--small btn--ghost" type="button" data-game-offer-dismiss>Not now</button>
+                <button class="btn btn--small btn--ghost" type="button" data-game-offer-dismiss aria-describedby="game-offer-status">Not now</button>
             </div>
             <div class="toast" data-toast role="status" tabindex="0" hidden></div>
         </div>
@@ -778,6 +788,6 @@
     <script src="lobby-camera.js"></script>
     <script src="lobby-room.js?v=e6b0dd58b0bf52f6"></script>
     <script src="qr-lite.js"></script>
-    <script type="module" src="lobby.js?v=4e3fce5870cdd6a9"></script>
+    <script type="module" src="lobby.js?v=edfef6d9806bbc61"></script>
 </body>
 </html>

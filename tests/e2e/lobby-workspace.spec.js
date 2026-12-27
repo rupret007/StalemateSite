@@ -272,7 +272,7 @@ test('fullscreen rejection gives recovery and preserves the unsent message', asy
     await enter(page, baseURL);
     await page.fill('[data-text]', 'An unsent draft');
     await page.locator('[data-fullscreen]').click();
-    await expect(page.locator('[data-toast]')).toContainText('Maximize this browser window');
+    await expect(page.locator('[data-toast]')).toHaveText('Full screen is unavailable here. You can keep chatting in this window.');
     await expect(page.locator('[data-fullscreen]')).toHaveAttribute('aria-pressed', 'false');
     await expect(page.locator('[data-text]')).toHaveValue('An unsent draft');
     await expect(page.locator('[data-connection]')).toHaveText('Connected');
@@ -470,4 +470,22 @@ test('phone chat controls remain finger-sized through keyboard resizing', async 
         await expect(page.locator('[data-say] [data-send]')).toBeInViewport({ ratio: 0.95 });
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     }
+});
+
+test('Away follows typed presence changes and retries the intended action', async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enter(page, baseURL);
+    const composer = page.locator('[data-text]');
+    const shortcut = page.locator('[data-quick-cmd="away"]');
+    await composer.fill('/away making tea');
+    await composer.press('Enter');
+    await expect(shortcut).toHaveAccessibleName('Mark yourself back');
+    await shortcut.press('Enter');
+    await expect(page.locator('[data-buffer]')).toContainText('Welcome back.');
+    await expect(shortcut).toHaveAccessibleName('Mark yourself away');
+    await shortcut.press('Enter');
+    await expect(page.locator('[data-buffer]')).toContainText("You're marked away: grabbing a snack");
+    await composer.fill('/away');
+    await composer.press('Enter');
+    await expect(shortcut).toHaveAccessibleName('Mark yourself away');
 });

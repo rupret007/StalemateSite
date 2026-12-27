@@ -122,7 +122,7 @@ export function betaAccessConfigured(env) {
 const matchingStaff = (session, identity) => session.identity?.kind === 'staff'
     && session.identity.email === identity.email && session.identity.role === identity.role;
 
-const SHELL = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Stalemate · Private community beta</title><link rel="stylesheet" href="/beta/style.css"><script defer src="/beta/client.js"></script></head><body><main><p class="eyebrow">STALEMATE / INVITATION ONLY</p><h1>Hang Out<span aria-hidden="true">_</span></h1><p class="lede">Pick a nick. Find your people.<br>Make something together.</p><p id="status" role="status">Checking your invitation…</p><div class="recovery-actions"><button id="retry" type="button" hidden>Try again</button><button id="retry-leave" type="button" hidden>Retry leaving</button></div><section id="login" hidden><h2>Your private invitation</h2><p>Open the invitation you received, or enter its code here.</p><form id="unlock"><label>Invitation code<input id="code" type="password" autocomplete="off" required></label><button>Enter the community ↗</button></form></section><section id="inside" hidden><h2>You’re on the guest list.</h2><p id="identity"></p><a class="button" href="${ROOT}lobby/">Choose a nickname and join ↗</a><p id="band-games" hidden><a id="band-game-night" class="button secondary" href="${ROOT}lobby/">Enter Game Night ↗</a></p><div class="options"><a id="owner" href="/lobby-owner/login">Verify your email to keep a room</a><a id="staff" href="/lobby-admin/login">Moderator sign-in</a><a id="moderation" href="${ROOT}admin/" hidden>Open moderation panel</a></div><p class="muted">Guest chat needs no account. Email verification is optional and lets you recover your registered rooms on another device. Staff permissions are granted separately.</p><form id="logout"><button class="secondary">Leave this beta</button></form></section><aside><h2>A little field guide</h2><ol><li>Say hello in #lobby. Chat starts when you join; there’s no earlier backlog.</li><li>Start a Hang Out room to talk, watch a video together, paint along with a lesson, or start a Jam.</li><li>Use Host tools → Keep this room after verifying your email to reserve its name.</li><li>Report abusive messages from their message menu. Hosts manage their rooms; community moderators review reports.</li></ol><a href="/beta/privacy">House rules, data handling &amp; contact</a></aside><p class="muted">Private beta. Cameras stay off until you choose them. Email sign-in uses Cloudflare Access.</p></main></body></html>`;
+const SHELL = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Stalemate · Private community beta</title><link rel="stylesheet" href="/beta/style.css"><script defer src="/beta/client.js"></script></head><body><main><p class="eyebrow">STALEMATE / INVITATION ONLY</p><h1>Hang Out<span aria-hidden="true">_</span></h1><p class="lede">Pick a nick. Find your people.<br>Make something together.</p><p id="status" role="status">Checking your invitation…</p><div class="recovery-actions"><button id="retry" type="button" hidden>Try again</button><button id="retry-leave" type="button" hidden>Retry leaving</button></div><section id="login" hidden><h2>Your private invitation</h2><p>Open the invitation you received, or enter its code here.</p><form id="unlock"><label>Invitation code<input id="code" type="password" autocomplete="off" required></label><p id="code-error" role="status" hidden></p><button>Enter the community ↗</button></form></section><section id="inside" hidden><h2>You’re on the guest list.</h2><p id="identity"></p><a class="button" href="${ROOT}lobby/">Choose a nickname and join ↗</a><p id="band-games" hidden><a id="band-game-night" class="button secondary" href="${ROOT}lobby/">Enter Game Night ↗</a></p><div class="options"><a id="owner" href="/lobby-owner/login">Verify your email to keep a room</a><a id="staff" href="/lobby-admin/login">Moderator sign-in</a><a id="moderation" href="${ROOT}admin/" hidden>Open moderation panel</a></div><p class="muted">Guest chat needs no account. Email verification is optional and lets you recover your registered rooms on another device. Staff permissions are granted separately.</p><form id="logout"><button class="secondary">Leave this beta</button></form></section><aside><h2>A little field guide</h2><ol><li>Say hello in #lobby. Chat starts when you join; there’s no earlier backlog.</li><li>Start a Hang Out room to talk, watch a video together, paint along with a lesson, or start a Jam.</li><li>Use Host tools → Keep this room after verifying your email to reserve its name.</li><li>Report abusive messages from their message menu. Hosts manage their rooms; community moderators review reports.</li></ol><a href="/beta/privacy">House rules, data handling &amp; contact</a></aside><p class="muted">Private beta. Cameras stay off until you choose them. Email sign-in uses Cloudflare Access.</p></main></body></html>`;
 const MULTIPLAYER_PATH = '/multiplayer/';
 const MULTIPLAYER_COVERS = new Set(GAME_NIGHT_LOBBY_ORDER.map(multiplayerCover));
 
@@ -358,6 +358,7 @@ function render(phase, message, identity) {
     $('#unlock').setAttribute('aria-busy', String(operation === 'unlock'));
     $('#logout').setAttribute('aria-busy', String(operation === 'logout'));
     if (phase !== 'ready') return;
+    $('#code').value = '';
     const roles = { owner: 'owner', band: 'band', moderator: 'moderator' };
     $('#identity').textContent = identity.kind === 'staff' ? 'Signed in as ' + roles[identity.role] + '.'
         : identity.kind === 'owner' ? 'Email verified. You can keep and recover rooms.' : 'Join as a guest with just a nickname.';
@@ -374,12 +375,36 @@ function begin(kind, retryTarget) {
     render('loading', kind === 'logout' ? 'Leaving this beta…' : kind === 'unlock' ? 'Checking your invitation…' : 'Checking community access…');
     return attempt;
 }
+const code = $('#code'), codeError = $('#code-error');
+function clearCodeError() {
+    if (!code.hasAttribute('aria-invalid')) return;
+    code.removeAttribute('aria-invalid');
+    code.removeAttribute('aria-describedby');
+    if (codeError) {
+        codeError.hidden = true;
+        codeError.textContent = '';
+    } else $('#status').textContent = '';
+}
+code.addEventListener('input', clearCodeError);
 function finish(attempt, phase, message, identity) {
     if (attempt !== currentAttempt) return;
+    const unlocking = operation === 'unlock';
+    const rejected = unlocking && phase === 'invitation';
+    const restoreFocus = [document.body, code, $('#unlock button'), attempt.retryTarget].includes(document.activeElement);
     operation = '';
-    render(phase, message, identity);
-    const target = attempt.retryTarget;
-    if (target && !target.hidden && !target.disabled && document.activeElement === document.body) target.focus();
+    render(phase, rejected && codeError ? '' : message, identity);
+    if (rejected) {
+        if (codeError) {
+            codeError.textContent = message;
+            codeError.hidden = false;
+        }
+        code.setAttribute('aria-invalid', 'true');
+        code.setAttribute('aria-describedby', codeError ? codeError.id : 'status');
+    }
+    if (!restoreFocus) return;
+    if (phase === 'invitation' && (rejected || attempt.retryTarget)) code.focus();
+    else if (unlocking && phase === 'unavailable') $('#retry').focus();
+    else if (attempt.retryTarget && !attempt.retryTarget.hidden && !attempt.retryTarget.disabled) attempt.retryTarget.focus();
 }
 async function accessRequest(path, options = {}) {
     const controller = new AbortController();
@@ -414,7 +439,9 @@ async function draw(retryTarget) {
     try {
         const response = await accessRequest('/beta/state');
         if (attempt !== currentAttempt) return;
-        if (response.status === 401) return finish(attempt, 'invitation', 'A private invitation is required.');
+        if (response.status === 401) return finish(attempt, 'invitation', retryTarget && code.value
+            ? 'Your invitation code is still here. Submit it again to continue.'
+            : 'A private invitation is required.');
         if (response.status === 403) return finish(attempt, 'denied', 'Access was denied. Check the house rules or contact the community owner.');
         if (!response.ok) return finish(attempt, 'unavailable', unavailable);
         const identity = response.value;
@@ -427,6 +454,7 @@ async function unlock(key, retryTarget) {
     if (leavingUnconfirmed) return;
     const attempt = begin('unlock', retryTarget);
     if (!attempt) return;
+    clearCodeError();
     try {
         const result = await post('/beta/unlock', { key });
         if (attempt !== currentAttempt) return;

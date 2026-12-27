@@ -472,7 +472,13 @@ test('reading older chat stays put until the guest chooses to jump to new messag
             await writer.waitForTimeout(3100); // Respect the unchanged three-second server slow mode.
         }
         const buffer = reader.locator('[data-buffer]');
-        await buffer.evaluate((el) => { el.scrollTop = 0; });
+        await expect(buffer).toHaveAttribute('tabindex', '0');
+        const before = await buffer.evaluate(el => el.scrollTop);
+        expect(before).toBeGreaterThan(0);
+        await buffer.press('PageUp');
+        await expect.poll(() => buffer.evaluate(el => el.scrollTop)).toBeLessThan(before);
+        await buffer.press('Home');
+        await expect.poll(() => buffer.evaluate(el => el.scrollTop)).toBe(0);
         const jump = reader.locator('[data-new-messages]');
         await expect(jump).toHaveAccessibleName('Jump to latest');
         expect((await jump.boundingBox()).height).toBeGreaterThanOrEqual(44);

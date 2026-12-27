@@ -74,7 +74,7 @@ it('keeps the protected room-link failure as an ordinary notice', () => {
         t: 'cmd', name: 'join', args: ['#closed-room'], ch: LOBBY, roomInstance, roomInvite: true, roomLinkRetry
     }));
     const notice = got(guest).find(frame => frame.t === 'notice' && frame.kind === 'error');
-    expect(notice).toMatchObject({ text: 'That room changed or closed while you signed in. Choose a room to continue.' });
+    expect(notice).toMatchObject({ text: 'That room changed or closed. Choose a room to continue.' });
     expect(notice).not.toHaveProperty('roomLinkUnavailable');
 });
 
@@ -1593,6 +1593,7 @@ it.each([['kick', 'kicked'], ['ban', 'banned']])('applies a host’s public %s w
     const note = 'https://youtube.com/redirect?q=example';
     namedCmd(host, action, [target.nick, note], room);
     expect(got(target)).toContainEqual(expect.objectContaining({ t: 'kicked', ch: room, reason: fallback }));
+    expect(got(target).find(frame => frame.t === 'kicked').banned === true).toBe(action === 'ban');
     expect(JSON.stringify(got(witness))).not.toContain(note);
     const log = L.adminState().modlog;
     expect(log).toContainEqual(expect.objectContaining({ action: 'filter-block', reason: 'link:room-' + action + '-note', ch: room }));

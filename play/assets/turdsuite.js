@@ -327,7 +327,7 @@
   Suite.music = function () {
     if (musicEngine) return Promise.resolve(musicEngine);
     if (!musicPromise) {
-      musicPromise = suiteImport('./suite-music.js?v=825ad2e8eea31be5').then(function (m) {
+      musicPromise = suiteImport('./suite-music.js?v=058a379bc16798c2').then(function (m) {
         if (!m) return null;
         musicEngine = m.createSuiteMusic({
           isSuiteMuted: function () { return !musicEnabled; },

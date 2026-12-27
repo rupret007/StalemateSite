@@ -6,7 +6,7 @@
   "scripts": {
     "lint": "node --check script.js && node --check playwright.config.js && node --check vitest.config.js && node scripts/check-release.mjs lint && npm run shows:check",
     "typecheck": "tsc -p scripts/tsconfig.json",
-    "test:guardrails": "node --test tests/ci/guardrails.test.mjs",
+    "test:guardrails": "node --test tests/ci/guardrails.test.mjs && python3 tests/accessibility/test_daily_pick.py",
     "check": "npm run lint && npm run typecheck && npm run test:guardrails",
     "check:artifact": "node scripts/check-release.mjs artifact",
     "shows": "node scripts/concerts.cjs",
@@ -23,6 +23,7 @@
     "test:beta-runtime": "node tests/runtime/beta-sessions/runner.mjs",
     "test:lobby-runtime": "node tests/runtime/lobby-effects/runner.mjs",
     "test:lobby-session-runtime": "node tests/runtime/lobby-session-authority/runner.mjs",
+    "test:game-night-first-four": "node tests/runtime/game-night-first-four.mjs",
     "test:install-browsers": "playwright install chromium webkit",
     "verify:live": "node scripts/verify-live.cjs",
     "test:live:local": "node scripts/test-live-local.cjs"

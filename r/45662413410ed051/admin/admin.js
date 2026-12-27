@@ -104,6 +104,17 @@
         let opened = false;
         let welcomed = false;
         let timedOut = false;
+        let ackTimer = null, handledSequence = 0;
+        const acknowledge = (sequence) => {
+            if (!Number.isSafeInteger(sequence) || sequence <= handledSequence) return;
+            handledSequence = sequence;
+            if (ackTimer !== null) return;
+            // Coalesce frames within the Worker's 20-controls-per-second allowance.
+            ackTimer = setTimeout(() => {
+                ackTimer = null;
+                if (app.ws === ws) send({ t: 'transport-ack', seq: handledSequence });
+            }, 50);
+        };
         const deadline = setTimeout(() => {
             if (app.ws !== ws) return;
             timedOut = true;
@@ -112,6 +123,7 @@
         ws.onopen = () => { if (app.ws === ws) opened = true; };
         ws.onclose = (event) => {
             clearTimeout(deadline);
+            clearTimeout(ackTimer);
             if (app.ws !== ws) return;
             app.ws = null;
             clearPanel();
@@ -133,11 +145,12 @@
         ws.onmessage = (e) => {
             if (app.ws !== ws || ws.readyState !== 1) return;
             let m; try { m = JSON.parse(e.data); } catch (err) { return; }
+            if (!m || typeof m !== 'object') return;
             if (m.t === 'device') writeStorage('localStorage', 'hangout-dev', m.token);
             if (m.t === 'hello') {
                 personTargetsSupported = m.features?.personTargets === 1;
                 banReviewSupported = m.features?.banReview === 1;
-                send({ t: 'hello', nick: nick.value.trim() || suggestedNick, age13: true, dashboardOnly: true });
+                send({ t: 'hello', nick: nick.value.trim() || suggestedNick, age13: true, dashboardOnly: true, transport: 1 });
             }
             if (m.t === 'nick-error') status(m.text);
             if (m.t === 'welcome') {
@@ -162,6 +175,7 @@
             if (m.t === 'notice' && (m.kind === 'error' || m.kind === 'staff-action')) toast(m.text);
             if (m.t === 'rate-limit') toast(m.text);
             if (m.t === 'denied') toast(m.text);
+            acknowledge(m.transportSeq);
         };
         return undefined;
     }

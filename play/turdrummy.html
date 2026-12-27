@@ -2424,8 +2424,8 @@
   </style>
 <link rel="stylesheet" href="stalemate/play-music-pref.css">
 <script src="../js/music-preference.js?v=4de337d473dfe730"></script>
-<link rel="stylesheet" href="assets/mobile-fit.css?v=3f8712619d0678ec">
-<script src="assets/mobile-fit.js?v=5cc2e25930c26f05" defer></script>
+<link rel="stylesheet" href="assets/mobile-fit.css?v=3af313f4387f16a9">
+<script src="assets/mobile-fit.js?v=01e69d829c0caee7" defer></script>
 <link rel="stylesheet" href="assets/suite-progress.css?v=8781620f8d71a587">
 <link rel="stylesheet" href="assets/solo-play-finish.css?v=fef1e6260a91a6f4">
 <style>
@@ -2443,6 +2443,24 @@
   html[data-mobile-game="turdrummy"] #playerHand.mobile-hand {
     height: auto !important;
     min-height: 0 !important;
+  }
+}
+
+/* Let the opponent row fit its cards as well as its heading. */
+@media (max-width: 980px) and (min-height: 620px) and (orientation: portrait) {
+  html[data-mobile-game="turdrummy"] .zone--opponent {
+    height: auto;
+    max-height: none;
+  }
+  html[data-mobile-game="turdrummy"] #opponentCards {
+    --back-w: min(8vw, 34px);
+    --back-h: min(11vw, 48px);
+    flex-wrap: nowrap;
+    padding: 2px 0 8px;
+    min-height: 0;
+  }
+  html[data-mobile-game="turdrummy"] #opponentCards .card {
+    margin-left: 0;
   }
 }
 
@@ -4017,11 +4035,11 @@ body.arcade[data-arcade-game="turdrummy"] .table-stage[data-action="discard"] #d
     }
 
     function isPlayerDrawPhase() {
-      return state.turn === "player" && state.phase === "draw" && !state.roundOver;
+      return state.initialized && state.turn === "player" && state.phase === "draw" && !state.roundOver;
     }
 
     function isPlayerDiscardPhase() {
-      return state.turn === "player" && state.phase === "discard" && !state.roundOver;
+      return state.initialized && state.turn === "player" && state.phase === "discard" && !state.roundOver;
     }
 
     // Cosmetic only: the felt marks which step of your turn is open.
@@ -4610,6 +4628,7 @@ body.arcade[data-arcade-game="turdrummy"] .table-stage[data-action="discard"] #d
         || state.stats.roundsPlayed > 0;
       if (hasProgress && !confirm("Reset the whole match and clear the current round?")) return;
       resetMatch();
+      startFirstRoundIfNeeded();
     }
 
     function openGuide() {
@@ -4626,6 +4645,7 @@ body.arcade[data-arcade-game="turdrummy"] .table-stage[data-action="discard"] #d
       el.guideOverlay.classList.remove("show");
       window.SuiteDialogFocus?.close(el.guideOverlay);
       if (window.Suite && Suite.guide) Suite.guide.mark("turdrummy.html");
+      if (!state.initialized) startFirstRoundIfNeeded();
       syncCoach();
       if (!state.roundOver && state.turn === "ai") {
         queueAiTurn(180);
@@ -4805,7 +4825,10 @@ body.arcade[data-arcade-game="turdrummy"] .table-stage[data-action="discard"] #d
       if (!restoredTable) renderAll();
       const skipGuide = restoredTable || (window.Suite && Suite.guide && Suite.guide.hasSeen("turdrummy.html"));
       if (!skipGuide) openGuide();
-      else el.guideOverlay.classList.remove("show");
+      else {
+        el.guideOverlay.classList.remove("show");
+        if (!restoredTable) startFirstRoundIfNeeded();
+      }
       syncCoach();
       const momentParam = new URLSearchParams(window.location.search).get("moment");
       if (momentParam) playMoment(momentParam);
