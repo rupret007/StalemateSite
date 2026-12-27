@@ -131,15 +131,20 @@ try {
     await seatGuest('turdanoid', () => host.locator('[data-brick-main]').click());
     await expect(host.locator('[data-brick-match]')).toBeVisible();
     await expect(guest.locator('[data-brick-match]')).toBeVisible();
-    // The guest steers the paddle to the left so the two runs are not identical.
+    // The guest holds the paddle to the left so the two runs are not identical.
+    // Quick taps are shorter than one paddle step and leave both runs the same.
     await expect(guest.locator('[data-brick-match][data-phase="play"]')).toBeVisible();
     await guest.locator('[data-brick-board]').focus();
-    for (let press = 0; press < 15; press++) await guest.keyboard.press('ArrowLeft');
+    await guest.keyboard.down('ArrowLeft');
+    await guest.waitForTimeout(1500);
+    await guest.keyboard.up('ArrowLeft');
     const race = await untilSettled('[data-brick-status]', value => /(wall cleared|time limit|out of balls|forfeit)$/.test(value), async page => {
         const launch = page.locator('[data-brick-serve]');
         if (await live(launch)) return tap(launch);
     }, 110000);
     await agree('turdanoid', race, ['Seat 1', 'Seat 2'], '[data-brick-score]');
+    const runs = await Promise.all(pages.map(page => scores(page, '[data-brick-score]')));
+    assert.notDeepEqual(runs[0].a, runs[0].b, 'turdanoid: the guest steering made the two runs differ');
 
     // 3. Crappy Eights: play a legal card, draw, or pass until the round is scored.
     await seatGuest('crapeights', () => host.locator('[data-eights-main]').click());
