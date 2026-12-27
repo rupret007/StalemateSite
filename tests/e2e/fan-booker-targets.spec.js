@@ -32,3 +32,14 @@ test('the phone track buttons show the next playback action', async ({ page }) =
         await expect(button).toHaveText('▶ PLAY HERE');
     }
 });
+
+// Fan on a phone (390x844): the chess credits page must fit the viewport so
+// the reader never scrolls sideways to finish a line such as a commit hash.
+test('the chess credits page does not scroll sideways on a phone', async ({ page }) => {
+    await page.goto('/play/assets/chess/credits.html');
+    const widths = await page.evaluate(() => ({
+        viewport: document.documentElement.clientWidth,
+        page: document.documentElement.scrollWidth
+    }));
+    expect(widths.page, `page ${widths.page}px wide in a ${widths.viewport}px viewport`).toBeLessThanOrEqual(widths.viewport);
+});
