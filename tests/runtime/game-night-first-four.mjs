@@ -130,7 +130,8 @@ try {
     // 2. Turdanoid Brick Race: both players launch their balls and the race runs to its end.
     await seatGuest('turdanoid', () => host.locator('[data-brick-main]').click());
     await expect(host.locator('[data-brick-match]')).toBeVisible();
-    await expect(guest.locator('[data-brick-match]')).toBeVisible();
+    const guestMatch = guest.locator('[data-brick-match]');
+    await expect(guestMatch).toBeVisible();
     // The card labels differ even when the two runs are identical.
     const brickRun = seat => host.locator(`[data-brick-score="${seat}"]`).evaluate(card => ({
         bricks: card.querySelector('[data-brick-broken]').textContent,
@@ -138,19 +139,22 @@ try {
         balls: card.querySelector('[data-brick-balls]').textContent
     }));
     assert.deepEqual(await brickRun('a'), await brickRun('b'), 'turdanoid: both runs start equal before either player launches');
-    // The guest holds the paddle to the left so the two runs are not identical.
-    // Quick taps are shorter than one paddle step and leave both runs the same.
-    await expect(guest.locator('[data-brick-match][data-phase="play"]')).toBeVisible();
+    // Different paddle positions can still produce identical scores (e.g. seed 7).
+    await expect(guestMatch).toHaveAttribute('data-phase', 'play');
+    const paddleX = () => guestMatch.evaluate(table => Number(table.dataset.paddle));
+    const startX = await paddleX();
     await guest.locator('[data-brick-board]').focus();
     await guest.keyboard.down('ArrowLeft');
-    await guest.waitForTimeout(1500);
+    await expect.poll(paddleX, 'turdanoid: guest paddle moves left before launch').toBeLessThan(startX);
+    await expect(guestMatch).toHaveAttribute('data-sequence', /^[1-9]\d*$/);
     await guest.keyboard.up('ArrowLeft');
+    await expect(guestMatch).toHaveAttribute('data-stuck', 'true');
+    await expect(host.locator('[data-brick-match]')).toHaveAttribute('data-paddle', String(startX));
     const race = await untilSettled('[data-brick-status]', value => /(wall cleared|time limit|out of balls|forfeit)$/.test(value), async page => {
         const launch = page.locator('[data-brick-serve]');
         if (await live(launch)) return tap(launch);
     }, 110000);
     await agree('turdanoid', race, ['Seat 1', 'Seat 2'], '[data-brick-score]');
-    assert.notDeepEqual(await brickRun('a'), await brickRun('b'), 'turdanoid: the guest steering made the two runs differ');
 
     // 3. Crappy Eights: play a legal card, draw, or pass until the round is scored.
     await seatGuest('crapeights', () => host.locator('[data-eights-main]').click());
