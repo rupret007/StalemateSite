@@ -19,3 +19,16 @@ test('chess credits links are at least 24x24 px on a phone', async ({ page }) =>
         expect(box.width, `${label} width`).toBeGreaterThanOrEqual(24);
     }
 });
+
+test('the phone track buttons show the next playback action', async ({ page }) => {
+    await page.goto('/#listen');
+    for (const id of ['andrea', 'only-been-18']) {
+        const button = page.locator(`[data-site-play="${id}"]`);
+        await button.tap();
+        await expect(button).toHaveAttribute('aria-pressed', 'true');
+        await expect(button).toHaveText(/PAUSE/);
+        await button.tap();
+        await expect(button).toHaveAttribute('aria-pressed', 'false');
+        await expect(button).toHaveText('▶ PLAY HERE');
+    }
+});

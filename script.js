@@ -785,13 +785,26 @@
         const print = kit.querySelector('[data-venue-print]');
         if (typeof window.print !== 'function') return;
         print.hidden = false;
-        window.addEventListener('afterprint', () => document.body.classList.remove('printing-kit'));
+        const links = kit.querySelectorAll('.venue-tools a[href^="#"]');
+        window.addEventListener('beforeprint', () => {
+            if (!document.body.classList.contains('printing-kit')) return;
+            // A PDF treats this page's own URLs as internal jumps, but the sheet
+            // omits those sections. Use the other public path to the same page.
+            const home = document.querySelector('link[rel="canonical"]').href;
+            const path = location.pathname === '/' ? 'index.html' : '';
+            links.forEach(link => { link.href = home + path + link.hash; });
+        });
+        function restoreKit() {
+            links.forEach(link => { link.setAttribute('href', link.hash); });
+            document.body.classList.remove('printing-kit');
+        }
+        window.addEventListener('afterprint', restoreKit);
         print.addEventListener('click', () => {
             document.body.classList.add('printing-kit');
             try {
                 window.print();
             } catch {
-                document.body.classList.remove('printing-kit');
+                restoreKit();
                 status.textContent = 'Open the band info link in your browser to print.';
             }
         });
