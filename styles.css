@@ -250,7 +250,7 @@ textarea:focus-visible {
     padding: 0.12rem 0.35rem;
     background: var(--lime);
     color: var(--ink);
-    font-size: 0.7rem;
+    font-size: 0.75rem;
     font-weight: 700;
     letter-spacing: 0.12em;
     text-transform: uppercase;
@@ -1488,7 +1488,7 @@ textarea:focus-visible {
     .music-toggle {
         flex: none;
         margin-inline-start: auto;
-        font-size: 0.7rem;
+        font-size: 0.75rem;
         padding: 0.35rem 0.6rem;
     }
 
