@@ -6,7 +6,7 @@
   "scripts": {
     "lint": "node --check script.js && node --check playwright.config.js && node --check vitest.config.js && node scripts/check-release.mjs lint && npm run shows:check",
     "typecheck": "tsc -p scripts/tsconfig.json",
-    "test:guardrails": "node --test tests/ci/guardrails.test.mjs",
+    "test:guardrails": "node --test tests/ci/guardrails.test.mjs && python3 tests/accessibility/test_daily_pick.py",
     "check": "npm run lint && npm run typecheck && npm run test:guardrails",
     "check:artifact": "node scripts/check-release.mjs artifact",
     "shows": "node scripts/concerts.cjs",

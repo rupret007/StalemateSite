@@ -46,9 +46,22 @@ test('Ultra overflow does not claim the two-minute run finished', async ({ page 
     await page.goto('/play/turdtris.html?mode=ultra');
     await startFromPicker(page);
     await expect.poll(() => page.evaluate(() => runMode)).toBe('ultra');
-    await page.evaluate(() => showGameOver(false));
+    // Drop in the spawn columns until the stack blocks the next piece.
+    for (let drops = 0; drops < 80 && !await page.evaluate(() => gameOver); drops++) {
+        await page.keyboard.press('Space');
+    }
+    await expect(page.locator('#gameOverOverlay')).toBeVisible();
     await expect(page.locator('#endTitle')).toHaveText('Ultra overflow');
-    await expect(page.locator('#endFlavor')).not.toHaveText('Two minutes. One bowl. Every point counts.');
+    await expect(page.locator('#endFlavor')).toHaveText('The stack overflowed before the two minutes were up.');
+    expect(await page.evaluate(() => runStats.elapsedMs)).toBeLessThan(120000);
+});
+
+test('Ultra reaching two minutes shows the timed finish', async ({ page }) => {
+    await page.goto('/play/turdtris.html?mode=ultra');
+    await startFromPicker(page);
+    await page.evaluate(() => syncChallengeClock(performance.now() + 120000));
+    await expect(page.locator('#endTitle')).toHaveText('Time’s up!');
+    await expect(page.locator('#endFlavor')).toHaveText('Two minutes. One bowl. Every point counts.');
 });
 
 test('a returning player can still start Classic when the modes script fails to load', async ({ page }) => {

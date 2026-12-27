@@ -41,7 +41,7 @@ async function homeLabelIssues(page) {
             const accessible = el.getAttribute('aria-label') || labelledBy || visible;
             const visibleNorm = norm(visible);
             const accessibleNorm = norm(accessible);
-            if (visibleNorm && !visibleNorm.split(' ').every((word) => accessibleNorm.includes(word))) {
+            if (visibleNorm && !` ${accessibleNorm} `.includes(` ${visibleNorm} `)) {
                 mismatches.push({ visible, accessible });
             }
         }
@@ -49,15 +49,25 @@ async function homeLabelIssues(page) {
     });
 }
 
-test('every home page link has an address', async ({ page }) => {
-    await page.goto('/');
-    const issues = await homeLabelIssues(page);
-    expect(issues.missingHref, 'links without an address').toEqual([]);
-});
+for (const route of ['/', '/qr/']) {
+    test('every link has an address on ' + route, async ({ page }) => {
+        await page.goto(route);
+        const issues = await homeLabelIssues(page);
+        expect(issues.missingHref, 'links without an address').toEqual([]);
+    });
 
-test('home page accessible names include the visible words', async ({ page }) => {
-    await page.goto('/');
-    await expect(page.locator('[data-site-play="andrea"]')).toBeVisible();
-    const issues = await homeLabelIssues(page);
-    expect(issues.mismatches, 'accessible names missing visible words').toEqual([]);
-});
+    test('accessible names include the visible phrase on ' + route, async ({ page }) => {
+        await page.goto(route);
+        if (route === '/') await expect(page.locator('[data-site-play="andrea"]')).toBeVisible();
+        const issues = await homeLabelIssues(page);
+        expect(issues.mismatches, 'accessible names missing visible words in order').toEqual([]);
+    });
+
+    test('the brand link keeps its visible phrase together on ' + route, async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.goto(route);
+        const brand = page.locator('.site-header .brand');
+        await expect(brand.locator('.brand__text')).toBeVisible();
+        await expect(brand).toHaveAccessibleName('Stalemate Punk rock home');
+    });
+}
