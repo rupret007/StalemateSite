@@ -43,3 +43,12 @@ test('the chess credits page does not scroll sideways on a phone', async ({ page
     }));
     expect(widths.page, `page ${widths.page}px wide in a ${widths.viewport}px viewport`).toBeLessThanOrEqual(widths.viewport);
 });
+
+// Fan on a phone (390x844): the hero image must declare its width and height
+// so the browser reserves its space before it loads and the page does not jump.
+test('the hero image declares its width and height', async ({ page }) => {
+    await page.goto('/');
+    const hero = page.locator('.hero__media img');
+    await expect(hero).toHaveAttribute('width', /\d+/);
+    await expect(hero).toHaveAttribute('height', /\d+/);
+});
