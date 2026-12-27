@@ -2,6 +2,21 @@ const { expect } = require('@playwright/test');
 
 const activate = (locator, touch) => touch ? locator.tap() : locator.click();
 
+// Keep the opening bot turn from ending the round before the test can draw.
+async function seedRummyDeal(page, seed = 0x524d5931) {
+    await page.evaluate(seed => {
+        const randomized = crypto.getRandomValues.bind(crypto);
+        let remaining = 51;
+        crypto.getRandomValues = values => {
+            if (!(values instanceof Uint32Array) || values.length !== 1) return randomized(values);
+            seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+            values[0] = seed;
+            if (--remaining === 0) delete crypto.getRandomValues;
+            return values;
+        };
+    }, seed);
+}
+
 async function rummyWithoutStorage(page, url, touch) {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
@@ -11,21 +26,7 @@ async function rummyWithoutStorage(page, url, touch) {
         } });
     });
     await page.goto(url);
-    // Storage recovery needs a playable turn. A legal opening AI knock or Gin
-    // closes the coach and disables Draw. Seed just the first shuffle using the
-    // same playable hand as the Rummy rotation test, then restore normal draws.
-    await page.evaluate(() => {
-        const randomized = crypto.getRandomValues.bind(crypto);
-        let seed = 0x524d5931;
-        let remaining = 51;
-        crypto.getRandomValues = values => {
-            if (!(values instanceof Uint32Array) || values.length !== 1) return randomized(values);
-            seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-            values[0] = seed;
-            if (--remaining === 0) delete crypto.getRandomValues;
-            return values;
-        };
-    });
+    await seedRummyDeal(page);
     await activate(page.locator('#startRoundBtn'), touch);
     if (await page.locator('#coachSkipBtn').isVisible()) await activate(page.locator('#coachSkipBtn'), touch);
     await expect(page.locator('#drawStockBtn')).toBeEnabled();
@@ -65,4 +66,4 @@ async function qrDownloadRetry(page, url, touch) {
     expect(errors).toEqual([]);
 }
 
-module.exports = { rummyWithoutStorage, qrDownloadRetry };
+module.exports = { seedRummyDeal, rummyWithoutStorage, qrDownloadRetry };

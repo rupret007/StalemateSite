@@ -1,9 +1,11 @@
 const { test, expect } = require('./fixtures');
+const { seedRummyDeal } = require('../helpers/recovery-flows');
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
 
 async function start(page) {
     await page.goto('/play/turdrummy.html');
+    await seedRummyDeal(page);
     await page.locator('#startRoundBtn').tap();
     await page.locator('#coachSkipBtn').tap();
     await expect(page.locator('#drawStockBtn')).toBeEnabled();
@@ -25,6 +27,7 @@ test('confirming Reset Match deals a playable first round on the phone', async (
     await page.locator('#drawStockBtn').tap();
     await expect(page.locator('#playerHand button')).toHaveCount(11);
     await page.locator('.mobile-settings summary').tap();
+    await seedRummyDeal(page, 0x524d5932);
     page.once('dialog', dialog => dialog.accept());
     await page.locator('#resetMatchBtn').tap();
     await expect(page.locator('#roundValue')).toHaveText('1');
