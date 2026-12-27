@@ -56,6 +56,8 @@ export function mountDifficultyPicker(document, api) {
   }
 
   const mount = resolveDifficultyMount(document);
+  // These tables call the shared hard setting Sharp in their bot controls and rules.
+  const usesSharp = ['crapeights', 'turdrummy'].includes(document.body.dataset.arcadeGame);
 
   const wrap = document.createElement('div');
   wrap.className = `suite-difficulty suite-difficulty--${mount.mode}`;
@@ -71,7 +73,7 @@ export function mountDifficultyPicker(document, api) {
     btn.type = 'button';
     btn.className = 'suite-difficulty-btn';
     btn.dataset.level = id;
-    btn.textContent = LABELS[id];
+    btn.textContent = id === 'hard' && usesSharp ? 'Sharp' : LABELS[id];
     btn.setAttribute('aria-pressed', id === api.get() ? 'true' : 'false');
     btn.addEventListener('click', () => {
       api.set(id);
