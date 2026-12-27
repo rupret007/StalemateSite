@@ -102,10 +102,14 @@ test('a page left open changes picks across Chicago midnight with no navigation'
     await page.goto('/');
     const pick = page.locator(card);
     await expect(pick).toHaveAttribute('href', paths[0]);
-    await expect(pick).toHaveAccessibleDescription(/Clear a stage.*Wall breaker/);
+    // Voice control needs every visible word in the name. A second copy of
+    // the task and badge in the description makes a screen reader say them twice.
+    await expect(pick).toHaveAccessibleName('Today’s solo pick Turdanoid Clear a stage in Classic Turdanoid. Badge goal · Wall breaker Play now');
+    await expect(pick).toHaveAccessibleDescription('');
     await page.clock.fastForward(61000);
     await expect(pick).toHaveAttribute('href', paths[1]);
-    await expect(pick).toHaveAccessibleDescription(/positive net result.*Beat the dealer/);
+    await expect(pick).toHaveAccessibleName('Today’s solo pick Crapjack 21 Finish a settled deal with a positive net result. Badge goal · Beat the dealer Play now');
+    await expect(pick).toHaveAccessibleDescription('');
 });
 
 const root = 'https://stalemate.band/';
