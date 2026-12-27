@@ -68,3 +68,20 @@ test('the header nav links are at least 12 px on a phone', async ({ page }) => {
         expect(size, `${(await link.innerText()).trim().replace(/\s+/g, ' ')} is ${size}px`).toBeGreaterThanOrEqual(12);
     }
 });
+
+// Fan on a phone (390x844): the header labels the fan reads first are the
+// band line ("Punk rock") and the site music button ("Music on"). Both must
+// be at least 12 px so they can be read without zooming.
+test('the header brand line and music button are at least 12 px on a phone', async ({ page }) => {
+    await page.goto('/');
+    const labels = page.locator('.site-header .brand__text small, .site-header .music-toggle');
+    await expect(labels.first()).toBeVisible();
+    const count = await labels.count();
+    expect(count).toBeGreaterThan(0);
+    for (let i = 0; i < count; i += 1) {
+        const label = labels.nth(i);
+        if (!(await label.isVisible())) continue;
+        const size = await label.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+        expect(size, `${(await label.innerText()).trim().replace(/\s+/g, ' ')} is ${size}px`).toBeGreaterThanOrEqual(12);
+    }
+});
