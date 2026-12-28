@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { chromium, expect as playwrightExpect } from '@playwright/test';
+import undici from './durable-records/node_modules/undici/index.js';
 import { openDemoFixture } from './support/open-demo-fixture.mjs';
 import { GAME_NIGHT_LOBBY_ORDER, arcadeLobbyPanelSelector, gameNightLabels } from '../../r/45662413410ed051/lobby/game-night.mjs';
 
@@ -11,21 +12,35 @@ const expect = playwrightExpect.configure({ timeout: 15000 });
 const TABLES = ['turdspades', 'turdanoid', 'crapeights', 'turdrummy'];
 assert.deepEqual(GAME_NIGHT_LOBBY_ORDER.slice(1, 5), TABLES, 'the four tables are the first unchecked ones in catalog order');
 
+const offMachine = new Set();
+const network = new undici.MockAgent();
+network.enableNetConnect(host => {
+    if (/^127\.0\.0\.1(?::\d+)?$/.test(host)) return true;
+    offMachine.add(host);
+    return false;
+});
+undici.setGlobalDispatcher(network);
+
 const fixture = await openDemoFixture(app, true);
 const browser = await chromium.launch();
-const offMachine = new Set();
 const errors = [];
 try {
     const origin = (await fixture.ready).origin;
     assert.equal(new URL(origin).hostname, '127.0.0.1');
+    assert.deepEqual([...offMachine], [], 'fixture startup attempted an off-machine request');
 
     async function player(nick) {
-        const context = await browser.newContext({ viewport: { width: 1366, height: 850 }, ignoreHTTPSErrors: true });
+        const context = await browser.newContext({ viewport: { width: 1366, height: 850 }, ignoreHTTPSErrors: true, serviceWorkers: 'block' });
         await context.route('**/*', route => {
             const url = new URL(route.request().url());
             if (url.origin === origin) return route.continue();
             offMachine.add(url.origin);
             return route.abort();
+        });
+        const socketOrigin = origin.replace(/^https:/, 'wss:');
+        await context.routeWebSocket(url => url.origin !== socketOrigin, socket => {
+            offMachine.add(new URL(socket.url()).origin);
+            return socket.close();
         });
         const page = await context.newPage();
         page.on('pageerror', error => errors.push(`${nick}: ${error.message}`));
