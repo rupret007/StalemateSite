@@ -32,3 +32,22 @@ it('continues a piercing hit after its explosion clears the adjacent brick', () 
     expect(game.totalBlocksBroken).toBe(2);
     expect(game.score).toBe(22 + 24);
 });
+
+it('returns a fast ball that crosses the paddle between frames and lets a wide shot drain', () => {
+    const game = Object.assign(Object.create(Game.prototype), {
+        canvas: { width: 960, height: 640 }, paddle: { x: 100, y: 606, width: 120, height: 15, velocityX: 0 },
+        config: { shieldYInset: 14 }, activePowerUps: {}, blocks: [], getBaseBallSpeed: () => 13.6, playSound() {}
+    });
+    const shoot = (x, dx) => {
+        const ball = { x, y: 552, dx, dy: 78, radius: 7, trail: [] };
+        game.balls = [ball];
+        game.updateBalls();
+        return ball;
+    };
+    const hit = shoot(199, 9);
+    expect(hit.dy).toBeLessThan(0);
+    expect(hit.y).toBe(game.paddle.y - hit.radius);
+    // The crossing point decides a diagonal shot, even if its endpoint is on the other side.
+    expect(shoot(170, 80).dy).toBeLessThan(0);
+    expect(shoot(300, -75).dy).toBeGreaterThan(0);
+});
