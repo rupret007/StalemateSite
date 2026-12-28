@@ -71,3 +71,19 @@ Run `./node_modules/.bin/playwright test card-round-scores.spec.js --project=chr
 | TurdRummy | Normal | You: 2♣ 2♦ 2♥ A♣ 3♦ 6♦ 3♥ 5♥ 6♠ 9♠<br>Bot: 5♣ 6♣ 7♣ 8♣ A♦ 8♦ 9♦ 10♦ A♥ A♠ |
 | Crappy Eights | Sharp | You: 5♠ 5♣<br>Morgan: Q♣ 7♥ Q♥ 3♠<br>Rowan: 7♣ Q♠ 4♣ 9♠ 10♣ 4♥<br>Reese: empty |
 | TurdRummy | Sharp | You: 4♠ 5♠ 6♠ 2♣ 4♣ A♦ 3♦ 7♦ 2♥ 7♥<br>Bot: A♣ 4♦ 5♦ 6♦ 8♥ 9♥ 10♥ J♥ 2♠ 3♠ |
+
+## Reloading a restarted round
+
+Game revision `55e077b15bef400329e588ac3b44148e43446d9c`, 390 × 844 with touch. After a draw, New Match (Eights) or Reset Match (Rummy) returned the table to round one. The guide was opened for 1.25 seconds and closed. Reload restored the same cards and selected difficulty. Play continued through settlement. A separate recount of the final hands verified each award against the visible scoreboard.
+
+| Game | Difficulty | Browser | Winner and score | Pause |
+| --- | --- | --- | --- | --- |
+| Crappy Eights | Sharp | WebKit 27 | Riley, 4 + 28 + 15 = **47** | No Pause button. Guide held play. |
+| TurdRummy | Easy | Chromium 156 | Bot, knock, 28 − 3 = **25** | No Pause button. Rules held play. |
+| TurdRummy | Sharp | WebKit 27 | Bot, knock, 11 − 1 = **10** | No Pause button. Rules held play. |
+
+| Game | Difficulty | Cards at settlement |
+| --- | --- | --- |
+| Crappy Eights | Sharp | You: 4♥<br>Emerson: Q♦ 9♦ 5♠ 4♠<br>Parker: 2♠ 3♠ J♦<br>Riley: empty |
+| TurdRummy | Easy | You: 6♦ 7♦ 8♦ A♣ 2♣ 3♦ 4♥ 6♥ 9♥ 6♠<br>Bot: 3♣ 4♣ 5♣ 6♣ 7♣ 8♣ 2♦ 3♥ A♠ 3♠ |
+| TurdRummy | Sharp | You: A♥ 2♥ 3♥ 2♣ 4♣ 5♣ 6♦ 5♥ A♠ 2♠<br>Bot: 6♣ 7♣ 8♣ A♦ 6♥ 7♥ 8♥ 4♠ 5♠ 6♠ |
