@@ -47,3 +47,27 @@ On revision `7b6f9d716c76de12edbba3981f98dea35dbbc731`, each run started at `/pl
 | TurdRummy | Easy | You (declared): Q♣ Q♦ Q♠ A♠ 2♥ 2♠ 3♣ 7♦ 7♥ 7♠<br>Bot: 10♣ J♣ A♣ A♦ 2♣ 4♣ 6♣ 7♣ 8♣ 9♣ |
 | TurdRummy | Normal | You: A♥ 2♦ 3♦ 5♥ 6♣ 7♣ 7♦ 7♥ 7♠ 8♣<br>Bot (declared): A♣ A♠ 2♣ 2♥ 3♣ 3♥ 4♥ 5♣ 5♦ 5♠ |
 | TurdRummy | Sharp | You: 10♠ J♠ 2♣ 2♥ 2♠ 3♥ 4♠ 6♠ 7♣ 9♠<br>Bot (declared): A♦ 2♦ 3♦ 3♠ 4♦ 4♥ 5♦ 6♣ 6♦ 6♥ |
+
+## Restarted rounds from the phone menu
+
+The replay starts at the arcade, selects a difficulty, draws a card and confirms a match reset. It checks the new opening hand size, round number and selected level, then opens Rules or Guide for 1.25 seconds and finishes the round with touch controls.
+
+Run `./node_modules/.bin/playwright test card-round-scores.spec.js --project=chromium` to replay all six cases in Chromium. The JSON attachment named “Final hands and score” records the cards and score for each finish. In the December 27 cross-browser run below, the two Sharp games used WebKit. A separate recount checked the Eights card values and enumerated Rummy melds and permissible layoffs from the revealed cards.
+
+| Game | Difficulty | Browser | Winner | Recount | Pause |
+| --- | --- | --- | --- | --- | --- |
+| Crappy Eights | Easy | Chromium | Casey | 4 + 36 + 33 = **73** | No Pause button. Guide opened and closed. |
+| TurdRummy | Easy | Chromium | You | Knock, 17 − 9 = **8** | No Pause button. Rules opened and closed. |
+| Crappy Eights | Normal | Chromium | Jordan | 5 + 4 + 16 = **25** | No Pause button. Guide opened and closed. |
+| TurdRummy | Normal | Chromium | Bot | Gin, 25 + 33 = **58** | No Pause button. Rules opened and closed. |
+| Crappy Eights | Sharp | WebKit | Reese | 10 + 30 + 44 = **84** | No Pause button. Guide opened and closed. |
+| TurdRummy | Sharp | WebKit | Bot | Knock, 9 − 6 = **3** | No Pause button. Rules opened and closed. |
+
+| Game | Difficulty | Cards at settlement |
+| --- | --- | --- |
+| Crappy Eights | Easy | You: A♦ 3♦<br>Emerson: 2♦ 9♦ K♦ Q♦ A♥ 4♣<br>Alex: 5♣ 6♦ A♣ 5♥ 6♥ J♦<br>Casey: empty |
+| TurdRummy | Easy | You: 6♦ 6♥ 6♠ J♣ J♥ J♠ A♦ 2♦ 4♦ 2♥<br>Bot: A♣ 3♣ 3♦ 5♦ A♥ 4♥ 2♠ 3♠ 4♠ 5♠ |
+| Crappy Eights | Normal | You: 4♥ A♥<br>Reese: 4♠<br>Emerson: A♦ 5♦ 9♦ A♠<br>Jordan: empty |
+| TurdRummy | Normal | You: 2♣ 2♦ 2♥ A♣ 3♦ 6♦ 3♥ 5♥ 6♠ 9♠<br>Bot: 5♣ 6♣ 7♣ 8♣ A♦ 8♦ 9♦ 10♦ A♥ A♠ |
+| Crappy Eights | Sharp | You: 5♠ 5♣<br>Morgan: Q♣ 7♥ Q♥ 3♠<br>Rowan: 7♣ Q♠ 4♣ 9♠ 10♣ 4♥<br>Reese: empty |
+| TurdRummy | Sharp | You: 4♠ 5♠ 6♠ 2♣ 4♣ A♦ 3♦ 7♦ 2♥ 7♥<br>Bot: A♣ 4♦ 5♦ 6♦ 8♥ 9♥ 10♥ J♥ 2♠ 3♠ |
