@@ -1105,13 +1105,16 @@ class Game {
 
         for (let i = this.balls.length - 1; i >= 0; i--) {
             const ball = this.balls[i];
-            ball.x += ball.dx * slowFactor;
+            const previousX = ball.x;
+            const previousY = ball.y;
+            const stepX = ball.dx * slowFactor;
+            ball.x += stepX;
             ball.y += ball.dy * slowFactor;
 
             this.appendBallTrail(ball);
             this.applyMagnet(ball);
             this.handleWallCollision(ball);
-            this.handlePaddleCollision(ball);
+            this.handlePaddleCollision(ball, previousX, previousY, stepX);
             this.handleBallBlockCollision(ball);
 
             const shieldActive = !!this.activePowerUps.shield;
@@ -1175,7 +1178,7 @@ class Game {
         }
     }
 
-    handlePaddleCollision(ball) {
+    handlePaddleCollision(ball, previousX, previousY, stepX) {
         if (ball.dy <= 0) return;
 
         const top = this.paddle.y;
@@ -1183,14 +1186,19 @@ class Game {
         const left = this.paddle.x;
         const right = this.paddle.x + this.paddle.width;
 
-        if (
-            ball.y + ball.radius < top ||
-            ball.y - ball.radius > bottom ||
-            ball.x + ball.radius < left ||
-            ball.x - ball.radius > right
-        ) return;
+        if (ball.y + ball.radius < top) return;
+        let contactX = ball.x;
+        if (ball.y - ball.radius > bottom) {
+            // A fast ball can cross the whole paddle in one physics step.
+            const contactY = top - ball.radius;
+            if (previousY > contactY) return;
+            const fraction = (contactY - previousY) / (ball.y - previousY);
+            contactX = this.clamp(previousX + stepX * fraction, ball.radius, this.canvas.width - ball.radius);
+        }
+        if (contactX + ball.radius < left || contactX - ball.radius > right) return;
 
-        const hitPos = this.clamp((ball.x - left) / Math.max(1, this.paddle.width), 0, 1);
+        ball.x = contactX;
+        const hitPos = this.clamp((contactX - left) / Math.max(1, this.paddle.width), 0, 1);
         const angle = (hitPos - 0.5) * 1.2;
         const speed = Math.max(this.getBaseBallSpeed(), Math.hypot(ball.dx, ball.dy));
 
