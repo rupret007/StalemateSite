@@ -33,6 +33,7 @@ export async function openDemoFixture(app, withGameNight = false, { rehearsal } 
         name: 'open-demo-voice-fixture', rootPath: app, modulesRoot: app,
         modules: [{ type: 'ESModule', path: join(app, 'worker.mjs'), contents: workerCode }],
         compatibilityDate: '2026-10-01', host: '127.0.0.1', port: 0, https: true,
+        cf: false, // Use local Request.cf defaults even when the metadata cache is empty.
         assets: { directory: join(app, '.beta-assets'), binding: 'ASSETS', run_worker_first: true, routerConfig: { has_user_worker: true } },
         durableObjects: {
             ROOMS: { className: 'HangoutRoom', useSQLite: true },
