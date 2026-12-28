@@ -78,12 +78,18 @@ Game revision `55e077b15bef400329e588ac3b44148e43446d9c`, 390 × 844 with touch.
 
 | Game | Difficulty | Browser | Winner and score | Pause |
 | --- | --- | --- | --- | --- |
+| Crappy Eights | Easy | Chromium 156 | You, 8 + 14 + 24 = **46** | No Pause button. Guide held play. |
+| Crappy Eights | Normal | Chromium 156 | Reese, 11 + 28 + 11 = **50** | No Pause button. Guide held play. |
 | Crappy Eights | Sharp | WebKit 27 | Riley, 4 + 28 + 15 = **47** | No Pause button. Guide held play. |
 | TurdRummy | Easy | Chromium 156 | Bot, knock, 28 − 3 = **25** | No Pause button. Rules held play. |
+| TurdRummy | Normal | Chromium 156 | Bot, knock, 32 − 1 = **31** | No Pause button. Rules held play. |
 | TurdRummy | Sharp | WebKit 27 | Bot, knock, 11 − 1 = **10** | No Pause button. Rules held play. |
 
 | Game | Difficulty | Cards at settlement |
 | --- | --- | --- |
+| Crappy Eights | Easy | Riley: A♦ 2♥ A♥ 4♠<br>Alex: 2♠ 2♣ 10♥<br>Casey: 9♦ 9♣ 3♦ 3♣<br>You: empty |
+| Crappy Eights | Normal | You: 7♥ 4♦<br>Jules: 3♦ 9♦ 6♦ J♣<br>Riley: 7♠ 4♠<br>Reese: empty |
 | Crappy Eights | Sharp | You: 4♥<br>Emerson: Q♦ 9♦ 5♠ 4♠<br>Parker: 2♠ 3♠ J♦<br>Riley: empty |
 | TurdRummy | Easy | You: 6♦ 7♦ 8♦ A♣ 2♣ 3♦ 4♥ 6♥ 9♥ 6♠<br>Bot: 3♣ 4♣ 5♣ 6♣ 7♣ 8♣ 2♦ 3♥ A♠ 3♠ |
+| TurdRummy | Normal | You: 8♠ 9♠ 10♠ J♠ 9♣ 8♦ 2♥ 6♥ 10♥ 5♠<br>Bot: 4♣ 2♦ 3♦ 4♦ 5♦ 6♦ 7♦ 4♥ A♠ 4♠ |
 | TurdRummy | Sharp | You: A♥ 2♥ 3♥ 2♣ 4♣ 5♣ 6♦ 5♥ A♠ 2♠<br>Bot: 6♣ 7♣ 8♣ A♦ 6♥ 7♥ 8♥ 4♠ 5♠ 6♠ |
