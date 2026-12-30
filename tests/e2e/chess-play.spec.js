@@ -390,3 +390,56 @@ test('Chess retains both original outlines when shadow caching is unavailable', 
     }
     await expect(page.locator('body')).not.toHaveAttribute('data-chess-shadows', '');
 });
+
+test('returning a moved rook to its corner permanently removes castling rights at 390x844', async ({ page }) => {
+    test.setTimeout(90000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await start(page, 'local');
+    const activate = locator => test.info().project.use.hasTouch ? locator.tap() : locator.click();
+    const square = name => page.locator(`[data-square="${name}"]`);
+    const moves = page.locator('#moves button');
+    const play = async (from, to) => {
+        await activate(square(from));
+        await activate(square(to));
+    };
+    const expectCastleOffered = async (from, to) => {
+        await activate(square(from));
+        await expect(square(to)).toHaveClass(/\blegal\b/);
+        await activate(square(from));
+        await expect(square(to)).not.toHaveClass(/\blegal\b/);
+    };
+    const expectCastleRejected = async (from, to, plies, king, rook) => {
+        await activate(square(from));
+        await expect(square(to)).not.toHaveClass(/\blegal\b/);
+        await activate(square(to));
+        await expect(moves).toHaveCount(plies);
+        await expect(square(king)).toHaveAttribute('aria-label', new RegExp(`^${king}, White king`, 'i'));
+        await expect(square(rook)).toHaveAttribute('aria-label', new RegExp(`^${rook}, White rook`, 'i'));
+    };
+
+    // Kingside: clear g1 and f1, then move the h1 rook away and back.
+    for (const [from, to] of [['g2', 'g3'], ['a7', 'a6'], ['f1', 'g2'], ['a6', 'a5'],
+        ['g1', 'f3'], ['a5', 'a4'], ['h2', 'h3'], ['b7', 'b6']]) { await play(from, to); }
+    await expect(moves).toHaveCount(8);
+    await expectCastleOffered('e1', 'g1');
+    for (const [from, to] of [['h1', 'h2'], ['b6', 'b5'], ['h2', 'h1'], ['b5', 'b4']]) { await play(from, to); }
+    await expect(moves).toHaveCount(12);
+    await expectCastleRejected('e1', 'g1', 12, 'e1', 'h1');
+
+    // Queenside: clear b1, c1 and d1, then move the a1 rook away and back.
+    for (const [from, to] of [['a2', 'a3'], ['c7', 'c6'], ['d2', 'd3'], ['c6', 'c5'],
+        ['c1', 'f4'], ['h7', 'h6'], ['b1', 'c3'], ['h6', 'h5'], ['d1', 'd2'], ['g7', 'g6']]) { await play(from, to); }
+    await expect(moves).toHaveCount(22);
+    await expectCastleOffered('e1', 'c1');
+    for (const [from, to] of [['a1', 'a2'], ['g6', 'g5'], ['a2', 'a1'], ['f7', 'f6']]) { await play(from, to); }
+    await expect(moves).toHaveCount(26);
+    await expectCastleRejected('e1', 'c1', 26, 'e1', 'a1');
+
+    // The revoked rights survive saving and continuing the same game.
+    await page.reload();
+    await page.locator('#continue').click();
+    await expect(moves).toHaveCount(26);
+    await expectCastleRejected('e1', 'c1', 26, 'e1', 'a1');
+    await expectCastleRejected('e1', 'g1', 26, 'e1', 'h1');
+    await page.screenshot({ path: test.info().outputPath('chess-rook-return-390x844.png') });
+});
