@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const { CHESS_CASTLING_FIXTURES, chessSave } = require('../fixtures/chess-castling');
 
 async function start(page, mode = 'computer') {
     await page.goto('/play/chess.html');
@@ -389,4 +390,60 @@ test('Chess retains both original outlines when shadow caching is unavailable', 
         await expect(piece).toHaveCSS('filter', /drop-shadow.*drop-shadow/);
     }
     await expect(page.locator('body')).not.toHaveAttribute('data-chess-shadows', '');
+});
+
+test('castling rejects attacked squares and moves king and rook when legal at 390x844', async ({ page }) => {
+    test.setTimeout(60000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const activate = locator => test.info().project.use.hasTouch ? locator.tap() : locator.click();
+    const square = name => page.locator(`[data-square="${name}"]`);
+    const renderedPiece = name => page.locator('#board piece').evaluateAll((nodes, key) => {
+        const node = nodes.find(item => item.cgKey === key && !item.classList.contains('ghost') && !item.classList.contains('fading'));
+        return node ? node.className : '';
+    }, name);
+    const loadFixture = async fixture => {
+        // Leave the chess page first: its pagehide handler persists the previous
+        // game, which would otherwise overwrite the next fixture's save.
+        await page.goto('/play/');
+        await page.evaluate(save => localStorage.setItem('arcade_chess_save_v1', JSON.stringify(save)), chessSave(fixture.moves));
+        await page.goto('/play/chess.html');
+        await page.locator('#continue').click();
+        await expect(page.locator('#board')).toBeVisible();
+        await expect(page.locator('#moves button')).toHaveCount(fixture.moves.length);
+    };
+    const expectPiece = async (name, color, role) => {
+        await expect(square(name)).toHaveAttribute('aria-label', new RegExp(`^${name}, ${color} ${role}`, 'i'));
+        await expect.poll(() => renderedPiece(name)).toMatch(new RegExp(`\\b${color} ${role}\\b`));
+    };
+    const expectEmpty = async name => {
+        await expect(square(name)).toHaveAttribute('aria-label', new RegExp(`^${name}, empty`));
+        await expect.poll(() => renderedPiece(name)).toBe('');
+    };
+    for (const fixture of CHESS_CASTLING_FIXTURES) {
+        await loadFixture(fixture);
+        if (fixture.casts) {
+            let expectedMoves = fixture.moves.length;
+            for (const cast of fixture.casts) {
+                await activate(square(cast.from));
+                await expect(square(cast.to)).toHaveClass(/\blegal\b/);
+                await activate(square(cast.to));
+                expectedMoves++;
+                await expect(page.locator('#moves button')).toHaveCount(expectedMoves);
+                await expect(page.locator('#moves button').last()).toHaveText(cast.san);
+                await expectPiece(cast.king, cast.color, 'king');
+                await expectPiece(cast.rook, cast.color, 'rook');
+                await expectEmpty(cast.kingFrom);
+                await expectEmpty(cast.rookFrom);
+            }
+        } else {
+            await activate(square(fixture.select));
+            await expect(square(fixture.target)).not.toHaveClass(/\blegal\b/);
+            await activate(square(fixture.target));
+            await expect(page.locator('#moves button')).toHaveCount(fixture.moves.length);
+            await expectPiece(fixture.king, 'white', 'king');
+            await expectPiece(fixture.rook, 'white', 'rook');
+            await expectEmpty(fixture.target);
+        }
+        await page.screenshot({ path: test.info().outputPath(`${fixture.name.replace(/[^a-z0-9]+/gi, '-')}.png`) });
+    }
 });
