@@ -2913,24 +2913,6 @@ function isValidMove(matrix, cellRow, cellCol) {
   return true;
 }
 
-function recoverSpawnPlacement(piece) {
-  if (!piece) return false;
-  const rowShifts = [0, -1, -2];
-  const colOffsets = [0, -1, 1, -2, 2, -3, 3];
-  for (let r = 0; r < rowShifts.length; r++) {
-    for (let c = 0; c < colOffsets.length; c++) {
-      const testRow = piece.row + rowShifts[r];
-      const testCol = piece.col + colOffsets[c];
-      if (isValidMove(piece.matrix, testRow, testCol)) {
-        piece.row = testRow;
-        piece.col = testCol;
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
 function getKickData(pieceName, from, to) {
   const key = `${from}>${to}`;
   if (pieceName === 'O') return [[0, 0]];
@@ -2984,11 +2966,8 @@ function spawnNextPiece() {
   drawHoldPreview();
 
   if (!isValidMove(tetromino.matrix, tetromino.row, tetromino.col)) {
-    if (!recoverSpawnPlacement(tetromino)) {
-      showGameOver();
-      return;
-    }
-    statusText = 'Spawn squeeze saved. Keep stacking.';
+    showGameOver();
+    return;
   }
   if (rotationBuffer) {
     const pending = rotationBuffer.consume(performance.now());
@@ -3026,12 +3005,10 @@ function holdCurrentPiece() {
     lockResets = 0;
 
     if (!isValidMove(tetromino.matrix, tetromino.row, tetromino.col)) {
-      if (!recoverSpawnPlacement(tetromino)) {
-        showGameOver();
-        return;
-      }
-      statusText = `Holding ${holdName}. Spawn squeeze saved.`;
+      showGameOver();
+      return;
     }
+    statusText = `Holding ${holdName}.`;
   }
 
   spawnAge = 0;
@@ -3228,16 +3205,31 @@ function lockPiece() {
   if (!tetromino || gameOver || paused) return;
   if (syncChallengeClock()) return;
 
+  // Refuse the whole lock if any cell is above the board or collides with a
+  // settled cell, so game over never overwrites settled pieces.
+  for (let row = 0; row < tetromino.matrix.length; row++) {
+    for (let col = 0; col < tetromino.matrix[row].length; col++) {
+      if (!tetromino.matrix[row][col]) continue;
+      const targetRow = tetromino.row + row;
+      const targetCol = tetromino.col + col;
+      if (
+        targetRow < 0 ||
+        targetRow >= rows ||
+        targetCol < 0 ||
+        targetCol >= cols ||
+        playfield[targetRow][targetCol]
+      ) {
+        showGameOver();
+        return;
+      }
+    }
+  }
   for (let row = 0; row < tetromino.matrix.length; row++) {
     for (let col = 0; col < tetromino.matrix[row].length; col++) {
       if (!tetromino.matrix[row][col]) continue;
 
       const targetRow = tetromino.row + row;
       const targetCol = tetromino.col + col;
-      if (targetRow < 0) {
-        showGameOver();
-        return;
-      }
       playfield[targetRow][targetCol] = tetromino.name;
     }
   }
