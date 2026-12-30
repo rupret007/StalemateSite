@@ -390,3 +390,26 @@ test('Chess retains both original outlines when shadow caching is unavailable', 
     }
     await expect(page.locator('body')).not.toHaveAttribute('data-chess-shadows', '');
 });
+
+test('pawns capture diagonally and cannot capture straight ahead at 390x844', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await start(page, 'local');
+    for (const [from, to] of [['e2', 'e4'], ['e7', 'e5'], ['a2', 'a3'], ['d7', 'd5']]) await move(page, from, to);
+    await expect(page.locator('#moves button')).toHaveCount(4);
+    // Select the white e4 pawn: occupied d5 diagonally is a legal capture; occupied e5 ahead is not legal.
+    const press = locator => test.info().project.use.hasTouch ? locator.tap() : locator.click();
+    await press(page.locator('[data-square=e4]'));
+    await expect(page.locator('[data-square=d5]')).toHaveAttribute('aria-label', /legal capture/);
+    await expect(page.locator('[data-square=e5]')).not.toHaveAttribute('aria-label', /legal/);
+    // Tapping the occupied square straight ahead must not capture or move.
+    await press(page.locator('[data-square=e5]'));
+    await expect(page.locator('#moves button')).toHaveCount(4);
+    await expect(page.locator('#status')).toContainText('not legal');
+    await expect(page.locator('[data-square=e5]')).toHaveAttribute('aria-label', /Black pawn/);
+    // e4 is still selected; tapping the occupied diagonal square captures the pawn.
+    await press(page.locator('[data-square=d5]'));
+    await expect(page.locator('#moves button')).toHaveCount(5);
+    await expect(page.locator('#moves button').last()).toHaveText('exd5');
+    await expect(page.locator('[data-square=d5]')).toHaveAttribute('aria-label', /White pawn/);
+    await expect(page.locator('[data-square=e5]')).toHaveAttribute('aria-label', /Black pawn/);
+});
