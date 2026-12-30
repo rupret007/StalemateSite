@@ -256,3 +256,44 @@ for (const mode of ['classic', 'boss']) {
         await expect.poll(() => page.evaluate(() => window.__turdanoid.score)).toBe(77);
     });
 }
+
+test.describe('New Match after a scored phone hand', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+
+    test('Spades clears the scores and opens bidding with the fresh bid', async ({ page }) => {
+        test.setTimeout(120_000);
+        await page.goto('/play/turdspades.html');
+        await page.locator('#quickStart').tap();
+
+        const lockBid = page.locator('#lockBid');
+        const bid = page.locator('#bidV');
+        const nil = page.locator('#bidNil');
+        const scores = page.locator('#teamAV, #teamBV');
+        await expect(lockBid).toBeEnabled();
+        const freshBid = await bid.innerText();
+        const freshScores = await scores.allTextContents();
+
+        await page.locator('#bidUp').tap();
+        await nil.tap();
+        await lockBid.tap();
+        for (let trick = 0; trick < 13; trick++) {
+            await expect(page.locator('#handGuidance')).toContainText('Your turn');
+            const card = page.locator('#youCards button:enabled').first();
+            // Tap the exposed rank in the overlapping phone hand.
+            await card.tap({ position: { x: 8, y: 12 } });
+            await page.locator('#playBtn').tap();
+        }
+        await expect(page.locator('#nextRoundDock')).toBeEnabled();
+        await expect(scores).not.toHaveText(freshScores);
+
+        await page.locator('#tsTableMenu summary').tap();
+        page.once('dialog', dialog => dialog.accept());
+        await page.locator('#newMatchBtn').tap();
+        await expect(lockBid).toBeEnabled();
+        await expect(scores).toHaveText(freshScores);
+        await expect(page.locator('#roundV')).toHaveText('1');
+        await expect(page.locator('#youCards button')).toHaveCount(13);
+        await expect(bid).toHaveText(freshBid);
+        await expect(nil).toHaveAttribute('aria-pressed', 'false');
+    });
+});
