@@ -390,3 +390,19 @@ test('Chess retains both original outlines when shadow caching is unavailable', 
     }
     await expect(page.locator('body')).not.toHaveAttribute('data-chess-shadows', '');
 });
+
+test('a pawn that has already moved cannot advance two squares at 375px', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await start(page, 'local');
+    await move(page, 'e2', 'e3');
+    await expect(page.locator('#moves button')).toHaveCount(1);
+    await move(page, 'e7', 'e6');
+    await expect(page.locator('#moves button')).toHaveCount(2);
+    await move(page, 'e3', 'e5');
+    await expect(page.locator('#moves button')).toHaveCount(2);
+    await expect(page.locator('#board piece.pawn.white').evaluateAll(pieces => pieces.some(p => p.cgKey === 'e5'))).resolves.toBe(false);
+    const activate = locator => test.info().project.use.hasTouch ? locator.tap() : locator.click();
+    await activate(page.locator('[data-square=e4]'));
+    await expect(page.locator('#moves button')).toHaveCount(3);
+    await expect.poll(() => page.locator('#board piece.pawn.white').evaluateAll(pieces => pieces.some(p => p.cgKey === 'e4'))).toBe(true);
+});
