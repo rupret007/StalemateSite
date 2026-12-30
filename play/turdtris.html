@@ -2940,6 +2940,7 @@ function getKickData(pieceName, from, to) {
 
 function tryRotate(direction, fromBuffer = false) {
   if (!tetromino || gameOver || paused) return;
+  if (syncChallengeClock()) return;
 
   const from = tetromino.rotation;
   const to = (from + direction + 4) % 4;
@@ -2998,6 +2999,7 @@ function spawnNextPiece() {
 
 function holdCurrentPiece() {
   if (!tetromino || gameOver || paused) return;
+  if (syncChallengeClock()) return;
   if (!canHold) {
     statusText = 'Hold already used this piece.';
     updateScore();
@@ -3044,6 +3046,7 @@ function holdCurrentPiece() {
 
 function movePiece(offset) {
   if (!tetromino || gameOver || paused) return;
+  if (syncChallengeClock()) return;
   const nextCol = tetromino.col + offset;
   if (isValidMove(tetromino.matrix, tetromino.row, nextCol)) {
     tetromino.col = nextCol;
