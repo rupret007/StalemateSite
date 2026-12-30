@@ -390,3 +390,33 @@ test('Chess retains both original outlines when shadow caching is unavailable', 
     }
     await expect(page.locator('body')).not.toHaveAttribute('data-chess-shadows', '');
 });
+
+test("Fool's Mate ends play with Black as winner and further taps leave the board unchanged at 390x844", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await start(page, 'local');
+    for (const [from, to] of [['f2', 'f3'], ['e7', 'e5'], ['g2', 'g4'], ['d8', 'h4']]) await move(page, from, to);
+    await expect(page.locator('#turn')).toHaveText('Black wins!');
+    await expect(page.locator('#status')).toHaveText('Checkmate');
+    await expect(page.locator('#result')).toBeVisible();
+    await expect(page.locator('#board')).toHaveAttribute('aria-label', /Black wins\. Checkmate\. Game finished\./);
+    for (const id of ['#hint', '#undo', '#claim', '#resign']) await expect(page.locator(id)).toBeDisabled();
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('arcade_chess_save_v1')).result)).toEqual({ winner: 'b', reason: 'Checkmate' });
+    const snapshot = () => page.evaluate(() => ({
+        save: localStorage.getItem('arcade_chess_save_v1'),
+        results: localStorage.getItem('arcade_chess_results_v1'),
+        turn: document.getElementById('turn').textContent,
+        status: document.getElementById('status').textContent,
+        resultHidden: document.getElementById('result').hidden,
+        boardLabel: document.getElementById('board').getAttribute('aria-label'),
+        moves: [...document.querySelectorAll('#moves button')].map(button => button.textContent),
+        squares: [...document.querySelectorAll('#board [data-square]')].map(button => [button.dataset.square, button.className, button.getAttribute('aria-label')]),
+        pieces: [...document.querySelectorAll('#board cg-board piece')].map(piece => [piece.className, piece.cgKey]).sort()
+    }));
+    const before = await snapshot();
+    expect(before.moves).toEqual(['f3', 'e5', 'g4', 'Qh4#']);
+    const activate = locator => test.info().project.use.hasTouch ? locator.tap() : locator.click();
+    for (const square of ['f3', 'f4', 'g4', 'g5', 'h4', 'e1', 'e2', 'd1']) await activate(page.locator(`[data-square=${square}]`));
+    await page.waitForTimeout(300);
+    expect(await snapshot()).toEqual(before);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
