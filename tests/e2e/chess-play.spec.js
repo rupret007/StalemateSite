@@ -390,3 +390,23 @@ test('Chess retains both original outlines when shadow caching is unavailable', 
     }
     await expect(page.locator('body')).not.toHaveAttribute('data-chess-shadows', '');
 });
+
+test('a corner knight on a1 reaches only b3 and c2 without wrapping across the board', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    // Legal local moves leave White's b1 knight unobstructed on a1: 1. a4 h6
+    // 2. Ra3 h5 3. Rh3 h4 4. c3 a6 5. Na3 a5 6. Nc2 b6 7. Na1 b5.
+    await page.addInitScript(() => localStorage.setItem('arcade_chess_save_v1', JSON.stringify({
+        version: 1, id: 'knight-edge-test', mode: 'local', side: 'w', level: 'friendly',
+        start: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+        moves: ['a2a4', 'h7h6', 'a1a3', 'h6h5', 'a3h3', 'h5h4', 'c2c3', 'a7a6',
+            'b1a3', 'a6a5', 'a3c2', 'b7b6', 'c2a1', 'b6b5'],
+        flipped: false, hints: 0, undos: 0, result: null, updated: 1
+    })));
+    await page.goto('/play/chess.html');
+    await page.locator('#continue').click();
+    await expect(page.locator('[data-square=a1]')).toHaveAccessibleName('a1, White knight');
+    await page.locator('[data-square=a1]').click();
+    const legal = await page.locator('.square.legal').evaluateAll(nodes => nodes.map(node => node.dataset.square).sort());
+    expect(legal).toEqual(['b3', 'c2']);
+    for (const square of ['b3', 'c2']) await expect(page.locator(`[data-square=${square}]`)).toHaveAccessibleName(`${square}, empty, legal move`);
+});
