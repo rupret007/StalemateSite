@@ -79,6 +79,10 @@ function ensureReceiptRoot() {
   return el;
 }
 
+// Created once, at mount, so the live region exists before its first update
+// and is empty at the start of every deal. It follows the table's own status
+// line (#msg), which stays the first status under main on a fresh deal and
+// after a restart alike.
 function ensureTableAnnouncer() {
   let el = document.getElementById('tsTableAnnouncer');
   if (!el) {
@@ -88,7 +92,9 @@ function ensureTableAnnouncer() {
     el.setAttribute('role', 'status');
     el.setAttribute('aria-live', 'polite');
     el.setAttribute('aria-atomic', 'true');
-    document.querySelector('.app')?.prepend(el);
+    const status = document.getElementById('msg');
+    if (status) status.after(el);
+    else document.querySelector('.app')?.prepend(el);
   }
   return el;
 }
@@ -120,6 +126,28 @@ function showBotHint(text) {
   el.classList.add('show');
   clearTimeout(showBotHint._t);
   showBotHint._t = setTimeout(() => el.classList.remove('show'), 2800);
+}
+
+// A deal must not inherit the previous hand's announcements. These regions
+// keep their text in the accessibility tree after they fade out, so a New
+// Match or Next Round has to empty them, not only hide them.
+function resetDealAnnouncements(receiptRoot) {
+  const announcer = document.getElementById('tsTableAnnouncer');
+  if (announcer) {
+    announcer.textContent = '';
+  }
+  const botHint = document.getElementById('tsBotHint');
+  if (botHint) {
+    clearTimeout(showBotHint._t);
+    botHint.textContent = '';
+    botHint.classList.remove('show');
+  }
+  const trophy = document.getElementById('tsTrophy');
+  if (trophy) {
+    trophy.remove();
+  }
+  receiptRoot.textContent = '';
+  receiptRoot.classList.remove('show');
 }
 
 function mountAvatars() {
@@ -326,6 +354,7 @@ export function mountTurdspadesEnhancements() {
   const sweepLayer = ensureFxLayer(tableEl);
   const fxCanvas = ensureFxCanvas(tableEl);
   const receiptRoot = ensureReceiptRoot();
+  ensureTableAnnouncer();
   const reduced = () => prefersReducedMotion();
 
   mountAvatars();
@@ -393,6 +422,7 @@ export function mountTurdspadesEnhancements() {
   });
 
   window.addEventListener('turdspades:round-dealt', () => {
+    resetDealAnnouncements(receiptRoot);
     const st = globalThis.state;
     if (!st) {
       return;

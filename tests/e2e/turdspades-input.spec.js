@@ -257,6 +257,187 @@ for (const mode of ['classic', 'boss']) {
     });
 }
 
+// Read the table the way a screen reader does: Chromium's accessibility tree,
+// not the DOM. Text that has faded out or been clipped away is still exposed
+// here, which is exactly how a stale receipt or play announcement survives.
+async function accessibleTable(page) {
+    const cdp = await page.context().newCDPSession(page);
+    try {
+        await cdp.send('Accessibility.enable');
+        await cdp.send('DOM.enable');
+        const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+        const byId = new Map(nodes.map(node => [node.nodeId, node]));
+        const squash = text => text.replace(/\s+/g, ' ').trim();
+        const texts = id => {
+            const node = byId.get(id);
+            if (!node) return [];
+            if (!node.ignored && node.role?.value === 'StaticText') return [node.name?.value || ''];
+            return (node.childIds || []).flatMap(texts);
+        };
+        const main = nodes.find(node => !node.ignored && node.role?.value === 'main');
+        if (!main) throw new Error('The Spades table has no main landmark in the accessibility tree');
+        // Status regions under main, in document order.
+        const statuses = [];
+        const walk = id => {
+            const node = byId.get(id);
+            if (!node) return;
+            if (!node.ignored && node.role?.value === 'status') {
+                statuses.push(squash(texts(id).join(' ')));
+                return;
+            }
+            for (const child of node.childIds || []) walk(child);
+        };
+        walk(main.nodeId);
+        // The regions that carry a play, a score or a celebration, which a
+        // deal has to start without.
+        const region = async selector => {
+            const { result } = await cdp.send('Runtime.evaluate', { expression: `document.querySelector(${JSON.stringify(selector)})` });
+            if (!result.objectId) return '';
+            const { node } = await cdp.send('DOM.describeNode', { objectId: result.objectId });
+            const { nodes: regionNodes } = await cdp.send('Accessibility.queryAXTree', { backendNodeId: node.backendNodeId });
+            return squash(regionNodes.filter(n => !n.ignored && n.role?.value === 'StaticText').map(n => n.name?.value || '').join(' '));
+        };
+        return {
+            statuses,
+            announcer: await region('#tsTableAnnouncer'),
+            receipt: await region('#tsReceiptOverlay'),
+            botHint: await region('#tsBotHint'),
+            trophy: await region('#tsTrophy')
+        };
+    } finally {
+        await cdp.detach();
+    }
+}
+
+const BIDDING_TURN = 'Status: Set your bid and lock it.';
+
+async function startNextRound(page) {
+    await page.locator('#nextRoundDock').tap();
+    await expect(page.locator('#lockBid')).toBeEnabled();
+    await expect(page.locator('#roundV')).toHaveText('2');
+}
+
+// Phones tap the menu; the desktop table clicks it.
+async function startNewMatch(page, tap = true) {
+    const press = tap ? 'tap' : 'click';
+    await page.locator('#tsTableMenu summary')[press]();
+    page.once('dialog', dialog => dialog.accept());
+    await page.locator('#newMatchBtn')[press]();
+    await expect(page.locator('#lockBid')).toBeEnabled();
+    await expect(page.locator('#roundV')).toHaveText('1');
+}
+
+// A restart must leave the table as a fresh deal presents it: the table's own
+// status line first, and nothing left in the play, score and celebration regions.
+async function expectFreshDeal(page, fresh) {
+    expect(fresh.statuses[0]).toBe(BIDDING_TURN);
+    await expect.poll(() => accessibleTable(page)).toMatchObject({ announcer: '', receipt: '', botHint: '', trophy: '' });
+    const table = await accessibleTable(page);
+    expect(table.statuses[0]).toBe(fresh.statuses[0]);
+}
+
+async function playPhoneHand(page, tricks = 13) {
+    for (let trick = 0; trick < tricks; trick += 1) {
+        await expect(page.locator('#handGuidance')).toContainText('Your turn');
+        // Tap the exposed rank in the overlapping phone hand.
+        await page.locator('#youCards button:enabled').first().tap({ position: { x: 8, y: 12 } });
+        await page.locator('#playBtn').tap();
+    }
+}
+
+test.describe('New Match resets the accessible table', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+
+    test('a scored hand leaves no scoring status or receipt behind', async ({ page }) => {
+        test.setTimeout(120_000);
+        await page.goto('/play/turdspades.html');
+        await page.locator('#quickStart').tap();
+        const lockBid = page.locator('#lockBid');
+        await expect(lockBid).toBeEnabled();
+        const fresh = await accessibleTable(page);
+
+        await lockBid.tap();
+        await playPhoneHand(page);
+        await expect(page.locator('#nextRoundDock')).toBeEnabled();
+
+        // The previous hand really is exposed before the restart.
+        const stale = await accessibleTable(page);
+        expect(stale.announcer).toMatch(/^Round scored\. Your team [+-]\d+\.$/);
+        expect(stale.receipt).toContain('Round total:');
+
+        // Leaving the scored hand, by either route, starts the next deal clean.
+        await startNextRound(page);
+        await expectFreshDeal(page, fresh);
+        await startNewMatch(page);
+        await expectFreshDeal(page, fresh);
+    });
+
+    test('a trick in progress leaves no last-play announcement behind', async ({ page }) => {
+        test.setTimeout(120_000);
+        await page.goto('/play/turdspades.html');
+        await page.locator('#quickStart').tap();
+        const lockBid = page.locator('#lockBid');
+        await expect(lockBid).toBeEnabled();
+        const fresh = await accessibleTable(page);
+
+        // West leads, then North and East play: the table waits on your card.
+        await lockBid.tap();
+        await expect(page.locator('#handGuidance')).toContainText('Your turn');
+        const stale = await accessibleTable(page);
+        expect(stale.announcer).toMatch(/^East plays /);
+
+        await startNewMatch(page);
+        await expectFreshDeal(page, fresh);
+    });
+
+    test('a won match leaves no trophy or match status behind', async ({ page }) => {
+        test.setTimeout(120_000);
+        await page.goto('/play/turdspades.html');
+        await page.locator('#quickStart').tap();
+        const lockBid = page.locator('#lockBid');
+        await expect(lockBid).toBeEnabled();
+        const fresh = await accessibleTable(page);
+
+        await lockBid.tap();
+        await playPhoneHand(page, 12);
+        // Put the match beyond reach of any final delta so the last trick settles it.
+        await expect(page.locator('#handGuidance')).toContainText('Your turn');
+        await page.evaluate(() => { window.state.scores[0] = 500; });
+        await page.locator('#youCards button:enabled').first().tap({ position: { x: 8, y: 12 } });
+        await page.locator('#playBtn').tap();
+        await expect(page.locator('#msg')).toContainText('Match complete');
+
+        const stale = await accessibleTable(page);
+        expect(stale.announcer).toMatch(/^Match over\. Your team [+-]\d+ this round\.$/);
+        // The receipt and trophy headings are uppercased by CSS, which the accessibility tree reflects.
+        expect(stale.receipt).toMatch(/match settled/i);
+        expect(stale.trophy).toMatch(/sewer royalty!/i);
+
+        await startNewMatch(page);
+        await expectFreshDeal(page, fresh);
+    });
+});
+
+test.describe('New Match resets the accessible desktop table', () => {
+    test('a trick in progress leaves no bot hint behind', async ({ page }) => {
+        await page.goto('/play/turdspades.html');
+        await page.locator('#quickStart').click();
+        const lockBid = page.locator('#lockBid');
+        await expect(lockBid).toBeEnabled();
+        const fresh = await accessibleTable(page);
+
+        // The phone layout hides the bot hint, so only a wide table exposes it.
+        await lockBid.click();
+        await expect(page.locator('#handGuidance')).toContainText('Your turn');
+        const stale = await accessibleTable(page);
+        expect(stale.announcer).toMatch(/^East plays /);
+        expect(stale.botHint).toMatch(/^East /);
+
+        await startNewMatch(page, false);
+        await expectFreshDeal(page, fresh);
+    });
+});
+
 test.describe('New Match after a scored phone hand', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
 
