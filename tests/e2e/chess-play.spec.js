@@ -390,3 +390,54 @@ test('Chess retains both original outlines when shadow caching is unavailable', 
     }
     await expect(page.locator('body')).not.toHaveAttribute('data-chess-shadows', '');
 });
+
+test('a replacement rook on h1 does not restore white kingside castling at 390x844', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    // 1. g4 b5 2. a4 Bb7 3. h4 Bxh1 4. d4 Bd5 5. Nf3 a6 6. Bg2 h6 7. Ng5 h5
+    // 8. Ra3 Nf6 9. Rh3 a5 10. Rh1 g6: Black captured the original h1 rook with
+    // Bxh1, then White's a1 rook walked to h1. f1 and g1 are empty and unattacked,
+    // so only the lost castling right can stop e1-g1.
+    await page.addInitScript(() => {
+        try {
+            localStorage.setItem('arcade_chess_save_v1', JSON.stringify({
+                version: 1, id: 'captured-rook-rights-proof', mode: 'local', side: 'w', level: 'casual',
+                start: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+                moves: ['g2g4', 'b7b5', 'a2a4', 'c8b7', 'h2h4', 'b7h1', 'd2d4', 'h1d5',
+                    'g1f3', 'a7a6', 'f1g2', 'h7h6', 'f3g5', 'h6h5', 'a1a3', 'g8f6',
+                    'a3h3', 'a6a5', 'h3h1', 'g7g6'],
+                flipped: false, hints: 0, undos: 0, result: null, updated: 1
+            }));
+        } catch {}
+    });
+    await page.goto('/play/chess.html');
+    await page.locator('#continue').click();
+    await expect(page.locator('#board')).toHaveAttribute('data-renderer', 'chessground');
+    await expect(page.locator('#moves button')).toHaveCount(20);
+    const moveButtons = page.locator('#moves button');
+    await expect(moveButtons.nth(5)).toHaveText('Bxh1');
+    await expect(moveButtons.nth(18)).toHaveText('Rh1');
+    const saved = await page.evaluate(() => localStorage.getItem('arcade_chess_save_v1'));
+    const rooks = () => page.locator('cg-board piece.white.rook').evaluateAll(pieces => pieces.map(piece => piece.cgKey));
+    expect(await rooks()).toEqual(['h1']);
+    await expect(page.locator('[data-square=h1]')).toHaveAccessibleName('h1, White rook');
+    await expect(page.locator('[data-square=e1]')).toHaveAccessibleName('e1, White king');
+    const press = locator => test.info().project.use.hasTouch ? locator.tap() : locator.click();
+    // Selecting the king offers the one-square step to f1 but not castling to g1.
+    await press(page.locator('[data-square=e1]'));
+    await expect(page.locator('[data-square=f1]')).toHaveAccessibleName('f1, empty, legal move');
+    await expect(page.locator('[data-square=g1]')).toHaveAccessibleName('g1, empty');
+    await page.locator('#board').dispatchEvent('keydown', { key: 'Escape' });
+    // Drag and tap attempts to castle kingside are refused; position and save stay unchanged.
+    const from = await page.locator('[data-square=e1]').boundingBox();
+    const to = await page.locator('[data-square=g1]').boundingBox();
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2); await page.mouse.down();
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await page.mouse.up();
+    await move(page, 'e1', 'g1');
+    await expect(page.locator('#moves button')).toHaveCount(20);
+    await expect(page.locator('#turn')).toHaveText('White to move');
+    expect(await rooks()).toEqual(['h1']);
+    await expect(page.locator('[data-square=e1]')).toHaveAccessibleName('e1, White king');
+    expect(await page.evaluate(() => localStorage.getItem('arcade_chess_save_v1'))).toBe(saved);
+});
