@@ -390,3 +390,19 @@ test('Chess retains both original outlines when shadow caching is unavailable', 
     }
     await expect(page.locator('body')).not.toHaveAttribute('data-chess-shadows', '');
 });
+
+test('a bishop interposes against a rook check at 390px and the turn advances', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await start(page, 'local');
+    const opening = [['e2', 'e4'], ['e7', 'e5'], ['d2', 'd4'], ['e5', 'd4'], ['d1', 'd4'], ['b8', 'c6'],
+        ['d4', 'd1'], ['d7', 'd5'], ['e4', 'd5'], ['d8', 'd5'], ['g1', 'f3'], ['g8', 'f6'],
+        ['a2', 'a3'], ['f8', 'c5'], ['h2', 'h3'], ['e8', 'g8'], ['b1', 'c3'], ['f8', 'e8']];
+    for (const [from, to] of opening) { await move(page, from, to); }
+    await expect(page.locator('#moves button')).toHaveCount(18);
+    await expect(page.locator('#moves button').last()).toHaveText('Re8+');
+    await expect(page.locator('#turn')).toHaveText('White to move · CHECK');
+    await move(page, 'f1', 'e2');
+    await expect(page.locator('#moves button')).toHaveCount(19);
+    await expect(page.locator('#moves button').last()).toHaveText('Be2');
+    await expect(page.locator('#turn')).toHaveText('Black to move');
+});
