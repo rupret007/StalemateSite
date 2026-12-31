@@ -1,48 +1,49 @@
 const { test, expect } = require('./fixtures');
 
-/**
- * A direct strike on the left face of a brick has to reverse the ball's
- * horizontal travel and leave its vertical travel exactly as it was.
- */
-test('Turdanoid side hits reverse horizontal travel only', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.addInitScript(() => { window.requestAnimationFrame = () => 0; });
-    await page.goto('/play/TurdAnoid.html');
-    await expect(page.locator('#btnStart')).toBeEnabled();
-    const strike = await page.evaluate(() => {
-        const game = window.__turdanoid;
-        const frame = 1000 / 60;
-        game.quitToMenu();
-        game.qaJumpLevel(1);
-        // An interior brick of the top row of the level 1 wall: it has a
-        // neighbour on its left, so the ball leans on two bricks at once.
-        const topRow = game.bricks.filter(brick => Math.abs(brick.y - game.bricks[0].y) < 1);
-        const brick = topRow[2];
-        const radius = game.balls[0] ? game.balls[0].r : 8;
-        const ball = {
-            x: brick.x - radius - 1,
-            y: brick.y + brick.h / 2,
-            r: radius,
-            vx: 6,
-            vy: -2,
-            speed: 6.32,
-            stuck: false,
-            trail: []
-        };
-        game.balls = [ball];
-        const before = { vx: ball.vx, vy: ball.vy };
-        game.step(frame);
-        const after = { vx: ball.vx, vy: ball.vy, x: ball.x };
-        game.step(frame);
-        const next = { vx: ball.vx, vy: ball.vy, x: ball.x };
-        return { before, after, next };
+// The outside lane can serve the Rad Dad checkout alongside Stalemate.
+const sites = [['Stalemate', {}]];
+if (process.env.TURDANOID_RAD_DAD_PORT) {
+    sites.push(['Rad Dad', { baseURL: 'http://127.0.0.1:' + process.env.TURDANOID_RAD_DAD_PORT }]);
+}
+
+for (const [site, options] of sites) {
+    test.describe(site + ' brick contacts', () => {
+        test.use({ ...options, viewport: { width: 390, height: 844 } });
+
+        for (const [face, direction] of [['left', 1], ['right', -1]]) {
+            test('hitting the ' + face + ' face reverses only horizontal travel', async ({ page }) => {
+                await page.addInitScript(() => { window.requestAnimationFrame = () => 0; });
+                await page.goto('/play/TurdAnoid.html');
+                await expect(page.locator('#btnStart')).toBeEnabled();
+                const strike = await page.evaluate(direction => {
+                    const game = window.__turdanoid;
+                    game.quitToMenu();
+                    game.qaJumpLevel(1);
+                    const row = game.bricks.filter(brick => brick.y === game.bricks[0].y);
+                    const target = row[2];
+                    const neighbor = row[2 - direction];
+                    const neighborHP = neighbor.hp;
+                    const radius = game.balls[0].r;
+                    const touchX = direction > 0 ? target.x - radius : target.x + target.w + radius;
+                    const startY = target.y + target.h / 2;
+                    const ball = { x: touchX - direction, y: startY, r: radius,
+                        vx: 6 * direction, vy: -2, speed: Math.hypot(6, 2), stuck: false, trail: [] };
+                    game.balls = [ball];
+                    const position = () => ({ x: ball.x, y: ball.y, vx: ball.vx, vy: ball.vy });
+                    const frame = 1000 / 60;
+                    game.step(frame);
+                    const after = position();
+                    // A broken brick can freeze physics for several frames.
+                    for (let i = 0; i < 12 && ball.y === after.y; i++) game.step(frame);
+                    return { touchX, startY, after, next: position(), targetBroken: !game.bricks.includes(target),
+                        neighborUntouched: game.bricks.includes(neighbor) && neighbor.hp === neighborHP };
+                }, direction);
+                const vx = -6 * direction;
+                expect(strike.after).toEqual({ x: strike.touchX, y: strike.startY - 2, vx, vy: -2 });
+                expect(strike.next).toEqual({ x: strike.touchX + vx, y: strike.startY - 4, vx, vy: -2 });
+                expect(strike.targetBroken).toBe(true);
+                expect(strike.neighborUntouched).toBe(true);
+            });
+        }
     });
-    // Horizontal travel is reversed...
-    expect(strike.after.vx).toBe(-strike.before.vx);
-    expect(strike.after.vx).toBeLessThan(0);
-    // ...and the vertical travel is untouched.
-    expect(strike.after.vy).toBe(strike.before.vy);
-    // The reversal sticks on the next frame instead of bouncing back.
-    expect(strike.next.vx).toBeLessThan(0);
-    expect(strike.next.vy).toBe(strike.before.vy);
-});
+}
