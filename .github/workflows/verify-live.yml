@@ -52,7 +52,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Install Chromium and WebKit
-        run: npx playwright install --with-deps chromium webkit
+        run: |
+          if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then
+            npx playwright install chromium webkit
+          else
+            npx playwright install --with-deps chromium webkit
+          fi
       - name: Wait for the expected public files and check live behavior once
         run: npm run verify:live
       - name: Preserve readiness history and first-failure evidence
