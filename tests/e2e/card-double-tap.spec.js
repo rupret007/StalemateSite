@@ -24,6 +24,8 @@ test('rapidly double-tapping one playable card consumes exactly one move', async
         discard = [take('KS')];
         activeSuit = topCard().suit;
         deck = [...cards.values()];
+        // As in startRound, reveal this deal's match even if the shuffle opened page two.
+        ui.playerHand.setAttribute('data-reveal-opening-play', '');
         updateAll();
     });
     await page.locator('#quickStartBtn').tap();
@@ -38,6 +40,7 @@ test('rapidly double-tapping one playable card consumes exactly one move', async
     expect(before).toEqual({ hand: 7, discard: 1, plays: 0, currentPlayer: 0 });
 
     const card = page.locator('#playerHand [data-rank="3"][data-suit="S"]');
+    await expect(card).toBeVisible();
     await expect(card).toHaveAccessibleName('3 of Spades, playable');
     await card.scrollIntoViewIfNeeded();
     // Hold the AI timer until the intermediate turn has been checked.
@@ -67,12 +70,12 @@ test('rapidly double-tapping one playable card consumes exactly one move', async
     const afterRoundTrip = await page.evaluate(() => ({
         hand: players[0].hand.length,
         plays: historyLog.filter(line => line.includes('You played')).length,
-        discard: discard.length,
+        discard: discard.map(card => card.rank + card.suit),
         opponentHands: players.slice(1).map(player => player.hand.length)
     }));
     expect(afterRoundTrip.hand).toBe(6);
     expect(afterRoundTrip.plays).toBe(1);
-    expect(afterRoundTrip.discard).toBe(5);
+    expect(afterRoundTrip.discard).toEqual(['KS', '3S', '4S', '5S', '6S']);
     expect(afterRoundTrip.opponentHands).toEqual([6, 6, 6]);
     await expect(page.locator('#playTable')).toHaveAttribute('data-table-mode', 'match');
 });
