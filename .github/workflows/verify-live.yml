@@ -10,6 +10,9 @@ on:
 permissions:
   contents: read
 
+env:
+  PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
+
 jobs:
   verify:
     if: >-
