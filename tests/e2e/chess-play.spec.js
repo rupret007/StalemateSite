@@ -390,3 +390,24 @@ test('Chess retains both original outlines when shadow caching is unavailable', 
     }
     await expect(page.locator('body')).not.toHaveAttribute('data-chess-shadows', '');
 });
+
+
+test('stalemate is a draw at 375x812', async ({ page }) => {
+    const fixture = require('../fixtures/chess-stalemate.js');
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/play/chess.html');
+    await page.evaluate(save => localStorage.setItem('arcade_chess_save_v1', JSON.stringify(save)), fixture.save);
+    await page.reload();
+    await page.locator('#continue').click();
+    await expect(page.locator('#moves button')).toHaveCount(fixture.save.moves.length);
+    await move(page, ...fixture.finalMove);
+    await expect(page.locator('#turn')).toHaveText('A well-fought draw');
+    await expect(page.locator('#status')).toHaveText('Stalemate');
+    await expect(page.locator('#result')).toBeVisible();
+    await expect(page.locator('#board')).toHaveAttribute('aria-label', /Draw\. Stalemate\. Game finished\./);
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('arcade_chess_save_v1')));
+    expect(saved.result).toEqual({ winner: null, reason: 'Stalemate' });
+    const stats = await page.evaluate(() => JSON.parse(localStorage.getItem('arcade_chess_results_v1')));
+    expect(stats.local).toBe(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
