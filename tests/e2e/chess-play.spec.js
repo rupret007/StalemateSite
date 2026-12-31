@@ -390,3 +390,23 @@ test('Chess retains both original outlines when shadow caching is unavailable', 
     }
     await expect(page.locator('body')).not.toHaveAttribute('data-chess-shadows', '');
 });
+
+test('a starting pawn cannot jump over an occupied square at 390x844', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const activate = locator => test.info().project.use.hasTouch ? locator.tap() : locator.click();
+    await start(page, 'local');
+    // A black pawn walks down the e-file to e3, blocking the white pawn on e2.
+    for (const [from, to] of [['d2', 'd4'], ['e7', 'e5'], ['d4', 'd5'], ['e5', 'e4'], ['d5', 'd6'], ['e4', 'e3']]) {
+        await activate(page.locator(`[data-square=${from}]`));
+        await activate(page.locator(`[data-square=${to}]`));
+    }
+    await expect(page.locator('#moves button')).toHaveCount(6);
+    await expect(page.locator('#board piece.pawn.black').evaluateAll(pieces => pieces.some(p => p.cgKey === 'e3'))).resolves.toBe(true);
+    await activate(page.locator('[data-square=e2]'));
+    await expect(page.locator('#status')).toContainText(/no legal moves/i);
+    await expect(page.locator('[data-square=e4]')).not.toHaveClass(/legal/);
+    await activate(page.locator('[data-square=e4]'));
+    await expect(page.locator('#moves button')).toHaveCount(6);
+    await expect(page.locator('#board piece.pawn.white').evaluateAll(pieces => pieces.some(p => p.cgKey === 'e2'))).resolves.toBe(true);
+    await expect(page.locator('#board piece.pawn.white').evaluateAll(pieces => pieces.some(p => p.cgKey === 'e4'))).resolves.toBe(false);
+});
