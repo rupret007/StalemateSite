@@ -16,12 +16,16 @@ async function checkPinnedRook({ page, baseURL, hasTouch }) {
     await page.locator('#continue').click();
 
     // The b4 bishop pins the d2 rook to the e1 king.
+    const bishop = page.locator('[data-square=b4]');
     const rook = page.locator('[data-square=d2]');
     const destination = page.locator('[data-square=e2]');
     const savedGame = () => page.evaluate(() => localStorage.getItem('arcade_chess_save_v1'));
     const saved = await savedGame();
     async function expectPosition() {
         await expect(page.locator('#moves button')).toHaveCount(moves.length);
+        await expect(bishop).toHaveAccessibleName('b4, Black bishop');
+        await expect(page.locator('[data-square=c3]')).toHaveAccessibleName('c3, empty');
+        await expect(page.locator('[data-square=e1]')).toHaveAccessibleName('e1, White king');
         await expect(rook).toHaveAccessibleName('d2, White rook');
         await expect(destination).toHaveAccessibleName('e2, empty');
         const rooks = await page.locator('cg-board piece.white.rook').evaluateAll(pieces => pieces.map(piece => piece.cgKey).sort());
@@ -46,6 +50,18 @@ async function checkPinnedRook({ page, baseURL, hasTouch }) {
     await activate(destination);
     await expect(page.locator('#status')).toContainText('That move is not legal');
     await expectPosition();
+
+    // Replay Black's last turn with ...Be7 instead of ...a6 to lift the pin.
+    // The same d2–e2 move must now work through the same controls.
+    await page.locator('#undo').click();
+    await activate(bishop);
+    await activate(page.locator('[data-square=e7]'));
+    await expect(page.locator('#turn')).toHaveText('White to move');
+    await activate(rook);
+    await expect(destination).toHaveAccessibleName('e2, empty, legal move');
+    await activate(destination);
+    await expect(destination).toHaveAccessibleName('e2, White rook, last move');
+    await expect(page.locator('#moves button')).toHaveCount(moves.length + 1);
 }
 
 module.exports = { checkPinnedRook };
