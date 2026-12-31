@@ -68,7 +68,12 @@ jobs:
 
       - name: Select official Ubuntu archive
         timeout-minutes: 1
-        run: node scripts/ci-ubuntu-mirror.cjs
+        run: |
+          if [ -f /.dockerenv ]; then
+            node scripts/ci-ubuntu-mirror.cjs
+          else
+            echo "Skipping container-only Ubuntu mirror selection on the host runner."
+          fi
 
       - name: Install Chromium and WebKit
         timeout-minutes: 10
