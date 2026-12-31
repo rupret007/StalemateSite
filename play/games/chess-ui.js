@@ -376,6 +376,15 @@ function activate(square) {
     cancelSearch(true); failure = false;
     afterMove(playMove(game, { from: selected, to: square })); return;
   }
+  // A king may never step onto a square an enemy piece attacks. Name the
+  // attacking piece instead of leaving the player with a generic refusal.
+  const mover = selected ? game.chess.get(selected) : null;
+  const enemy = game.chess.turn() === 'w' ? 'b' : 'w';
+  const attacker = mover?.type === 'k' && !piece && game.chess.isAttacked(square, enemy) ? game.chess.attackers(square, enemy)[0] : null;
+  if (attacker) {
+    feedback = `${colorName(mover.color)} king cannot move to ${square}. The ${colorName(enemy).toLowerCase()} ${pieceName(game.chess.get(attacker).type)} on ${attacker} attacks that square.`;
+    render(); return;
+  }
   if (piece?.color === game.chess.turn()) {
     selected = square; hintMove = null;
     const count = new Set(game.chess.moves({ square, verbose: true }).map(move => move.to)).size;

@@ -406,7 +406,7 @@ test('a king cannot enter an empty square attacked by a pawn on a 390x844 phone'
     await page.locator('[data-square=e3]').click();
     await expect(page.locator('[data-square=e4]')).not.toHaveClass(/\blegal\b/);
     await page.locator('[data-square=e4]').click();
-    await expect(page.locator('#status')).toHaveText(/not legal/);
+    await expect(page.locator('#status')).toHaveText(/king cannot move to e4\. The black pawn on d5 attacks that square\./);
     await expect(page.locator('#moves button')).toHaveCount(6);
     await expect(page.locator('[data-square=e3]')).toHaveAttribute('aria-label', /^e3, White king/);
     await expect(page.locator('[data-square=e4]')).toHaveAttribute('aria-label', /^e4, empty/);
@@ -425,7 +425,7 @@ test('a king cannot enter an empty square attacked by a pawn on a 390x844 phone'
     await page.keyboard.press('Enter');
     await page.keyboard.press('ArrowUp');
     await page.keyboard.press('Enter');
-    await expect(page.locator('#status')).toHaveText(/not legal/);
+    await expect(page.locator('#status')).toHaveText(/king cannot move to e4\. The black pawn on d5 attacks that square\./);
     await expect(page.locator('#moves button')).toHaveCount(6);
     await expect(page.locator('[data-square=e3]')).toHaveAttribute('aria-label', /^e3, White king/);
 
