@@ -2939,6 +2939,17 @@ function damageShotBrick(index, amount, tp = false){
   }
 }
 
+function firstBlockingBrick(ball, previous){
+  if(ball.ghost > 0) return null;
+  let first = null;
+  for(let i=bricks.length-1;i>=0;i--){
+    if(ball.fire > 0 && !steel(bricks[i])) continue;
+    const contact = TPHYSICS.brickContact(ball, bricks[i], previous);
+    if(contact && (!first || contact.time < first.time)) first = { ...contact, index: i };
+  }
+  return first;
+}
+
 /* ---- Update ---- */
 // All per-frame values in this game are tuned for 60 FPS. `ts` rescales them by
 // the real elapsed time so the game plays identically at 60/120/144 Hz.
@@ -3068,11 +3079,14 @@ function step(dt){
 
     let hits = 0;
     if(b.ghost && b.ghost>0) b.ghost -= ts;
-    for(let i=bricks.length-1;i>=0;i--){
+    // Only piercing powers can damage multiple bricks. Keep their reverse removal order.
+    const first = firstBlockingBrick(b, previous);
+    const start = b.ghost > 0 || b.fire > 0 ? bricks.length-1 : first?.index ?? -1;
+    for(let i=start;i>=0;i--){
       const br = bricks[i];
       const piercing = b.ghost > 0 || (b.fire > 0 && !steel(br));
-      const contact = piercing ? TPHYSICS.brickOverlap(b, br) : TPHYSICS.brickContact(b, br, previous);
-      if(contact){
+      const contact = i === first?.index ? first : null;
+      if(contact || (piercing && TPHYSICS.brickOverlap(b, br))){
         let scoreEvent = true;
         if(steel(br)){
           if(!piercing) TPHYSICS.bounceOffBrick(b, contact);

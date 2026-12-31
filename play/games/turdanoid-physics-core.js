@@ -29,8 +29,9 @@
     // Two negative times mean the ball already overlapped it before this step.
     const enterX = dx ? (edgeX - previous.x) / dx : -Infinity;
     const enterY = dy ? (edgeY - previous.y) / dy : -Infinity;
-    if (Math.max(enterX, enterY) < 0) { return null; }
-    return enterX > enterY ? { axis: 'x', edge: edgeX } : { axis: 'y', edge: edgeY };
+    const time = Math.max(enterX, enterY);
+    if (time < 0) { return null; }
+    return enterX > enterY ? { axis: 'x', edge: edgeX, time } : { axis: 'y', edge: edgeY, time };
   }
 
   function bounceOffBrick(ball, contact) {
