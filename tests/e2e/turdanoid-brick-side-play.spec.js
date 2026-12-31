@@ -10,15 +10,20 @@ for (const [site, options] of sites) {
     test.describe(site + ' brick contacts', () => {
         test.use({ ...options, viewport: { width: 390, height: 844 } });
 
+        test.beforeEach(async ({ page }) => {
+            await page.addInitScript(() => { window.requestAnimationFrame = () => 0; });
+            await page.goto('/play/TurdAnoid.html');
+            await expect(page.locator('#btnStart')).toBeEnabled();
+            await page.evaluate(() => {
+                window.__turdanoid.quitToMenu();
+                window.__turdanoid.qaJumpLevel(1);
+            });
+        });
+
         for (const [face, direction] of [['left', 1], ['right', -1]]) {
             test('hitting the ' + face + ' face reverses only horizontal travel', async ({ page }) => {
-                await page.addInitScript(() => { window.requestAnimationFrame = () => 0; });
-                await page.goto('/play/TurdAnoid.html');
-                await expect(page.locator('#btnStart')).toBeEnabled();
                 const strike = await page.evaluate(direction => {
                     const game = window.__turdanoid;
-                    game.quitToMenu();
-                    game.qaJumpLevel(1);
                     const row = game.bricks.filter(brick => brick.y === game.bricks[0].y);
                     const target = row[2];
                     const neighbor = row[2 - direction];
@@ -43,6 +48,26 @@ for (const [site, options] of sites) {
                 expect(strike.next).toEqual({ x: strike.touchX + vx, y: strike.startY - 4, vx, vy: -2 });
                 expect(strike.targetBroken).toBe(true);
                 expect(strike.neighborUntouched).toBe(true);
+            });
+        }
+
+        for (const order of ['upper first', 'lower first']) {
+            test('the earlier side hit wins at a row seam with ' + order, async ({ page }) => {
+                const strike = await page.evaluate(order => {
+                    const game = window.__turdanoid;
+                    const [upper, lower] = game.bricks.filter(brick => brick.x === game.bricks[2].x);
+                    game.bricks = order === 'upper first' ? [upper, lower] : [lower, upper];
+                    const ball = game.balls[0];
+                    const touchX = upper.x - ball.r;
+                    const touchY = lower.y - ball.r;
+                    // Cross the upper left face at 1/6 of the frame, then the lower top at 3/4.
+                    Object.assign(ball, { x: touchX - 1, y: touchY - 3, vx: 6, vy: 4, stuck: false });
+                    game.step(1000 / 60);
+                    return { x: ball.x, y: ball.y, vx: ball.vx, vy: ball.vy, touchX, touchY,
+                        upperBroken: !game.bricks.includes(upper), lowerHP: lower.hp };
+                }, order);
+                expect(strike).toMatchObject({ x: strike.touchX, y: strike.touchY + 1,
+                    vx: -6, vy: 4, upperBroken: true, lowerHP: 1 });
             });
         }
     });
