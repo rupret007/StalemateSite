@@ -1718,25 +1718,6 @@ function scalePointerLerp(ts, perFrame){
   const base = perFrame != null ? perFrame : FEEL_POINTER_LERP;
   return 1 - Math.pow(1 - base, Math.max(0, ts));
 }
-/**
- * Turns a brick contact into a bounce. A strike on a side face reverses the
- * ball's horizontal travel and leaves its vertical travel alone; a strike on a
- * top or bottom face does the opposite. `hitVel` is the travel the ball had
- * before this frame, so a second brick touched in the same frame cannot turn
- * the bounce back around.
- */
-function bounceOffBrick(b, contact, hitVel){
-  if(!contact || !contact.face){ return false; }
-  if(contact.side){
-    b.vx = -hitVel.vx;
-    // Slide clear of the bricks the ball was leaning on so the neighbour it
-    // touches cannot bounce the ball straight back.
-    TPHYSICS.separateAlongAxis(b, bricks, 'x', b.vx > 0 ? 1 : -1);
-  } else {
-    b.vy = -hitVel.vy;
-  }
-  return true;
-}
 function paddleKeepsTimedSize(){
   // Round advance (finishClearTally) and death both clear activePowers first,
   // so this only keeps size across a direct newLevel() rebuild (QA/restart churn).
@@ -3027,7 +3008,8 @@ function step(dt){
   for(let bi=balls.length-1; bi>=0; bi--){
     const b = balls[bi];
     if(b.stuck){ b.x = paddle.x; b.y = paddle.y - b.r - 1; b.trail = []; continue; }
-    b.trail.push({x:b.x,y:b.y});
+    const previous = { x: b.x, y: b.y };
+    b.trail.push(previous);
     if(b.trail.length>10) b.trail.shift();
     if(TLEVELS && TLEVELS.endgameSteer && gameMode !== 'boss'){
       const steer = TLEVELS.endgameSteer(b, bricks, sinceBrickHit, ts);
@@ -3086,23 +3068,14 @@ function step(dt){
 
     let hits = 0;
     if(b.ghost && b.ghost>0) b.ghost -= ts;
-    // Travel before any bounce this frame: a brick the ball brushes on the way
-    // out must not turn the bounce back around.
-    const hitVel = { vx: b.vx, vy: b.vy };
     for(let i=bricks.length-1;i>=0;i--){
       const br = bricks[i];
-      const contact = TPHYSICS.brickContact(b, br, hitVel);
+      const piercing = b.ghost > 0 || (b.fire > 0 && !steel(br));
+      const contact = piercing ? TPHYSICS.brickOverlap(b, br) : TPHYSICS.brickContact(b, br, previous);
       if(contact){
-        const {dx,dy,px,py} = contact;
         let scoreEvent = true;
         if(steel(br)){
-          if(b.ghost>0){
-            // Ghost slides past steel without melting it.
-          } else if(b.fire>0){
-            bounceOffBrick(b, contact, hitVel);
-          } else {
-            bounceOffBrick(b, contact, hitVel);
-          }
+          if(!piercing) TPHYSICS.bounceOffBrick(b, contact);
           if(scoreEvent){
             if(br.metal) sfx.metal();
             else sfx.brick();
@@ -3111,7 +3084,7 @@ function step(dt){
             br.hitFlash = 10;
           }
           hits++;
-          if(hits>2) break;
+          if(!piercing || hits>2) break;
           continue;
         }
         if(b.ghost>0){
@@ -3125,10 +3098,10 @@ function step(dt){
         } else if(b.fire>0){
           br.hp -= 2;
         } else {
-          bounceOffBrick(b, contact, hitVel);
+          TPHYSICS.bounceOffBrick(b, contact);
           br.hp -= 1;
           b.squash = Math.min(1, (b.squash||0) + 0.6);
-          b.squashAng = px < py ? 0 : Math.PI/2;
+          b.squashAng = contact.axis === 'x' ? 0 : Math.PI/2;
         }
         if(scoreEvent){
           comboHits++; comboTimer = FEEL_COMBO_FRAMES;
@@ -3161,7 +3134,7 @@ function step(dt){
         }
         if(!br.indestructible) sinceBrickHit = 0;
         hits++;
-        if(hits>2) break;
+        if(!piercing || hits>2) break;
       }
     }
 
