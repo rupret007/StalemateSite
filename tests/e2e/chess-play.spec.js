@@ -390,3 +390,18 @@ test('Chess retains both original outlines when shadow caching is unavailable', 
     }
     await expect(page.locator('body')).not.toHaveAttribute('data-chess-shadows', '');
 });
+
+test('a player cannot move twice consecutively on a 390x844 phone', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await start(page, 'local');
+    await move(page, 'e2', 'e4');
+    await expect(page.locator('#moves button')).toHaveCount(1);
+    await expect(page.locator('#turn')).toHaveText('Black to move');
+    await move(page, 'd2', 'd4');
+    await expect(page.locator('#moves button')).toHaveCount(1);
+    await expect(page.locator('#moves button')).toHaveText(['e4']);
+    await expect(page.locator('#turn')).toHaveText('Black to move');
+    await expect(page.locator('#status')).toHaveText('Select a Black piece. It is Black’s turn.');
+    await expect(page.locator('[data-square=d2]')).toHaveAccessibleName(/White pawn/);
+    await expect(page.locator('[data-square=d4]')).toHaveAccessibleName(/empty/);
+});
