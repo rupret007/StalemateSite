@@ -35,7 +35,7 @@ const occupied = page => page.evaluate(() => {
             if (tetromino.matrix[r][c]) cells.push([tetromino.row + r, tetromino.col + c]);
         }
     }
-    return { cells, cols, rows };
+    return { rotation: tetromino.rotation, cells, cols, rows };
 });
 
 test('Turdtris rotations against either wall keep every occupied cell inside the board', async ({ page, context }) => {
@@ -46,12 +46,15 @@ test('Turdtris rotations against either wall keep every occupied cell inside the
                 for (const key of ['ArrowUp', 'KeyZ']) {
                     await placeAtWall(page, name, side, rotation);
                     await page.keyboard.press(key);
-                    const { cells, cols, rows } = await occupied(page);
+                    const { rotation: actualRotation, cells, cols, rows } = await occupied(page);
+                    const expectedRotation = (rotation + (key === 'ArrowUp' ? 1 : 3)) % 4;
+                    expect(actualRotation, `${name} at ${side} wall rotating from ${rotation} with ${key}`).toBe(expectedRotation);
                     expect(cells.length, `${name} at ${side} wall has occupied cells`).toBeGreaterThan(0);
                     for (const [row, col] of cells) {
                         const label = `${name} rot ${rotation} at ${side} wall after ${key}: cell (${row},${col})`;
                         expect(col, label).toBeGreaterThanOrEqual(0);
                         expect(col, label).toBeLessThan(cols);
+                        expect(row, label).toBeGreaterThanOrEqual(0);
                         expect(row, label).toBeLessThan(rows);
                     }
                 }
