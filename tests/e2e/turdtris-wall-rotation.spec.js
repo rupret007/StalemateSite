@@ -25,7 +25,14 @@ function placeAtWall(page, name, side, rotation) {
         const maxCol = Math.max(...filled.map(([, c]) => c));
         const col = side === 'left' ? -minCol : cols - 1 - maxCol;
         tetromino = { name, matrix, row: 5, col, rotation, lastActionRotate: false, lastKick: false };
+        return matrix;
     }, { name, side, rotation });
+}
+
+// Check the shape independently of the game's rotation helpers and wall kicks.
+function expectedMatrix(matrix, clockwise) {
+    const transposed = matrix[0].map((_, col) => matrix.map(row => row[col]));
+    return clockwise ? transposed.map(row => row.reverse()) : transposed.reverse();
 }
 
 const occupied = page => page.evaluate(() => {
@@ -35,7 +42,7 @@ const occupied = page => page.evaluate(() => {
             if (tetromino.matrix[r][c]) cells.push([tetromino.row + r, tetromino.col + c]);
         }
     }
-    return { rotation: tetromino.rotation, cells, cols, rows };
+    return { rotation: tetromino.rotation, matrix: tetromino.matrix, cells, cols, rows };
 });
 
 test('Turdtris rotations against either wall keep every occupied cell inside the board', async ({ page, context }) => {
@@ -44,11 +51,14 @@ test('Turdtris rotations against either wall keep every occupied cell inside the
         for (const name of ['I', 'J', 'L', 'O', 'S', 'T', 'Z']) {
             for (const rotation of [0, 1, 2, 3]) {
                 for (const key of ['ArrowUp', 'KeyZ']) {
-                    await placeAtWall(page, name, side, rotation);
+                    const before = await placeAtWall(page, name, side, rotation);
                     await page.keyboard.press(key);
-                    const { rotation: actualRotation, cells, cols, rows } = await occupied(page);
-                    const expectedRotation = (rotation + (key === 'ArrowUp' ? 1 : 3)) % 4;
-                    expect(actualRotation, `${name} at ${side} wall rotating from ${rotation} with ${key}`).toBe(expectedRotation);
+                    const { rotation: actualRotation, matrix, cells, cols, rows } = await occupied(page);
+                    const clockwise = key === 'ArrowUp';
+                    const expectedRotation = (rotation + (clockwise ? 1 : 3)) % 4;
+                    const turn = `${name} at ${side} wall rotating from ${rotation} with ${key}`;
+                    expect(actualRotation, turn).toBe(expectedRotation);
+                    expect(matrix, turn).toEqual(expectedMatrix(before, clockwise));
                     expect(cells.length, `${name} at ${side} wall has occupied cells`).toBeGreaterThan(0);
                     for (const [row, col] of cells) {
                         const label = `${name} rot ${rotation} at ${side} wall after ${key}: cell (${row},${col})`;
