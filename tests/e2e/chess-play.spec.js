@@ -390,3 +390,37 @@ test('Chess retains both original outlines when shadow caching is unavailable', 
     }
     await expect(page.locator('body')).not.toHaveAttribute('data-chess-shadows', '');
 });
+
+test('a king cannot capture a piece defended by a rook at 375x812', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    // Legal local moves reach White Kg5 vs Black Nf6 defended by Rh6: 1. e4 a5
+    // 2. Ke2 Ra6 3. Kf3 Rh6 4. Kf4 Nf6 5. Kg5 a4. White to move.
+    const saved = JSON.stringify({
+        version: 1, id: 'king-defended-capture-test', mode: 'local', side: 'w', level: 'friendly',
+        start: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+        moves: ['e2e4', 'a7a5', 'e1e2', 'a8a6', 'e2f3', 'a6h6', 'f3f4', 'g8f6', 'f4g5', 'a5a4'],
+        flipped: false, hints: 0, undos: 0, result: null, updated: 1
+    });
+    await page.addInitScript(value => localStorage.setItem('arcade_chess_save_v1', value), saved);
+    await page.goto('/play/chess.html');
+    await page.locator('#continue').click();
+    await expect(page.locator('#turn')).toHaveText('White to move');
+    await expect(page.locator('[data-square=g5]')).toHaveAccessibleName('g5, White king');
+    await expect(page.locator('[data-square=f6]')).toHaveAccessibleName('f6, Black knight');
+    await expect(page.locator('[data-square=h6]')).toHaveAccessibleName('h6, Black rook');
+    await expect(page.locator('#moves button')).toHaveCount(10);
+    const before = await page.evaluate(() => localStorage.getItem('arcade_chess_save_v1'));
+    const activate = locator => test.info().project.use.hasTouch ? locator.tap({ force: true }) : locator.click();
+    await activate(page.locator('[data-square=g5]'));
+    const legal = await page.locator('.square.legal').evaluateAll(nodes => nodes.map(node => node.dataset.square).sort());
+    expect(legal).toEqual(['f4', 'f5']);
+    await expect(page.locator('[data-square=f6]')).not.toHaveClass(/\blegal\b/);
+    // Attempt the defended capture: the knight on f6 is defended by the rook on h6.
+    await activate(page.locator('[data-square=f6]'));
+    await expect(page.locator('#moves button')).toHaveCount(10);
+    await expect(page.locator('#turn')).toHaveText('White to move');
+    await expect(page.locator('[data-square=g5]')).toHaveAccessibleName('g5, White king');
+    await expect(page.locator('[data-square=f6]')).toHaveAccessibleName('f6, Black knight');
+    await expect(page.locator('[data-square=h6]')).toHaveAccessibleName('h6, Black rook');
+    expect(await page.evaluate(() => localStorage.getItem('arcade_chess_save_v1'))).toBe(before);
+});
