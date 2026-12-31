@@ -390,3 +390,15 @@ test('Chess retains both original outlines when shadow caching is unavailable', 
     }
     await expect(page.locator('body')).not.toHaveAttribute('data-chess-shadows', '');
 });
+
+test('an opening pawn cannot move diagonally onto an empty square', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await start(page);
+    await move(page, 'e2', 'f3');
+    await expect(page.locator('#moves button')).toHaveCount(0);
+    await expect(page.locator('#turn')).toHaveText('White to move');
+    await expect(page.locator('#status')).toHaveText(/That move is not legal/);
+    await expect(page.locator('[data-square=e2]')).toHaveAccessibleName(/White pawn/);
+    await expect(page.locator('[data-square=f3]')).toHaveAccessibleName('f3, empty');
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('arcade_chess_save_v1')).moves)).toEqual([]);
+});
