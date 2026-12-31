@@ -1,5 +1,6 @@
 const { test, expect } = require('../helpers/media-diagnostics');
 const { rummyWithoutStorage, qrDownloadRetry } = require('../helpers/recovery-flows');
+const { checkPinnedRook } = require('../helpers/chess-pin');
 
 const games = ['TurdAnoid', 'turdomania', 'turdtris', 'turdjack', 'crapeights', 'turdrummy', 'turdspades', 'chess', 'turdrush'];
 const target = (base, relative) => new URL(relative, base).href;
@@ -80,6 +81,8 @@ async function chessMove(page, from, to, touch) {
         await activate(page, cell, touch);
     }
 }
+
+test('a pinned rook cannot move sideways and expose the king to check', checkPinnedRook);
 
 test('chess supports two players, Flip and refresh Continue with Stalemate music controls', async ({ page, baseURL, hasTouch }) => {
     await page.goto(target(baseURL, 'play/chess.html'));

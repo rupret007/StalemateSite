@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const { checkPinnedRook } = require('../helpers/chess-pin');
 
 async function start(page, mode = 'computer') {
     await page.goto('/play/chess.html');
@@ -391,32 +392,4 @@ test('Chess retains both original outlines when shadow caching is unavailable', 
     await expect(page.locator('body')).not.toHaveAttribute('data-chess-shadows', '');
 });
 
-test('a pinned rook cannot move sideways and expose the king to check', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/play/chess.html');
-    await page.evaluate(() => localStorage.setItem('arcade_chess_save_v1', JSON.stringify({
-        version: 1, id: 'pinned-rook-proof', mode: 'local', side: 'w', level: 'casual',
-        start: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
-        moves: ['a2a4', 'e7e5', 'a1a3', 'b8c6', 'd2d4', 'g8f6', 'a3d3', 'f8b4', 'd3d2', 'a7a6'],
-        flipped: false, hints: 0, undos: 0, result: null, updated: 1
-    })));
-    await page.reload();
-    await page.locator('#continue').click();
-    await expect(page.locator('#moves button')).toHaveCount(10);
-    // White's rook on d2 is pinned to the king on e1 by the bishop on b4.
-    const saved = await page.evaluate(() => localStorage.getItem('arcade_chess_save_v1'));
-    const rooks = () => page.locator('cg-board piece.white.rook').evaluateAll(pieces => pieces.map(piece => piece.cgKey).sort());
-    expect(await rooks()).toEqual(['d2', 'h1']);
-    const from = await page.locator('[data-square=d2]').boundingBox();
-    const to = await page.locator('[data-square=c2]').boundingBox();
-    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2); await page.mouse.down();
-    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
-    await page.mouse.up();
-    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-    await move(page, 'd2', 'c2');
-    await expect(page.locator('#moves button')).toHaveCount(10);
-    expect(await rooks()).toEqual(['d2', 'h1']);
-    expect(await page.evaluate(() => localStorage.getItem('arcade_chess_save_v1'))).toBe(saved);
-    await expect(page.locator('[data-square=c2]')).toHaveAccessibleName('c2, White pawn');
-    await expect(page.locator('[data-square=d2]')).toHaveAccessibleName('d2, White rook');
-});
+test('a pinned rook cannot move sideways and expose the king to check', checkPinnedRook);
