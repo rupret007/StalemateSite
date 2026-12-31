@@ -390,3 +390,33 @@ test('Chess retains both original outlines when shadow caching is unavailable', 
     }
     await expect(page.locator('body')).not.toHaveAttribute('data-chess-shadows', '');
 });
+
+test('bishops cannot pass through an occupied square at 390x844', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await start(page, 'local');
+    const touch = test.info().project.use.hasTouch;
+    const square = name => page.locator(`[data-square=${name}]`);
+    const activate = name => touch ? square(name).tap() : square(name).click();
+
+    // Blocked diagonal: White's c1 bishop has its own d2 pawn in the way, so
+    // the empty square e3 beyond it is neither offered nor accepted.
+    await activate('c1');
+    await expect(page.locator('#status')).toContainText('No legal moves for this piece');
+    await expect(page.locator('.square.legal')).toHaveCount(0);
+    await activate('e3');
+    await expect(page.locator('#moves button')).toHaveCount(0);
+    await expect(page.locator('#turn')).toHaveText('White to move');
+    await expect(square('c1')).toHaveAttribute('aria-label', /White bishop/);
+    await expect(square('e3')).toHaveAttribute('aria-label', 'e3, empty');
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('arcade_chess_save_v1') || '{"moves":[]}').moves)).toEqual([]);
+
+    // Clear diagonal: after e4 e5, the f1 bishop has an open path to c4.
+    for (const name of ['e2', 'e4', 'e7', 'e5']) await activate(name);
+    await expect(page.locator('#moves button')).toHaveCount(2);
+    await activate('f1');
+    await expect(square('c4')).toHaveClass(/\blegal\b/);
+    await activate('c4');
+    await expect(page.locator('#moves button')).toHaveCount(3);
+    await expect(page.locator('#moves button').last()).toHaveText('Bc4');
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('arcade_chess_save_v1') || '{"moves":[]}').moves)).toEqual(['e2e4', 'e7e5', 'f1c4']);
+});
