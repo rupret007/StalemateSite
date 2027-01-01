@@ -12,6 +12,7 @@ jobs:
     name: ${{ matrix.job }}
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         include:
           - job: test
@@ -37,10 +38,13 @@ jobs:
             projects: webkit-iphone-15-pro-max
     runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository || github.event_name != 'pull_request') && fromJSON('["self-hosted","storyci"]') || 'ubuntu-24.04' }}
     timeout-minutes: 60
-    # Host runner cannot give job containers outbound network; keep the pinned Playwright image reference required by tests/ci/browser-runtime.test.cjs: mcr.microsoft.com/playwright:v1.64.1-noble@sha256:47b510dd9230bf0b9bfc9b20102241e577ea7a99334ab4c3ca19f19770e9b8ea
+    # Forks keep the original pinned container on the hosted VM.
+    container: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'mcr.microsoft.com/playwright:v1.64.1-noble@sha256:47b510dd9230bf0b9bfc9b20102241e577ea7a99334ab4c3ca19f19770e9b8ea' || fromJSON('null') }}
     env:
       PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
       PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
+      # Each runner has a CPU quota. Avoid a software render thread for every host core.
+      LP_NUM_THREADS: "1"
 
     steps:
       - name: Check out exact workflow commit
@@ -77,14 +81,17 @@ jobs:
             echo "Skipping container-only Ubuntu mirror selection on the host runner."
           fi
 
-      # Guarded command text: npx playwright install --with-deps chromium webkit
       - name: Install Chromium and WebKit
         timeout-minutes: 10
         shell: bash
         run: |
           install_log="$(mktemp)"
           trap 'rm -f -- "$install_log"' EXIT
-          if npx playwright install chromium webkit 2>&1 | tee "$install_log"; then
+          if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then
+            npx playwright install chromium webkit
+            exit 0
+          fi
+          if npx playwright install --with-deps chromium webkit 2>&1 | tee "$install_log"; then
             exit 0
           fi
           if ! grep -Eq '^E: Failed to fetch https?://(archive|security)[.]ubuntu[.]com/ubuntu/[^ ]+ +404([[:space:]]|$)' "$install_log"; then
@@ -92,7 +99,7 @@ jobs:
           fi
           echo "Ubuntu package moved during the install. Retry once with fresh apt indexes."
           sleep 5
-          npx playwright install chromium webkit
+          npx playwright install --with-deps chromium webkit
 
       - name: Verify Chromium and WebKit
         timeout-minutes: 2
@@ -102,7 +109,7 @@ jobs:
 
       - name: Run unit tests
         if: matrix.group == 'desktop'
-        run: npm run test:unit
+        run: npm run test:unit -- --no-file-parallelism
 
       - name: Run browser tests
         shell: bash
@@ -119,7 +126,8 @@ jobs:
             args+=("--shard=$TEST_SHARD")
           fi
           if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then
-            export STALEMATE_TEST_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')"
+            STALEMATE_TEST_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')"
+            export STALEMATE_TEST_PORT
             echo "STALEMATE_TEST_PORT=$STALEMATE_TEST_PORT"
           fi
           npm run test:e2e -- "${args[@]}"
@@ -214,6 +222,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           for attempt in {1..7}; do
+            echo "Checking Pages artifact (attempt $attempt of 7)"
             if count=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
                 -f "name=$PAGES_ARTIFACT_NAME" --jq '[.artifacts[] | select(.expired == false)] | length') &&
                 [[ "$count" == 1 ]]; then
