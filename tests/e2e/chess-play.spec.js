@@ -390,3 +390,42 @@ test('Chess retains both original outlines when shadow caching is unavailable', 
     }
     await expect(page.locator('body')).not.toHaveAttribute('data-chess-shadows', '');
 });
+
+test('a friendly capture attempt at phone size leaves the board and turn unchanged', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await start(page, 'local');
+    const touch = test.info().project.use.hasTouch;
+    const activate = locator => touch ? locator.tap() : locator.click();
+    const board = () => page.locator('#board').evaluate(host => [...host.querySelectorAll('piece')]
+        .filter(piece => piece.cgKey).map(piece => `${piece.className}@${piece.cgKey}`).sort());
+    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('arcade_chess_save_v1')));
+    const initialPieces = await board();
+    const initialSave = await saved();
+    // Tap the white queen d1, then the friendly king e1 it cannot capture.
+    await activate(page.locator('[data-square=d1]'));
+    await activate(page.locator('[data-square=e1]'));
+    // Drag a white pawn e2 onto its own pawn d2.
+    if (!touch) {
+        const from = await page.locator('[data-square=e2]').boundingBox();
+        const to = await page.locator('[data-square=d2]').boundingBox();
+        await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+        await page.mouse.up();
+        await page.waitForTimeout(50);
+    }
+    // Keyboard path: knight b1 onto its own pawn d2.
+    await page.locator('[data-square=b1]').focus();
+    await page.keyboard.press('Enter');
+    await page.locator('[data-square=d2]').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#moves button')).toHaveCount(0);
+    await expect(page.locator('#turn')).toHaveText('White to move');
+    expect(await board()).toEqual(initialPieces);
+    expect(await saved()).toEqual(initialSave);
+    // The board still accepts a legal move afterwards.
+    await activate(page.locator('[data-square=e2]'));
+    await activate(page.locator('[data-square=e4]'));
+    await expect(page.locator('#moves button')).toHaveCount(1);
+    await expect(page.locator('#turn')).toHaveText('Black to move');
+});
