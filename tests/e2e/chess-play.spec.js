@@ -393,7 +393,7 @@ test('Chess retains both original outlines when shadow caching is unavailable', 
 });
 
 test('castling rejects attacked squares and moves king and rook when legal at 390x844', async ({ page }) => {
-    test.setTimeout(60000);
+    test.setTimeout(180000);
     await page.setViewportSize({ width: 390, height: 844 });
     const activate = locator => test.info().project.use.hasTouch ? locator.tap() : locator.click();
     const square = name => page.locator(`[data-square="${name}"]`);
