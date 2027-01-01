@@ -35,7 +35,8 @@ jobs:
   durable-record-runtime:
     name: Local workerd mapping and crash recovery
     runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository || github.event_name != 'pull_request') && fromJSON('["self-hosted","storyci"]') || 'ubuntu-24.04' }}
-    timeout-minutes: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 10 || 45 }}
+    # Admission waits count against the job clock. Keep every test and step limit.
+    timeout-minutes: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 10 || 180 }}
 
     steps:
       - name: Check out exact workflow commit
