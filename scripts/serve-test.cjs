@@ -8,7 +8,9 @@ const { resolveTestPort, parseHangoutRelayPath } = require('./lib/e2e-test-serve
 
 const SERVE_PAGES_ARTIFACT = process.env.STALEMATE_SERVE_PAGES_ARTIFACT === '1';
 const ROOT = path.resolve(__dirname, '..', SERVE_PAGES_ARTIFACT ? 'dist' : '.');
-const PORT = resolveTestPort(process.env);
+// Only the local artifact verifier can request an OS-assigned loopback port.
+const reportPort = SERVE_PAGES_ARTIFACT && typeof process.send === 'function';
+const PORT = reportPort && process.env.STALEMATE_TEST_PORT === '0' ? 0 : resolveTestPort(process.env);
 const PROJECT_PREFIX = '/StalemateSite';
 const MIME = {
     '.css': 'text/css; charset=utf-8',
@@ -94,7 +96,7 @@ function sendFile(request, response, filePath, status = 200) {
 async function main() {
     const { createHangoutRelay } = await import('./hangout-relay-dev.mjs');
     const { createEntrySiteRegistry } = await import('../hangout-worker/src/community-integration.mjs');
-    const origin = `http://127.0.0.1:${PORT}`;
+    let origin = `http://127.0.0.1:${PORT}`;
     // Each browser scenario can choose a namespace while retaining CSP's same-origin
     // relay. Engines keep their real limits, moderation state and membership rules.
     const hangoutRelays = new Map();
@@ -185,6 +187,9 @@ async function main() {
     });
 
     server.listen(PORT, '127.0.0.1', () => {
+        const port = server.address().port;
+        origin = `http://127.0.0.1:${port}`;
+        if (reportPort) process.send({ port });
         process.stdout.write(`Stalemate test server on ${origin}\n`);
     });
 }

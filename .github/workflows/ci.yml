@@ -36,7 +36,7 @@ jobs:
           - job: test (iPhone 15 Pro Max)
             group: iphone-15-pro-max
             projects: webkit-iphone-15-pro-max
-    runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository || github.event_name != 'pull_request') && fromJSON('["self-hosted","storyci"]') || 'ubuntu-24.04' }}
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository || github.event_name != 'pull_request') && (matrix.group == 'desktop' && fromJSON('["self-hosted","storyci","nuc"]') || fromJSON('["self-hosted","storyci"]')) || 'ubuntu-24.04' }}
     timeout-minutes: 60
     # Forks keep the original pinned container on the hosted VM.
     container: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'mcr.microsoft.com/playwright:v1.64.1-noble@sha256:47b510dd9230bf0b9bfc9b20102241e577ea7a99334ab4c3ca19f19770e9b8ea' || fromJSON('null') }}
@@ -105,6 +105,7 @@ jobs:
         timeout-minutes: 2
         run: |
           node --test tests/ci/browser-runtime.test.cjs
+          node --test tests/ci/live-server-ownership.test.cjs
           node scripts/verify-ci-browsers.cjs
 
       - name: Run unit tests
@@ -173,7 +174,7 @@ jobs:
     name: Deploy GitHub Pages
     needs: test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository || github.event_name != 'pull_request') && fromJSON('["self-hosted","storyci"]') || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     permissions:
       actions: read
       contents: read

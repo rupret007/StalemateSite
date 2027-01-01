@@ -4,17 +4,26 @@ const { spawn, spawnSync } = require('node:child_process');
 const { once } = require('node:events');
 
 const root = path.resolve(__dirname, '..');
-const port = process.env.STALEMATE_TEST_PORT || '4345';
-const origin = `http://127.0.0.1:${port}`;
+const port = process.env.STALEMATE_TEST_PORT || '0';
 async function main() {
     const build = spawnSync(process.execPath, ['scripts/package-pages.cjs'], { cwd: root, stdio: 'inherit' });
     if (build.status !== 0) throw Error('Could not package the site for local live verification.');
     const server = spawn(process.execPath, ['scripts/serve-test.cjs'], { cwd: root,
-        env: { ...process.env, STALEMATE_TEST_PORT: port, STALEMATE_SERVE_PAGES_ARTIFACT: '1' }, stdio: 'inherit' });
+        env: { ...process.env, STALEMATE_TEST_PORT: port, STALEMATE_SERVE_PAGES_ARTIFACT: '1' }, stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
     try {
         const deadline = Date.now() + 10000;
+        // A successful HTTP response alone may belong to another CI job.
+        const bound = await new Promise((resolve, reject) => {
+            const timer = setTimeout(() => reject(Error('Local server did not bind.')), 10000);
+            server.once('error', error => { clearTimeout(timer); reject(error); });
+            server.once('exit', () => { clearTimeout(timer); reject(Error('Local server exited before binding.')); });
+            server.once('message', message => { clearTimeout(timer); resolve(message.port); });
+        });
+        if (!Number.isInteger(bound) || bound < 1024 || bound > 65535 ||
+            (port !== '0' && bound !== Number(port))) throw Error('Unexpected local server address.');
+        const origin = `http://127.0.0.1:${bound}`;
         while (true) {
-            if (server.exitCode !== null) throw Error('Local live-check server exited early.');
+            if (server.exitCode !== null || server.signalCode !== null) throw Error('Local live-check server exited early.');
             try { if ((await fetch(origin, { signal: AbortSignal.timeout(500) })).ok) break; } catch { /* startup */ }
             if (Date.now() >= deadline) throw Error('Local live-check server did not start.');
             await new Promise(resolve => setTimeout(resolve, 100));
