@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const { checkPinnedRook } = require('../helpers/chess-pin');
 
 async function start(page, mode = 'computer') {
     await page.goto('/play/chess.html');
@@ -390,3 +391,5 @@ test('Chess retains both original outlines when shadow caching is unavailable', 
     }
     await expect(page.locator('body')).not.toHaveAttribute('data-chess-shadows', '');
 });
+
+test('a pinned rook cannot move sideways and expose the king to check', checkPinnedRook);
