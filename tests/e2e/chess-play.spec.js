@@ -443,7 +443,9 @@ test('rooks cannot cross occupied squares horizontally or vertically at 390x844'
         await page.mouse.up();
     };
     // Selecting the rook marks the adjacent blockers and open squares, not squares beyond either blocker.
-    await press(page.locator('[data-square=a4]'));
+    const rook = page.locator('[data-square=a4]');
+    await press(rook);
+    await expect(rook).toHaveAttribute('aria-pressed', 'true');
     const labels = await page.locator('#board').evaluate(board => Object.fromEntries(
         ['b4', 'c4', 'd4', 'a3', 'a6', 'a8'].map(sq => [sq, board.querySelector(`[data-square="${sq}"]`).getAttribute('aria-label')])));
     expect(labels).toEqual({
@@ -497,4 +499,39 @@ test('an intervening friendly piece blocks kingside castling while a clear path 
     await expect(square('f1')).toHaveAttribute('aria-label', /white rook/i);
     await expect(square('e1')).toHaveAttribute('aria-label', /empty/i);
     await expect(square('h1')).toHaveAttribute('aria-label', /empty/i);
+});
+
+test('a king cannot advance two ranks from e3 to e5 at 390x844', async ({ page }) => {
+    test.setTimeout(90000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await start(page, 'local');
+    const activate = locator => test.info().project.use.hasTouch ? locator.tap({ force: true }) : locator.click();
+    const square = name => page.locator(`[data-square="${name}"]`);
+    const moves = page.locator('#moves button');
+    const play = async (from, to) => {
+        await activate(square(from));
+        await activate(square(to));
+    };
+    const savedGame = () => page.evaluate(() => localStorage.getItem('arcade_chess_save_v1'));
+
+    // Clear the e-file and walk White's king to e3 after eight legal plies.
+    for (const [from, to] of [['e2', 'e4'], ['d7', 'd5'], ['e4', 'd5'], ['a7', 'a6'],
+        ['e1', 'e2'], ['a6', 'a5'], ['e2', 'e3'], ['a5', 'a4']]) { await play(from, to); }
+    await expect(moves).toHaveCount(8);
+    await expect(square('e3')).toHaveAttribute('aria-label', /^e3, white king/i);
+    await expect(square('e5')).toHaveAttribute('aria-label', /^e5, empty/i);
+
+    // e4 (one rank) is marked legal, but e5 (two ranks) is not.
+    const before = await savedGame();
+    expect(before).not.toBeNull();
+    await activate(square('e3'));
+    await expect(square('e4')).toHaveClass(/\blegal\b/);
+    await expect(square('e5')).not.toHaveClass(/\blegal\b/);
+    await activate(square('e5'));
+    await expect(moves).toHaveCount(8);
+    await expect(square('e3')).toHaveAttribute('aria-label', /^e3, white king/i);
+    await expect(square('e5')).toHaveAttribute('aria-label', /^e5, empty/i);
+    await expect(page.locator('#status')).toContainText(/not legal/i);
+    expect(await savedGame()).toBe(before);
+    await page.screenshot({ path: test.info().outputPath('chess-king-range-390x844.png') });
 });
