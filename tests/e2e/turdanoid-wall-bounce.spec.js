@@ -69,6 +69,8 @@ test('Turdanoid rebounds inside both side walls without losing a life at phone s
     expect(result.left.hit.vx).toBeGreaterThan(0);
     expect(result.right.hit.vx).toBeLessThan(0);
     expect(result.left.hit.x).toBeLessThan(result.right.hit.x);
+    expect(result.left.hit.x).toBeLessThanOrEqual(result.left.radius + 1);
+    expect(result.right.hit.x).toBeGreaterThanOrEqual(result.right.width - result.right.radius - 1);
     expect(result.seenLives).toEqual([result.startLives]);
     expect(result.finalLives).toBe(result.startLives);
     expect(result.hudLives).toBe(String(result.startLives));
