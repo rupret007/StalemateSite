@@ -551,3 +551,37 @@ test('a king in check cannot castle on the phone board', async ({ page }) => {
     expect(await page.locator('#moves button').count()).toBe(plies);
     expect(errors).toEqual([]);
 });
+
+test('a blocked pawn cannot jump an occupied square on its opening move at 390x844', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await start(page, 'local');
+    for (const [from, to] of [['g1', 'f3'], ['g8', 'f6'], ['f3', 'g5'], ['f6', 'g4'], ['h2', 'h3'], ['g4', 'e3']]) await move(page, from, to);
+    const moves = page.locator('#moves button');
+    await expect(moves).toHaveCount(6);
+    await expect(page.locator('#turn')).toHaveText('White to move');
+    await expect(page.locator('[data-square=e2]')).toHaveAttribute('aria-label', /White pawn/);
+    await expect(page.locator('[data-square=e3]')).toHaveAttribute('aria-label', /Black knight/);
+    const before = await page.evaluate(() => ({
+        save: localStorage.getItem('arcade_chess_save_v1'),
+        moves: [...document.querySelectorAll('#moves button')].map(button => button.textContent),
+        turn: document.getElementById('turn').textContent,
+        pieces: [...document.querySelectorAll('#board cg-board piece')].map(piece => piece.cgKey).sort()
+    }));
+    const activate = locator => test.info().project.use.hasTouch ? locator.tap({ force: true }) : locator.click();
+    await activate(page.locator('[data-square=e2]'));
+    await expect(page.locator('[data-square=e2]')).toHaveClass(/selected/);
+    await expect(page.locator('[data-square=e4]')).not.toHaveClass(/legal/);
+    await activate(page.locator('[data-square=e4]'));
+    await expect(page.locator('#status')).toHaveText(/^That move is not legal\./);
+    await expect(moves).toHaveCount(6);
+    await expect(page.locator('#turn')).toHaveText('White to move');
+    await expect(page.locator('[data-square=e2]')).toHaveAttribute('aria-label', /White pawn/);
+    await expect(page.locator('[data-square=e3]')).toHaveAttribute('aria-label', /Black knight/);
+    await expect(page.locator('[data-square=e4]')).toHaveAttribute('aria-label', /empty/);
+    expect(await page.evaluate(() => ({
+        save: localStorage.getItem('arcade_chess_save_v1'),
+        moves: [...document.querySelectorAll('#moves button')].map(button => button.textContent),
+        turn: document.getElementById('turn').textContent,
+        pieces: [...document.querySelectorAll('#board cg-board piece')].map(piece => piece.cgKey).sort()
+    }))).toEqual(before);
+});
