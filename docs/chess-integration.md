@@ -41,3 +41,9 @@ These were the observed Chromium phone games. Each computer move was checked aga
 | Sharp | `1. e4 e5` | `1. e4 e5 2. Nc3` |
 
 **Surprise me** passed the same checks with both assignments. For those two runs, the random value was fixed only during form submission (0.25 for White and 0.75 for Black). A third run used normal randomness and assigned White. All eleven games reopened with the original side, turn and moves.
+
+### Checking castling out of check
+
+A king in check cannot castle. Play `1. e4 d5 2. exd5 Qxd5 3. Nf3 Nf6 4. Bd3 Qe6+` to give White a check with the black queen on e6 while White still holds kingside castling rights. Tap the king on e1. `g1` is not marked as a legal destination, `f1` is, and the status line says the king is in check. Tap or drag the king onto `g1`: nothing happens, the king stays on e1, the rook stays on h1 and the move list does not grow.
+
+The automated check is `tests/e2e/chess-play.spec.js`, "a king in check cannot castle on the phone board", at 390x844. It passed on 2026-12-30 in desktop Chromium and in every phone project on local revision `dc14d646`.
