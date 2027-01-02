@@ -311,6 +311,21 @@ async function accessibleTable(page) {
 
 const BIDDING_TURN = 'Status: Set your bid and lock it.';
 
+// Give every seat all four suits on the opening deal. If East breaks spades,
+// the trump announcement immediately replaces the play these tests check.
+async function openTableWithEastFollowingSuit(page) {
+    await page.addInitScript(() => {
+        const random = crypto.getRandomValues.bind(crypto);
+        // Always swapping with index zero rotates the suit-ordered deck by one.
+        crypto.getRandomValues = values => values instanceof Uint32Array && values.length === 1
+            ? values.fill(0) : random(values);
+        window.addEventListener('turdspades:round-dealt', () => {
+            delete crypto.getRandomValues;
+        }, { once: true });
+    });
+    await page.goto('/play/turdspades.html');
+}
+
 async function startNextRound(page) {
     await page.locator('#nextRoundDock').tap();
     await expect(page.locator('#lockBid')).toBeEnabled();
@@ -374,7 +389,7 @@ test.describe('New Match resets the accessible table', () => {
 
     test('a trick in progress leaves no last-play announcement behind', async ({ page }) => {
         test.setTimeout(120_000);
-        await page.goto('/play/turdspades.html');
+        await openTableWithEastFollowingSuit(page);
         await page.locator('#quickStart').tap();
         const lockBid = page.locator('#lockBid');
         await expect(lockBid).toBeEnabled();
@@ -420,7 +435,7 @@ test.describe('New Match resets the accessible table', () => {
 
 test.describe('New Match resets the accessible desktop table', () => {
     test('a trick in progress leaves no bot hint behind', async ({ page }) => {
-        await page.goto('/play/turdspades.html');
+        await openTableWithEastFollowingSuit(page);
         await page.locator('#quickStart').click();
         const lockBid = page.locator('#lockBid');
         await expect(lockBid).toBeEnabled();
