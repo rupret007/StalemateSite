@@ -54,9 +54,10 @@ beforeAll(async () => {
 });
 // Keep actual issuance in bounded setup phases under the existing hook timeout;
 // the dataset and each native authority transaction remain unchanged.
-for (const offset of [0, 100, 200, 300, 400, 500, 600, 700, 800, 900]) beforeAll(async () => {
+const batchSize = 25;
+for (let offset = 0; offset < 1000; offset += batchSize) beforeAll(async () => {
     const { authority, account, issued } = f;
-    for (let n = offset; n < offset + 100; n++) {
+    for (let n = offset; n < Math.min(offset + batchSize, 1000); n++) {
         const id = `capacity_${String(n).padStart(4, '0')}`, sid = `capacity-session-${String(n).padStart(4, '0')}`;
         const profile = n < 50 ? { kind: 'staff', account, role: 'owner', admin: true, expiresAt: NOW + 1000000 } : null;
         const iph = `capacity-ip-${String(n).padStart(10, '0')}`;
@@ -66,7 +67,7 @@ for (const offset of [0, 100, 200, 300, 400, 500, 600, 700, 800, 900]) beforeAll
     }
 });
 beforeAll(async () => {
-    const { authority, engine, issued, bound, snapshot } = f;
+    const { authority, engine, issued, bound } = f;
     const accept = async n => {
         const binding = issued[n]; expect(await authority.bind(binding)).toEqual(binding); bound.add(n);
         expect(await engine.connect(binding)).toEqual({ ok: true });
@@ -82,7 +83,15 @@ beforeAll(async () => {
     const pts = Array.from({ length: 400 }, (_, n) => [(n % 100) / 100, ((n + 1) % 100) / 100]);
     for (let n = 0; n < 24; n++) await engine.message(issued[0].id, JSON.stringify({ t: 'act', kind: 'stroke', ch: '#bobross-capacity',
         stroke: { id: `capacity-stroke-${n}`, color: '#009ee8', size: 8, pts } }));
-    for (let n = 50; n < 199; n++) await accept(n);
+    Object.assign(f, { accept });
+});
+// Register clients in the same order, with the same real bindings. Leave
+// client 199 and staff 1 to 49 for the second recovery assertion.
+for (let offset = 50; offset < 199; offset += batchSize) beforeAll(async () => {
+    for (let n = offset; n < Math.min(offset + batchSize, 199); n++) await f.accept(n);
+});
+beforeAll(async () => {
+    const { authority, snapshot } = f;
     const persistSnapshot = async (withLogs = false) => {
         const state = snapshot();
         await authority.records.transaction(tx => writeLobbyEffects({ tx, now: NOW, effects: [['net', state.net], ['rooms', state.rooms], ['abuse', state.abuse],
@@ -91,7 +100,7 @@ beforeAll(async () => {
             await authority.records.transaction(tx => writeLobbyEffects({ tx, now: NOW, effects: state.modlog.slice(offset, offset + 100).map(entry => ['modlog', entry]) }));
         }
     };
-    Object.assign(f, { accept, persistSnapshot }); await persistSnapshot(true);
+    Object.assign(f, { persistSnapshot }); await persistSnapshot(true);
 });
 afterAll(async () => { if (f) { await f.driver.close(); await rm(f.directory, { recursive: true, force: true }); } });
 
