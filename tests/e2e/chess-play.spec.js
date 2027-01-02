@@ -391,6 +391,21 @@ test('Chess retains both original outlines when shadow caching is unavailable', 
     await expect(page.locator('body')).not.toHaveAttribute('data-chess-shadows', '');
 });
 
+test('a white pawn on e4 cannot move backward to e3 at 390x844', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await start(page, 'local');
+    await move(page, 'e2', 'e4');
+    await move(page, 'e7', 'e5');
+    await expect(page.locator('#moves button')).toHaveCount(2);
+    await expect(page.locator('#turn')).toHaveText('White to move');
+    await move(page, 'e4', 'e3');
+    await expect(page.locator('#moves button')).toHaveCount(2);
+    await expect(page.locator('#turn')).toHaveText('White to move');
+    await expect(page.locator('[data-square=e4]')).toHaveAttribute('aria-label', 'e4, White pawn');
+    await expect(page.locator('[data-square=e3]')).toHaveAttribute('aria-label', 'e3, empty');
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('arcade_chess_save_v1')).moves)).toEqual(['e2e4', 'e7e5']);
+});
+
 test('rooks cannot cross occupied squares horizontally or vertically at 390x844', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     // 1. a4 b5 2. a5 b4 3. Ra4 a6: the a4 rook is blocked horizontally by
