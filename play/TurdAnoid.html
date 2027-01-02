@@ -2313,6 +2313,11 @@ function gameOver(won){
   state = won?'win':'gameover';
   running=false;
   cancelLevelTransition();
+  // The run is over: no ball stays in play and no launch stays pending, so the
+  // end screen never shows a live ball or offers another one.
+  balls = [];
+  waitingLaunch = false;
+  btnLaunch.classList.remove('show');
   if(gameMode === 'boss'){
     bossBest = Math.max(bossBest, score);
     persistPrefs({ bossBest });
