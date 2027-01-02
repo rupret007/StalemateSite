@@ -443,6 +443,7 @@ test('double check allows only the legal king escape at 390x844', async ({ page 
     expect(await page.evaluate(() => localStorage.getItem('arcade_chess_save_v1'))).toBe(before);
     // Only the king may move; e1-f1 is the single legal escape.
     await activate(page.locator('[data-square=e1]'));
+    await expect(page.locator('[data-square].legal')).toHaveCount(1);
     await expect(page.locator('[data-square=f1]')).toHaveClass(/legal/);
     await expect(page.locator('[data-square=f1]')).toHaveAttribute('aria-label', /legal move/);
     await activate(page.locator('[data-square=f1]'));
