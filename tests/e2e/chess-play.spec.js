@@ -391,6 +391,24 @@ test('Chess retains both original outlines when shadow caching is unavailable', 
     await expect(page.locator('body')).not.toHaveAttribute('data-chess-shadows', '');
 });
 
+test('capturing an undefended checking piece ends check on a phone board', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await start(page, 'local');
+    // 1. b4 a5 2. a3 axb4 3. axb4 Ra2 4. c3 h6 5. d3 h5 6. e4 Re2+ leaves a
+    // lone black rook on e2 checking Ke1, with nothing defending it.
+    for (const [from, to] of [['b2', 'b4'], ['a7', 'a5'], ['a2', 'a3'], ['a5', 'b4'], ['a3', 'b4'], ['a8', 'a2'],
+        ['c2', 'c3'], ['h7', 'h6'], ['d2', 'd3'], ['h6', 'h5'], ['e2', 'e4'], ['a2', 'e2']]) {
+        await move(page, from, to);
+    }
+    await expect(page.locator('#turn')).toHaveText('White to move · CHECK');
+    await move(page, 'e1', 'e2');
+    await expect(page.locator('#moves button').last()).toHaveText('Kxe2');
+    await expect(page.locator('#turn')).toHaveText('Black to move');
+    await expect(page.locator('#status')).not.toHaveText(/check/i);
+    await expect(page.locator('#board .checked')).toHaveCount(0);
+    await expect(page.locator('[data-square=e2]')).toHaveAttribute('aria-label', /^e2, White king/);
+});
+
 test('rooks cannot cross occupied squares horizontally or vertically at 390x844', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     // 1. a4 b5 2. a5 b4 3. Ra4 a6: the a4 rook is blocked horizontally by
@@ -449,4 +467,34 @@ test('rooks cannot cross occupied squares horizontally or vertically at 390x844'
     await expect(page.locator('#moves button')).toHaveCount(7);
     await expect(page.locator('#moves button').last()).toHaveText('Rxb4');
     expect(await rooks()).toEqual(['b4', 'h1']);
+});
+
+test('an intervening friendly piece blocks kingside castling while a clear path allows it at 390x844', async ({ page }) => {
+    test.setTimeout(60000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await start(page, 'local');
+    for (const [from, to] of [['e2', 'e4'], ['e7', 'e5'], ['g1', 'f3'], ['b8', 'c6']]) await move(page, from, to);
+    const square = name => page.locator(`[data-square=${name}]`);
+    const activate = locator => test.info().project.use.hasTouch ? locator.tap() : locator.click();
+    // f1 is occupied by White's own bishop, so the king cannot pass through it.
+    await expect(square('f1')).toHaveAttribute('aria-label', /white bishop/i);
+    await activate(square('e1'));
+    await expect(square('g1')).not.toHaveClass(/\blegal\b/);
+    await activate(square('g1'));
+    await expect(page.locator('#moves button')).toHaveCount(4);
+    await expect(square('e1')).toHaveAttribute('aria-label', /white king/i);
+    await expect(square('f1')).toHaveAttribute('aria-label', /white bishop/i);
+    // Clear f1 by developing the bishop; after Black's reply, kingside castling is legal.
+    await move(page, 'f1', 'c4');
+    await move(page, 'd7', 'd6');
+    await expect(square('f1')).toHaveAttribute('aria-label', /empty/i);
+    await activate(square('e1'));
+    await expect(square('g1')).toHaveClass(/\blegal\b/);
+    await activate(square('g1'));
+    await expect(page.locator('#moves button')).toHaveCount(7);
+    await expect(page.locator('#moves button').last()).toHaveText('O-O');
+    await expect(square('g1')).toHaveAttribute('aria-label', /white king/i);
+    await expect(square('f1')).toHaveAttribute('aria-label', /white rook/i);
+    await expect(square('e1')).toHaveAttribute('aria-label', /empty/i);
+    await expect(square('h1')).toHaveAttribute('aria-label', /empty/i);
 });
