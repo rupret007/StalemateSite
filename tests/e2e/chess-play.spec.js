@@ -551,3 +551,20 @@ test('a king in check cannot castle on the phone board', async ({ page }) => {
     expect(await page.locator('#moves button').count()).toBe(plies);
     expect(errors).toEqual([]);
 });
+
+test('legal kingside castling moves king g1, rook f1 and hands Black the move at 390x844', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await start(page, 'local');
+    for (const [from, to] of [['e2', 'e4'], ['e7', 'e5'], ['g1', 'f3'], ['b8', 'c6'], ['f1', 'c4'], ['g8', 'f6']]) await move(page, from, to);
+    await move(page, 'e1', 'g1');
+    await expect(page.locator('#moves button')).toHaveCount(7);
+    await expect(page.locator('#moves button').last()).toHaveText('O-O');
+    await expect(page.locator('#turn')).toHaveText('Black to move');
+    await expect.poll(() => page.locator('cg-board piece').evaluateAll(pieces => pieces
+        .filter(piece => ['e1', 'f1', 'g1', 'h1'].includes(piece.cgKey))
+        .map(piece => `${piece.className}:${piece.cgKey}`).sort())).toEqual(['white king:g1', 'white rook:f1']);
+    await expect(page.locator('[data-square=e1]')).toHaveAttribute('aria-label', /^e1, empty/);
+    await expect(page.locator('[data-square=f1]')).toHaveAttribute('aria-label', /^f1, White rook/);
+    await expect(page.locator('[data-square=g1]')).toHaveAttribute('aria-label', /^g1, White king/);
+    await expect(page.locator('[data-square=h1]')).toHaveAttribute('aria-label', /^h1, empty/);
+});
