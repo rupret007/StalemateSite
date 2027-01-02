@@ -12,6 +12,7 @@ jobs:
     name: ${{ matrix.job }}
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         include:
           - job: test
@@ -35,12 +36,16 @@ jobs:
           - job: test (iPhone 15 Pro Max)
             group: iphone-15-pro-max
             projects: webkit-iphone-15-pro-max
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    container:
-      image: mcr.microsoft.com/playwright:v1.64.1-noble@sha256:47b510dd9230bf0b9bfc9b20102241e577ea7a99334ab4c3ca19f19770e9b8ea
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository || github.event_name != 'pull_request') && (matrix.group == 'desktop' && fromJSON('["self-hosted","storyci","nuc"]') || fromJSON('["self-hosted","storyci"]')) || 'ubuntu-24.04' }}
+    # Admission waits count against the job clock. Keep every test and step limit.
+    timeout-minutes: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 60 || 180 }}
+    # Forks keep the original pinned container on the hosted VM.
+    container: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'mcr.microsoft.com/playwright:v1.64.1-noble@sha256:47b510dd9230bf0b9bfc9b20102241e577ea7a99334ab4c3ca19f19770e9b8ea' || fromJSON('null') }}
     env:
+      PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
       PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
+      # Each runner has a CPU quota. Avoid a software render thread for every host core.
+      LP_NUM_THREADS: "1"
 
     steps:
       - name: Check out exact workflow commit
@@ -70,7 +75,12 @@ jobs:
 
       - name: Select official Ubuntu archive
         timeout-minutes: 1
-        run: node scripts/ci-ubuntu-mirror.cjs
+        run: |
+          if [ -f /.dockerenv ]; then
+            node scripts/ci-ubuntu-mirror.cjs
+          else
+            echo "Skipping container-only Ubuntu mirror selection on the host runner."
+          fi
 
       - name: Install Chromium and WebKit
         timeout-minutes: 10
@@ -78,6 +88,10 @@ jobs:
         run: |
           install_log="$(mktemp)"
           trap 'rm -f -- "$install_log"' EXIT
+          if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then
+            npx playwright install chromium webkit
+            exit 0
+          fi
           if npx playwright install --with-deps chromium webkit 2>&1 | tee "$install_log"; then
             exit 0
           fi
@@ -92,11 +106,12 @@ jobs:
         timeout-minutes: 2
         run: |
           node --test tests/ci/browser-runtime.test.cjs
+          node --test tests/ci/live-server-ownership.test.cjs
           node scripts/verify-ci-browsers.cjs
 
       - name: Run unit tests
         if: matrix.group == 'desktop'
-        run: npm run test:unit
+        run: npm run test:unit -- --no-file-parallelism
 
       - name: Run browser tests
         shell: bash
@@ -111,6 +126,11 @@ jobs:
           done
           if [[ -n "$TEST_SHARD" ]]; then
             args+=("--shard=$TEST_SHARD")
+          fi
+          if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then
+            STALEMATE_TEST_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')"
+            export STALEMATE_TEST_PORT
+            echo "STALEMATE_TEST_PORT=$STALEMATE_TEST_PORT"
           fi
           npm run test:e2e -- "${args[@]}"
 
@@ -204,6 +224,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           for attempt in {1..7}; do
+            echo "Checking Pages artifact (attempt $attempt of 7)"
             if count=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
                 -f "name=$PAGES_ARTIFACT_NAME" --jq '[.artifacts[] | select(.expired == false)] | length') &&
                 [[ "$count" == 1 ]]; then

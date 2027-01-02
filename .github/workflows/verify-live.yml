@@ -10,6 +10,9 @@ on:
 permissions:
   contents: read
 
+env:
+  PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
+
 jobs:
   verify:
     if: >-
@@ -21,7 +24,7 @@ jobs:
     concurrency:
       group: verify-published-${{ matrix.host }}
       cancel-in-progress: true
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository || github.event_name != 'pull_request') && fromJSON('["self-hosted","storyci"]') || 'ubuntu-24.04' }}
     timeout-minutes: 40
     strategy:
       fail-fast: false
@@ -49,7 +52,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Install Chromium and WebKit
-        run: npx playwright install --with-deps chromium webkit
+        run: |
+          if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then
+            npx playwright install chromium webkit
+          else
+            npx playwright install --with-deps chromium webkit
+          fi
       - name: Wait for the expected public files and check live behavior once
         run: npm run verify:live
       - name: Preserve readiness history and first-failure evidence
