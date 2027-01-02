@@ -572,7 +572,7 @@ test('a blocked pawn cannot jump an occupied square on its opening move at 390x8
     await expect(page.locator('[data-square=e2]')).toHaveClass(/selected/);
     await expect(page.locator('[data-square=e4]')).not.toHaveClass(/legal/);
     await activate(page.locator('[data-square=e4]'));
-    await page.waitForTimeout(300);
+    await expect(page.locator('#status')).toHaveText(/^That move is not legal\./);
     await expect(moves).toHaveCount(6);
     await expect(page.locator('#turn')).toHaveText('White to move');
     await expect(page.locator('[data-square=e2]')).toHaveAttribute('aria-label', /White pawn/);
