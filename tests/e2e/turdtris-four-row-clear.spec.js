@@ -38,7 +38,13 @@ test('one piece completing four rows clears all four at 390x844', async ({ page 
             lastKick: false
         };
         tryRotate(1);
-        while (tetromino.col + 2 < COLS - 1) movePiece(1);
+        while (tetromino.col + 2 < COLS - 1) {
+            const col = tetromino.col;
+            movePiece(1);
+            if (tetromino.col !== col + 1) {
+                throw new Error(`Expected I piece to move from column ${col} to ${col + 1}, reached ${tetromino.col}`);
+            }
+        }
         hardDrop();
         return {
             before,
