@@ -65,8 +65,13 @@ test('sideways movement stops at a settled block and keeps both pieces intact', 
     const afterKeyboard = await snapshot(page);
     expect(afterKeyboard.col).toBe(3);
 
-    // The on-screen touch control is refused the same way.
-    await page.locator('.mobile-controls [data-action="right"]').tap();
+    // The same touch control first moves into open space, then meets the block.
+    await page.keyboard.press('ArrowLeft');
+    expect(await page.evaluate(() => tetromino.col)).toBe(2);
+    const rightButton = page.locator('.mobile-controls [data-action="right"]');
+    await rightButton.tap();
+    expect(await page.evaluate(() => tetromino.col)).toBe(3);
+    await rightButton.tap();
     const afterTouch = await snapshot(page);
 
     for (const state of [afterKeyboard, afterTouch]) {
