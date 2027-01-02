@@ -80,6 +80,21 @@ test('chess runs the self-hosted computer under Stalemate CSP and keeps its own 
     expect(errors).toEqual([]);
 });
 
+test('a player cannot move twice consecutively on a 390x844 phone', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await start(page, 'local');
+    await move(page, 'e2', 'e4');
+    await expect(page.locator('#moves button')).toHaveCount(1);
+    await expect(page.locator('#turn')).toHaveText('Black to move');
+    await move(page, 'd2', 'd4');
+    await expect(page.locator('#moves button')).toHaveCount(1);
+    await expect(page.locator('#moves button')).toHaveText(['e4']);
+    await expect(page.locator('#turn')).toHaveText('Black to move');
+    await expect(page.locator('#status')).toHaveText('Select a Black piece. It is Black’s turn.');
+    await expect(page.locator('[data-square=d2]')).toHaveAccessibleName(/White pawn/);
+    await expect(page.locator('[data-square=d4]')).toHaveAccessibleName(/empty/);
+});
+
 test('chess local checkmate, result review and PGN export work without a server opponent', async ({ page }) => {
     await start(page, 'local');
     for (const [from, to] of [['f2', 'f3'], ['e7', 'e5'], ['g2', 'g4'], ['d8', 'h4']]) await move(page, from, to);
