@@ -443,7 +443,9 @@ test('rooks cannot cross occupied squares horizontally or vertically at 390x844'
         await page.mouse.up();
     };
     // Selecting the rook marks the adjacent blockers and open squares, not squares beyond either blocker.
-    await press(page.locator('[data-square=a4]'));
+    const rook = page.locator('[data-square=a4]');
+    await press(rook);
+    await expect(rook).toHaveAttribute('aria-pressed', 'true');
     const labels = await page.locator('#board').evaluate(board => Object.fromEntries(
         ['b4', 'c4', 'd4', 'a3', 'a6', 'a8'].map(sq => [sq, board.querySelector(`[data-square="${sq}"]`).getAttribute('aria-label')])));
     expect(labels).toEqual({
