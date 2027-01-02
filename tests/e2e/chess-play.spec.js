@@ -5,10 +5,17 @@ async function start(page, mode = 'computer') {
     await page.getByRole('radio', { name: mode === 'local' ? /2 players/ : /1 player/ }).check();
     await page.locator('#new-game button[type=submit]').click();
 }
+function pressSquare(locator) {
+    return test.info().project.use.hasTouch ? locator.tap() : locator.click();
+}
 async function move(page, from, to) {
-    const activate = locator => test.info().project.use.hasTouch ? locator.tap() : locator.click();
-    await activate(page.locator(`[data-square=${from}]`));
-    await activate(page.locator(`[data-square=${to}]`));
+    await pressSquare(page.locator(`[data-square=${from}]`));
+    await pressSquare(page.locator(`[data-square=${to}]`));
+}
+async function selectPiece(locator) {
+    await pressSquare(locator);
+    // Chessground reports selection asynchronously. Wait for the board to render its legal moves.
+    await expect(locator).toHaveAttribute('aria-pressed', 'true');
 }
 
 test('the replacement board drags under Stalemate CSP, serves licensed art and resumes the same game', async ({ page }) => {
@@ -414,7 +421,6 @@ test('rooks cannot cross occupied squares horizontally or vertically at 390x844'
     const rooks = () => page.locator('cg-board piece.white.rook').evaluateAll(pieces => pieces.map(piece => piece.cgKey).sort());
     await expect(page.locator('#moves button')).toHaveCount(6);
     expect(await rooks()).toEqual(['a4', 'h1']);
-    const press = locator => test.info().project.use.hasTouch ? locator.tap() : locator.click();
     const clear = () => page.locator('#board').dispatchEvent('keydown', { key: 'Escape' });
     const drag = async (from, to) => {
         const a = await page.locator(`[data-square=${from}]`).boundingBox();
@@ -425,7 +431,7 @@ test('rooks cannot cross occupied squares horizontally or vertically at 390x844'
         await page.mouse.up();
     };
     // Selecting the rook marks the adjacent blockers and open squares, not squares beyond either blocker.
-    await press(page.locator('[data-square=a4]'));
+    await selectPiece(page.locator('[data-square=a4]'));
     const labels = await page.locator('#board').evaluate(board => Object.fromEntries(
         ['b4', 'c4', 'd4', 'a3', 'a6', 'a8'].map(sq => [sq, board.querySelector(`[data-square="${sq}"]`).getAttribute('aria-label')])));
     expect(labels).toEqual({
@@ -465,7 +471,7 @@ test('a corner knight on a1 reaches only b3 and c2 without wrapping across the b
     await page.goto('/play/chess.html');
     await page.locator('#continue').click();
     await expect(page.locator('[data-square=a1]')).toHaveAccessibleName('a1, White knight');
-    await page.locator('[data-square=a1]').click();
+    await selectPiece(page.locator('[data-square=a1]'));
     const legal = await page.locator('.square.legal').evaluateAll(nodes => nodes.map(node => node.dataset.square).sort());
     expect(legal).toEqual(['b3', 'c2']);
     for (const square of ['b3', 'c2']) await expect(page.locator(`[data-square=${square}]`)).toHaveAccessibleName(`${square}, empty, legal move`);
