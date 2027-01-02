@@ -10,6 +10,10 @@ async function move(page, from, to) {
     await activate(page.locator(`[data-square=${from}]`));
     await activate(page.locator(`[data-square=${to}]`));
 }
+async function tap(page, square) {
+    const locator = page.locator(`[data-square=${square}]`);
+    if (test.info().project.use.hasTouch) { await locator.tap(); } else { await locator.click(); }
+}
 
 test('the replacement board drags under Stalemate CSP, serves licensed art and resumes the same game', async ({ page }) => {
     const errors = [], failed = [];
@@ -500,4 +504,50 @@ test('an intervening friendly piece blocks kingside castling while a clear path 
     await expect(square('f1')).toHaveAttribute('aria-label', /white rook/i);
     await expect(square('e1')).toHaveAttribute('aria-label', /empty/i);
     await expect(square('h1')).toHaveAttribute('aria-label', /empty/i);
+});
+
+// A king in check cannot castle. White still holds kingside castling rights
+// here, but the black queen on e6 attacks e1, so the castle square must never
+// be offered and neither the king nor the rook may move.
+const CHECKED_CASTLE_SAVE = {
+    version: 1, id: 'checked-castle-position', mode: 'local', side: 'w', level: 'casual',
+    start: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+    // 1.e4 d5 2.exd5 Qxd5 3.Nf3 Nf6 4.Bd3 Qe6+
+    moves: ['e2e4', 'd7d5', 'e4d5', 'd8d5', 'g1f3', 'g8f6', 'f1d3', 'd5e6'],
+    flipped: false, hints: 0, undos: 0, result: null, updated: 1735689600000
+};
+
+test('a king in check cannot castle on the phone board', async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(([key, save]) => { localStorage.setItem(key, save); },
+        ['arcade_chess_save_v1', JSON.stringify(CHECKED_CASTLE_SAVE)]);
+    await page.goto('/play/chess.html');
+    await page.locator('#continue').click();
+    await expect(page.locator('#turn')).toHaveText(/CHECK/);
+    const kingSquare = () => page.locator('cg-board piece.king.white').evaluateAll(pieces => pieces.map(piece => piece.cgKey));
+    const rookSquares = () => page.locator('cg-board piece.rook.white').evaluateAll(pieces => pieces.map(piece => piece.cgKey).sort());
+    await expect.poll(kingSquare).toEqual(['e1']);
+    await expect.poll(rookSquares).toEqual(['a1', 'h1']);
+    const plies = await page.locator('#moves button').count();
+    // The castle square is not a legal destination while the king is in check.
+    await tap(page, 'e1');
+    await expect(page.locator('[data-square=g1]')).not.toHaveAttribute('aria-label', /legal/);
+    // The king can still step away, so the board is not refusing every move.
+    await expect(page.locator('[data-square=f1]')).toHaveAttribute('aria-label', /legal move/);
+    // Tapping the castle square must not move the king or the rook.
+    await tap(page, 'g1');
+    await expect(page.locator('#status')).toHaveText(/king is in check/);
+    // Dragging the king onto the castle square must be refused as well.
+    const from = await page.locator('[data-square=e1]').boundingBox();
+    const to = await page.locator('[data-square=g1]').boundingBox();
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
+    await page.mouse.up();
+    await expect.poll(kingSquare).toEqual(['e1']);
+    await expect.poll(rookSquares).toEqual(['a1', 'h1']);
+    expect(await page.locator('#moves button').count()).toBe(plies);
+    expect(errors).toEqual([]);
 });
