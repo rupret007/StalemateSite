@@ -1794,6 +1794,8 @@ body.arcade[data-arcade-game="turdspades"] #trickPile[data-trick-view="last"] .e
       progressMeta = newCardProgress();
       state.scores = [0, 0];
       state.bags = [0, 0];
+      state.bidChoice = 4;
+      state.bidBeforeNil = 4;
       state.round = 0;
       state.dealer = 0;
       startRound();
@@ -2590,7 +2592,7 @@ body.arcade[data-arcade-game="turdspades"] #trickPile[data-trick-view="last"] .e
     window.SuiteLoading?.ready();
 
     if (!/jsdom/i.test(navigator.userAgent)) {
-      import('./games/turdspades-client.js?v=ded5a373ff2f63dd').catch(function () {});
+      import('./games/turdspades-client.js?v=f77cbc665608595c').catch(function () {});
       import('./games/turdspades-phone-hand.js?v=9c2c226a8e57c262').then(({ layoutPhoneHand }) => {
         window.__tsPhoneHand = layoutPhoneHand;
         layoutPhoneCards();
