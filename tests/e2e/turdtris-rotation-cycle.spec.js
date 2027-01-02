@@ -42,10 +42,17 @@ test('Turdtris T-piece rotation cycle restores the original occupied cells in op
 
     const rotate = page.locator('.mobile-controls [data-action="rotate"]');
     await expect(rotate).toBeVisible();
+    // Absolute [row, column] cells for clockwise turns about the pivot at [5, 4].
+    const expectedCells = [
+        [[4, 4], [5, 3], [5, 4], [5, 5]],
+        [[4, 4], [5, 4], [5, 5], [6, 4]],
+        [[5, 3], [5, 4], [5, 5], [6, 4]],
+        [[4, 4], [5, 3], [5, 4], [6, 4]]
+    ];
     const initial = await occupied();
     expect(initial.name).toBe('T');
     expect(initial.rotation).toBe(0);
-    expect(initial.cells).toHaveLength(4);
+    expect(initial.cells).toEqual(expectedCells[0]);
 
     const shapes = [initial];
     for (let turn = 1; turn <= 4; turn++) {
@@ -53,7 +60,7 @@ test('Turdtris T-piece rotation cycle restores the original occupied cells in op
         const current = await occupied();
         expect(current.name).toBe('T');
         expect(current.rotation).toBe(turn % 4);
-        expect(current.cells).toHaveLength(4);
+        expect(current.cells, `occupied cells after tap ${turn}`).toEqual(expectedCells[turn % 4]);
         shapes.push(current);
     }
 
