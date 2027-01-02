@@ -405,3 +405,63 @@ test('a white pawn on e4 cannot move backward to e3 at 390x844', async ({ page }
     await expect(page.locator('[data-square=e3]')).toHaveAttribute('aria-label', 'e3, empty');
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('arcade_chess_save_v1')).moves)).toEqual(['e2e4', 'e7e5']);
 });
+
+test('rooks cannot cross occupied squares horizontally or vertically at 390x844', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    // 1. a4 b5 2. a5 b4 3. Ra4 a6: the a4 rook is blocked horizontally by
+    // Black's b4 pawn and vertically by White's a5 pawn, while the blockers
+    // themselves stay capturable.
+    await page.addInitScript(() => {
+        try {
+            localStorage.setItem('arcade_chess_save_v1', JSON.stringify({
+                version: 1, id: 'rook-obstruction-proof', mode: 'local', side: 'w', level: 'casual',
+                start: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+                moves: ['a2a4', 'b7b5', 'a4a5', 'b5b4', 'a1a4', 'a7a6'],
+                flipped: false, hints: 0, undos: 0, result: null, updated: 1
+            }));
+        } catch {}
+    });
+    await page.goto('/play/chess.html');
+    await page.locator('#continue').click();
+    await expect(page.locator('#board')).toHaveAttribute('data-renderer', 'chessground');
+    const saved = await page.evaluate(() => localStorage.getItem('arcade_chess_save_v1'));
+    const moves = () => page.locator('#moves button').count();
+    const rooks = () => page.locator('cg-board piece.white.rook').evaluateAll(pieces => pieces.map(piece => piece.cgKey).sort());
+    await expect(page.locator('#moves button')).toHaveCount(6);
+    expect(await rooks()).toEqual(['a4', 'h1']);
+    const press = locator => test.info().project.use.hasTouch ? locator.tap() : locator.click();
+    const clear = () => page.locator('#board').dispatchEvent('keydown', { key: 'Escape' });
+    const drag = async (from, to) => {
+        const a = await page.locator(`[data-square=${from}]`).boundingBox();
+        const b = await page.locator(`[data-square=${to}]`).boundingBox();
+        await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2); await page.mouse.down();
+        await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 });
+        await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+        await page.mouse.up();
+    };
+    // Selecting the rook marks the adjacent blockers and open squares, not squares beyond either blocker.
+    await press(page.locator('[data-square=a4]'));
+    const labels = await page.locator('#board').evaluate(board => Object.fromEntries(
+        ['b4', 'c4', 'd4', 'a3', 'a6', 'a8'].map(sq => [sq, board.querySelector(`[data-square="${sq}"]`).getAttribute('aria-label')])));
+    expect(labels).toEqual({
+        b4: 'b4, Black pawn, legal capture', c4: 'c4, empty', d4: 'd4, empty',
+        a3: 'a3, empty, legal move', a6: 'a6, Black pawn, last move', a8: 'a8, Black rook'
+    });
+    await clear();
+    // Horizontal (past b4) and vertical (past a5) drags through occupied squares are refused.
+    await drag('a4', 'c4');
+    await drag('a4', 'a6');
+    // Taps on those same squares through the accessible square buttons are refused too.
+    await clear();
+    await move(page, 'a4', 'c4');
+    await move(page, 'a4', 'a6');
+    await clear();
+    expect(await moves()).toBe(6);
+    expect(await rooks()).toEqual(['a4', 'h1']);
+    expect(await page.evaluate(() => localStorage.getItem('arcade_chess_save_v1'))).toBe(saved);
+    // Capturing the adjacent blocker remains legal, proving ordinary rook moves still work.
+    await move(page, 'a4', 'b4');
+    await expect(page.locator('#moves button')).toHaveCount(7);
+    await expect(page.locator('#moves button').last()).toHaveText('Rxb4');
+    expect(await rooks()).toEqual(['b4', 'h1']);
+});
