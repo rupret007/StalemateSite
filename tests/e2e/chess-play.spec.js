@@ -450,3 +450,33 @@ test('rooks cannot cross occupied squares horizontally or vertically at 390x844'
     await expect(page.locator('#moves button').last()).toHaveText('Rxb4');
     expect(await rooks()).toEqual(['b4', 'h1']);
 });
+
+test('an intervening friendly piece blocks kingside castling while a clear path allows it at 390x844', async ({ page }) => {
+    test.setTimeout(60000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await start(page, 'local');
+    for (const [from, to] of [['e2', 'e4'], ['e7', 'e5'], ['g1', 'f3'], ['b8', 'c6']]) await move(page, from, to);
+    const square = name => page.locator(`[data-square=${name}]`);
+    const activate = locator => test.info().project.use.hasTouch ? locator.tap() : locator.click();
+    // f1 is occupied by White's own bishop, so the king cannot pass through it.
+    await expect(square('f1')).toHaveAttribute('aria-label', /white bishop/i);
+    await activate(square('e1'));
+    await expect(square('g1')).not.toHaveClass(/\blegal\b/);
+    await activate(square('g1'));
+    await expect(page.locator('#moves button')).toHaveCount(4);
+    await expect(square('e1')).toHaveAttribute('aria-label', /white king/i);
+    await expect(square('f1')).toHaveAttribute('aria-label', /white bishop/i);
+    // Clear f1 by developing the bishop; after Black's reply, kingside castling is legal.
+    await move(page, 'f1', 'c4');
+    await move(page, 'd7', 'd6');
+    await expect(square('f1')).toHaveAttribute('aria-label', /empty/i);
+    await activate(square('e1'));
+    await expect(square('g1')).toHaveClass(/\blegal\b/);
+    await activate(square('g1'));
+    await expect(page.locator('#moves button')).toHaveCount(7);
+    await expect(page.locator('#moves button').last()).toHaveText('O-O');
+    await expect(square('g1')).toHaveAttribute('aria-label', /white king/i);
+    await expect(square('f1')).toHaveAttribute('aria-label', /white rook/i);
+    await expect(square('e1')).toHaveAttribute('aria-label', /empty/i);
+    await expect(square('h1')).toHaveAttribute('aria-label', /empty/i);
+});
