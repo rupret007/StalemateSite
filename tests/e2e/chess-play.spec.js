@@ -521,6 +521,7 @@ test('a king cannot advance two ranks from e3 to e5 at 390x844', async ({ page }
 
     // e4 (one rank) is marked legal, but e5 (two ranks) is not.
     const before = await savedGame();
+    expect(before).not.toBeNull();
     await activate(square('e3'));
     await expect(square('e4')).toHaveClass(/\blegal\b/);
     await expect(square('e5')).not.toHaveClass(/\blegal\b/);
